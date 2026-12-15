@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { ThrottlerBehindProxyGuard } from '../../common/guards/throttler-behind-proxy.guard';
 import { RateLimitThrottlerStorage } from '../../common/guards/ratelimit-throttler.storage';
+import { namedThrottles } from '../../common/guards/throttle-limits';
 import {
   RATE_LIMIT,
   type RateLimitPort,
@@ -46,30 +47,10 @@ import { CoreModule } from '../shared/core.module';
       useFactory: (config: ConfigService, rateLimit: RateLimitPort) => ({
         // Counted in the shared ratelimit store, so limits hold across replicas.
         storage: new RateLimitThrottlerStorage(rateLimit),
-        throttlers: [
-          {
-            name: 'default',
-            ttl: config.getOrThrow<number>('RATE_LIMIT_TTL_MS'),
-            limit: config.getOrThrow<number>('RATE_LIMIT_DEFAULT'),
-          },
-          {
-            // Credential endpoints are deliberately much tighter than the
-            // global limit; raise it only for load tests and browser E2E,
-            // which drive many real sign-ins from one IP.
-            name: 'auth',
-            ttl: config.getOrThrow<number>('RATE_LIMIT_TTL_MS'),
-            limit: config.getOrThrow<number>('RATE_LIMIT_AUTH'),
-            // Applies only to the routes that select it with
-            // @Throttle({ auth: {} }) (ThrottlerBehindProxyGuard).
-          },
-          {
-            // Refresh runs on every page load and token expiry, so it gets
-            // its own looser limit instead of the credential one.
-            name: 'refresh',
-            ttl: config.getOrThrow<number>('RATE_LIMIT_TTL_MS'),
-            limit: config.getOrThrow<number>('RATE_LIMIT_REFRESH'),
-          },
-        ],
+        // `default` everywhere; `auth` and `refresh` only on the routes
+        // that select them with @Throttle({ auth: {} }) / ({ refresh: {} })
+        // (ThrottlerBehindProxyGuard). RPC applies the same limits.
+        throttlers: namedThrottles(config),
       }),
     }),
 

@@ -7,6 +7,8 @@ name = "tropis-desktop"
 version = "0.1.0"
 description = "Tropis desktop shell (Tauri v2)"
 edition = "2021"
+# An app, never published to a registry (cargo-deny skips its license gate).
+publish = false
 
 [workspace]
 

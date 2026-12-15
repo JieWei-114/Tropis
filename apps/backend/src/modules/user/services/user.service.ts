@@ -39,7 +39,13 @@ import { UpdateUserCommand } from '../commands/update-user.command';
 import { DeleteUserCommand } from '../commands/delete-user.command';
 import { UpdateRolesCommand } from '../commands/update-roles.command';
 import { GetUserQuery } from '../queries/get-user.query';
-import { ListUsersQuery, type PagedUsers } from '../queries/list-users.query';
+import {
+  ListUsersPageQuery,
+  ListUsersQuery,
+  type PagedUsers,
+  type UsersKeysetPage,
+} from '../queries/list-users.query';
+import type { KeysetPosition } from '@tropis/shared';
 import { TenantContext } from '../../../common/tenant/tenant.context';
 import { SignupPolicyService } from './signup-policy.service';
 
@@ -164,17 +170,32 @@ export class UserService {
   }
 
   // ── Read ───────────────────────────────────────────────────────────
-  async findAll(page = 1, limit = 20): Promise<PagedUsers> {
+  /** A page of live users; `offset`, when given, overrides the page's own. */
+  async findAll(page = 1, limit = 20, offset?: number): Promise<PagedUsers> {
     assertPage(page, limit);
     return this.queryBus.execute<ListUsersQuery, PagedUsers>(
-      new ListUsersQuery(page, limit),
+      new ListUsersQuery(page, limit, offset),
     );
   }
 
-  // Used by gRPC — no pagination wrapper needed
-  async findAllRaw(): Promise<IUserResponse[]> {
-    const users = await this.userRepo.findAllRaw(this.tenantCtx.tenant);
-    return UserTransformer.toResponseList(users);
+  /**
+   * A keyset page of live users, newest first, continuing after `position`
+   * (an AIP-158 page token's). A position whose key is not a user id is
+   * VALIDATION_FAILED.
+   */
+  async findPage(
+    limit: number,
+    position?: KeysetPosition,
+  ): Promise<UsersKeysetPage> {
+    assertPage(1, limit);
+    if (position && !isValidObjectId(position.after)) {
+      throw AppError.validation([
+        { field: 'page_token', description: 'page_token is not valid' },
+      ]);
+    }
+    return this.queryBus.execute<ListUsersPageQuery, UsersKeysetPage>(
+      new ListUsersPageQuery(limit, position),
+    );
   }
 
   async findById(id: string): Promise<IUserResponse> {

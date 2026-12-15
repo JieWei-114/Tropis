@@ -1,6 +1,8 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import type { HydratedDocument } from 'mongoose';
+import { indexOptions } from '../../../infrastructure/documents/indexes';
 import { tenantScopePlugin } from '../../../infrastructure/documents/tenant-scope';
+import { USER_INDEXES } from '../constants/user.indexes';
 import { UserStatus, UserRole } from '../constants/user.enums';
 
 export { UserStatus, UserRole };
@@ -29,7 +31,7 @@ export class User {
   @Prop({ required: true, trim: true })
   name: string;
 
-  @Prop({ required: true, lowercase: true, index: true })
+  @Prop({ required: true, lowercase: true })
   email: string;
 
   // select: false — never returned in queries unless explicitly requested with +passwordHash
@@ -48,7 +50,7 @@ export class User {
   @Prop({ type: [String], enum: UserRole, default: [UserRole.MEMBER] })
   roles: UserRole[];
 
-  @Prop({ required: true, index: true })
+  @Prop({ required: true })
   tenantId: string;
 
   // Signed into every access and refresh token; bumping it ends every
@@ -57,14 +59,26 @@ export class User {
   tokenVersion: number;
 
   // OAuth provider fields — set when a user registers via Google/GitHub instead of password
-  @Prop({ index: true, sparse: true })
+  @Prop()
   provider?: string; // 'google' | 'github'
 
-  @Prop({ sparse: true })
+  @Prop()
   providerId?: string; // provider-side user ID
 
+  /**
+   * The create request's idempotency key and who sent it (`user:<id>` or
+   * `ip:<address>`), written with the user in its transaction. A repeat of
+   * the request finds the user by them instead of creating a second one
+   * (constants/user.indexes.ts, USER_IDEMPOTENCY_INDEX). Never returned.
+   */
+  @Prop({ type: String, select: false })
+  idempotencyKey?: string;
+
+  @Prop({ type: String, select: false })
+  idempotencyRequester?: string;
+
   // Soft delete — null means active, a date means deleted
-  @Prop({ type: Date, default: null, index: true })
+  @Prop({ type: Date, default: null })
   deletedAt: Date | null;
 
   createdAt?: Date;
@@ -74,18 +88,10 @@ export class User {
 export const UserSchema = SchemaFactory.createForClass(User);
 UserSchema.plugin(tenantScopePlugin);
 
-// Compound unique index: email is unique per tenant, not globally.
-// Two tenants can have the same email — they are separate accounts.
-//
-// `partialFilterExpression` scopes uniqueness to LIVE rows. Without it a
-// soft-deleted user reserved its email forever: findByEmail (which filters
-// deletedAt: null) reported "not found", the pre-check passed, and the insert
-// then failed on a raw E11000 surfaced as a 500.
-// tenantId leads the key so the equality predicate every query carries can use
-// the index prefix.
-UserSchema.index(
-  { tenantId: 1, email: 1 },
-  { unique: true, partialFilterExpression: { deletedAt: null } },
-);
-// Fast lookup for OAuth login: find user by provider + providerId within a tenant
-UserSchema.index({ provider: 1, providerId: 1, tenantId: 1 }, { sparse: true });
+// Every index is declared in constants/user.indexes.ts, with the query it
+// serves; tenantId leads each key because the tenant fence adds it to every
+// filter. The migrations build them (migrations-mongo/0001-user-indexes.ts)
+// and UserRepository refuses to boot without the unique ones.
+for (const spec of USER_INDEXES) {
+  UserSchema.index({ ...spec.key }, indexOptions(spec));
+}

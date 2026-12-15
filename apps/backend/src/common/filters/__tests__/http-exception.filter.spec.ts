@@ -26,6 +26,7 @@ import { ObservabilityModule } from '../../observability/observability.module';
 import {
   HTTP_REQUESTS_METRIC,
   HTTP_DURATION_METRIC,
+  ERRORS_METRIC,
 } from '../../observability/metrics';
 import {
   installTracing,
@@ -334,6 +335,18 @@ describe('HTTP errors, trace ids and RED metrics', () => {
       expect(String(labels.route)).not.toMatch(/missing|boom|gone|ok$/);
     }
     expect(register.getSingleMetric(HTTP_DURATION_METRIC)).toBeDefined();
+  });
+
+  it('counts error responses by catalog code', async () => {
+    await http().get('/api/things/missing');
+    const counter = await register.getSingleMetric(ERRORS_METRIC)!.get();
+    expect(counter.values).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          labels: { transport: 'http', code: 'USER_NOT_FOUND' },
+        }),
+      ]),
+    );
   });
 
   it('uses exact field paths with validationExceptionFactory', async () => {

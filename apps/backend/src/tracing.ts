@@ -31,11 +31,12 @@ const sdk = new NodeSDK({
     'deployment.environment.name': service.environment,
     'service.role': service.role,
   }),
-  traceExporter: new OTLPTraceExporter({
-    url:
-      process.env.OTEL_EXPORTER_OTLP_ENDPOINT ??
-      'http://localhost:4318/v1/traces',
-  }),
+  // The exporter and sampler read the standard variables themselves:
+  // OTEL_EXPORTER_OTLP_TRACES_ENDPOINT (the full URL), else
+  // OTEL_EXPORTER_OTLP_ENDPOINT (a base URL; /v1/traces is appended), else
+  // http://localhost:4318/v1/traces; OTEL_TRACES_SAMPLER and
+  // OTEL_TRACES_SAMPLER_ARG (default: every trace).
+  traceExporter: new OTLPTraceExporter(),
   instrumentations: [
     getNodeAutoInstrumentations({
       '@opentelemetry/instrumentation-kafkajs': { enabled: false },
@@ -46,9 +47,8 @@ const sdk = new NodeSDK({
 
 sdk.start();
 
-// Flushes pending spans on SIGTERM; NestJS exits once its own shutdown hooks
-// complete. The logger is required lazily so nothing it imports is loaded
-// before the instrumentations are installed.
+// The logger is required lazily so nothing it imports is loaded before the
+// instrumentations are installed.
 function tracingLogger(): AppLogger {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const logger = require('./common/observability/logger') as {
@@ -57,14 +57,12 @@ function tracingLogger(): AppLogger {
   return logger.createLogger('tracing');
 }
 
-process.on('SIGTERM', () => {
-  sdk.shutdown().then(
-    () => tracingLogger().info('sdk-shutdown', 'Tracing SDK shut down'),
-    (err: unknown) =>
-      tracingLogger().error(
-        'sdk-shutdown-failed',
-        'Tracing SDK shutdown failed',
-        err,
-      ),
-  );
-});
+/**
+ * Exports the buffered spans and stops the SDK. The role's shutdown calls it
+ * as its last step (bootstrap.ts shutdownRole), after the drain: flushing at
+ * SIGTERM would drop the spans of every call that finishes during the drain.
+ */
+export async function flushTracing(): Promise<void> {
+  await sdk.shutdown();
+  tracingLogger().info('sdk-shutdown', 'Tracing SDK shut down');
+}

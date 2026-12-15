@@ -1,4 +1,10 @@
-import { Counter, Histogram, register, type Registry } from 'prom-client';
+import {
+  Counter,
+  Gauge,
+  Histogram,
+  register,
+  type Registry,
+} from 'prom-client';
 
 /**
  * RED metrics for every HTTP route and RPC method, recorded automatically by
@@ -16,6 +22,8 @@ export const HTTP_REQUESTS_METRIC = 'tropis_http_server_requests_total';
 export const HTTP_DURATION_METRIC = 'tropis_http_server_duration_seconds';
 export const RPC_REQUESTS_METRIC = 'tropis_rpc_server_requests_total';
 export const RPC_DURATION_METRIC = 'tropis_rpc_server_duration_seconds';
+export const ERRORS_METRIC = 'tropis_errors_total';
+export const RPC_IN_FLIGHT_METRIC = 'tropis_rpc_server_in_flight';
 
 const DURATION_BUCKETS = [
   0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10,
@@ -37,11 +45,13 @@ export function counter<L extends string>(
   );
 }
 
-function histogram<L extends string>(
+/** The histogram `name` on `registry`, created on first use. */
+export function histogram<L extends string>(
   name: string,
   help: string,
   labelNames: readonly L[],
-  registry: Registry,
+  registry: Registry = register,
+  buckets: readonly number[] = DURATION_BUCKETS,
 ): Histogram<L> {
   return (
     (registry.getSingleMetric(name) as Histogram<L> | undefined) ??
@@ -49,9 +59,22 @@ function histogram<L extends string>(
       name,
       help,
       labelNames,
-      buckets: DURATION_BUCKETS,
+      buckets: [...buckets],
       registers: [registry],
     })
+  );
+}
+
+/** The gauge `name` on `registry`, created on first use. */
+export function gauge<L extends string>(
+  name: string,
+  help: string,
+  labelNames: readonly L[],
+  registry: Registry = register,
+): Gauge<L> {
+  return (
+    (registry.getSingleMetric(name) as Gauge<L> | undefined) ??
+    new Gauge<L>({ name, help, labelNames, registers: [registry] })
   );
 }
 
@@ -90,6 +113,42 @@ export function redMetrics(registry: Registry = register): RedMetrics {
       registry,
     ),
   };
+}
+
+/**
+ * Unary RPCs being handled now, by listener tier (`public` | `internal`).
+ * Admission control sheds calls with UNAVAILABLE once it reaches
+ * RPC_MAX_IN_FLIGHT (rpc/interceptors/admission.interceptor.ts).
+ */
+export function rpcInFlightGauge(registry: Registry = register): Gauge<'tier'> {
+  return (
+    (registry.getSingleMetric(RPC_IN_FLIGHT_METRIC) as
+      | Gauge<'tier'>
+      | undefined) ??
+    new Gauge<'tier'>({
+      name: RPC_IN_FLIGHT_METRIC,
+      help: 'Unary RPCs in flight, by listener tier',
+      labelNames: ['tier'],
+      registers: [registry],
+    })
+  );
+}
+
+/**
+ * Error responses by catalog code (packages/shared errors/catalog.ts, a
+ * bounded set) and transport (`http` | `rpc`). The status class and Connect
+ * code cannot tell a wrong password from a rate limit or a bad request; the
+ * auth-failure and rate-limit alerts (infra/prometheus/alerts.yml) read this.
+ */
+export function errorsCounter(
+  registry: Registry = register,
+): Counter<'transport' | 'code'> {
+  return counter(
+    ERRORS_METRIC,
+    'Error responses, by transport and error catalog code',
+    ['transport', 'code'],
+    registry,
+  );
 }
 
 export function statusClass(status: number): string {

@@ -63,10 +63,76 @@ function setsTenant(update: unknown): boolean {
 }
 
 /**
- * Schema plugin that fences a collection by tenant: every query and
- * aggregation must filter on a valid `tenantId`, no update may change it,
- * and every inserted document must carry one. The only way past it is an
- * explicit runGlobal() scope (index maintenance, cross-tenant jobs).
+ * Aggregation stages that read or write another collection. The fence sees
+ * only this collection's leading $match, so any of these could reach
+ * another tenant's rows: allowed only in an explicit runGlobal() scope.
+ */
+const CROSS_COLLECTION_STAGES = [
+  '$lookup',
+  '$graphLookup',
+  '$unionWith',
+  '$out',
+  '$merge',
+] as const;
+
+/** The first cross-collection stage in `pipeline`, nested ones included. */
+function crossCollectionStage(pipeline: unknown[]): string | undefined {
+  for (const stage of pipeline) {
+    if (!stage || typeof stage !== 'object') continue;
+    for (const [op, body] of Object.entries(stage)) {
+      if ((CROSS_COLLECTION_STAGES as readonly string[]).includes(op)) {
+        return op;
+      }
+      if (op === '$facet' && body && typeof body === 'object') {
+        for (const sub of Object.values(body as Record<string, unknown>)) {
+          const found = Array.isArray(sub)
+            ? crossCollectionStage(sub)
+            : undefined;
+          if (found) return found;
+        }
+      }
+    }
+  }
+  return undefined;
+}
+
+type BulkOp = Record<string, Record<string, unknown> | undefined>;
+
+/** Applies the query, update and insert rules to every bulkWrite operation. */
+function assertBulkOps(ops: unknown): void {
+  for (const op of (Array.isArray(ops) ? ops : []) as BulkOp[]) {
+    const [kind, body] = Object.entries(op)[0] ?? [];
+    if (!body) continue;
+    if (kind === 'insertOne') {
+      assertTenant(
+        (body.document as Filter | undefined)?.[DOCUMENT_TENANT_FIELD],
+      );
+      continue;
+    }
+    const filter = body.filter as Filter | undefined;
+    assertTenant(filter?.[DOCUMENT_TENANT_FIELD]);
+    if (setsTenant(body.update)) {
+      throw new DocumentTenancyError('tenantId cannot be changed by an update');
+    }
+    const replacement = body.replacement as Filter | undefined;
+    if (
+      replacement &&
+      replacement[DOCUMENT_TENANT_FIELD] !== filter?.[DOCUMENT_TENANT_FIELD]
+    ) {
+      throw new DocumentTenancyError(
+        'A replacement must keep the tenant of its filter',
+      );
+    }
+  }
+}
+
+/**
+ * Schema plugin that fences a collection by tenant: every query, bulk
+ * operation and aggregation must filter on a valid `tenantId`, no update
+ * may change it, every inserted document must carry one, and no
+ * aggregation may reach another collection ($lookup, $unionWith, …). The
+ * only way past it is an explicit runGlobal() scope (index maintenance,
+ * cross-tenant jobs).
  */
 export function tenantScopePlugin(schema: Schema): void {
   schema.pre(QUERY_OPERATIONS as never, function (this: unknown) {
@@ -80,8 +146,20 @@ export function tenantScopePlugin(schema: Schema): void {
 
   schema.pre('aggregate', function (this: Aggregate<unknown>) {
     if (isGlobalScope()) return;
-    const first = this.pipeline()[0] as { $match?: Filter } | undefined;
+    const pipeline = this.pipeline();
+    const first = pipeline[0] as { $match?: Filter } | undefined;
     assertTenant(first?.$match?.[DOCUMENT_TENANT_FIELD]);
+    const stage = crossCollectionStage(pipeline);
+    if (stage) {
+      throw new DocumentTenancyError(
+        `${stage} reads or writes another collection, which the tenant fence cannot scope; run it in runGlobal()`,
+      );
+    }
+  });
+
+  schema.pre('bulkWrite', function (this: unknown, ...args: unknown[]) {
+    if (isGlobalScope()) return;
+    assertBulkOps(args.find(Array.isArray));
   });
 
   schema.pre('save', function (this: Document) {

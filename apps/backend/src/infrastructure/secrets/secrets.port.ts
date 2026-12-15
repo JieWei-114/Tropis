@@ -11,6 +11,8 @@ export const SECRETS = Symbol('SECRETS');
 export interface DatabaseCredentials {
   username: string;
   password: string;
+  /** Seconds the credentials stay valid (the lease); absent when they do not expire. */
+  leaseDurationSeconds?: number;
 }
 
 export interface SecretsPort extends HealthCheckable {

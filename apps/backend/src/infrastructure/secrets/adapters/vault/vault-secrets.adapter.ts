@@ -38,6 +38,8 @@ import type { DatabaseCredentials, SecretsPort } from '../../secrets.port';
 interface VaultClient {
   health(): Promise<unknown>;
   read(path: string): Promise<{
+    /** Seconds a leased secret (database credentials) stays valid. */
+    lease_duration?: number;
     data?: {
       data?: Record<string, string>;
       lease_duration?: number;
@@ -314,12 +316,17 @@ export class VaultSecretsAdapter
       const res = await this.client.read(`database/creds/${roleName}`);
       const { username, password } = res?.data ?? {};
       if (!username || !password) return null;
+      const lease = Number(res?.lease_duration);
       this.logger.info(
         'db-credentials-issued',
         'Dynamic database credentials issued',
-        { 'vault.db_role': roleName },
+        { 'vault.db_role': roleName, 'vault.lease_seconds': lease || 0 },
       );
-      return { username, password };
+      return {
+        username,
+        password,
+        ...(lease > 0 ? { leaseDurationSeconds: lease } : {}),
+      };
     } catch (err) {
       this.logger.warn(
         'db-credentials-unavailable',

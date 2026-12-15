@@ -2,12 +2,21 @@ import { defineKey } from '../../../common/keyspace';
 import { CapabilityDisabledError } from '../../capability';
 import type { DedupPort } from '../../dedup/dedup.port';
 import {
+  assertConsumerTimeouts,
+  CONSUMER_CLAIM_TTL_SECONDS,
+  CONSUMER_SEEN_TTL_SECONDS,
   EventConsumer,
   RESUBSCRIBE_BASE_MS,
   type ConsumerSpec,
 } from '../event-consumer';
-import type { MessageSubscription, MessagingPort } from '../messaging.port';
-import { inMemoryDedup } from './consumer-harness';
+import { deliveryDecision } from '../messaging.delivery';
+import {
+  MESSAGING_HANDLER_TIMEOUT_MS,
+  RetryLaterError,
+  type MessageSubscription,
+  type MessagingPort,
+} from '../messaging.port';
+import { consumerHarness, inMemoryDedup } from './consumer-harness';
 
 const KEY = defineKey({
   capability: 'dedup',
@@ -123,7 +132,7 @@ describe('EventConsumer.start', () => {
 describe('EventConsumer.onceEach', () => {
   it('runs nothing and rethrows when the claims cannot be taken', async () => {
     const dedup = inMemoryDedup();
-    dedup.claimMany.mockRejectedValueOnce(new Error('redis down'));
+    dedup.claimStates.mockRejectedValueOnce(new Error('redis down'));
     const consumer = new EventConsumer(
       {} as MessagingPort,
       dedup as unknown as DedupPort,
@@ -147,12 +156,15 @@ describe('EventConsumer.onceEach', () => {
         (id) => KEY.global(id),
         () => {
           // The claim expired mid-work and another attempt took it.
-          dedup.keys.set(KEY.global('a'), 'other-attempt');
+          dedup.keys.set(KEY.global('a'), {
+            owner: 'other-attempt',
+            ttl: 30,
+          });
           return Promise.reject(new Error('sink down'));
         },
       ),
     ).rejects.toThrow('sink down');
-    expect(dedup.keys.get(KEY.global('a'))).toBe('other-attempt');
+    expect(dedup.keys.get(KEY.global('a'))?.owner).toBe('other-attempt');
   });
 
   it('claims, commits and releases all keys of a batch in one call each', async () => {
@@ -166,7 +178,7 @@ describe('EventConsumer.onceEach', () => {
       (id) => KEY.global(id),
       () => Promise.resolve(),
     );
-    expect(dedup.claimMany).toHaveBeenCalledTimes(1);
+    expect(dedup.claimStates).toHaveBeenCalledTimes(1);
     expect(dedup.extendMany).toHaveBeenCalledTimes(1);
     expect(dedup.claim).not.toHaveBeenCalled();
   });
@@ -183,5 +195,113 @@ describe('EventConsumer.onceEach', () => {
       consumer.onceEach(['a'], (id) => KEY.global(id), work),
     ).resolves.toEqual(['a']);
     expect(dedup.releaseMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('EventConsumer timeouts', () => {
+  it('keeps the handler timeout below the claim TTL below the seen TTL', () => {
+    expect(MESSAGING_HANDLER_TIMEOUT_MS).toBeLessThan(
+      CONSUMER_CLAIM_TTL_SECONDS * 1000,
+    );
+    expect(() =>
+      assertConsumerTimeouts(
+        MESSAGING_HANDLER_TIMEOUT_MS,
+        CONSUMER_CLAIM_TTL_SECONDS,
+        CONSUMER_SEEN_TTL_SECONDS,
+      ),
+    ).not.toThrow();
+  });
+
+  it('refuses a handler timeout that outlives the claim', () => {
+    expect(() => assertConsumerTimeouts(30_000, 30, 3_600)).toThrow(
+      /below the consumer claim TTL/,
+    );
+    expect(() => assertConsumerTimeouts(1_000, 30, 30)).toThrow(
+      /below the seen TTL/,
+    );
+  });
+});
+
+describe('EventConsumer failure classes', () => {
+  function started() {
+    const h = consumerHarness();
+    const handle = jest.fn(() => Promise.resolve());
+    h.consumer.start({ ...spec, handle });
+    return { ...h, handle };
+  }
+
+  it('dead-letters a body that is not a JSON object at once', async () => {
+    // Arrange
+    const h = started();
+    await Promise.resolve();
+
+    // Act
+    const err = await h.deliver('not an object').catch((e: unknown) => e);
+
+    // Assert
+    expect(deliveryDecision(err)).toBe('dead-letter');
+    expect(h.handle).not.toHaveBeenCalled();
+  });
+
+  it('dead-letters an event without a tenant at once', async () => {
+    const h = started();
+    await Promise.resolve();
+    const err = await h.deliver({ a: 1 }, {}, null).catch((e: unknown) => e);
+    expect(deliveryDecision(err)).toBe('dead-letter');
+    expect(h.handle).not.toHaveBeenCalled();
+  });
+
+  it('passes the attempt signal to the handler', async () => {
+    const h = started();
+    await Promise.resolve();
+    await h.deliver({ a: 1 });
+    expect(h.handle).toHaveBeenCalledWith(
+      expect.objectContaining({
+        signal: expect.any(AbortSignal) as unknown,
+      }),
+    );
+  });
+});
+
+describe('EventConsumer.onceEach with a claim in progress', () => {
+  it('retries later instead of acking an event another attempt still holds', async () => {
+    // Arrange: a crashed or abandoned attempt still holds the claim.
+    const dedup = inMemoryDedup();
+    dedup.keys.set(KEY.global('a'), {
+      owner: 'crashed-attempt',
+      ttl: CONSUMER_CLAIM_TTL_SECONDS,
+    });
+    const consumer = new EventConsumer(
+      {} as MessagingPort,
+      dedup as unknown as DedupPort,
+    );
+    const work = jest.fn(() => Promise.resolve());
+
+    // Act
+    const run = consumer.onceEach(['a', 'b'], (id) => KEY.global(id), work);
+
+    // Assert: nothing runs, nothing is left claimed by this attempt, and
+    // the error is retried without spending a redelivery.
+    await expect(run).rejects.toBeInstanceOf(RetryLaterError);
+    expect(work).not.toHaveBeenCalled();
+    expect(dedup.keys.has(KEY.global('b'))).toBe(false);
+    expect(deliveryDecision(await run.catch((e: unknown) => e))).toBe('defer');
+  });
+
+  it('skips an event whose work already finished', async () => {
+    const dedup = inMemoryDedup();
+    dedup.keys.set(KEY.global('a'), {
+      owner: 'earlier-attempt',
+      ttl: CONSUMER_SEEN_TTL_SECONDS,
+    });
+    const consumer = new EventConsumer(
+      {} as MessagingPort,
+      dedup as unknown as DedupPort,
+    );
+    const work = jest.fn(() => Promise.resolve());
+    await expect(
+      consumer.onceEach(['a', 'b'], (id) => KEY.global(id), work),
+    ).resolves.toEqual(['b']);
+    expect(work).toHaveBeenCalledWith(['b']);
   });
 });

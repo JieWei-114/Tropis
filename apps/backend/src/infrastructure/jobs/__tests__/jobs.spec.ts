@@ -2,7 +2,13 @@ import type { ConfigService } from '@nestjs/config';
 import type { DiscoveryService, Reflector } from '@nestjs/core';
 import { BullmqJobsAdapter } from '../adapters/bullmq/bullmq-jobs.adapter';
 import type { BullmqQueues } from '../adapters/bullmq/bullmq-queues';
-import { BullmqWorkersService } from '../adapters/bullmq/bullmq-workers.service';
+import { Worker } from 'bullmq';
+import {
+  BullmqWorkersService,
+  JobTimeoutError,
+  withJobTimeout,
+} from '../adapters/bullmq/bullmq-workers.service';
+import { bullmqPrefix } from '../adapters/bullmq/bullmq-options';
 import {
   NOTIFICATION_QUEUE,
   QUEUE_NOTIFICATION,
@@ -48,6 +54,8 @@ const mockQueue = () => ({
   getActiveCount: jest.fn().mockResolvedValue(1),
   getCompletedCount: jest.fn().mockResolvedValue(10),
   getFailedCount: jest.fn().mockResolvedValue(0),
+  getJobCounts: jest.fn().mockResolvedValue({ waiting: 0, delayed: 0 }),
+  close: jest.fn().mockResolvedValue(undefined),
   client: Promise.resolve({ ping: jest.fn().mockResolvedValue('PONG') }),
 });
 
@@ -197,6 +205,86 @@ describe('BullmqWorkersService', () => {
     data: { userId: 'u1' },
     attemptsMade,
     opts: { attempts: 3, backoff: { type: 'exponential', delay: 2000 } },
+  });
+
+  const workerOptions = () =>
+    (Worker as unknown as jest.Mock).mock.calls.map(
+      (call: unknown[]) => call[2] as Record<string, unknown>,
+    );
+
+  it("runs each queue under the keyspace prefix with the queue's concurrency and lock", async () => {
+    // Arrange
+    (Worker as unknown as jest.Mock).mockClear();
+
+    // Act
+    start(QUEUE_NOTIFICATION);
+    await new Promise((r) => setImmediate(r));
+
+    // Assert
+    expect(bullmqPrefix({ KEYSPACE_APP: 'app', KEYSPACE_ENV: 'staging' })).toBe(
+      'app:staging:jobs',
+    );
+    expect(workerOptions()).toEqual([
+      expect.objectContaining({
+        prefix: bullmqPrefix(),
+        concurrency: NOTIFICATION_QUEUE.processing!.concurrency,
+        lockDuration: NOTIFICATION_QUEUE.processing!.lockDurationMs,
+      }),
+    ]);
+  });
+
+  it('also drains jobs left under the unprefixed queue', async () => {
+    // Arrange
+    (Worker as unknown as jest.Mock).mockClear();
+    createdQueues[QUEUE_NOTIFICATION] = mockQueue();
+    createdQueues[QUEUE_NOTIFICATION].getJobCounts.mockResolvedValue({
+      waiting: 0,
+      delayed: 2,
+    });
+
+    // Act
+    start(QUEUE_NOTIFICATION);
+    await new Promise((r) => setImmediate(r));
+
+    // Assert
+    expect(workerOptions().map((o) => o.prefix)).toEqual([
+      bullmqPrefix(),
+      'bull',
+    ]);
+  });
+
+  it('fails an attempt that outlives its timeout and aborts the handler', async () => {
+    // Arrange
+    jest.useFakeTimers();
+    let signal: AbortSignal | undefined;
+    const attempt = withJobTimeout('q', 1_000, (s) => {
+      signal = s;
+      return new Promise<void>(() => undefined);
+    });
+    const failed = expect(attempt).rejects.toBeInstanceOf(JobTimeoutError);
+
+    // Act
+    await jest.advanceTimersByTimeAsync(1_000);
+
+    // Assert
+    await failed;
+    expect(signal?.aborted).toBe(true);
+    jest.useRealTimers();
+  });
+
+  it('refuses a queue whose lock would not outlast its timeout', () => {
+    expect(() =>
+      new JobQueueRegistry().register({
+        name: 'slow',
+        defaults: {},
+        deadLetter: false,
+        processing: {
+          concurrency: 1,
+          lockDurationMs: 10_000,
+          timeoutMs: 10_000,
+        },
+      }),
+    ).toThrow(/timeoutMs below lockDurationMs/);
   });
 
   it('moves a job to the DLQ once its last attempt fails', async () => {

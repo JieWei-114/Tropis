@@ -21,6 +21,7 @@ describe('DisabledDedupAdapter', () => {
       () => dedup.extend(key, 1),
       () => dedup.release(key),
       () => dedup.claimMany([key], 1),
+      () => dedup.claimStates([key], 1, 'owner'),
       () => dedup.extendMany([key], 1),
       () => dedup.releaseMany([key]),
     ]) {

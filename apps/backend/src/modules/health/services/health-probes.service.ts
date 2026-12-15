@@ -1,4 +1,8 @@
-import { Injectable, type Type } from '@nestjs/common';
+import {
+  Injectable,
+  type OnApplicationBootstrap,
+  type Type,
+} from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { HealthCheckError, type HealthIndicatorResult } from '@nestjs/terminus';
 import { CacheHealthIndicator } from '../../../infrastructure/cache/cache.health';
@@ -22,11 +26,13 @@ import { SecretsHealthIndicator } from '../../../infrastructure/secrets/secrets.
 import { SigningHealthIndicator } from '../../../infrastructure/signing/signing.health';
 import { VectorHealthIndicator } from '../../../infrastructure/vector/vector.health';
 import { WorkflowHealthIndicator } from '../../../infrastructure/workflow/workflow.health';
+import { serviceInfo } from '../../../common/observability/service-info';
 import {
   CHEAP_PROBES,
   PROBE_CACHE_MS,
   PROBE_KEYS,
   PROBE_TIMEOUT_MS,
+  requiredProbes,
   type ProbeKey,
   type ProbeScope,
 } from '../health.probes';
@@ -103,7 +109,7 @@ export function withoutMessages(report: HealthReport): HealthReport {
  * cost at most one probe per dependency per window.
  */
 @Injectable()
-export class HealthProbesService {
+export class HealthProbesService implements OnApplicationBootstrap {
   private readonly cached = new Map<
     ProbeKey,
     { at: number; result: ProbeResult }
@@ -111,6 +117,24 @@ export class HealthProbesService {
   private readonly inflight = new Map<ProbeKey, Promise<ProbeResult>>();
 
   constructor(private readonly moduleRef: ModuleRef) {}
+
+  /**
+   * Fails the boot when a capability this role's readiness requires is not
+   * loaded: its probe would otherwise be skipped, and the pod reported
+   * ready without the thing it cannot serve without.
+   */
+  onApplicationBootstrap(): void {
+    this.assertRequiredLoaded(requiredProbes(serviceInfo().role));
+  }
+
+  assertRequiredLoaded(required: readonly ProbeKey[]): void {
+    const missing = required.filter((key) => !this.indicator(key));
+    if (missing.length) {
+      throw new Error(
+        `Readiness requires ${missing.join(', ')}, but this role does not load ${missing.length === 1 ? 'it' : 'them'}; import the capability module or drop it from READINESS_PROBES`,
+      );
+    }
+  }
 
   /** Report over the probes of `scope`; `required` decides the status. */
   async report(

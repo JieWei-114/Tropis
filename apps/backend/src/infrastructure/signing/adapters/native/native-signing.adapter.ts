@@ -6,7 +6,12 @@ import {
   type Transport,
 } from '@connectrpc/connect';
 import { createGrpcTransport } from '@connectrpc/connect-node';
-import { ERROR_DOMAIN, isErrorCode, type ErrorCode } from '@tropis/shared';
+import {
+  ERROR_DOMAIN,
+  HEADERS,
+  isErrorCode,
+  type ErrorCode,
+} from '@tropis/shared';
 import { AppError } from '../../../../common/errors';
 import { ErrorInfoSchema } from '../../../../gen/google/rpc/error_details_pb';
 import { SigningService } from '../../../../gen/signing/v1/signing_pb';
@@ -24,6 +29,10 @@ const CALL_TIMEOUT_MS = 5_000;
  * `secret` argument is not sent: both processes must be configured with the
  * same keys. The service also re-checks the ±300 s timestamp window.
  *
+ * Every call carries `x-service-token` (the backend's SERVICE_TOKEN): the
+ * service answers only callers holding it, since ComputeSignature would
+ * otherwise sign anything for anyone who reaches its port.
+ *
  * Errors: a verification `reason` other than OK and SIGNATURE_INVALID (the
  * clock window, a key the service does not hold) is thrown as the AppError of
  * that catalog code, and an RPC failure as the catalog code of its ErrorInfo
@@ -32,8 +41,15 @@ const CALL_TIMEOUT_MS = 5_000;
  */
 export class NativeSigningAdapter implements SigningPort {
   private readonly client: Client<typeof SigningService>;
+  private readonly headers: Record<string, string>;
 
-  constructor(baseUrl: string, transport?: Transport) {
+  constructor(baseUrl: string, serviceToken: string, transport?: Transport) {
+    if (!serviceToken) {
+      throw new Error(
+        'SIGNING_ADAPTER=native requires SERVICE_TOKEN: the signing service answers only callers that send it',
+      );
+    }
+    this.headers = { [HEADERS.SERVICE_TOKEN]: serviceToken };
     this.client = createClient(
       SigningService,
       transport ?? createGrpcTransport({ baseUrl }),
@@ -51,7 +67,7 @@ export class NativeSigningAdapter implements SigningPort {
           body: new Uint8Array(input.body),
           keyId: input.keyId,
         },
-        { timeoutMs: CALL_TIMEOUT_MS },
+        { timeoutMs: CALL_TIMEOUT_MS, headers: this.headers },
       ),
     );
     return res.signature;
@@ -69,7 +85,7 @@ export class NativeSigningAdapter implements SigningPort {
           keyId: input.keyId,
           signature,
         },
-        { timeoutMs: CALL_TIMEOUT_MS },
+        { timeoutMs: CALL_TIMEOUT_MS, headers: this.headers },
       ),
     );
     if (res.valid) return true;
@@ -82,7 +98,10 @@ export class NativeSigningAdapter implements SigningPort {
   /** Any answer (even `valid: false`) proves the service is serving. */
   health(): Promise<CapabilityHealth> {
     return probeCapability('native', () =>
-      this.client.verifySignature({}, { timeoutMs: HEALTH_TIMEOUT_MS }),
+      this.client.verifySignature(
+        {},
+        { timeoutMs: HEALTH_TIMEOUT_MS, headers: this.headers },
+      ),
     );
   }
 }

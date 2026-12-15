@@ -177,10 +177,35 @@ describeWithDocker('UserRepository (integration)')(
       ).resolves.toBe(1);
     });
 
-    // README documents findPage() as the keyset-pagination pattern to prefer
-    // at scale, but nothing called it and nothing covered it — so the claim
-    // was unverified. This walks a real collection page by page.
-    it('paginates by cursor, stable and without overlap', async () => {
+    // #24: the total was counted on every page.
+    it('counts the total only when an offset page cannot tell it', async () => {
+      const tenant = toTenantId('tenant-count');
+      for (let i = 0; i < 5; i++) {
+        await repo.create(tenant, { ...base, email: `count-${i}@example.com` });
+      }
+      const count = jest.spyOn(model, 'countDocuments');
+      try {
+        const full = await repo.findAll(tenant, 1, 2);
+        expect(full).toMatchObject({ total: 5, totalPages: 3 });
+        expect(count).toHaveBeenCalledTimes(1);
+
+        count.mockClear();
+        const last = await repo.findAll(tenant, 3, 2);
+        expect(last.data).toHaveLength(1);
+        expect(last).toMatchObject({ total: 5, totalPages: 3 });
+        const single = await repo.findAll(tenant, 1, 10);
+        expect(single.total).toBe(5);
+        expect(count).not.toHaveBeenCalled();
+
+        // Past the end: nothing on the page says how many there are.
+        expect((await repo.findAll(tenant, 9, 2)).total).toBe(5);
+        expect(count).toHaveBeenCalledTimes(1);
+      } finally {
+        count.mockRestore();
+      }
+    });
+
+    it('pages by keyset, newest first, stable and without overlap, counting only full pages', async () => {
       const tenant = toTenantId('tenant-page');
       for (let i = 0; i < 5; i++) {
         await repo.create(tenant, {
@@ -189,28 +214,39 @@ describeWithDocker('UserRepository (integration)')(
           name: `Page ${i}`,
         });
       }
+      const count = jest.spyOn(model, 'countDocuments');
 
-      const first = await repo.findPage(tenant, 2);
-      expect(first.data).toHaveLength(2);
-      expect(first.hasMore).toBe(true);
-      expect(first.nextCursor).toBeTruthy();
+      try {
+        const first = await repo.findPage(tenant, 2);
+        expect(first.data).toHaveLength(2);
+        expect(first.total).toBe(5);
+        expect(first.next).toMatchObject({ served: 2 });
 
-      const second = await repo.findPage(tenant, 2, first.nextCursor!);
-      expect(second.data).toHaveLength(2);
-      expect(second.hasMore).toBe(true);
+        // A row inserted after the first page must not shift the next ones.
+        await repo.create(tenant, { ...base, email: 'late@example.com' });
 
-      const third = await repo.findPage(tenant, 2, second.nextCursor!);
-      expect(third.data).toHaveLength(1);
-      expect(third.hasMore).toBe(false);
-      expect(third.nextCursor).toBeNull();
+        const second = await repo.findPage(tenant, 2, first.next!);
+        expect(second.data).toHaveLength(2);
+        expect(second.next).toMatchObject({ served: 4 });
 
-      // No document may appear on two pages, and all five must be seen once.
-      const seen = [...first.data, ...second.data, ...third.data].map((d) =>
-        d._id.toString(),
-      );
-      expect(new Set(seen).size).toBe(5);
+        count.mockClear();
+        const third = await repo.findPage(tenant, 2, second.next!);
+        expect(third.data).toHaveLength(1);
+        expect(third.next).toBeNull();
+        expect(third.total).toBe(5);
+        expect(count).not.toHaveBeenCalled();
 
-      // Cursor pages are tenant-scoped like every other read.
+        // No document may appear on two pages, all five are seen once, newest first.
+        const seen = [...first.data, ...second.data, ...third.data].map((d) =>
+          d._id.toString(),
+        );
+        expect(new Set(seen).size).toBe(5);
+        expect(seen).toEqual([...seen].sort().reverse());
+      } finally {
+        count.mockRestore();
+      }
+
+      // Keyset pages are tenant-scoped like every other read.
       expect(
         (await repo.findPage(toTenantId('tenant-other'), 10)).data,
       ).toHaveLength(0);

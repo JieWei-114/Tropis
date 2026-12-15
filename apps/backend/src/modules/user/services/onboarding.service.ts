@@ -46,35 +46,37 @@ export class OnboardingService {
   }
 
   /**
-   * Starts the follow-up when the engine is available. Fire-and-forget and
-   * tolerant of the engine being down: sign-up must never fail because of
-   * it, and a failed start is logged, not retried.
+   * Starts the user's follow-up. Idempotent: the workflow id is the user's,
+   * so a redelivered `created` event finds it already started. Awaited by
+   * the user projection as one of its sinks, so a start that fails (the
+   * engine unreachable) fails the event and it is retried; a disabled engine
+   * rejects with CapabilityDisabledError, which the projection does not
+   * count as a failure. Only ids go into the workflow: the activity reads
+   * the user's current email when it sends, so no address sits in the
+   * workflow history.
    */
-  start(
-    tenantId: TenantId,
-    user: { userId: string; email: string; name: string },
-  ): void {
-    if (!this.workflows.isAvailable()) return;
+  async start(tenantId: TenantId, userId: string): Promise<void> {
     const input: OnboardingInput = {
       tenantId,
-      userId: user.userId,
-      email: user.email,
-      name: user.name,
+      userId,
       delayMs: this.followUpDelayMs,
     };
-    this.workflows
-      .start(tenantId, ONBOARDING_WORKFLOW, [input], {
-        workflowId: `${ONBOARDING_ID_PREFIX}${user.userId}`,
+    const { alreadyStarted } = await this.workflows.start(
+      tenantId,
+      ONBOARDING_WORKFLOW,
+      [input],
+      {
+        workflowId: `${ONBOARDING_ID_PREFIX}${userId}`,
         executionTimeoutMs: this.followUpDelayMs + ONBOARDING_TIMEOUT_MARGIN_MS,
-      })
-      .catch((e: unknown) =>
-        this.logger.warn(
-          'onboarding-start-failed',
-          'Onboarding workflow start failed',
-          { 'user.id': user.userId },
-          e,
-        ),
-      );
+      },
+    );
+    this.logger.info(
+      alreadyStarted ? 'onboarding-already-started' : 'onboarding-started',
+      alreadyStarted
+        ? 'Onboarding follow-up was already started for this user'
+        : 'Onboarding follow-up started',
+      { tenantId, 'user.id': userId },
+    );
   }
 
   /** The tenant's onboarding counts and recent executions; empty while the engine is unavailable. */

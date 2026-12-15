@@ -46,11 +46,13 @@ spec:
                 - ALL
           ports:
             - containerPort: 4000 # Next.js standalone server (PORT=4000)
-          # Lets the endpoint removal reach the ingress before Next stops.
+          # Lets the endpoint removal reach the ingress before Next stops
+          # (ingress-nginx can take more than 5s to drop an endpoint); the
+          # default 30s grace covers it.
           lifecycle:
             preStop:
               exec:
-                command: ['sleep', '5']
+                command: ['sleep', '10']
           # Next writes ISR/fetch cache and temp files at runtime — mount
           # writable emptyDirs so the root filesystem can stay read-only.
           volumeMounts:
@@ -58,9 +60,13 @@ spec:
               mountPath: /app/apps/frontend/harbor/.next/cache
             - name: tmp
               mountPath: /tmp
+          # Readiness renders the home page, so a pod that cannot render
+          # leaves rotation. Liveness hits /api/livez, which renders nothing:
+          # a liveness probe through SSR would restart every pod at once when
+          # renders slow down under load.
           startupProbe:
             httpGet:
-              path: /
+              path: /api/livez
               port: 4000
             periodSeconds: 5
             failureThreshold: 24
@@ -69,17 +75,18 @@ spec:
               path: /
               port: 4000
             periodSeconds: 10
+            timeoutSeconds: 3
           livenessProbe:
             httpGet:
-              path: /
+              path: /api/livez
               port: 4000
             periodSeconds: 20
+          # No CPU limit, memory limited: see ../backend/deployment-public.yaml.
           resources:
             requests:
               cpu: '100m' # SSR needs more than static nginx (helm)
               memory: '128Mi'
             limits:
-              cpu: '500m'
               memory: '256Mi'
       volumes:
         - name: next-cache

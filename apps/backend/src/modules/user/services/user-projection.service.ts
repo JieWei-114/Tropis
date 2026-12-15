@@ -3,7 +3,10 @@ import { AppError } from '../../../common/errors';
 import type { TenantId } from '../../../common/keyspace';
 import { createLogger } from '../../../common/observability/logger';
 import { escapeHtml } from '../../../common/utils/escape-html';
-import { CapabilityDisabledError } from '../../../infrastructure/capability';
+import {
+  CapabilityDisabledError,
+  isInfraFailure,
+} from '../../../infrastructure/capability';
 import {
   CACHE,
   type CachePort,
@@ -72,42 +75,42 @@ export class UserProjectionService {
    * redelivers instead of acking an event with a sink missing. A sink whose
    * capability is switched off (CapabilityDisabledError) does not count as a
    * failure. A single failure replays every sink, so each is idempotent.
+   * The failure is SERVICE_UNAVAILABLE (retried without spending a
+   * redelivery) only when every failed sink failed because its dependency
+   * was unreachable; any other sink error is retried within the budget,
+   * then dead-lettered, so a sink bug cannot stall the subscription.
    */
   private async runSinks(label: string, sinks: Sink[]): Promise<void> {
     const results = await Promise.allSettled(sinks.map((t) => t.run));
     const failed = results
       .map((r, i) => ({ r, name: sinks[i].name }))
       .filter(
-        (x) =>
+        (x): x is { r: PromiseRejectedResult; name: string } =>
           x.r.status === 'rejected' &&
           !(x.r.reason instanceof CapabilityDisabledError),
-      )
-      .map(
-        (x) =>
-          `${x.name}: ${((x.r as PromiseRejectedResult).reason as Error)?.message ?? 'unknown'}`,
       );
-    if (failed.length) {
-      throw new AppError('SERVICE_UNAVAILABLE', {
-        detail: `${label}: ${failed.join('; ')}`,
-      });
+    if (!failed.length) return;
+    const detail = `${label}: ${failed
+      .map((x) => `${x.name}: ${(x.r.reason as Error)?.message ?? 'unknown'}`)
+      .join('; ')}`;
+    if (failed.every((x) => isInfraFailure(x.r.reason))) {
+      throw new AppError('SERVICE_UNAVAILABLE', { detail });
     }
+    throw new Error(detail, { cause: failed[0].r.reason });
   }
 
   private async onCreated(tenantId: TenantId, userId: string, u: UserDocument) {
     await this.runSinks('user created', [
       ...this.search.indexSinks(tenantId, userId, u),
       { name: 'welcome-email', run: this.welcome(tenantId, userId, u) },
+      // Idempotent by its workflow id; a failed start fails the event.
+      { name: 'onboarding', run: this.onboarding.start(tenantId, userId) },
     ]);
-    this.logger.debug(
+    this.logger.info(
       'user-created-applied',
-      'User created: indexed and welcomed',
-      { 'user.id': userId },
+      'User created: indexed, welcomed and onboarding started',
+      { tenantId, 'user.id': userId },
     );
-    this.onboarding.start(tenantId, {
-      userId,
-      email: u.email ?? '',
-      name: u.name || 'there',
-    });
   }
 
   /**
@@ -139,10 +142,10 @@ export class UserProjectionService {
       'user updated',
       this.search.indexSinks(tenantId, userId, u),
     );
-    this.logger.debug(
+    this.logger.info(
       'user-updated-applied',
       'User updated: cache cleared and re-indexed',
-      { 'user.id': userId },
+      { tenantId, 'user.id': userId },
     );
   }
 
@@ -152,7 +155,8 @@ export class UserProjectionService {
       'user deleted',
       this.search.removeSinks(tenantId, userId),
     );
-    this.logger.debug('user-deleted-applied', 'User deleted: purged', {
+    this.logger.info('user-deleted-applied', 'User deleted: purged', {
+      tenantId,
       'user.id': userId,
     });
   }

@@ -66,11 +66,13 @@ describeWithDocker('Messaging conformance (kafka)')(
     describeMessagingPort('kafka', {
       redelivery,
       deliveryTimeoutMs: 30_000,
+      handlerTimeoutMs: 3_000,
       make: () =>
         new KafkaMessagingAdapter({
           brokers,
           clientId: 'conformance',
           redelivery,
+          handlerTimeoutMs: 3_000,
         }),
     });
   },
@@ -120,7 +122,13 @@ describeWithDocker('Messaging conformance (pulsar)')(
     describeMessagingPort('pulsar', {
       redelivery,
       deliveryTimeoutMs: 20_000,
-      make: () => new PulsarMessagingAdapter(client, redelivery),
+      handlerTimeoutMs: 3_000,
+      make: () =>
+        new PulsarMessagingAdapter(client, {
+          namespace: 'public/default',
+          redelivery,
+          handlerTimeoutMs: 3_000,
+        }),
     });
   },
 );

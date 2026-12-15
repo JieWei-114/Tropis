@@ -66,28 +66,6 @@ export const USER_PROFILE_CACHE = defineKey({
 export const USER_PROFILE_CACHE_TTL_SECONDS = 300;
 
 /**
- * Idempotent create: forTenant(tenantId, requester, idempotencyKey), where
- * requester is `user:<id>` or `ip:<address>`. The dedup claim
- * marks the key as taken; the kv entry holds the response returned to
- * repeats of the request.
- */
-export const CREATE_REQUEST_DEDUP = defineKey({
-  capability: 'dedup',
-  module: 'user',
-  name: 'create-request',
-  version: 'v1',
-});
-
-export const CREATE_RESPONSE_KEY = defineKey({
-  capability: 'kv',
-  module: 'user',
-  name: 'create-response',
-  version: 'v1',
-});
-
-export const IDEMPOTENCY_TTL_SECONDS = 86_400; // 24 h
-
-/**
  * Consumer dedup per event id: global(eventId). The event id is the outbox
  * event id (envelope `id`), unique across tenants.
  */

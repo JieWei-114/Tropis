@@ -30,7 +30,7 @@ see [development.md](development.md).
 ├── load/                  k6 load scenarios (black-box, performance)
 ├── devtools/              Local CLI tools that poke the running stack
 │                          (@tropis/devtools — ws-listen, outbox-status, outbox-dead, sdk-repl)
-├── infra/                 docker-compose, k8s (base + overlays + local-kind), otel,
+├── infra/                 docker-compose, k8s (base + components + overlays), otel,
 │                          prometheus/grafana, vault, opa, temporal, clickhouse, postgres,
 │                          argocd, backup
 ├── docs/                  Foundation documentation
@@ -121,16 +121,18 @@ Product analytics events: `AnalyticsService` RPC (create, stats, recent,
 per-minute counts), written through the outbox, projected into OLAP by
 `AnalyticsProcessor` (or the Flink job), pushed live to the console.
 
-- **Owns:** Mongo collection `eventlogs`; outbox topic `analytics-events`
-  (type `analytics.event.recorded`); ClickHouse `logs.analytics_events` and
-  `logs.analytics_minutely_agg`; keys (capability:module:name)
+- **Owns:** Mongo collection `eventlogs` (indexes built by
+  `apps/backend/migrations-mongo/0004-event-log-indexes.ts`); outbox topic `analytics-events`
+  (type `analytics.event.recorded`); ClickHouse `logs.analytics_events_v2` and
+  `logs.analytics_minutely_v2_agg`; keys (capability:module:name)
   `cache:analytics:stats`, `dedup:analytics:event-seen`; subscription `analytics-processor-sub`;
   authorization resource `analytics`.
 - **Remove:** delete `apps/backend/src/features/analytics/`; delete
   `AnalyticsApiModule` from `roles/public/public.module.ts` and
   `AnalyticsWorkerModule` from `roles/worker/worker.module.ts`; delete
   `proto/analytics/` and run `make proto` (drops `src/gen/analytics` and the
-  SDK client); remove the analytics calls from `packages/sdk/src/api.ts`, and
+  SDK client); delete `migrations-mongo/0004-event-log-indexes.ts` (its
+  record in `schema_migrations` can stay); remove the analytics calls from `packages/sdk/src/api.ts`, and
   helm `features/analytics/`, `pages/AnalyticsPage.tsx` and its route; then
   the data: the Mongo
   collection, the ClickHouse tables (`infra/clickhouse/init-analytics.sql`)
@@ -149,8 +151,8 @@ signed `/api/v1/track/secure`), published directly to the broker, written to
 OLAP by `TrackingProcessor`; `TrackingService/GetInsights` reads it.
 
 - **Owns:** topic `tracking-events` (type `tracking.batch.received`);
-  ClickHouse `logs.user_behavior`; keys `dedup:tracking:event-seen`,
-  `dedup:tracking:event-written`; subscription `tracking-processor-sub`;
+  ClickHouse `logs.user_behavior_v2`; keys `dedup:tracking:event-written`,
+  `cache:tracking:insights`; subscription `tracking-processor-sub`;
   metric `tropis_tracking_duplicate_events_dropped_total`.
 - **Remove:** delete `apps/backend/src/features/tracking/`; delete
   `TrackingApiModule` from `roles/public/public.module.ts` and
@@ -241,20 +243,32 @@ services/rust/<name>/
 │                            # + the workspace manifests); builds only this crate (-p)
 ├── README.md
 ├── src/
-│   ├── main.rs              # Bootstrap ONLY: load config, init tracing, wire
-│   │                        # the server, serve. No logic — mirrors backend main.ts.
+│   ├── main.rs              # Bootstrap ONLY: telemetry, config, listeners,
+│   │                        # signals, shutdown order (drain, then flush
+│   │                        # telemetry last). No logic — mirrors backend main.ts.
 │   ├── lib.rs               # Module wiring + generated `pb` types; declares the
 │   │                        # layer visibility (see enforcement below).
 │   ├── config.rs            # Env parsing + validation into a typed struct.
-│   │                        # Fail fast with a clear message — mirrors the
+│   │                        # Fail fast with a message naming the key and its
+│   │                        # shape; no default for a secret — mirrors the
 │   │                        # backend's Joi env validation (src/config/).
+│   │                        # Hand-written `Debug`: secrets never print.
+│   ├── server.rs            # The tonic server (health, caller auth, hardening,
+│   │                        # message limit, keepalive, connection age) and the
+│   │                        # two-stage drain; shared by main.rs and the tests.
+│   ├── observability.rs     # JSON logs, OTel (W3C traceparent, OTLP when
+│   │                        # configured), RED metrics on the ops port.
 │   ├── error.rs             # Domain error enum + `From<DomainError> for tonic::Status`
-│   │                        # — ONE place maps domain errors → catalog code,
-│   │                        # status and ErrorInfo; mirrors the backend's
-│   │                        # exception filters.
+│   │                        # — ONE place maps errors → catalog code, status
+│   │                        # and ErrorInfo; mirrors the backend's exception
+│   │                        # filters.
 │   ├── grpc/                # Transport layer — mirrors backend controllers/:
 │   │   ├── mod.rs           # THIN. Decode request → call domain → encode
-│   │   └── <feature>.rs     # response. No business logic.
+│   │   ├── <feature>.rs     # response. No business logic.
+│   │   ├── auth.rs          # Caller identity (x-service-token), health exempt.
+│   │   └── hardening.rs     # Per-call layer: trace span, load shed +
+│   │                        # concurrency limit, timeout, panic → INTERNAL,
+│   │                        # RED metrics; health stays outside it.
 │   ├── domain/              # Business logic — mirrors backend services/:
 │   │   ├── mod.rs           # PURE where possible (no IO), fully unit-tested.
 │   │   └── <feature>.rs     # No tonic/prost types anywhere in here.
@@ -264,8 +278,10 @@ services/rust/<name>/
 │                            # abstraction. Keep the module (with a doc comment)
 │                            # even when empty, as signing does.
 └── tests/                   # Integration tests: spawn the real tonic server on
-    └── grpc_test.rs         # an ephemeral port, call it with a generated client
-                             # — mirrors apps/backend test/integration.
+    ├── grpc_test.rs         # an ephemeral port, call it with a generated client
+    │                        # — mirrors apps/backend test/integration.
+    └── shutdown_test.rs     # The SIGTERM test: health flips, in-flight calls
+                             # finish, the binary exits 0 within its budget.
 ```
 
 ### One-way rule — crate boundary by the compiler, direction by review
@@ -782,8 +798,10 @@ that runs them ([`src/roles/`](#srcroles--entry-points-and-role-roots)).
 
 `rpc/` holds the RPC server plumbing: `RpcModule.forRoot()` with `RpcServer`
 (Connect, gRPC and gRPC-Web per listener; `rpc-listener.ts` serves HTTP/1.1 +
-h2c on one port), `@RpcService`, `interceptors/` (metrics, correlation,
-errors, authentication, tenant, audit, authorization), `rpc-authz.service.ts`
+h2c on one port, with its transport limits), `@RpcService`, `interceptors/`
+(metrics, correlation, access log, errors, admission, service identity,
+authentication, rate limit, tenant, audit, authorization, validation),
+`rpc-access.ts` (who may call a method), `rpc-authz.service.ts`
 (the verified caller for handlers), `rpc-errors.ts`, `rpc-cors.ts`,
 `reflection.ts`, `standard-health.ts`.
 

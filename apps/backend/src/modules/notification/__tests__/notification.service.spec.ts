@@ -11,18 +11,31 @@ import {
   JOB_SEND_NOTIFICATION,
   QUEUE_NOTIFICATION,
 } from '../constants/notification.constants';
+import { NotificationLedgerRepository } from '../repositories/notification-ledger.repository';
 
 describe('NotificationService', () => {
   let service: NotificationService;
   let realtime: jest.Mocked<Pick<RealtimePort, 'publishToUser'>>;
   let mail: { send: jest.Mock };
   let jobs: { enqueue: jest.Mock };
+  let sent: Set<string>;
+  let ledger: { wasSent: jest.Mock; recordSent: jest.Mock };
 
   beforeEach(async () => {
     mail = { send: jest.fn().mockResolvedValue(undefined) };
     jobs = { enqueue: jest.fn().mockResolvedValue({ id: 'j' }) };
 
     realtime = { publishToUser: jest.fn().mockResolvedValue(undefined) };
+    sent = new Set();
+    ledger = {
+      wasSent: jest.fn((t: string, k: string) =>
+        Promise.resolve(sent.has(`${t}:${k}`)),
+      ),
+      recordSent: jest.fn((t: string, k: string) => {
+        sent.add(`${t}:${k}`);
+        return Promise.resolve();
+      }),
+    };
 
     const module = await Test.createTestingModule({
       providers: [
@@ -30,6 +43,7 @@ describe('NotificationService', () => {
         { provide: JOBS, useValue: jobs },
         { provide: REALTIME, useValue: realtime },
         { provide: MAIL, useValue: mail },
+        { provide: NotificationLedgerRepository, useValue: ledger },
       ],
     }).compile();
 
@@ -101,8 +115,42 @@ describe('NotificationService', () => {
     expect(jobs.enqueue).toHaveBeenCalledWith(
       QUEUE_NOTIFICATION,
       JOB_SEND_NOTIFICATION,
-      job,
+      { ...job, dedupKey: 'welcome-u1' },
       { jobId: 'welcome-u1' },
     );
+    await service.enqueue(job);
+    expect(jobs.enqueue).toHaveBeenLastCalledWith(
+      QUEUE_NOTIFICATION,
+      JOB_SEND_NOTIFICATION,
+      job,
+      { jobId: undefined },
+    );
+  });
+
+  // Reproduces #27: the welcome email's job id stopped a second send only
+  // while BullMQ still held the completed job (the last 100); a replay after
+  // that sent it again.
+  it('sends under a dedup key once, whatever replays the job', async () => {
+    const acme = toTenantId('acme');
+    const send = jest.fn().mockResolvedValue(undefined);
+    await expect(service.sendOnce(acme, 'welcome-u1', send)).resolves.toBe(
+      'sent',
+    );
+    await expect(service.sendOnce(acme, 'welcome-u1', send)).resolves.toBe(
+      'already-sent',
+    );
+    expect(send).toHaveBeenCalledTimes(1);
+    await service.sendOnce(toTenantId('globex'), 'welcome-u1', send);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not record a send that failed, so the retry sends', async () => {
+    const acme = toTenantId('acme');
+    const send = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('smtp down'))
+      .mockResolvedValue(undefined);
+    await expect(service.sendOnce(acme, 'k', send)).rejects.toThrow();
+    await expect(service.sendOnce(acme, 'k', send)).resolves.toBe('sent');
   });
 });

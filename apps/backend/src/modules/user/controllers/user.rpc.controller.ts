@@ -1,9 +1,10 @@
 import type { MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import type { HandlerContext, ServiceImpl } from '@connectrpc/connect';
-import { decodeOffsetPageToken, encodeOffsetPageToken } from '@tropis/shared';
+import { decodePageToken, encodeKeysetPageToken } from '@tropis/shared';
 import { Audited } from '../../../common/audit/audited.decorator';
 import { Authorize } from '../../../common/authz/authorize.decorator';
+import { Public } from '../../../common/decorators/public.decorator';
 import { AppError } from '../../../common/errors';
 import { USER_RESOURCE } from '../constants/user.constants';
 import { UserSearchService } from '../services/user-search.service';
@@ -114,6 +115,7 @@ export class UserRpcController implements ServiceImpl<typeof UserServiceDesc> {
    * With a token whose roles hold `user:create`, creates the user in the
    * caller's tenant; otherwise it is self sign-up in the X-Tenant-ID tenant.
    */
+  @Public() // self sign-up; its own per-IP and per-tenant limits apply
   @Audited('user.create')
   @RpcValidate(CreateUserRpcDto)
   async create(
@@ -146,27 +148,40 @@ export class UserRpcController implements ServiceImpl<typeof UserServiceDesc> {
       20,
       100,
     );
-    const offset = decodeOffsetPageToken(req.pageToken);
-    if (offset === undefined) {
+    if (!aip) {
+      const result = await this.userService.findAll(req.page || 1, limit);
+      return offsetPageResponse(
+        result.data,
+        result.total,
+        (result.page - 1) * result.limit,
+        limit,
+      );
+    }
+    const token = decodePageToken(req.pageToken);
+    if (!token) {
       throw AppError.validation([
         { field: 'page_token', description: 'page_token is not valid' },
       ]);
     }
-    const result = await this.userService.findAll(
-      aip ? Math.floor(offset / limit) + 1 : req.page || 1,
-      limit,
-    );
+    // Keyset pages behind the opaque token: a deep page costs what the first
+    // does, and changing page_size between calls neither repeats nor skips
+    // rows. An offset token a client still holds from before keyset paging
+    // is served at its exact offset once; the token it gets back is a
+    // keyset one.
+    if ('offset' in token && token.offset > 0) {
+      const page = await this.userService.findAll(1, limit, token.offset);
+      return offsetPageResponse(page.data, page.total, token.offset, limit);
+    }
+    const position = 'keyset' in token ? token.keyset : undefined;
+    const page = await this.userService.findPage(limit, position);
     return {
-      users: result.data.map(toRpcUser),
-      total: result.total,
-      page: result.page,
-      limit: result.limit,
-      totalPages: result.totalPages,
-      totalSize: result.total,
-      nextPageToken:
-        result.page < result.totalPages
-          ? encodeOffsetPageToken(result.page * result.limit)
-          : '',
+      users: page.data.map(toRpcUser),
+      total: page.total,
+      page: Math.floor((position?.served ?? 0) / limit) + 1,
+      limit,
+      totalPages: Math.ceil(page.total / limit),
+      totalSize: page.total,
+      nextPageToken: page.next ? encodeKeysetPageToken(page.next) : '',
     };
   }
 
@@ -280,6 +295,32 @@ export class UserRpcController implements ServiceImpl<typeof UserServiceDesc> {
 }
 
 /** A single unpaginated page, as Search and FindSimilar return. */
+/**
+ * The response to an offset page (`page`/`limit`, or an offset token held
+ * from before keyset paging) that starts `offset` rows in; its next page
+ * token is a keyset one.
+ */
+function offsetPageResponse(
+  users: IUserResponse[],
+  total: number,
+  offset: number,
+  limit: number,
+): UsersResponse {
+  const served = offset + users.length;
+  return {
+    users: users.map(toRpcUser),
+    total,
+    page: Math.floor(offset / limit) + 1,
+    limit,
+    totalPages: Math.ceil(total / limit),
+    totalSize: total,
+    nextPageToken:
+      users.length && served < total
+        ? encodeKeysetPageToken({ after: users[users.length - 1].id, served })
+        : '',
+  };
+}
+
 function flatPage(users: IUserResponse[]): UsersResponse {
   return {
     users: users.map(toRpcUser),

@@ -1,7 +1,6 @@
 import { ICommand, CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { Inject } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
-import { randomUUID } from 'crypto';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   DOCUMENTS,
@@ -11,9 +10,6 @@ import { UserRepository } from '../repositories/user.repository';
 import { UserTransformer } from '../transformers/user.transformer';
 import { IUserResponse } from '../interfaces/user.interface';
 import {
-  CREATE_REQUEST_DEDUP,
-  CREATE_RESPONSE_KEY,
-  IDEMPOTENCY_TTL_SECONDS,
   PASSWORD_MIN_LENGTH,
   USER_ERROR_CODES,
   USER_EVENTS,
@@ -23,11 +19,7 @@ import { UserCreatedEvent } from '../events/user.events';
 import { UserEventStoreService } from '../event-store/user-event-store.service';
 import { AppError } from '../../../common/errors';
 import { OutboxService } from '../../../infrastructure/outbox/outbox.service';
-import {
-  DEDUP,
-  type DedupPort,
-} from '../../../infrastructure/dedup/dedup.port';
-import { KV, type KvPort } from '../../../infrastructure/kv/kv.port';
+import { createLogger } from '../../../common/observability/logger';
 import { TenantContext } from '../../../common/tenant/tenant.context';
 import type { TenantId } from '../../../common/keyspace';
 
@@ -50,7 +42,7 @@ export class CreateUserCommand implements ICommand {
     /**
      * Who asks: `user:<id>` for an authenticated caller, `ip:<address>` for
      * an anonymous one. Idempotency keys are scoped to it, so one caller can
-     * never receive another's stored response.
+     * never receive another's user.
      */
     public readonly requester = 'anonymous',
   ) {}
@@ -67,50 +59,55 @@ export class CreateUserHandler implements ICommandHandler<
     private readonly outboxService: OutboxService,
     private readonly eventEmitter: EventEmitter2,
     @Inject(DOCUMENTS) private readonly documents: DocumentsPort,
-    @Inject(DEDUP) private readonly dedup: DedupPort,
-    @Inject(KV) private readonly kv: KvPort,
     private readonly tenantCtx: TenantContext,
   ) {}
 
+  private readonly logger = createLogger('user');
+
+  /**
+   * Idempotency lives with the data: the key and its requester are stored on
+   * the user in the create's transaction, under a unique index. A repeat of
+   * a request that succeeded gets that user back (as it is now); a request
+   * and its retry racing each other both end with the one user, the loser
+   * through its E11000. Nothing depends on a cache write after the commit.
+   */
   async execute(cmd: CreateUserCommand): Promise<IUserResponse> {
     // Resolved once: the uniqueness pre-check, the insert and the idempotency
     // key must all agree on the tenant.
     const tenant = this.tenantCtx.tenant;
-    // Idempotency: the first request with a key claims it; a repeat returns
-    // the stored response. A repeat that arrives before the first stored its
-    // response (or after it failed) runs normally, and the email uniqueness
-    // check decides.
-    let claimed = false;
-    const owner = randomUUID();
-    const scope = cmd.requester;
-    if (cmd.idempotencyKey) {
-      claimed = await this.dedup.claim(
-        CREATE_REQUEST_DEDUP.forTenant(tenant, scope, cmd.idempotencyKey),
-        IDEMPOTENCY_TTL_SECONDS,
-        owner,
-      );
-      if (!claimed) {
-        const stored = await this.kv.get<IUserResponse>(
-          CREATE_RESPONSE_KEY.forTenant(tenant, scope, cmd.idempotencyKey),
-        );
-        if (stored) return stored;
-      }
-    }
-
+    const repeat = await this.priorCreate(cmd, tenant);
+    if (repeat) return repeat;
     try {
       return await this.createUser(cmd, tenant);
     } catch (err) {
-      // Free the key so a retry of a failed request is not treated as a repeat.
-      if (claimed && cmd.idempotencyKey) {
-        await this.dedup
-          .release(
-            CREATE_REQUEST_DEDUP.forTenant(tenant, scope, cmd.idempotencyKey),
-            owner,
-          )
-          .catch(() => undefined);
-      }
+      // Lost the race to the same request's other attempt: answer with
+      // what that attempt created.
+      const raced = isDuplicateKey(err)
+        ? await this.priorCreate(cmd, tenant)
+        : undefined;
+      if (raced) return raced;
       throw err;
     }
+  }
+
+  /** The user an earlier attempt of this request created, if any. */
+  private async priorCreate(
+    cmd: CreateUserCommand,
+    tenantId: TenantId,
+  ): Promise<IUserResponse | undefined> {
+    if (!cmd.idempotencyKey) return undefined;
+    const user = await this.userRepo.findByIdempotencyKey(
+      tenantId,
+      cmd.requester,
+      cmd.idempotencyKey,
+    );
+    if (!user) return undefined;
+    this.logger.info(
+      'create-repeated',
+      'Repeated create request answered with the user it created',
+      { tenantId, 'user.id': user._id.toString() },
+    );
+    return UserTransformer.toResponse(user);
   }
 
   private async createUser(
@@ -155,6 +152,12 @@ export class CreateUserHandler implements ICommandHandler<
             passwordHash,
             age: cmd.age,
             ...cmd.identity,
+            ...(cmd.idempotencyKey
+              ? {
+                  idempotencyKey: cmd.idempotencyKey,
+                  idempotencyRequester: cmd.requester,
+                }
+              : {}),
           },
           tx,
         );
@@ -192,7 +195,7 @@ export class CreateUserHandler implements ICommandHandler<
       // The pre-check above is not atomic: two concurrent creates with the same
       // email both pass it and one loses the unique-index race. Report the
       // intended conflict instead of leaking a raw driver error as a 500.
-      if ((err as { code?: number }).code === 11000) {
+      if (isDuplicateKey(err)) {
         throw new AppError(USER_ERROR_CODES.ALREADY_EXISTS, { cause: err });
       }
       throw err;
@@ -204,23 +207,17 @@ export class CreateUserHandler implements ICommandHandler<
       new UserCreatedEvent(tenantId, userId, user!.name, user!.email),
     );
 
-    const response = UserTransformer.toResponse(user!);
-
-    if (cmd.idempotencyKey) {
-      // Fire-and-forget — a store failure must not fail the request
-      this.kv
-        .set(
-          CREATE_RESPONSE_KEY.forTenant(
-            tenantId,
-            cmd.requester,
-            cmd.idempotencyKey,
-          ),
-          response,
-          { ttlSeconds: IDEMPOTENCY_TTL_SECONDS },
-        )
-        .catch(() => {});
-    }
-
-    return response;
+    return UserTransformer.toResponse(user!);
   }
+}
+
+/**
+ * A conflict another attempt of the same request may have caused: the
+ * email pre-check finding its user, or a unique-index violation.
+ */
+function isDuplicateKey(err: unknown): boolean {
+  if ((err as { code?: unknown }).code === 11000) return true;
+  return (
+    err instanceof AppError && err.code === USER_ERROR_CODES.ALREADY_EXISTS
+  );
 }

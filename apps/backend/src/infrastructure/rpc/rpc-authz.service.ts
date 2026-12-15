@@ -1,5 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { createContextKey, type HandlerContext } from '@connectrpc/connect';
+import {
+  createContextKey,
+  type ContextValues,
+  type HandlerContext,
+} from '@connectrpc/connect';
 import { AppError } from '../../common/errors';
 import type { TenantId } from '../../common/keyspace';
 import {
@@ -39,18 +43,31 @@ export function bearerToken(headers: Headers): string | undefined {
   return bearerFromHeader(headers.get('authorization'));
 }
 
+/** The TCP peer of the call, set per request by the RpcServer's adapter. */
+export const RPC_PEER_ADDRESS = createContextKey<string | undefined>(
+  undefined,
+  { description: 'Remote address of the RPC connection' },
+);
+
 /**
- * Client address for lockout and sign-up counters, with the HTTP surface's
- * `trust proxy 1` semantics: the right-most X-Forwarded-For hop, the one the
- * single trusted proxy appended. Hops to its left are whatever the client
- * sent, so they are never used. Without the header, 'unknown'.
+ * Client address for rate limits, lockout and sign-up counters, with the
+ * HTTP surface's `trust proxy 1` semantics: the right-most X-Forwarded-For
+ * hop, the one the single trusted proxy appended. Hops to its left are
+ * whatever the client sent, so they are never used. Without the header, the
+ * connection's own peer address (a caller reaching the pod directly), and
+ * 'unknown' only when neither exists.
  */
-export function rpcClientAddress(ctx: HandlerContext): string {
-  const hops = (ctx.requestHeader.get('x-forwarded-for') ?? '')
+export function clientAddress(headers: Headers, values: ContextValues): string {
+  const hops = (headers.get('x-forwarded-for') ?? '')
     .split(',')
     .map((hop) => hop.trim())
     .filter(Boolean);
-  return hops[hops.length - 1] ?? 'unknown';
+  return hops[hops.length - 1] ?? values.get(RPC_PEER_ADDRESS) ?? 'unknown';
+}
+
+/** clientAddress() of a handler's call. */
+export function rpcClientAddress(ctx: HandlerContext): string {
+  return clientAddress(ctx.requestHeader, ctx.values);
 }
 
 /** The caller the credentials name, or the reason there is none. */

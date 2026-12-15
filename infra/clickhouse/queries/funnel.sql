@@ -1,11 +1,11 @@
 -- Funnel: page.view → nav.click → user.login  (windowFunnel, 30-min window)
--- Table: logs.user_behavior (see ../init-tracking.sql)
+-- Table: logs.user_behavior_v2 (see ../init-tracking.sql)
 -- Event names come from packages/shared TRACKING_EVENTS (docs/tracking-plan.md).
 --
 -- windowFunnel returns, per user, the deepest consecutive step reached
 -- within the window. We funnel on anonymous_id so pre-login steps count.
 
--- TENANT SCOPE: set this to the tenant you are analysing. logs.user_behavior
+-- TENANT SCOPE: set this to the tenant you are analysing. logs.user_behavior_v2
 -- is multi-tenant and tenant_id is its leading key column, so leaving the
 -- filter out aggregates every tenant together (and reads the whole table).
 SET param_tenant_id = 'acme';
@@ -24,7 +24,7 @@ FROM
             event_name = 'nav.click',
             event_name = 'user.login'
         ) AS level
-    FROM logs.user_behavior
+    FROM logs.user_behavior_v2 FINAL
     WHERE tenant_id = {tenant_id:String}
       AND timestamp >= now() - INTERVAL 30 DAY
     GROUP BY anonymous_id

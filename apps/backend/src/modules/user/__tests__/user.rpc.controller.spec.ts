@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { decodePageToken, encodeOffsetPageToken } from '@tropis/shared';
 import { create } from '@bufbuild/protobuf';
 import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type HandlerContext } from '@connectrpc/connect';
@@ -77,7 +78,13 @@ const rpcCode = async (promise: Promise<unknown>): Promise<Code> => {
 
 type UserRpcServices = Pick<
   UserService,
-  'create' | 'signUp' | 'findAll' | 'findById' | 'update' | 'delete'
+  | 'create'
+  | 'signUp'
+  | 'findAll'
+  | 'findPage'
+  | 'findById'
+  | 'update'
+  | 'delete'
 > &
   Pick<UserSearchService, 'search' | 'findSimilar'>;
 
@@ -96,6 +103,7 @@ describe('UserRpcController', () => {
       create: jest.fn(),
       signUp: jest.fn(),
       findAll: jest.fn(),
+      findPage: jest.fn(),
       findById: jest.fn(),
       update: jest.fn(),
       delete: jest.fn(),
@@ -562,34 +570,51 @@ describe('UserRpcController', () => {
   // ── AIP-158 pagination ───────────────────────────────────────────────────
 
   describe('page_size and page_token', () => {
-    const page = (p: number, totalPages: number, total = 0) => ({
-      data: [mockUser()],
+    const page = (p: number, totalPages: number, total = 0, rows = 2) => ({
+      data: Array.from({ length: rows }, () => mockUser()),
       total,
       page: p,
       limit: 2,
       totalPages,
     });
 
-    it('serves the first page and a token for the next one', async () => {
-      userService.findAll.mockResolvedValue(page(1, 3, 5));
+    const keyset = (
+      ids: string[],
+      total: number,
+      next: { after: string; served: number } | null = null,
+    ) => ({
+      data: ids.map((id) => mockUser({ id })),
+      total,
+      next,
+    });
+
+    it('serves the first page by keyset and a token for the next one', async () => {
+      userService.findPage.mockResolvedValue(
+        keyset(['u5', 'u4'], 5, { after: 'u4', served: 2 }),
+      );
 
       const res = await controller.findAll(
         create(FindAllRequestSchema, { pageSize: 2 }),
         ctx(validToken),
       );
 
-      expect(userService.findAll).toHaveBeenCalledWith(1, 2);
+      expect(userService.findPage).toHaveBeenCalledWith(2, undefined);
+      expect(userService.findAll).not.toHaveBeenCalled();
       expect(res.totalSize).toBe(5);
-      expect(res.nextPageToken).not.toBe('');
+      expect(decodePageToken(res.nextPageToken ?? '')).toEqual({
+        keyset: { after: 'u4', served: 2 },
+      });
     });
 
     it('follows the token to the next page and ends with an empty token', async () => {
-      userService.findAll.mockResolvedValueOnce(page(1, 2, 3));
+      userService.findPage.mockResolvedValueOnce(
+        keyset(['u3', 'u2'], 3, { after: 'u2', served: 2 }),
+      );
       const first = await controller.findAll(
         create(FindAllRequestSchema, { pageSize: 2 }),
         ctx(validToken),
       );
-      userService.findAll.mockResolvedValueOnce(page(2, 2, 3));
+      userService.findPage.mockResolvedValueOnce(keyset(['u1'], 3));
 
       const second = await controller.findAll(
         create(FindAllRequestSchema, {
@@ -601,8 +626,59 @@ describe('UserRpcController', () => {
         ctx(validToken),
       );
 
-      expect(userService.findAll).toHaveBeenLastCalledWith(2, 2);
+      expect(userService.findPage).toHaveBeenLastCalledWith(2, {
+        after: 'u2',
+        served: 2,
+      });
       expect(second.nextPageToken).toBe('');
+    });
+
+    // The token's offset used to be turned into a page number of the new
+    // size, so changing page_size repeated rows; a keyset token carries the
+    // last row itself, whatever the next page's size.
+    it('continues after the last row when page_size changes between calls', async () => {
+      userService.findPage.mockResolvedValueOnce(
+        keyset(['u9', 'u8', 'u7'], 10, { after: 'u7', served: 3 }),
+      );
+      const first = await controller.findAll(
+        create(FindAllRequestSchema, { pageSize: 3 }),
+        ctx(validToken),
+      );
+      userService.findPage.mockResolvedValueOnce(keyset([], 10));
+      await controller.findAll(
+        create(FindAllRequestSchema, {
+          pageSize: 5,
+          pageToken: first.nextPageToken,
+        }),
+        ctx(validToken),
+      );
+      expect(userService.findPage).toHaveBeenLastCalledWith(5, {
+        after: 'u7',
+        served: 3,
+      });
+    });
+
+    it('serves an offset token from before keyset paging at its offset, then hands out a keyset token', async () => {
+      userService.findAll.mockResolvedValueOnce({
+        data: [mockUser({ id: 'u6' }), mockUser({ id: 'u5' })],
+        total: 9,
+        page: 1,
+        limit: 2,
+        totalPages: 5,
+      });
+
+      const res = await controller.findAll(
+        create(FindAllRequestSchema, {
+          pageSize: 2,
+          pageToken: encodeOffsetPageToken(4),
+        }),
+        ctx(validToken),
+      );
+
+      expect(userService.findAll).toHaveBeenCalledWith(1, 2, 4);
+      expect(decodePageToken(res.nextPageToken ?? '')).toEqual({
+        keyset: { after: 'u5', served: 6 },
+      });
     });
 
     it('rejects a page token it did not issue', async () => {

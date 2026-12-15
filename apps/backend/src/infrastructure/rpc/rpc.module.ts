@@ -2,6 +2,7 @@ import { DynamicModule, Module } from '@nestjs/common';
 import { DiscoveryModule } from '@nestjs/core';
 import { AuditModule } from '../../common/audit/audit.module';
 import { AuthzModule } from '../../common/authz/authz.module';
+import { RateLimitModule } from '../ratelimit/ratelimit.module';
 import { RpcAuthzService } from './rpc-authz.service';
 import { RpcServer } from './rpc-server.service';
 
@@ -19,7 +20,12 @@ export class RpcModule {
   static forRoot(): DynamicModule {
     return (RpcModule.root ??= {
       module: RpcModule,
-      imports: [DiscoveryModule, AuditModule, AuthzModule],
+      imports: [
+        DiscoveryModule,
+        AuditModule,
+        AuthzModule,
+        RateLimitModule.forRoot(),
+      ],
       providers: [RpcAuthzService, RpcServer],
       exports: [RpcAuthzService, RpcServer],
     });

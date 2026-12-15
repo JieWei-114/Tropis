@@ -9,7 +9,7 @@ Pipeline recap (details in [tech-decisions.md → Tracking](tech-decisions.md#tr
 SDK tracker (`packages/sdk/src/tracking`) → `POST /api/v1/track` → event bus
 topic `tracking-events` (messaging port) →
 `features/tracking/processors/tracking.processor.ts` (worker role) →
-ClickHouse `logs.user_behavior` (schema: `infra/clickhouse/init-tracking.sql`).
+ClickHouse `logs.user_behavior_v2` (schema: `infra/clickhouse/init-tracking.sql`).
 Analysis: `infra/clickhouse/queries/` (see its `README.md`),
 CH-UI (:8124) or Metabase (:3200), both in the `tools` Docker Compose profile.
 
@@ -71,7 +71,9 @@ string in ClickHouse — query with `JSONExtractString(props, 'key')`.
 
 The tracker batches events (flush at 10 events, every 5 s, and on
 `visibilitychange:hidden` / `pagehide` via `navigator.sendBeacon`); the ingest
-endpoint accepts at most 100 events per batch and answers `202` immediately.
+endpoint accepts at most 100 events per batch and answers `202` once the batch
+is published, `503` when it could not be (the batch can be retried: events are
+deduplicated by `eventId`).
 
 ## Event registry
 
@@ -123,4 +125,4 @@ splits users:
 2. Add a row to the registry table above (name / when fired / props / owner).
 3. Only then emit it: `tracker.track(TRACKING_EVENTS.MY_EVENT.name, props)`.
 4. No backend change needed — ingest is schema-agnostic (`event_name` is a
-   `LowCardinality(String)` in `logs.user_behavior`).
+   `LowCardinality(String)` in `logs.user_behavior_v2`).

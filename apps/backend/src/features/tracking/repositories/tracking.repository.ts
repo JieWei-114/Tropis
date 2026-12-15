@@ -1,5 +1,7 @@
 import { Injectable, Inject } from '@nestjs/common';
 import type { TenantId } from '../../../common/keyspace';
+import { AppError } from '../../../common/errors/app-error';
+import { CapabilityDisabledError } from '../../../infrastructure/capability';
 import { createLogger } from '../../../common/observability/logger';
 import {
   OLAP,
@@ -10,6 +12,7 @@ import {
   TRACKING_TABLE,
   TRACKING_TOP_PAGES_LIMIT,
   TRACKING_RECENT_LIMIT,
+  TRACKING_RECENT_FIRST_DAYS,
 } from '../constants/tracking.constants';
 import {
   ITrackingRow,
@@ -21,9 +24,9 @@ import {
 } from '../interfaces/tracking.interface';
 
 /**
- * The only layer touching the OLAP store for the tracking module.
- * All queries are best-effort: the store may not run locally, so failures
- * are logged and degraded to empty results (tracking is lossy-tolerant).
+ * The only layer touching the OLAP store for the tracking module. A failed
+ * read throws SERVICE_UNAVAILABLE (logged): an empty result would be shown,
+ * and cached, as real zero traffic.
  */
 @Injectable()
 export class TrackingRepository {
@@ -50,7 +53,7 @@ export class TrackingRepository {
   async getTopPages(days: number, tenantId: TenantId): Promise<IPageCount[]> {
     return this.query<IPageCount>(
       `SELECT page, count() AS count
-       FROM ${TRACKING_TABLE}
+       FROM ${TRACKING_TABLE} FINAL
        -- 'page.view' = TRACKING_EVENTS.PAGE_VIEW in @tropis/shared (docs/tracking-plan.md)
        WHERE tenant_id = {tenant_id:String}
          AND event_name = 'page.view'
@@ -73,7 +76,7 @@ export class TrackingRepository {
   ): Promise<IEventCount[]> {
     return this.query<IEventCount>(
       `SELECT event_name AS eventName, count() AS count
-       FROM ${TRACKING_TABLE}
+       FROM ${TRACKING_TABLE} FINAL
        WHERE tenant_id = {tenant_id:String}
          AND timestamp >= now() - INTERVAL {days:Int32} DAY
        GROUP BY event_name
@@ -93,7 +96,7 @@ export class TrackingRepository {
   ): Promise<IDailyUnique[]> {
     return this.query<IDailyUnique>(
       `SELECT toDate(timestamp) AS day, uniq(anonymous_id) AS uniques
-       FROM ${TRACKING_TABLE}
+       FROM ${TRACKING_TABLE} FINAL
        WHERE tenant_id = {tenant_id:String}
          AND timestamp >= now() - INTERVAL {days:Int32} DAY
        GROUP BY day
@@ -107,7 +110,31 @@ export class TrackingRepository {
     );
   }
 
-  async getRecent(tenantId: TenantId): Promise<IRecentTrackingEvent[]> {
+  /**
+   * The newest events, within the last TRACKING_RECENT_FIRST_DAYS, widened
+   * to the insights window only when that day holds none. The sort key is
+   * (tenant_id, event_name, timestamp), so an unbounded "newest first"
+   * would read every row the tenant ever wrote. The epoch-ms column is
+   * aliased `timestampMs`, not `timestamp`: ClickHouse resolves an alias
+   * in WHERE, and a `timestamp` alias turned the time bound into a
+   * comparison of milliseconds with a date that every row passes.
+   */
+  async getRecent(
+    days: number,
+    tenantId: TenantId,
+  ): Promise<IRecentTrackingEvent[]> {
+    const first = await this.recentWithin(
+      Math.min(days, TRACKING_RECENT_FIRST_DAYS),
+      tenantId,
+    );
+    if (first.length || days <= TRACKING_RECENT_FIRST_DAYS) return first;
+    return this.recentWithin(days, tenantId);
+  }
+
+  private recentWithin(
+    days: number,
+    tenantId: TenantId,
+  ): Promise<IRecentTrackingEvent[]> {
     return this.query<IRecentTrackingEvent>(
       `SELECT
          toString(event_id)            AS eventId,
@@ -117,13 +144,14 @@ export class TrackingRepository {
          session_id                    AS sessionId,
          page,
          props,
-         toUnixTimestamp64Milli(timestamp) AS timestamp
-       FROM ${TRACKING_TABLE}
+         toUnixTimestamp64Milli(timestamp) AS timestampMs
+       FROM ${TRACKING_TABLE} FINAL
        WHERE tenant_id = {tenant_id:String}
+         AND timestamp >= now() - INTERVAL {days:Int32} DAY
        ORDER BY timestamp DESC
        LIMIT ${TRACKING_RECENT_LIMIT}`,
       tenantId,
-      {},
+      { days },
       (r: {
         eventId: string;
         eventName: string;
@@ -132,17 +160,31 @@ export class TrackingRepository {
         sessionId: string;
         page: string;
         props: string;
-        timestamp: string;
-      }) => ({ ...r, timestamp: Number(r.timestamp) }),
+        timestampMs: string;
+      }) => ({
+        eventId: r.eventId,
+        eventName: r.eventName,
+        anonymousId: r.anonymousId,
+        userId: r.userId,
+        sessionId: r.sessionId,
+        page: r.page,
+        props: r.props,
+        timestamp: Number(r.timestampMs),
+      }),
     );
   }
 
   // Conversion funnel via ClickHouse windowFunnel: how many anonymous users
   // reached each step (page.view → nav.click → user.login) within a 30-min
-  // window. See infra/clickhouse/queries/funnel.sql.
+  // window. See infra/clickhouse/queries/funnel.sql. One scan: the three
+  // step counts come from one SELECT (a CTE referenced three times would be
+  // inlined and scanned three times) and are unpivoted here.
   async getFunnel(days: number, tenantId: TenantId): Promise<IFunnelStep[]> {
-    return this.query<IFunnelStep>(
-      `WITH f AS (
+    const rows = await this.query(
+      `SELECT countIf(level >= 1) AS s1,
+              countIf(level >= 2) AS s2,
+              countIf(level >= 3) AS s3
+       FROM (
          SELECT anonymous_id,
                 windowFunnel(1800)(
                   toDateTime(timestamp),
@@ -150,24 +192,21 @@ export class TrackingRepository {
                   event_name = 'nav.click',
                   event_name = 'user.login'
                 ) AS level
-         FROM ${TRACKING_TABLE}
+         FROM ${TRACKING_TABLE} FINAL
          WHERE tenant_id = {tenant_id:String}
            AND timestamp >= now() - INTERVAL {days:Int32} DAY
          GROUP BY anonymous_id
-       )
-       SELECT ord, step, users FROM (
-         SELECT 1 AS ord, 'page.view'  AS step, toString(countIf(level >= 1)) AS users FROM f
-         UNION ALL SELECT 2, 'nav.click',  toString(countIf(level >= 2)) FROM f
-         UNION ALL SELECT 3, 'user.login', toString(countIf(level >= 3)) FROM f
-       )
-       ORDER BY ord`,
+       )`,
       tenantId,
       { days },
-      (r: { step: string; users: string }) => ({
-        step: r.step,
-        users: Number(r.users),
-      }),
+      (r: { s1: string; s2: string; s3: string }) => r,
     );
+    const counts = rows[0] ?? { s1: '0', s2: '0', s3: '0' };
+    return [
+      { step: 'page.view', users: Number(counts.s1) },
+      { step: 'nav.click', users: Number(counts.s2) },
+      { step: 'user.login', users: Number(counts.s3) },
+    ];
   }
 
   private async query<T>(
@@ -180,13 +219,17 @@ export class TrackingRepository {
       const rows = await this.olap.query(tenantId, query, params);
       return rows.map((row) => map(row as never));
     } catch (err) {
+      if (err instanceof CapabilityDisabledError) throw err;
       this.logger.warn(
         'query-failed',
-        'Tracking query failed; returning an empty result',
-        {},
+        'Tracking query failed; answering UNAVAILABLE',
+        { tenantId },
         err,
       );
-      return [];
+      throw new AppError('SERVICE_UNAVAILABLE', {
+        detail: 'Tracking insights are unavailable',
+        cause: err,
+      });
     }
   }
 }

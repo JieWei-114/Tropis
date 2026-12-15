@@ -6,9 +6,7 @@ import {
 import { Injectable, ExecutionContext } from '@nestjs/common';
 import type { Response } from 'express';
 import { AppError } from '../errors/app-error';
-
-const THROTTLER_LIMIT = 'THROTTLER:LIMIT';
-const DEFAULT_THROTTLER = 'default';
+import { DEFAULT_THROTTLER, selectsThrottler } from './throttle-limits';
 
 /**
  * Reads the real IP from X-Forwarded-For when running behind a reverse proxy.
@@ -21,9 +19,8 @@ const DEFAULT_THROTTLER = 'default';
  * HTTP-only. It is a global APP_GUARD, so it would otherwise run for
  * WebSocket contexts too — where ThrottlerGuard tries to write rate-limit
  * response headers and throws `res.header is not a function`. RPC calls are
- * served by RpcServer outside the Nest guard pipeline and are not
- * rate-limited here; AuthService/Login keeps its own per-email limit
- * (auth.rpc.controller.ts).
+ * served by RpcServer outside the Nest guard pipeline; its ratelimit
+ * interceptor applies the same named limits (throttle-limits.ts).
  */
 @Injectable()
 export class ThrottlerBehindProxyGuard extends ThrottlerGuard {
@@ -34,7 +31,13 @@ export class ThrottlerBehindProxyGuard extends ThrottlerGuard {
 
   protected async handleRequest(props: ThrottlerRequest): Promise<boolean> {
     const name = props.throttler.name ?? DEFAULT_THROTTLER;
-    if (name !== DEFAULT_THROTTLER && !declares(props.context, name)) {
+    if (
+      name !== DEFAULT_THROTTLER &&
+      !selectsThrottler(
+        [props.context.getHandler(), props.context.getClass()],
+        name,
+      )
+    ) {
       return true;
     }
     return super.handleRequest(props);
@@ -57,11 +60,4 @@ export class ThrottlerBehindProxyGuard extends ThrottlerGuard {
   protected getTracker(req: { ips?: string[]; ip?: string }): Promise<string> {
     return Promise.resolve((req.ips?.length ? req.ips[0] : req.ip) as string);
   }
-}
-
-function declares(context: ExecutionContext, name: string): boolean {
-  const key = `${THROTTLER_LIMIT}${name}`;
-  return [context.getHandler(), context.getClass()].some(
-    (target) => target && Reflect.hasMetadata(key, target),
-  );
 }

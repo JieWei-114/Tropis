@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { isTenantId } from '../../../common/keyspace';
+import { isTenantId, toTenantId } from '../../../common/keyspace';
 import { createLogger } from '../../../common/observability/logger';
 import { escapeHtml } from '../../../common/utils/escape-html';
 import {
@@ -8,6 +8,8 @@ import {
 } from '../../../infrastructure/realtime/realtime.port';
 import type { WorkflowActivityProvider } from '../../../infrastructure/workflow/workflow.registry';
 import { NotificationService } from '../../notification/services/notification.service';
+import { UserStatus } from '../constants/user.enums';
+import { UserRepository } from '../repositories/user.repository';
 import type {
   FollowUpInput,
   OnboardingActivityFns,
@@ -21,6 +23,7 @@ export class OnboardingActivities implements WorkflowActivityProvider {
   constructor(
     private readonly notifications: NotificationService,
     @Inject(REALTIME) private readonly realtime: RealtimePort,
+    private readonly users: UserRepository,
   ) {}
 
   activities(): OnboardingActivityFns {
@@ -29,21 +32,31 @@ export class OnboardingActivities implements WorkflowActivityProvider {
     };
   }
 
-  async sendFollowUpEmail({
-    tenantId,
-    userId,
-    name,
-    email,
-  }: FollowUpInput): Promise<void> {
+  /**
+   * Sends the follow-up to the user as they are now: the account is read
+   * when the timer fires, and a user deleted or no longer active in the
+   * meantime gets nothing (the activity completes, so it is not retried).
+   */
+  async sendFollowUpEmail({ tenantId, userId }: FollowUpInput): Promise<void> {
+    const user = await this.users.findById(toTenantId(tenantId), userId);
+    if (!user || user.status !== UserStatus.ACTIVE || !user.email) {
+      this.logger.info(
+        'follow-up-skipped',
+        'Onboarding follow-up skipped: the account is gone or not active',
+        { tenantId, 'user.id': userId, 'user.status': user?.status },
+      );
+      return;
+    }
+    const name = user.name || 'there';
     await this.notifications.sendEmail({
-      to: email,
+      to: user.email,
       subject: 'Getting started with Tropis',
       html: `<p>Hi ${escapeHtml(name)}, just checking in — need a hand getting started?</p>`,
     });
     this.logger.info(
       'follow-up-email-sent',
       'Onboarding follow-up email sent',
-      { 'user.id': userId },
+      { tenantId, 'user.id': userId },
     );
 
     // Cosmetic console toast, after the email and swallowed: a throw here

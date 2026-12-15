@@ -29,7 +29,7 @@ COMPOSE_ONESHOTS := mongo-rs-reconfig|vault-init
 COMPOSE_WAIT_TIMEOUT ?= 300
 
 .DEFAULT_GOAL := help
-.PHONY: help install dev up up-core up-all up-graph up-kafka up-stream up-signing up-obs up-tools down logs test test-int test-e2e load-test lint build seed promote-admin tenant-create migrate proto backup restore rust-build rust-test android desktop pulsar-tail pulsar-send ws-listen outbox-status outbox-dead outbox-redrive outbox-skip jobs-dlq jobs-dlq-replay messaging-dlq messaging-dlq-redrive sdk-repl wf-demo k8s k8s-ui
+.PHONY: help install dev up up-core up-all up-graph up-kafka up-stream up-signing up-obs up-tools down logs test test-int test-e2e load-test lint build seed promote-admin tenant-create migrate migrate-mongo proto backup restore rust-build rust-test android desktop pulsar-tail pulsar-send ws-listen outbox-status outbox-dead outbox-redrive outbox-skip jobs-dlq jobs-dlq-replay messaging-dlq messaging-dlq-redrive sdk-repl wf-demo k8s k8s-ui
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -98,6 +98,7 @@ test-e2e: ## Full-stack E2E: compose up + backend + frontend preview + Playwrigh
 	  $$($(COMPOSE) $(BACKEND_PROFILES) config --services | grep -vxE '$(COMPOSE_ONESHOTS)'); \
 	test -f apps/backend/.env || cp apps/backend/.env.example apps/backend/.env; \
 	pnpm --filter @tropis/backend migrate:up; \
+	pnpm --filter @tropis/backend migrate:mongo; \
 	pnpm --filter @tropis/backend test:e2e; \
 	pnpm --filter @tropis/backend build; \
 	pnpm --filter @tropis/helm build; \
@@ -206,11 +207,11 @@ proto: ## Regenerate the protobuf + Connect types (buf generate → packages/sdk
 
 rust-build: ## Build the Rust services (Cargo workspace at the repo root)
 	@command -v cargo >/dev/null 2>&1 || { echo "cargo not found — install the Rust toolchain via https://rustup.rs (then: . \$$HOME/.cargo/env)"; exit 1; }
-	cargo build --release --workspace
+	cargo build --locked --release --workspace
 
 rust-test: ## Test the Rust services (fmt + clippy + tests, incl. the shared HMAC vector)
 	@command -v cargo >/dev/null 2>&1 || { echo "cargo not found — install the Rust toolchain via https://rustup.rs (then: . \$$HOME/.cargo/env)"; exit 1; }
-	cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
+	cargo fmt --check && cargo clippy --locked --workspace --all-targets -- -D warnings && cargo test --locked --workspace
 
 android: ## Build web app + sync into the Capacitor Android project (then open in Android Studio)
 	pnpm --filter @tropis/helm build
@@ -228,6 +229,9 @@ desktop: ## Build the Tauri desktop app (.app/.dmg/.exe/.deb under apps/desktop/
 
 migrate: ## Run PostgreSQL migrations up (node-pg-migrate)
 	pnpm --filter @tropis/backend migrate:up
+
+migrate-mongo: ## Apply the pending MongoDB migrations (indexes; apps/backend/migrations-mongo)
+	pnpm --filter @tropis/backend migrate:mongo
 
 backup: ## Dump MongoDB + PostgreSQL + ClickHouse to ./backups/<timestamp>/ (see infra/backup/backup.sh)
 	./infra/backup/backup.sh

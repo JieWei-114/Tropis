@@ -12,6 +12,9 @@ describe('NotificationProcessor', () => {
     sendEmail: jest.fn().mockResolvedValue(undefined),
     sendSms: jest.fn().mockResolvedValue(undefined),
     sendPush: jest.fn().mockResolvedValue(undefined),
+    sendOnce: jest.fn((_t: string, _k: string, send: () => Promise<void>) =>
+      send(),
+    ),
   };
   const processor = new NotificationProcessor(
     notifications as unknown as NotificationService,
@@ -67,6 +70,34 @@ describe('NotificationProcessor', () => {
     await expect(
       processor.process(job('email', { to: 'a@b.test, c@d.test' })),
     ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    expect(notifications.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('sends a job with a dedup key through the ledger', async () => {
+    await processor.process({
+      ...job('email', { to: 'a@b.test' }),
+      data: {
+        tenantId: 'acme',
+        userId: 'u1',
+        channel: 'email',
+        template: 'welcome',
+        payload: { to: 'a@b.test' },
+        dedupKey: 'welcome-u1',
+      },
+    });
+    expect(notifications.sendOnce).toHaveBeenCalledWith(
+      'acme',
+      'welcome-u1',
+      expect.any(Function),
+    );
+    expect(notifications.sendEmail).toHaveBeenCalled();
+  });
+
+  it('completes, with a warning, a job that names no recipient or an unknown name', async () => {
+    await expect(processor.process(job('email', {}))).resolves.toBeUndefined();
+    await expect(
+      processor.process({ ...job('email', { to: 'a@b.test' }), name: 'other' }),
+    ).resolves.toBeUndefined();
     expect(notifications.sendEmail).not.toHaveBeenCalled();
   });
 });

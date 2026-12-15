@@ -112,7 +112,8 @@ spec:
           port: 50061
 ---
 # 3b2. OPA (8181) — reachable only from the backend roles, which call it for
-#      every authorization; it opens no outbound connection (policies are
+#      every authorization; its diagnostic port (8282) only from the
+#      monitoring namespace. It opens no outbound connection (policies are
 #      baked into its image), so the namespace-wide DNS policy is all it gets.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -133,6 +134,14 @@ spec:
       ports:
         - protocol: TCP
           port: 8181
+    # Its diagnostic listener (/health, /metrics only) for Prometheus.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - protocol: TCP
+          port: 8282
 ---
 # 3c. Ops port (9464: /livez, /readyz, /metrics) on every backend role —
 #     reachable only from the monitoring namespace (Prometheus). Kubelet
@@ -183,7 +192,7 @@ spec:
           port: 53
 ---
 # 5. Backend egress (every role). Its datastores and services run outside this namespace
-#    (managed services, or host datastores in local-kind), so their addresses
+#    (managed services, or host datastores in overlays/local-kind), so their addresses
 #    are not known here: egress is allowed to any destination, restricted to
 #    the ports the backend uses (defaults in
 #    apps/backend/src/config/env.validation.ts). Tighten `to:` with ipBlock
@@ -205,7 +214,7 @@ spec:
         - protocol: TCP
           port: 27017 # MongoDB
         - protocol: TCP
-          port: 27018 # MongoDB host-mapped port (local-kind/host-datastores.yaml)
+          port: 27018 # MongoDB host-mapped port (overlays/local-kind)
         - protocol: TCP
           port: 6379 # Redis (cache, BullMQ, Socket.io adapter)
         - protocol: TCP

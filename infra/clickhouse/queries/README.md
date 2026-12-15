@@ -1,15 +1,19 @@
 # ClickHouse analytics query reference
 
-Reference SQL against the tracking table `logs.user_behavior`
+Reference SQL against the tracking table `logs.user_behavior_v2`
 (schema: [`../init-tracking.sql`](../init-tracking.sql)). Event names are the
 registered tracking names from `packages/shared/src/events/tracking-events.ts`
 — see [docs/tracking-plan.md](../../../docs/tracking-plan.md).
 
-`logs.user_behavior` is multi-tenant with `tenant_id` as its leading key
+`logs.user_behavior_v2` is multi-tenant with `tenant_id` as its leading key
 column, so every query filters on `{tenant_id:String}`, set by the
 `SET param_tenant_id = '...'` line at the top of each file; edit it to the
 tenant under analysis. Tools without query parameters need the literal in
 place of `{tenant_id:String}`.
+
+The table deduplicates by `event_id` (ReplacingMergeTree) only when parts
+merge, so every query reads it with `FINAL`; a query without it counts a
+retried event twice until the merge.
 
 Run any file against the local container (`olap` profile, started by
 `make up`):

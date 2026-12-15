@@ -1,0 +1,94 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: signing
+  namespace: tropis
+  labels:
+    app: signing
+spec:
+  replicas: 2
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app: signing
+  template:
+    metadata:
+      labels:
+        app: signing
+      annotations:
+        prometheus.io/scrape: 'true'
+        prometheus.io/port: '9464'
+        prometheus.io/path: /metrics
+    spec:
+      # preStop 10s (the endpoint removal reaches every backend pod's
+      # kube-proxy) + the service's own shutdown delay 10s (health
+      # NOT_SERVING, still serving) + drain 10s (DRAIN_TIMEOUT_MS) + 5s.
+      terminationGracePeriodSeconds: 35
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532 # distroless `nonroot`
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: signing
+      containers:
+        - name: signing
+          image: ghcr.io/tropis/signing:latest
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ['ALL']
+          ports:
+            - name: grpc
+              containerPort: 50052
+            # /metrics only; no Service or ingress routes it.
+            - name: ops
+              containerPort: 9464
+          env:
+            - name: GRPC_PORT
+              value: '50052'
+            - name: OPS_PORT
+              value: '9464'
+            - name: OTEL_SERVICE_NAME
+              value: tropis-signing
+            - name: API_KEYS
+              valueFrom:
+                secretKeyRef:
+                  name: backend-secret
+                  key: API_KEYS
+            - name: SERVICE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: backend-secret
+                  key: SERVICE_TOKEN
+          # The image has no shell or `sleep` binary: the kubelet sleeps.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 10
+          # Readiness: the gRPC health service, which turns NOT_SERVING as
+          # shutdown begins. Liveness: the process only (its ops port
+          # answers), so it never restarts a pod that is draining.
+          readinessProbe:
+            grpc:
+              port: 50052
+            periodSeconds: 5
+            failureThreshold: 2
+          livenessProbe:
+            tcpSocket:
+              port: ops
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              memory: 128Mi

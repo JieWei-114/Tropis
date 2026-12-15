@@ -9,6 +9,7 @@ import {
   type NormalizedError,
 } from '../errors';
 import { createLogger, type AppLogger } from '../observability/logger';
+import { errorsCounter } from '../observability/metrics';
 import {
   REQUEST_ID_HEADER,
   requestTraceId,
@@ -65,6 +66,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
 
     const traceId = currentRequestContext()?.traceId ?? requestTraceId(request);
     const err = normalizeError(exception);
+    errorsCounter().inc({ transport: 'http', code: err.code });
     const instance = pathOf(request.originalUrl ?? request.url);
     this.log(err, exception, request, instance);
 

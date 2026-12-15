@@ -21,8 +21,9 @@ export const ANALYTICS_STATS_CACHE = defineKey({
 export const ANALYTICS_CACHE_TTL_SEC = 30;
 
 /**
- * Consumer dedup per domain event id: global(eventId). OLAP MergeTree tables
- * do not deduplicate, so a redelivery would otherwise be counted twice.
+ * Consumer dedup per domain event id: global(eventId). It saves the insert
+ * work of a redelivery; correctness does not depend on it, because the OLAP
+ * table deduplicates by event_id itself (ANALYTICS_EVENTS_TABLE).
  */
 export const ANALYTICS_EVENT_SEEN = defineKey({
   capability: 'dedup',
@@ -31,8 +32,16 @@ export const ANALYTICS_EVENT_SEEN = defineKey({
   version: 'v1',
 });
 
-export const ANALYTICS_EVENTS_TABLE = 'logs.analytics_events';
-export const ANALYTICS_MINUTELY_TABLE = 'logs.analytics_minutely';
+/**
+ * ReplacingMergeTree keyed on event_id (infra/clickhouse/init-analytics.sql):
+ * read it with FINAL so a replayed row not merged yet counts once.
+ */
+export const ANALYTICS_EVENTS_TABLE = 'logs.analytics_events_v2';
+/**
+ * Per-minute aggregate: an AggregatingMergeTree whose `events` column is a
+ * uniqExact state over event_id, read with uniqExactMerge(events).
+ */
+export const ANALYTICS_MINUTELY_TABLE = 'logs.analytics_minutely_v2_agg';
 
 /**
  * Roles whose sockets receive the live analytics feed: the roles

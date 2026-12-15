@@ -2,9 +2,11 @@ import {
   sleep,
   uniqueId,
 } from '../../capability/__tests__/conformance-helpers';
+import { CapabilityUnavailableError } from '../../capability';
 import {
   deadLetterSubscription,
   deadLetterTopic,
+  PoisonMessageError,
   redeliveryDelay,
   type MessagingAdapter,
   type MessageSubscription,
@@ -18,6 +20,8 @@ export interface MessagingConformanceTarget {
   teardown?(broker: MessagingAdapter): Promise<void> | void;
   /** How long to wait for an expected delivery. */
   deliveryTimeoutMs?: number;
+  /** The handler timeout the adapter under test was built with. */
+  handlerTimeoutMs: number;
 }
 
 async function waitFor(
@@ -250,6 +254,112 @@ export function describeMessagingPort(
           0, 1, 2, 3, 4,
         ]);
       }
+    });
+
+    it('keeps a key in order when one of its messages fails and is retried', async () => {
+      // Arrange: the first message of every key fails once.
+      const topic = newTopic();
+      const seen: Array<{ k: string; i: number }> = [];
+      const failed = new Set<string>();
+      for (let c = 0; c < 2; c += 1) {
+        await subscribe(
+          topic,
+          'ordered',
+          (d) => {
+            const m = JSON.parse(d.toString()) as { k: string; i: number };
+            if (m.i === 0 && !failed.has(m.k)) {
+              failed.add(m.k);
+              throw new Error('transient');
+            }
+            seen.push(m);
+          },
+          { type: 'key_shared' },
+        );
+      }
+
+      // Act
+      const keys = ['k1', 'k2', 'k3'];
+      for (let i = 0; i < 4; i += 1) {
+        for (const k of keys) await broker.publish(topic, { k, i }, { key: k });
+      }
+      await waitFor(
+        () => seen.length === 12,
+        timeout * 2 + redeliveryDelayMs * 4,
+        'every keyed message',
+      );
+
+      // Assert: the retried message still came first for its key.
+      for (const k of keys) {
+        expect(seen.filter((m) => m.k === k).map((m) => m.i)).toEqual([
+          0, 1, 2, 3,
+        ]);
+      }
+    });
+
+    it('dead-letters a poison message after one attempt', async () => {
+      const topic = newTopic();
+      let attempts = 0;
+      const dead: Buffer[] = [];
+      await subscribe(deadLetterTopic(topic), 'dlq-reader', (data) => {
+        dead.push(data);
+      });
+      await subscribe(topic, 'reader', () => {
+        attempts += 1;
+        throw new PoisonMessageError('cannot be handled');
+      });
+      await broker.publish(topic, { poison: true });
+      await waitFor(() => dead.length === 1, timeout, 'dead-lettered poison');
+      expect(attempts).toBe(1);
+      expect(JSON.parse(dead[0].toString())).toEqual({ poison: true });
+    });
+
+    it('retries through a dependency outage without dead-lettering', async () => {
+      // Arrange: unavailable for twice the redelivery budget.
+      const topic = newTopic();
+      const outage = maxRedeliveries * 2 + 2;
+      let attempts = 0;
+      let handled = 0;
+      const dead: Buffer[] = [];
+      await subscribe(deadLetterTopic(topic), 'dlq-reader', (data) => {
+        dead.push(data);
+      });
+      await subscribe(topic, 'reader', () => {
+        attempts += 1;
+        if (attempts <= outage) {
+          throw new CapabilityUnavailableError('sink');
+        }
+        handled += 1;
+      });
+
+      // Act
+      await broker.publish(topic, { during: 'outage' });
+      const outageMs = Array.from({ length: outage }, (_, i) =>
+        redeliveryDelay(target.redelivery, i),
+      ).reduce((a, b) => a + b, 0);
+      await waitFor(() => handled === 1, timeout + outageMs, 'recovery');
+
+      // Assert
+      expect(attempts).toBe(outage + 1);
+      expect(dead).toHaveLength(0);
+    });
+
+    it('abandons an attempt at the handler timeout and retries it', async () => {
+      const topic = newTopic();
+      const signals: AbortSignal[] = [];
+      let handled = 0;
+      await subscribe(topic, 'reader', (_d, _e, signal) => {
+        signals.push(signal);
+        if (signals.length === 1) return new Promise<void>(() => {});
+        handled += 1;
+      });
+      await broker.publish(topic, { slow: true });
+      await waitFor(
+        () => handled === 1,
+        timeout + target.handlerTimeoutMs + redeliveryDelayMs * 2,
+        'retry after the handler timeout',
+      );
+      expect(signals[0].aborted).toBe(true);
+      expect(signals).toHaveLength(2);
     });
 
     it('stops delivering after close', async () => {

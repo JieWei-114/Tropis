@@ -1,0 +1,50 @@
+# cargo-deny policy for the root Cargo workspace (services/rust/*).
+# apps/desktop/src-tauri is its own workspace with its own deny.toml.
+# CI runs `cargo deny --locked check advisories bans licenses sources` on
+# every push and pull request (ci.yml, job `rust-deny`) and nightly
+# (audit.yml), so an advisory published between pushes still alerts.
+#
+# Every `ignore` entry names its reason and the condition that removes it;
+# an entry whose advisory no longer matches makes cargo-deny warn
+# (`advisory-not-detected`), which is the signal to delete it.
+
+[graph]
+all-features = true
+
+[advisories]
+# Vulnerabilities and unsound advisories always fail; unmaintained crates
+# fail too, so a dead dependency is a decision rather than a surprise.
+unmaintained = "all"
+yanked = "deny"
+ignore = []
+
+[licenses]
+# Permissive licenses only; the workspace ships under MIT (Cargo.toml).
+allow = [
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-3-Clause",
+  "MIT",
+  "Unicode-3.0",
+  "Unlicense",
+  "Zlib",
+]
+confidence-threshold = 0.9
+
+[licenses.private]
+# Workspace members are not published, so they carry no license gate.
+ignore = true
+
+[bans]
+# Several versions of one crate are common (hashbrown, syn) and are a build
+# cost, not a risk; wildcard requirements are not allowed.
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+# crates.io only: a git or alternate-registry dependency needs a review here.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

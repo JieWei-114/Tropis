@@ -9,9 +9,12 @@ default allow := false
 
 configured_token := object.get(opa.runtime(), ["env", "OPA_TOKEN"], "")
 
+# Probes and the Prometheus scrape need no token. Neither reveals a policy
+# or a decision, and the k8s manifests reach them on the diagnostic listener
+# (--diagnostic-addr :8282), which serves nothing else.
 allow if {
 	input.method == "GET"
-	input.path == ["health"]
+	input.path in {["health"], ["metrics"]}
 	not input.identity
 }
 

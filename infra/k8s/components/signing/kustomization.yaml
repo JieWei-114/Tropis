@@ -1,0 +1,21 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+# The signing service (services/rust/signing), for an environment that
+# verifies request signatures natively (SIGNING_ADAPTER=native). Add it to an
+# overlay's `components:`; it points the backend at signing-svc. It reads
+# API_KEYS and SERVICE_TOKEN from backend-secret, so both sides always hold
+# the same keys and token.
+resources:
+  - deployment.yaml
+  - service.yaml
+  - pdb.yaml
+  - networkpolicy.yaml
+
+configMapGenerator:
+  - name: backend-config
+    namespace: tropis
+    behavior: merge
+    literals:
+      - SIGNING_ADAPTER=native
+      - SIGNING_SERVICE_URL=http://signing-svc:50052

@@ -18,6 +18,8 @@ pub(crate) mod domain;
 pub(crate) mod error;
 pub mod grpc;
 pub(crate) mod infra;
+pub mod observability;
+pub mod server;
 
 /// Generated types for tropis.signing.v1 (build.rs → tonic-prost-build).
 pub mod pb {

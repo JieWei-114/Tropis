@@ -1,0 +1,54 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# ⚠️ LOCAL KIND ONLY — never staging or production.
+#
+# The dev overlay, pointed at the datastores `make up` runs on the host and at
+# images built and `kind load`ed locally (docs/deployment.md#local-kubernetes-kind).
+#   kubectl apply -k infra/k8s/overlays/local-kind
+resources:
+  - ../dev
+
+configMapGenerator:
+  - name: backend-config
+    namespace: tropis
+    behavior: merge
+    envs:
+      - config.env
+
+images:
+  - name: ghcr.io/tropis/backend-public
+    newName: tropis/backend-public
+    newTag: local
+  - name: ghcr.io/tropis/backend-private
+    newName: tropis/backend-private
+    newTag: local
+  - name: ghcr.io/tropis/backend-worker
+    newName: tropis/backend-worker
+    newTag: local
+  - name: ghcr.io/tropis/backend-scheduler
+    newName: tropis/backend-scheduler
+    newTag: local
+  - name: ghcr.io/tropis/frontend
+    newName: tropis/frontend
+    newTag: local
+  - name: ghcr.io/tropis/harbor
+    newName: tropis/harbor
+    newTag: local
+  - name: ghcr.io/tropis/opa
+    newName: tropis/opa
+    newTag: local
+  - name: ghcr.io/tropis/signing # when components/signing is added
+    newName: tropis/signing
+    newTag: local
+
+patches:
+  - path: secret.yaml
+  # The images exist only in kind's own store (`kind load docker-image`); a
+  # registry pull would fail.
+  - target:
+      kind: Deployment
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: IfNotPresent

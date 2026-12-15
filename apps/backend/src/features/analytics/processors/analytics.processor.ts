@@ -17,11 +17,12 @@ import { AnalyticsSinkService } from '../services/analytics-sink.service';
 const NODE_ENGINE = 'node';
 
 /**
- * Writes each analytics event into OLAP when STREAM_ENGINE=node. Exactly one
- * engine owns that table: under STREAM_ENGINE=flink this processor does not
- * subscribe and the Flink job (services/flink) writes instead, because OLAP
- * MergeTree tables do not deduplicate and two writers would double every
- * count. Dedup is on the domain eventId.
+ * Writes each analytics event into OLAP when STREAM_ENGINE=node. One engine
+ * owns that table in steady state: under STREAM_ENGINE=flink this processor
+ * does not subscribe and the Flink job (services/flink) writes instead. The
+ * table deduplicates by event_id, so the overlap of a node<->flink cutover
+ * counts each event once; two writers kept running only double the work.
+ * The dedup marker on the domain eventId skips a redelivery's insert.
  */
 @Injectable()
 export class AnalyticsProcessor implements OnModuleInit, OnModuleDestroy {

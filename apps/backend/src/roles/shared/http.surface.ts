@@ -7,7 +7,7 @@ import helmet from 'helmet';
 import { json, urlencoded } from 'express';
 import type { Server } from 'http';
 import type { Duplex } from 'stream';
-import { API_PREFIX } from '../../config/http.constants';
+import { API_PREFIX, REQUEST_MAX_BYTES } from '../../config/http.constants';
 import { corsOriginFromEnv } from '../../config/cors.constants';
 import { validationExceptionFactory } from '../../common/errors';
 import type { Surface } from './bootstrap';
@@ -32,13 +32,13 @@ export const httpSurface: Surface = async (context, listening) => {
   // on req.rawBody for SignatureGuard, which signs the wire bytes.
   app.use(
     json({
-      limit: '1mb',
+      limit: REQUEST_MAX_BYTES,
       verify: (req, _res, buf) => {
         (req as unknown as { rawBody: Buffer }).rawBody = buf;
       },
     }),
   );
-  app.use(urlencoded({ extended: true, limit: '1mb' }));
+  app.use(urlencoded({ extended: true, limit: REQUEST_MAX_BYTES }));
   // The same allow-list guards the public RPC listener. Credentials are on
   // for the refresh cookie, so the origin list is always explicit, never '*'.
   app.enableCors({

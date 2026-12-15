@@ -77,11 +77,12 @@ export class TypeOrmRelationalAdapter implements RelationalPort {
     await runner.connect();
     try {
       await runner.startTransaction();
-      await runner.query(`SELECT set_config($1, $2, true)`, [
-        RELATIONAL_TENANT_SETTING,
-        tenantId,
-      ]);
-      await runner.query(`SET LOCAL ROLE ${RELATIONAL_TENANT_ROLE}`);
+      // Tenant setting and role in one round trip; set_config('role', …,
+      // true) is SET LOCAL ROLE, ended by the transaction like the setting.
+      await runner.query(
+        `SELECT set_config($1, $2, true), set_config('role', $3, true)`,
+        [RELATIONAL_TENANT_SETTING, tenantId, RELATIONAL_TENANT_ROLE],
+      );
       const result = await fn({
         query: <R extends RelationalRow = RelationalRow>(
           sql: string,

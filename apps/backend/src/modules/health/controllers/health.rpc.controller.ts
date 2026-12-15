@@ -1,5 +1,6 @@
 import type { MessageInitShape } from '@bufbuild/protobuf';
 import type { ServiceImpl } from '@connectrpc/connect';
+import { Public } from '../../../common/decorators/public.decorator';
 import { RpcService } from '../../../infrastructure/rpc/rpc-service.decorator';
 import {
   HealthService,
@@ -16,6 +17,7 @@ import {
  * Try it:
  *   grpcurl -plaintext localhost:50051 tropis.health.v1.HealthService/Check
  */
+@Public()
 @RpcService(HealthService, { tiers: ['public', 'internal'] })
 export class HealthRpcController implements ServiceImpl<typeof HealthService> {
   check(): MessageInitShape<typeof HealthCheckResponseSchema> {

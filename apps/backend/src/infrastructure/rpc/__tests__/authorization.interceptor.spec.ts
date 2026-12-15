@@ -1,12 +1,17 @@
 import { Code, ConnectError, createContextValues } from '@connectrpc/connect';
 import { AuthorizationService } from '../../../common/authz/authorization.service';
-import type { Permission } from '../../../common/authz/authorize.decorator';
 import { toTenantId } from '../../../common/keyspace';
 import { HealthService } from '../../../gen/health/v1/health_pb';
 import type { PolicyPort } from '../../policy/policy.port';
 import { authorizationInterceptor } from '../interceptors/authorization.interceptor';
 import { errorsInterceptor } from '../interceptors/errors.interceptor';
 import { RPC_CREDENTIALS, type RpcCredentials } from '../rpc-authz.service';
+import { PUBLIC_ACCESS, SERVICE_ACCESS, type RpcAccess } from '../rpc-access';
+
+const permission = (resource: string, action: string): RpcAccess => ({
+  kind: 'permission',
+  permission: { resource, action },
+});
 
 const principal = {
   userId: 'u1',
@@ -19,7 +24,7 @@ const principal = {
 
 describe('authorizationInterceptor', () => {
   const run = async (
-    permission: Permission | undefined,
+    access: RpcAccess | undefined,
     credentials: RpcCredentials,
     allow = true,
   ) => {
@@ -30,7 +35,7 @@ describe('authorizationInterceptor', () => {
     const call = errorsInterceptor(
       authorizationInterceptor(
         new AuthorizationService(policy as unknown as PolicyPort),
-        () => permission,
+        () => access,
       )(next as never),
     );
     const result = await (call as (req: unknown) => Promise<unknown>)({
@@ -40,25 +45,36 @@ describe('authorizationInterceptor', () => {
     return { result, policy, next };
   };
 
-  it('passes a method without @Authorize straight through', async () => {
-    const { result, policy, next } = await run(undefined, {});
-    expect(result).toEqual({ ok: true });
-    expect(policy.allow).not.toHaveBeenCalled();
-    expect(next).toHaveBeenCalled();
+  it.each([PUBLIC_ACCESS, SERVICE_ACCESS])(
+    'passes a %p method through without a caller',
+    async (access) => {
+      const { result, policy, next } = await run(access, {});
+      expect(result).toEqual({ ok: true });
+      expect(policy.allow).not.toHaveBeenCalled();
+      expect(next).toHaveBeenCalled();
+    },
+  );
+
+  // Closed by default: a method nobody classified (one the class does not
+  // implement) still needs a verified caller.
+  it('requires a caller for a method with no declared access', async () => {
+    const { result, next } = await run(undefined, {});
+    expect((result as ConnectError).code).toBe(Code.Unauthenticated);
+    expect(next).not.toHaveBeenCalled();
+    const ok = await run(undefined, { token: 't', principal });
+    expect(ok.result).toEqual({ ok: true });
+    expect(ok.policy.allow).not.toHaveBeenCalled();
   });
 
   it('rejects an unauthenticated call to a protected method', async () => {
-    const { result, next } = await run(
-      { resource: 'user', action: 'read' },
-      {},
-    );
+    const { result, next } = await run(permission('user', 'read'), {});
     expect((result as ConnectError).code).toBe(Code.Unauthenticated);
     expect(next).not.toHaveBeenCalled();
   });
 
   it('asks the policy with the caller roles and denies', async () => {
     const { result, policy, next } = await run(
-      { resource: 'user', action: 'delete' },
+      permission('user', 'delete'),
       { token: 't', principal },
       false,
     );
@@ -72,10 +88,10 @@ describe('authorizationInterceptor', () => {
   });
 
   it('runs the handler when the policy allows', async () => {
-    const { result, next } = await run(
-      { resource: 'user', action: 'read' },
-      { token: 't', principal },
-    );
+    const { result, next } = await run(permission('user', 'read'), {
+      token: 't',
+      principal,
+    });
     expect(result).toEqual({ ok: true });
     expect(next).toHaveBeenCalled();
   });

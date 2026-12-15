@@ -1,0 +1,86 @@
+# Cluster rules, loaded with alerts.yml by prometheus-k8s.yml. They read
+# kube-state-metrics (kube_*) and cAdvisor (container_*), which the Compose
+# stack does not have.
+groups:
+  - name: kubernetes-availability
+    rules:
+      # Per role: alerts.yml's BackendNotScraped fires only when no backend
+      # pod at all is scraped; this one names the role that is missing.
+      - alert: BackendRoleNotScraped
+        expr: |
+          absent(up{job="nestjs", role="public"})
+            or absent(up{job="nestjs", role="private"})
+            or absent(up{job="nestjs", role="worker"})
+            or absent(up{job="nestjs", role="scheduler"})
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Backend role {{ $labels.role }} is not being scraped'
+          description: 'No pod of backend-{{ $labels.role }} has been scraped for 5 minutes: the Deployment has no running pod, or its pods lost the prometheus.io annotations. Its own alerts are silent meanwhile.'
+
+      - alert: DeploymentUnavailable
+        expr: kube_deployment_status_replicas_available{namespace=~"tropis.*", deployment=~"backend-.*|opa|frontend|harbor|signing"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: '{{ $labels.namespace }}/{{ $labels.deployment }} has no available replica'
+          description: 'Every pod of the Deployment is down or not Ready. Check `kubectl -n {{ $labels.namespace }} describe deploy/{{ $labels.deployment }}` and the pods Events.'
+
+      - alert: PodReadinessFlapping
+        expr: changes(kube_pod_status_ready{namespace=~"tropis.*", condition="true"}[15m]) > 4
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: '{{ $labels.namespace }}/{{ $labels.pod }} keeps flipping Ready'
+          description: 'Readiness changed {{ $value }} times in 15 minutes: a required dependency of the role is unstable, or the readiness probe times out under load. Each flip drops the pod from its Service. Read /readyz on the ops port for the failing probe.'
+
+      - alert: ContainerRestarting
+        expr: increase(kube_pod_container_status_restarts_total{namespace=~"tropis.*"}[15m]) > 2
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: '{{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.container }}) restarted {{ $value }} times in 15 minutes'
+          description: 'A crash loop, an OOM kill or a failing liveness probe. `kubectl -n {{ $labels.namespace }} describe pod {{ $labels.pod }}` shows the last termination reason.'
+
+      - alert: ContainerOOMKilled
+        expr: |
+          (kube_pod_container_status_last_terminated_reason{namespace=~"tropis.*", reason="OOMKilled"} == 1)
+            and on (namespace, pod, container)
+          (increase(kube_pod_container_status_restarts_total{namespace=~"tropis.*"}[15m]) > 0)
+        labels:
+          severity: warning
+        annotations:
+          summary: '{{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.container }}) was OOM-killed'
+          description: 'The container exceeded its memory limit and the kernel killed it, dropping its in-flight work. ContainerMemoryNearLimit usually fires first; raise the limit or find the leak.'
+
+  - name: kubernetes-capacity
+    rules:
+      # Against the container limit, which is what the OOM killer enforces.
+      - alert: ContainerMemoryNearLimit
+        expr: |
+          max by (namespace, pod, container) (container_memory_working_set_bytes{namespace=~"tropis.*", container!=""})
+            /
+          on (namespace, pod, container) max by (namespace, pod, container) (kube_pod_container_resource_limits{namespace=~"tropis.*", resource="memory"})
+            > 0.85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: '{{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.container }}) at {{ $value | humanizePercentage }} of its memory limit'
+          description: 'Working set above 85% of the memory limit for 5 minutes; an OOM kill follows at 100%. For a backend pod compare HeapNearLimit: heap growth points at a leak, flat heap with rising RSS at buffers or native memory.'
+
+      - alert: HpaAtMaxReplicas
+        expr: |
+          kube_horizontalpodautoscaler_status_current_replicas{namespace=~"tropis.*"}
+            >=
+          kube_horizontalpodautoscaler_spec_max_replicas{namespace=~"tropis.*"}
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: '{{ $labels.namespace }}/{{ $labels.horizontalpodautoscaler }} has been at its maximum for 15 minutes'
+          description: 'The HPA cannot add capacity; latency and errors follow if load keeps rising. Raise maxReplicas (overlays/<env>/hpa.yaml) if the nodes have room, or find what made each pod slower.'

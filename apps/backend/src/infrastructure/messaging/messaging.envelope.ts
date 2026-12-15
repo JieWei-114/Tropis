@@ -185,9 +185,9 @@ export function decodeIncoming(
  * continues the producer's trace, with the request context (trace id, tenant)
  * bound so its log records correlate, and inside the envelope's tenant
  * scope. A message without a valid tenant runs unscoped, so a handler that
- * reads the tenant fails (and the message is redelivered, then dead-lettered)
- * instead of acting on some other tenant. Rethrows the handler's error so
- * the adapter nacks.
+ * reads the tenant fails (TENANT_REQUIRED, a poison failure the adapter
+ * dead-letters) instead of acting on some other tenant. Rethrows the
+ * handler's error so the adapter retries or dead-letters it.
  */
 export function consumeEnveloped(
   system: MessagingSystem,
@@ -196,6 +196,7 @@ export function consumeEnveloped(
   data: Buffer,
   properties: Readonly<Record<string, string | undefined>>,
   handler: MessageHandler,
+  signal: AbortSignal = new AbortController().signal,
 ): Promise<void> {
   const incoming = decodeIncoming(data, properties);
   const { envelope } = incoming;
@@ -227,9 +228,11 @@ export function consumeEnveloped(
       const tenantId = envelope.tenantid;
       try {
         if (isTenantId(tenantId)) {
-          await runInTenant(tenantId, () => handler(incoming.data, envelope));
+          await runInTenant(tenantId, () =>
+            handler(incoming.data, envelope, signal),
+          );
         } else {
-          await handler(incoming.data, envelope);
+          await handler(incoming.data, envelope, signal);
         }
       } catch (err) {
         metrics.failed.inc(labels);

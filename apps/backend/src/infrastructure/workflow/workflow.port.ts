@@ -16,10 +16,22 @@ import type { HealthCheckable } from '../capability';
 export const WORKFLOW = Symbol('WORKFLOW');
 
 export interface StartWorkflowOptions {
-  /** Stable id within the tenant; starting a second execution with a running id is rejected. */
-  workflowId?: string;
+  /**
+   * Stable id within the tenant, derived from what the execution is for
+   * (`onboarding-<userId>`), so starting it again (a redelivered event, a
+   * retried request) is idempotent: while an execution with the id exists,
+   * running or closed, a start does not run a second one and reports
+   * `alreadyStarted`.
+   */
+  workflowId: string;
   /** Hard ceiling on total runtime including retries. Default 10 minutes. */
   executionTimeoutMs?: number;
+}
+
+export interface WorkflowStart {
+  workflowId: string;
+  /** An execution with this id already existed; nothing new was started. */
+  alreadyStarted: boolean;
 }
 
 export interface WorkflowExecution {
@@ -35,12 +47,17 @@ export type WorkflowStatusFilter = 'running' | 'completed';
 export interface WorkflowPort extends HealthCheckable {
   /** False when the engine is unreachable or disabled; callers degrade. */
   isAvailable(): boolean;
+  /**
+   * Starts the execution, or finds it already started under the id. Rejects
+   * with CapabilityUnavailableError while the engine is unreachable and
+   * CapabilityDisabledError when it is switched off.
+   */
   start(
     tenantId: TenantId,
     workflowType: string,
     args: unknown[],
-    options?: StartWorkflowOptions,
-  ): Promise<{ workflowId: string }>;
+    options: StartWorkflowOptions,
+  ): Promise<WorkflowStart>;
   /** The tenant's execution, or null when it has none with that id. */
   describe(
     tenantId: TenantId,

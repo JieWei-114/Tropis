@@ -10,6 +10,25 @@ const H2_PREFACE_START = 'PRI';
 const SNIFF_TIMEOUT_MS = 10_000;
 
 /**
+ * Transport limits, so a slow or greedy client holds bounded resources:
+ *
+ * - HTTP/1.1: the headers must arrive within HEADERS_TIMEOUT_MS and the
+ *   whole request within REQUEST_TIMEOUT_MS (slowloris), headers at most
+ *   MAX_HEADER_BYTES;
+ * - HTTP/2: at most MAX_CONCURRENT_STREAMS calls per connection, the same
+ *   header cap, and MAX_SESSION_MEMORY_MB of buffered data per session
+ *   before new streams are refused.
+ *
+ * The request timeout sits above the RPC server deadline
+ * (admission.interceptor.ts), so it only ends a request still uploading.
+ */
+const HEADERS_TIMEOUT_MS = 10_000;
+const REQUEST_TIMEOUT_MS = 30_000;
+const MAX_HEADER_BYTES = 16 * 1024;
+const MAX_CONCURRENT_STREAMS = 100;
+const MAX_SESSION_MEMORY_MB = 10;
+
+/**
  * One TCP port that speaks both cleartext HTTP/2 and HTTP/1.1.
  *
  * gRPC needs HTTP/2 (trailers, bidi streaming for reflection), while browsers
@@ -30,21 +49,37 @@ export class RpcListener {
   private closing = false;
 
   constructor(handler: RpcRequestHandler) {
-    this.h1 = http.createServer((req, res) => {
-      const socket = req.socket;
-      if (this.h1Sockets.has(socket)) {
-        this.h1Sockets.set(socket, (this.h1Sockets.get(socket) ?? 0) + 1);
-      }
-      if (this.closing) res.setHeader('Connection', 'close');
-      res.once('close', () => {
-        if (!this.h1Sockets.has(socket)) return;
-        const left = (this.h1Sockets.get(socket) ?? 1) - 1;
-        this.h1Sockets.set(socket, left);
-        if (this.closing && left === 0) socket.end();
-      });
-      handler(req, res);
-    });
-    this.h2 = http2.createServer(handler);
+    this.h1 = http.createServer(
+      {
+        headersTimeout: HEADERS_TIMEOUT_MS,
+        requestTimeout: REQUEST_TIMEOUT_MS,
+        maxHeaderSize: MAX_HEADER_BYTES,
+      },
+      (req, res) => {
+        const socket = req.socket;
+        if (this.h1Sockets.has(socket)) {
+          this.h1Sockets.set(socket, (this.h1Sockets.get(socket) ?? 0) + 1);
+        }
+        if (this.closing) res.setHeader('Connection', 'close');
+        res.once('close', () => {
+          if (!this.h1Sockets.has(socket)) return;
+          const left = (this.h1Sockets.get(socket) ?? 1) - 1;
+          this.h1Sockets.set(socket, left);
+          if (this.closing && left === 0) socket.end();
+        });
+        handler(req, res);
+      },
+    );
+    this.h2 = http2.createServer(
+      {
+        maxSessionMemory: MAX_SESSION_MEMORY_MB,
+        settings: {
+          maxConcurrentStreams: MAX_CONCURRENT_STREAMS,
+          maxHeaderListSize: MAX_HEADER_BYTES,
+        },
+      },
+      handler,
+    );
     this.h2.on('session', (session) => {
       this.sessions.add(session);
       session.once('close', () => this.sessions.delete(session));

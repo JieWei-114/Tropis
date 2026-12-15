@@ -24,7 +24,7 @@
           "refId": "A",
           "queryType": "table",
           "format": 1,
-          "rawSql": "SELECT count() AS events FROM logs.user_behavior WHERE $__timeFilter(timestamp)"
+          "rawSql": "SELECT count() AS events FROM logs.user_behavior_v2 FINAL WHERE $__timeFilter(timestamp)"
         }
       ],
       "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
@@ -48,7 +48,7 @@
           "refId": "A",
           "queryType": "table",
           "format": 1,
-          "rawSql": "SELECT uniqExact(if(user_id != '', user_id, anonymous_id)) AS unique_users FROM logs.user_behavior WHERE $__timeFilter(timestamp)"
+          "rawSql": "SELECT uniqExact(if(user_id != '', user_id, anonymous_id)) AS unique_users FROM logs.user_behavior_v2 FINAL WHERE $__timeFilter(timestamp)"
         }
       ],
       "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
@@ -72,7 +72,7 @@
           "refId": "A",
           "queryType": "table",
           "format": 1,
-          "rawSql": "SELECT uniqExact(session_id) AS sessions FROM logs.user_behavior WHERE $__timeFilter(timestamp)"
+          "rawSql": "SELECT uniqExact(session_id) AS sessions FROM logs.user_behavior_v2 FINAL WHERE $__timeFilter(timestamp)"
         }
       ],
       "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
@@ -96,7 +96,7 @@
           "refId": "A",
           "queryType": "table",
           "format": 1,
-          "rawSql": "SELECT count() AS events FROM logs.analytics_events WHERE $__timeFilter(ingested_at)"
+          "rawSql": "SELECT count() AS events FROM logs.analytics_events_v2 FINAL WHERE $__timeFilter(ingested_at)"
         }
       ],
       "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
@@ -120,7 +120,7 @@
           "refId": "A",
           "queryType": "timeseries",
           "format": 0,
-          "rawSql": "SELECT toStartOfMinute(timestamp) AS time, event_name, count() AS events FROM logs.user_behavior WHERE $__timeFilter(timestamp) GROUP BY time, event_name ORDER BY time"
+          "rawSql": "SELECT toStartOfMinute(timestamp) AS time, event_name, count() AS events FROM logs.user_behavior_v2 FINAL WHERE $__timeFilter(timestamp) GROUP BY time, event_name ORDER BY time"
         }
       ],
       "fieldConfig": {
@@ -149,7 +149,7 @@
           "refId": "A",
           "queryType": "timeseries",
           "format": 0,
-          "rawSql": "SELECT window_start AS time, event_type, sum(event_count) AS events FROM logs.analytics_minutely_agg WHERE $__timeFilter(window_start) GROUP BY time, event_type ORDER BY time"
+          "rawSql": "SELECT window_start AS time, event_type, uniqExactMerge(events) AS events FROM logs.analytics_minutely_v2_agg WHERE $__timeFilter(window_start) GROUP BY time, event_type ORDER BY time"
         }
       ],
       "fieldConfig": {
@@ -178,7 +178,7 @@
           "refId": "A",
           "queryType": "table",
           "format": 1,
-          "rawSql": "SELECT event_name, count() AS events FROM logs.user_behavior WHERE $__timeFilter(timestamp) GROUP BY event_name ORDER BY events DESC LIMIT 10"
+          "rawSql": "SELECT event_name, count() AS events FROM logs.user_behavior_v2 FINAL WHERE $__timeFilter(timestamp) GROUP BY event_name ORDER BY events DESC LIMIT 10"
         }
       ],
       "fieldConfig": {
@@ -205,7 +205,7 @@
           "refId": "A",
           "queryType": "table",
           "format": 1,
-          "rawSql": "SELECT page, count() AS views, uniqExact(session_id) AS sessions FROM logs.user_behavior WHERE $__timeFilter(timestamp) AND page != '' GROUP BY page ORDER BY views DESC LIMIT 20"
+          "rawSql": "SELECT page, count() AS views, uniqExact(session_id) AS sessions FROM logs.user_behavior_v2 FINAL WHERE $__timeFilter(timestamp) AND page != '' GROUP BY page ORDER BY views DESC LIMIT 20"
         }
       ],
       "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }
@@ -224,7 +224,7 @@
           "refId": "A",
           "queryType": "table",
           "format": 1,
-          "rawSql": "SELECT tenant_id, count() AS events, uniqExact(if(user_id != '', user_id, anonymous_id)) AS users FROM logs.user_behavior WHERE $__timeFilter(timestamp) GROUP BY tenant_id ORDER BY events DESC LIMIT 20"
+          "rawSql": "SELECT tenant_id, count() AS events, uniqExact(if(user_id != '', user_id, anonymous_id)) AS users FROM logs.user_behavior_v2 FINAL WHERE $__timeFilter(timestamp) GROUP BY tenant_id ORDER BY events DESC LIMIT 20"
         }
       ],
       "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }

@@ -2,12 +2,13 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import type { TenantId } from '../../../common/keyspace';
-import { createLogger } from '../../../common/observability/logger';
-import { runGlobal } from '../../../common/tenant/tenant.context';
 import type { DocumentsTransaction } from '../../../infrastructure/documents/documents.port';
+import { assertIndexes } from '../../../infrastructure/documents/indexes';
 import { TenantScopedRepository } from '../../../infrastructure/documents/tenant-scope';
 import { sessionOf } from '../../../infrastructure/documents/transaction';
+import { USER_REQUIRED_INDEXES } from '../constants/user.indexes';
 import { User, UserDocument } from '../schemas/user.schema';
+import type { KeysetPosition } from '@tropis/shared';
 
 export interface PageResult<T> {
   data: T[];
@@ -17,10 +18,12 @@ export interface PageResult<T> {
   totalPages: number;
 }
 
-export interface CursorPageResult<T> {
+/** One keyset page and where the next one continues (null on the last). */
+export interface KeysetPageResult<T> {
   data: T[];
-  nextCursor: string | null;
-  hasMore: boolean;
+  /** Live users of the tenant: counted on a full page, derived on the last. */
+  total: number;
+  next: KeysetPosition | null;
 }
 
 const LIVE = { deletedAt: null } as const;
@@ -35,28 +38,17 @@ export class UserRepository
   extends TenantScopedRepository<User>
   implements OnModuleInit
 {
-  private readonly logger = createLogger('user');
-
   constructor(@InjectModel(User.name) model: Model<User>) {
     super(model);
   }
 
   /**
-   * Reconciles the collection's indexes with the schema, dropping undeclared
-   * ones (a stale uniqueness index would keep reserving the emails of
-   * soft-deleted users). Failures are logged, never fatal.
+   * Refuses to boot without the unique indexes (constants/user.indexes.ts)
+   * that keep two concurrent sign-ups from creating the same account. The
+   * Mongo migrations build them; the app never drops an index.
    */
-  async onModuleInit(): Promise<void> {
-    try {
-      const dropped = await runGlobal(() => this.model.syncIndexes());
-      if (dropped.length) {
-        this.logger.info('indexes-dropped', 'Dropped stale user indexes', {
-          'db.index.names': dropped.join(','),
-        });
-      }
-    } catch (err) {
-      this.logger.warn('index-sync-failed', 'User index sync failed', {}, err);
-    }
+  onModuleInit(): Promise<void> {
+    return assertIndexes(this.model, USER_REQUIRED_INDEXES);
   }
 
   create(
@@ -177,21 +169,25 @@ export class UserRepository
     ).exec();
   }
 
-  /** Offset page, newest first; sorting keeps skip/limit pages disjoint. */
+  /**
+   * Offset page, newest first; sorting keeps skip/limit pages disjoint.
+   * `skip` defaults to the page's offset; an AIP-158 page token carries its
+   * own. The total is counted only when this page cannot tell it: a page
+   * that came back short is the last one, so the total is `skip` plus its
+   * size, and the count query is skipped.
+   */
   async findAll(
     tenantId: TenantId,
     page: number,
     limit: number,
+    skip = (page - 1) * limit,
   ): Promise<PageResult<UserDocument>> {
-    const skip = (page - 1) * limit;
-    const [data, total] = await Promise.all([
-      this.find(tenantId, LIVE)
-        .sort({ _id: -1 })
-        .skip(skip)
-        .limit(limit)
-        .exec(),
-      this.countDocuments(tenantId, LIVE).exec(),
-    ]);
+    const data = await this.find(tenantId, LIVE)
+      .sort({ _id: -1 })
+      .skip(skip)
+      .limit(limit)
+      .exec();
+    const total = await this.totalAround(tenantId, skip, limit, data.length);
     return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
   }
 
@@ -201,47 +197,61 @@ export class UserRepository
     offset: number,
     limit: number,
   ): Promise<{ data: Pick<UserDocument, '_id' | 'roles'>[]; total: number }> {
-    const [data, total] = await Promise.all([
-      this.find(tenantId, LIVE)
-        .select({ roles: 1 })
-        .sort({ _id: 1 })
-        .skip(offset)
-        .limit(limit)
-        .exec(),
-      this.countDocuments(tenantId, LIVE).exec(),
-    ]);
+    const data = await this.find(tenantId, LIVE)
+      .select({ roles: 1 })
+      .sort({ _id: 1 })
+      .skip(offset)
+      .limit(limit)
+      .exec();
+    const total = await this.totalAround(tenantId, offset, limit, data.length);
     return { data, total };
   }
 
-  /** Keyset page by _id: stable under inserts and deletes, no count query. */
+  /**
+   * The live total, given an offset page of `size` rows: known without a
+   * query when the page is short (and not past the end), counted otherwise.
+   */
+  private async totalAround(
+    tenantId: TenantId,
+    skip: number,
+    limit: number,
+    size: number,
+  ): Promise<number> {
+    if (size < limit && (size > 0 || skip === 0)) return skip + size;
+    return this.countDocuments(tenantId, LIVE).exec();
+  }
+
+  /**
+   * Keyset page by _id, newest first (the order of findAll, so a client
+   * switching from offset pages sees the same order): the rows after
+   * `position.after`, read through USER_LIST_INDEX without skipping, so a
+   * deep page costs what the first does and inserts or deletes between
+   * calls neither repeat nor skip a row. One row past the limit says
+   * whether another page exists. The total is counted only when this page
+   * cannot tell it: on the last page it is the rows served before plus this
+   * page's.
+   */
   async findPage(
     tenantId: TenantId,
     limit: number,
-    cursor?: string,
-  ): Promise<CursorPageResult<UserDocument>> {
+    position?: KeysetPosition,
+  ): Promise<KeysetPageResult<UserDocument>> {
     const filter: Record<string, unknown> = { ...LIVE };
-    if (cursor) {
-      filter['_id'] = {
-        $gt: Buffer.from(cursor, 'base64url').toString('utf8'),
-      };
-    }
-    const data = await this.find(tenantId, filter)
-      .sort({ _id: 1 })
+    if (position) filter['_id'] = { $lt: position.after };
+    const rows = await this.find(tenantId, filter)
+      .sort({ _id: -1 })
       .limit(limit + 1)
       .exec();
-    const hasMore = data.length > limit;
-    if (hasMore) data.pop();
-    const nextCursor =
-      hasMore && data.length > 0
-        ? Buffer.from(data[data.length - 1]._id.toString()).toString(
-            'base64url',
-          )
-        : null;
-    return { data, nextCursor, hasMore };
-  }
-
-  findAllRaw(tenantId: TenantId): Promise<UserDocument[]> {
-    return this.find(tenantId, LIVE).exec();
+    const hasMore = rows.length > limit;
+    const data = hasMore ? rows.slice(0, limit) : rows;
+    const served = (position?.served ?? 0) + data.length;
+    const total = hasMore
+      ? await this.countDocuments(tenantId, LIVE).exec()
+      : served;
+    const next = hasMore
+      ? { after: data[data.length - 1]._id.toString(), served }
+      : null;
+    return { data, total, next };
   }
 
   findById(
@@ -252,6 +262,19 @@ export class UserRepository
     return this.findOne(tenantId, { _id: id, ...LIVE })
       .session(sessionOf(tx) ?? null)
       .exec();
+  }
+
+  /** The live user a create request with this key already made, if any. */
+  findByIdempotencyKey(
+    tenantId: TenantId,
+    requester: string,
+    key: string,
+  ): Promise<UserDocument | null> {
+    return this.findOne(tenantId, {
+      idempotencyRequester: requester,
+      idempotencyKey: key,
+      ...LIVE,
+    }).exec();
   }
 
   findByEmail(tenantId: TenantId, email: string): Promise<UserDocument | null> {

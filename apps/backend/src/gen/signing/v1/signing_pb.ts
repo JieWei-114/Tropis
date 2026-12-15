@@ -168,9 +168,12 @@ export const VerifySignatureResponseSchema: GenMessage<VerifySignatureResponse> 
  *   canonical = METHOD \n PATH \n timestamp \n nonce \n SHA256(body) hex
  *   signature = hex(HMAC-SHA256(secret, canonical))
  *
- * Implemented by the Rust service in services/rust/signing/ (public tier, so it is
- * included in SDK codegen). The service is pure computation — nonce replay
- * dedup (Redis SET NX) stays with the gateway/backend caller.
+ * Implemented by the Rust service in services/rust/signing/. Internal: only
+ * backend services call it, server-to-server, each call carrying the caller's
+ * `x-service-token` (anything else answers PERMISSION_DENIED), so it is
+ * excluded from the browser SDK's codegen (buf.gen.yaml). The service is pure
+ * computation — nonce replay dedup (Redis SET NX) stays with the
+ * gateway/backend caller.
  *
  * @generated from service tropis.signing.v1.SigningService
  */

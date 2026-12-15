@@ -43,7 +43,10 @@ jest.mock('bullmq', () => ({
   UnrecoverableError: class UnrecoverableError extends Error {
     name = 'UnrecoverableError';
   },
-  Queue: jest.fn().mockImplementation(() => ({ close: jest.fn() })),
+  Queue: jest.fn().mockImplementation(() => ({
+    close: jest.fn().mockResolvedValue(undefined),
+    getJobCounts: jest.fn().mockResolvedValue({ waiting: 0 }),
+  })),
   Worker: jest.fn().mockImplementation((_q: string, fn: Processor) => {
     processors.push(fn);
     return { on: jest.fn(), close: jest.fn().mockResolvedValue(undefined) };

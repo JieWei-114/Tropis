@@ -1,7 +1,12 @@
 import type { OnApplicationShutdown } from '@nestjs/common';
-import { WorkflowNotFoundError, type Client } from '@temporalio/client';
+import {
+  WorkflowExecutionAlreadyStartedError,
+  WorkflowNotFoundError,
+  type Client,
+} from '@temporalio/client';
 import { isTenantId, type TenantId } from '../../../../common/keyspace';
 import {
+  CapabilityUnavailableError,
   capabilityDown,
   probeCapability,
   type CapabilityHealth,
@@ -9,6 +14,7 @@ import {
 import type {
   StartWorkflowOptions,
   WorkflowExecution,
+  WorkflowStart,
   WorkflowPort,
   WorkflowStatusFilter,
 } from '../../workflow.port';
@@ -84,22 +90,32 @@ export class TemporalWorkflowAdapter
     tenantId: TenantId,
     workflowType: string,
     args: unknown[],
-    options: StartWorkflowOptions = {},
-  ): Promise<{ workflowId: string }> {
+    options: StartWorkflowOptions,
+  ): Promise<WorkflowStart> {
     const prefix = tenantWorkflowPrefix(tenantId);
     const taskQueue = this.registry.queueOf(workflowType);
-    const workflowId = options.workflowId ?? `${workflowType}-${Date.now()}`;
+    const { workflowId } = options;
     const client = await this.require();
-    await client.workflow.start(workflowType, {
-      taskQueue,
-      workflowId: `${prefix}${workflowId}`,
-      args,
-      // Cap total workflow lifetime — prevents zombie workflows if activities
-      // exhaust retries and leave the execution in a stuck/running state.
-      workflowExecutionTimeout:
-        options.executionTimeoutMs ?? DEFAULT_EXECUTION_TIMEOUT_MS,
-    });
-    return { workflowId };
+    try {
+      await client.workflow.start(workflowType, {
+        taskQueue,
+        workflowId: `${prefix}${workflowId}`,
+        args,
+        // A closed execution keeps its id too (for the namespace's
+        // retention), so a repeated start never runs the work twice.
+        workflowIdReusePolicy: 'REJECT_DUPLICATE',
+        // Cap total workflow lifetime — prevents zombie workflows if activities
+        // exhaust retries and leave the execution in a stuck/running state.
+        workflowExecutionTimeout:
+          options.executionTimeoutMs ?? DEFAULT_EXECUTION_TIMEOUT_MS,
+      });
+    } catch (err) {
+      if (err instanceof WorkflowExecutionAlreadyStartedError) {
+        return { workflowId, alreadyStarted: true };
+      }
+      throw err;
+    }
+    return { workflowId, alreadyStarted: false };
   }
 
   async describe(
@@ -172,7 +188,9 @@ export class TemporalWorkflowAdapter
   private async require(): Promise<Client> {
     const client = await this.clients.get();
     if (!client) {
-      throw new Error('Temporal is not available in this environment');
+      throw new CapabilityUnavailableError('workflow', {
+        cause: new Error('Temporal is not reachable'),
+      });
     }
     return client;
   }

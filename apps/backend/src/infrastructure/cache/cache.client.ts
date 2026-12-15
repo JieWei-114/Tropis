@@ -5,7 +5,23 @@ import {
   CapabilityDisabledError,
   type CapabilityHealth,
 } from '../capability';
-import { decodeCacheValue, encodeCacheValue } from './cache.codec';
+import { randomUUID } from 'crypto';
+import {
+  decodeCacheValue,
+  encodeCacheLease,
+  encodeCacheValue,
+} from './cache.codec';
+
+/** How long a fill lease lives: longer than a loader runs, short if one dies. */
+export const CACHE_LEASE_TTL_SECONDS = 15;
+
+/** Extra TTL share added at random to values getOrLoad writes. */
+export const CACHE_TTL_JITTER = 0.1;
+
+/** `ttlSeconds` plus up to CACHE_TTL_JITTER of it, as whole seconds. */
+export function jitteredTtl(ttlSeconds: number, random = Math.random): number {
+  return ttlSeconds + Math.floor(ttlSeconds * CACHE_TTL_JITTER * random());
+}
 import type { CachePort, CacheStore } from './cache.port';
 
 /** CachePort over any CacheStore: codec, TTL checks and single-flight. */
@@ -57,9 +73,16 @@ export class CacheClient implements CachePort {
     ttlSeconds: number,
     loader: () => Promise<T>,
   ): Promise<T> {
+    const token = randomUUID();
+    let leased = false;
     try {
       const cached = await this.get<T>(key);
       if (cached !== undefined) return cached;
+      leased = await this.store.lease(
+        key,
+        encodeCacheLease(token),
+        CACHE_LEASE_TTL_SECONDS,
+      );
     } catch (err) {
       if (err instanceof CapabilityDisabledError) throw err;
       this.logger.warn(
@@ -71,10 +94,20 @@ export class CacheClient implements CachePort {
     }
 
     const value = await loader();
-    if (value !== undefined) {
-      await this.set(key, value, ttlSeconds).catch((err: unknown) => {
-        this.logger.warn('write-failed', 'Cache write failed', {}, err);
-      });
+    // Without the lease (another process is filling the key, or the store
+    // failed) the value is served but not written: only the lease holder
+    // writes, and only if no del() came in between.
+    if (value !== undefined && leased) {
+      await this.store
+        .setRawIfLeased(
+          key,
+          encodeCacheLease(token),
+          encodeCacheValue(value),
+          jitteredTtl(ttlSeconds),
+        )
+        .catch((err: unknown) => {
+          this.logger.warn('write-failed', 'Cache write failed', {}, err);
+        });
     }
     return value;
   }

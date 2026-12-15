@@ -7,6 +7,10 @@ resources:
   - hpa.yaml
   - ingress.yaml
 
+# backend-secret from Vault (secret/tropis), never from git.
+components:
+  - ../../components/external-secrets
+
 # Image tag is set by CI to the git tag (e.g. v1.2.3)
 # Run, for each backend role (public, private, worker, scheduler):
 #   kustomize edit set image ghcr.io/tropis/backend-<role>=ghcr.io/tropis/backend-<role>:$(git describe --tags)
@@ -25,6 +29,9 @@ images:
     newTag: latest # overwritten by CI: kustomize edit set image ...
   - name: ghcr.io/tropis/opa
     newTag: latest # overwritten by CI: kustomize edit set image ...
+  # Used only when components/signing is listed in `components:`.
+  - name: ghcr.io/tropis/signing
+    newTag: latest # overwritten by CI: kustomize edit set image ...
 
 # Prod-specific config overrides (merged on top of base ConfigMap)
 configMapGenerator:
@@ -33,11 +40,20 @@ configMapGenerator:
     behavior: merge
     literals:
       - NODE_ENV=production
-      - LOG_LEVEL=warn
+      # info: handler entries, state changes and decision branches are
+      # info-level, and CS/on-call triage reads them; a noisy line is cut at
+      # its call site, not by raising the level.
+      - LOG_LEVEL=info
+      # One trace in ten, following the caller's decision when there is one.
+      # Unsampled requests keep their trace id, so their logs still join up.
+      - OTEL_TRACES_SAMPLER=parentbased_traceidratio
+      - OTEL_TRACES_SAMPLER_ARG=0.1
       # Browser origins allowed to call the API: a comma-separated list of
       # absolute URLs (validated in env.validation.ts, split in cors.constants.ts).
       - CORS_ORIGIN=https://app.yourdomain.com # ← replace
       - KEYSPACE_ENV=production
+      # This environment's own Pulsar namespace (docs/deployment.md#pulsar-namespaces).
+      - PULSAR_NAMESPACE=tropis/prod
       # Set by deploy-prod.yml to the released image tag.
       - SERVICE_VERSION=unreleased
 

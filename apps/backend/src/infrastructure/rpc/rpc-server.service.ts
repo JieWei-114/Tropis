@@ -1,4 +1,5 @@
 import {
+  Inject,
   Injectable,
   type BeforeApplicationShutdown,
   type Type,
@@ -7,6 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import { DiscoveryService, Reflector } from '@nestjs/core';
 import type { DescMethod, DescService } from '@bufbuild/protobuf';
 import {
+  createContextValues,
   type ConnectRouter,
   type Interceptor,
   type ServiceImpl,
@@ -15,12 +17,18 @@ import { connectNodeAdapter } from '@connectrpc/connect-node';
 import { AuditLogService } from '../../common/audit/audit-log.service';
 import { AUDITED_KEY } from '../../common/audit/audited.decorator';
 import { AuthorizationService } from '../../common/authz/authorization.service';
+import { permissionOf } from '../../common/authz/authorize.decorator';
+import { IS_PUBLIC_KEY } from '../../common/decorators/public.decorator';
 import {
-  permissionOf,
-  type Permission,
-} from '../../common/authz/authorize.decorator';
+  DEFAULT_THROTTLER,
+  namedThrottles,
+  selectsThrottler,
+} from '../../common/guards/throttle-limits';
 import { createLogger } from '../../common/observability/logger';
-import { RpcAuthzService } from './rpc-authz.service';
+import { REQUEST_MAX_BYTES } from '../../config/http.constants';
+import { RATE_LIMIT, type RateLimitPort } from '../ratelimit/ratelimit.port';
+import { PUBLIC_ACCESS, SERVICE_ACCESS, type RpcAccess } from './rpc-access';
+import { RPC_PEER_ADDRESS, RpcAuthzService } from './rpc-authz.service';
 import { withCors, type RpcRequestHandler } from './rpc-cors';
 import { RpcListener } from './rpc-listener';
 import {
@@ -43,11 +51,20 @@ import {
 } from './interceptors/audit.interceptor';
 import { authorizationInterceptor } from './interceptors/authorization.interceptor';
 import { validationInterceptor } from './interceptors/validation.interceptor';
-import { serviceIdentityInterceptor } from './interceptors/service-identity.interceptor';
+import {
+  serviceCallers,
+  serviceIdentityInterceptor,
+} from './interceptors/service-identity.interceptor';
+import { accessLogInterceptor } from './interceptors/access-log.interceptor';
+import { admissionInterceptor } from './interceptors/admission.interceptor';
+import {
+  rateLimitInterceptor,
+  type RpcThrottle,
+} from './interceptors/ratelimit.interceptor';
 import { RPC_VALIDATE_KEY } from './rpc-validate.decorator';
 
-/** Largest request message accepted, the grpc-js default. */
-const READ_MAX_BYTES = 4 * 1024 * 1024;
+/** @Authorize actions that only read; their successful calls log at debug. */
+const READ_ACTIONS = new Set(['read', 'list']);
 
 /** A listener starts only for the tiers given a port (the role decides). */
 export interface RpcServerOptions {
@@ -58,6 +75,8 @@ export interface RpcServerOptions {
   reflection: boolean;
   /** Browser origins allowed to call the public listener. */
   corsOrigins: readonly string[];
+  /** Unary calls each listener runs at once before shedding (RPC_MAX_IN_FLIGHT). */
+  maxInFlight: number;
 }
 
 export interface RpcServerAddresses {
@@ -81,12 +100,17 @@ type MethodTable = Record<string, (...args: unknown[]) => unknown>;
  * Two listeners, one per tier: public services (and health) on the public
  * port, `internal` services (and health) on the internal port only, so which
  * tier an RPC belongs to is decided by which port routes it. Each call passes
- * through, outermost first: RED metrics, trace and correlation id, error
- * mapping, the service identity (internal tier only), authentication, tenant
- * scope, audit, authorization (@Authorize),
- * input validation (@RpcValidate), then the handler. A handler whose request
- * message has fields but declares no @RpcValidate stops the server from
- * starting, so no RPC takes unchecked input.
+ * through, outermost first: RED metrics, trace and correlation id, the
+ * access log, error mapping, admission control (in-flight cap and server
+ * deadline), the service identity (internal tier only), authentication, rate
+ * limiting (public tier only), tenant scope, audit, authorization (@Authorize
+ * / @Public), input validation (@RpcValidate), then the handler.
+ *
+ * Startup fails when a handler declares neither @Authorize nor @Public (on a
+ * service served publicly), or when its request message has fields but it
+ * declares no @RpcValidate, so no RPC is open or takes unchecked input by
+ * omission. It also fails when the internal listener would open with no
+ * service caller configured.
  */
 @Injectable()
 export class RpcServer implements BeforeApplicationShutdown {
@@ -94,7 +118,9 @@ export class RpcServer implements BeforeApplicationShutdown {
   private readonly listeners: RpcListener[] = [];
   private readonly health: StandardHealth[] = [];
   private readonly auditTargets = new Map<DescMethod, RpcAuditTarget>();
-  private readonly permissions = new Map<DescMethod, Permission>();
+  private readonly access = new Map<DescMethod, RpcAccess>();
+  /** Named throttlers each method selects with @Throttle, beyond `default`. */
+  private readonly throttleNames = new Map<DescMethod, string[]>();
   private readonly validators = new Map<DescMethod, Type<object>>();
 
   constructor(
@@ -104,23 +130,46 @@ export class RpcServer implements BeforeApplicationShutdown {
     private readonly auditLog: AuditLogService,
     private readonly authorization: AuthorizationService,
     private readonly config: ConfigService,
+    @Inject(RATE_LIMIT) private readonly rateLimit: RateLimitPort,
   ) {}
 
   async start(options: RpcServerOptions): Promise<RpcServerAddresses> {
     const services = this.discoverServices();
     for (const s of services) this.indexHandlers(s);
+    // grpc.health and reflection are registered outside discovery and are
+    // public by construction.
+    const builtIn = [
+      Health,
+      ...(options.reflection ? REFLECTION_SERVICES : []),
+    ];
+    for (const d of builtIn) {
+      for (const m of d.methods) this.access.set(m, PUBLIC_ACCESS);
+    }
+    const exempt = (m: DescMethod) => builtIn.includes(m.parent);
+    const isRead = (m: DescMethod) => {
+      const a = this.access.get(m);
+      return (
+        exempt(m) ||
+        (a?.kind === 'permission' && READ_ACTIONS.has(a.permission.action))
+      );
+    };
 
-    const chain = (identity: Interceptor[]): Interceptor[] => [
+    const chain = (tier: RpcTier, identity: Interceptor[]): Interceptor[] => [
       metricsInterceptor(),
       correlationInterceptor,
+      accessLogInterceptor(isRead),
       errorsInterceptor,
+      admissionInterceptor({
+        tier,
+        maxInFlight: options.maxInFlight,
+        exempt,
+      }),
       ...identity,
       authenticationInterceptor(this.authz),
+      ...(tier === 'public' ? [this.rateLimiter(exempt)] : []),
       tenantInterceptor(),
       auditInterceptor(this.auditLog, (m) => this.auditTargets.get(m)),
-      authorizationInterceptor(this.authorization, (m) =>
-        this.permissions.get(m),
-      ),
+      authorizationInterceptor(this.authorization, (m) => this.access.get(m)),
       validationInterceptor((m) => this.validators.get(m)),
     ];
 
@@ -144,7 +193,7 @@ export class RpcServer implements BeforeApplicationShutdown {
         tier === 'internal'
           ? [
               serviceIdentityInterceptor(
-                () => this.config.getOrThrow<string>('SERVICE_TOKEN'),
+                () => this.serviceCallers(),
                 new Set(
                   own
                     .filter((s) => !s.tiers.includes('public'))
@@ -155,8 +204,13 @@ export class RpcServer implements BeforeApplicationShutdown {
           : [];
       return connectNodeAdapter({
         routes,
-        interceptors: chain(identity),
-        readMaxBytes: READ_MAX_BYTES,
+        interceptors: chain(tier, identity),
+        readMaxBytes: REQUEST_MAX_BYTES,
+        contextValues: (req) => {
+          const values = createContextValues();
+          values.set(RPC_PEER_ADDRESS, req.socket.remoteAddress);
+          return values;
+        },
       }) as RpcRequestHandler;
     };
 
@@ -170,6 +224,11 @@ export class RpcServer implements BeforeApplicationShutdown {
       addresses.publicPort = await listener.listen(options.publicPort, host);
     }
     if (options.internalPort !== undefined) {
+      if (this.serviceCallers().length === 0) {
+        throw new Error(
+          'The internal RPC listener needs a service caller: set SERVICE_CALLER_TOKENS (one token per calling service) or SERVICE_TOKEN',
+        );
+      }
       const listener = new RpcListener(handlerFor('internal'));
       this.listeners.push(listener);
       addresses.internalPort = await listener.listen(
@@ -240,17 +299,63 @@ export class RpcServer implements BeforeApplicationShutdown {
     return found;
   }
 
+  /**
+   * The public tier's rate limiter: `default` on every method but health and
+   * reflection, plus the named throttlers a handler selects with @Throttle,
+   * with the limits HTTP uses (common/guards/throttle-limits.ts).
+   */
+  private rateLimiter(exempt: (m: DescMethod) => boolean): Interceptor {
+    const limits = new Map<string, RpcThrottle>(
+      namedThrottles(this.config).map((t) => [
+        t.name,
+        {
+          name: t.name,
+          limit: t.limit,
+          windowSeconds: Math.max(1, Math.ceil(t.ttl / 1000)),
+        },
+      ]),
+    );
+    const cache = new Map<DescMethod, RpcThrottle[]>();
+    return rateLimitInterceptor(this.rateLimit, (m) => {
+      let throttles = cache.get(m);
+      if (!throttles) {
+        throttles = exempt(m)
+          ? []
+          : [DEFAULT_THROTTLER, ...(this.throttleNames.get(m) ?? [])].map(
+              (name) => {
+                const t = limits.get(name);
+                if (!t) throw new Error(`Unknown throttler "${name}"`);
+                return t;
+              },
+            );
+        cache.set(m, throttles);
+      }
+      return throttles;
+    });
+  }
+
+  private serviceCallers() {
+    return serviceCallers(
+      this.config.get<string>('SERVICE_CALLER_TOKENS'),
+      this.config.get<string>('SERVICE_TOKEN'),
+    );
+  }
+
   private indexHandlers(s: RegisteredService): void {
     const table = s.instance as MethodTable;
+    const owner = s.instance.constructor;
+    const internalOnly = !s.tiers.includes('public');
+    const throttlerNames = namedThrottlerNames(this.config);
     for (const method of s.service.methods) {
       const fn = table[method.localName];
       if (typeof fn !== 'function') continue;
-      const permission = permissionOf(
-        this.reflector,
-        fn,
-        s.instance.constructor,
+      const where = `${s.className}.${method.localName}`;
+      this.access.set(method, this.accessOf(where, fn, owner, internalOnly));
+      const selected = throttlerNames.filter(
+        (name) =>
+          name !== DEFAULT_THROTTLER && selectsThrottler([fn, owner], name),
       );
-      if (permission) this.permissions.set(method, permission);
+      if (selected.length > 0) this.throttleNames.set(method, selected);
       const dto = this.reflector.get<Type<object> | undefined>(
         RPC_VALIDATE_KEY,
         fn,
@@ -259,18 +364,51 @@ export class RpcServer implements BeforeApplicationShutdown {
         this.validators.set(method, dto);
       } else if (method.input.fields.length > 0) {
         throw new Error(
-          `${s.className}.${method.localName}: ${method.input.typeName} has fields but the handler declares no @RpcValidate`,
+          `${where}: ${method.input.typeName} has fields but the handler declares no @RpcValidate`,
         );
       }
       this.auditTargets.set(method, {
         action: this.reflector.getAllAndOverride<string | undefined>(
           AUDITED_KEY,
-          [fn, s.instance.constructor],
+          [fn, owner],
         ),
-        resource: `${s.className}.${method.localName}`,
+        resource: where,
       });
     }
   }
+
+  /**
+   * A handler's access. A method of a publicly served service must declare
+   * exactly one of @Authorize or @Public: an omission would otherwise leave
+   * it open to any caller, since the primary API is RPC. An internal-only
+   * service's caller is proven by its service token instead.
+   */
+  private accessOf(
+    where: string,
+    fn: object,
+    owner: object,
+    internalOnly: boolean,
+  ): RpcAccess {
+    const permission = permissionOf(this.reflector, fn, owner);
+    const isPublic = this.reflector.getAllAndOverride<boolean | undefined>(
+      IS_PUBLIC_KEY,
+      [fn as () => void, owner as () => void],
+    );
+    if (permission && isPublic) {
+      throw new Error(`${where}: declares both @Authorize and @Public`);
+    }
+    if (permission) return { kind: 'permission', permission };
+    if (isPublic) return PUBLIC_ACCESS;
+    if (internalOnly) return SERVICE_ACCESS;
+    throw new Error(
+      `${where}: declares neither @Authorize nor @Public; every public RPC states who may call it`,
+    );
+  }
+}
+
+/** The names of the configured throttlers (common/guards/throttle-limits.ts). */
+function namedThrottlerNames(config: ConfigService): string[] {
+  return namedThrottles(config).map((t) => t.name);
 }
 
 /**

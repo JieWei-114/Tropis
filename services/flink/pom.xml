@@ -17,8 +17,39 @@
     <flink.connector.pulsar.version>4.1.0-1.18</flink.connector.pulsar.version>
     <flink.connector.jdbc.version>3.1.2-1.18</flink.connector.jdbc.version>
     <clickhouse.jdbc.version>0.6.3</clickhouse.jdbc.version>
-    <jackson.version>2.15.4</jackson.version>
+    <jackson.version>2.18.12</jackson.version>
   </properties>
+
+  <!-- Versions of transitive dependencies the shaded jar ships, raised past
+       known advisories (the audit job in ci.yml scans the runtime scope).
+       flink-connector-pulsar 4.1.0-1.18 resolves pulsar-client-all 3.0.0,
+       which brings BouncyCastle 1.69 (jdk15on, end of life); the 3.0.x patch
+       line moved to the maintained jdk18on artifacts. Drop these pins when
+       the connector itself resolves versions at or above them. -->
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>org.apache.pulsar</groupId>
+        <artifactId>pulsar-client-all</artifactId>
+        <version>3.0.17</version>
+      </dependency>
+      <dependency>
+        <groupId>org.bouncycastle</groupId>
+        <artifactId>bcprov-jdk18on</artifactId>
+        <version>1.87</version>
+      </dependency>
+      <dependency>
+        <groupId>org.bouncycastle</groupId>
+        <artifactId>bcpkix-jdk18on</artifactId>
+        <version>1.87</version>
+      </dependency>
+      <dependency>
+        <groupId>org.bouncycastle</groupId>
+        <artifactId>bcutil-jdk18on</artifactId>
+        <version>1.87</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
 
   <dependencies>
     <!-- ── Flink core (provided — Flink cluster supplies these) ───── -->
@@ -71,7 +102,7 @@
     <dependency>
       <groupId>ch.qos.logback</groupId>
       <artifactId>logback-classic</artifactId>
-      <version>1.4.14</version>
+      <version>1.5.38</version>
     </dependency>
 
     <!-- ── Test ──────────────────────────────────────────────────── -->
@@ -91,6 +122,12 @@
 
   <build>
     <plugins>
+      <!-- JUnit 5 tests (unit + MiniCluster); the default surefire only runs JUnit 4 -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.2.5</version>
+      </plugin>
       <!-- Fat JAR — bundles all deps except Flink core (provided) -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>

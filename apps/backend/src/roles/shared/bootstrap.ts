@@ -24,6 +24,8 @@ export interface RoleBoot {
   /** Creates the Nest app; a plain application context unless the role serves HTTP. */
   create?: (root: Type<unknown>) => Promise<INestApplicationContext>;
   surfaces?: readonly Surface[];
+  /** Exports buffered telemetry (tracing.ts flushTracing); runs last on shutdown. */
+  flush?: () => Promise<void>;
 }
 
 /** Grace period so the log is flushed before the process exits. */
@@ -42,21 +44,53 @@ export function shutdownDeadlineMs(
   role: string,
   env: NodeJS.ProcessEnv = process.env,
 ): number {
-  const configured = Number(env.SHUTDOWN_TIMEOUT_MS);
-  if (Number.isInteger(configured) && configured > 0) return configured;
-  return role === 'worker' ? 55_000 : 20_000;
+  return integerFromEnv(
+    env,
+    'SHUTDOWN_TIMEOUT_MS',
+    role === 'worker' ? 55_000 : 20_000,
+    1,
+  );
 }
 
 /** OPS_PORT before config is validated; the schema default otherwise. */
 export function opsPortFromEnv(env: NodeJS.ProcessEnv = process.env): number {
-  const port = Number(env.OPS_PORT);
-  return Number.isInteger(port) && port >= 0 ? port : 9464;
+  return integerFromEnv(env, 'OPS_PORT', 9464, 0, 65535);
+}
+
+/**
+ * An integer setting read before configuration is validated (the schema
+ * validates the same key later). Unset means the default; a value that is
+ * not an integer in range is logged, naming the key and the expected shape,
+ * and the default applies.
+ */
+export function integerFromEnv(
+  env: NodeJS.ProcessEnv,
+  key: string,
+  fallback: number,
+  min: number,
+  max = Number.MAX_SAFE_INTEGER,
+): number {
+  const raw = env[key];
+  if (raw === undefined || raw === '') return fallback;
+  const value = Number(raw);
+  if (Number.isInteger(value) && value >= min && value <= max) return value;
+  logger.warn(
+    'config-invalid',
+    `${key} must be an integer from ${min} to ${max}; using the default`,
+    { 'config.key': key, 'config.default': fallback },
+  );
+  return fallback;
 }
 
 export interface ShutdownOptions {
   drainTimeoutMs?: number;
   /** The ops listener; the app's OpsServer provider when omitted. */
   ops?: OpsServer;
+  /**
+   * Exports buffered telemetry. Runs after everything else, so the spans of
+   * calls that finished during the drain and teardown are exported too.
+   */
+  flush?: () => Promise<void>;
 }
 
 const logger = createLogger('bootstrap');
@@ -86,15 +120,19 @@ function installProcessGuards(): void {
  *   2. app.close(): onModuleDestroy stops consumers, job workers and the
  *      relay, which finish their in-flight work;
  *   3. onApplicationShutdown releases each connection (Mongo, Redis, Pulsar)
- *      and closes the ops port.
+ *      and closes the ops port;
+ *   4. flush exports the buffered spans, including those of the drained calls.
  */
 export async function shutdownRole(
   app: INestApplicationContext,
   stops: readonly StopAccepting[],
   options: ShutdownOptions | number = {},
 ): Promise<void> {
-  const { drainTimeoutMs = DRAIN_TIMEOUT_MS, ops } =
-    typeof options === 'number' ? { drainTimeoutMs: options } : options;
+  const {
+    drainTimeoutMs = DRAIN_TIMEOUT_MS,
+    ops,
+    flush,
+  } = typeof options === 'number' ? { drainTimeoutMs: options } : options;
   const listener: OpsServer = ops ?? app.get(OpsServer);
   listener.drain();
   let timer: NodeJS.Timeout | undefined;
@@ -112,12 +150,23 @@ export async function shutdownRole(
   clearTimeout(timer);
   await app.close();
   if (ops) await ops.onApplicationShutdown();
+  if (flush) {
+    await flush().catch((err: unknown) =>
+      logger.warn(
+        'telemetry-flush-failed',
+        'Telemetry was not flushed; spans of the last calls are lost',
+        {},
+        err,
+      ),
+    );
+  }
 }
 
 function installShutdown(
   app: INestApplicationContext,
   stops: readonly StopAccepting[],
   ops: OpsServer,
+  flush: (() => Promise<void>) | undefined,
 ): void {
   let started = false;
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {
@@ -135,7 +184,7 @@ function installShutdown(
         );
         process.exit(1);
       }, deadline).unref();
-      shutdownRole(app, stops, { ops })
+      shutdownRole(app, stops, { ops, flush })
         .then(() => process.exit(0))
         .catch((err: unknown) => {
           logger.error('shutdown-failed', 'Shutdown failed', err);
@@ -154,8 +203,12 @@ function installShutdown(
 const DEFAULT_BOOT_TIMEOUT_MS = 150_000;
 
 function bootTimeoutMs(): number {
-  const value = Number(process.env.BOOT_TIMEOUT_MS);
-  return Number.isFinite(value) && value > 0 ? value : DEFAULT_BOOT_TIMEOUT_MS;
+  return integerFromEnv(
+    process.env,
+    'BOOT_TIMEOUT_MS',
+    DEFAULT_BOOT_TIMEOUT_MS,
+    1,
+  );
 }
 
 export async function bootstrapRole(
@@ -181,7 +234,7 @@ export async function bootstrapRole(
     app.useLogger(app.get(Logger));
 
     const stops: StopAccepting[] = [];
-    installShutdown(app, stops, ops);
+    installShutdown(app, stops, ops, boot.flush);
 
     const listening: Record<string, unknown> = { role: serviceInfo().role };
     for (const surface of boot.surfaces ?? []) {

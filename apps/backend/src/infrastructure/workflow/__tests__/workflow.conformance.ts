@@ -89,7 +89,7 @@ export function describeWorkflowPort(
             workflow.start(TENANT_A, CONFORMANCE_WORKFLOW_TYPE, [{ n: 1 }], {
               workflowId: id,
             }),
-          ).resolves.toEqual({ workflowId: id });
+          ).resolves.toEqual({ workflowId: id, alreadyStarted: false });
 
           const execution = await workflow.describe(TENANT_A, id);
           expect(execution).toMatchObject({
@@ -101,16 +101,18 @@ export function describeWorkflowPort(
           expect(execution!.startTime!).toBeGreaterThanOrEqual(before - 5_000);
         });
 
-        it('generates an id when none is given', async () => {
-          const { workflowId } = await workflow.start(
-            TENANT_A,
-            CONFORMANCE_WORKFLOW_TYPE,
-            [],
-          );
-          expect(workflowId).toEqual(expect.any(String));
+        it('treats a second start of the same id as already started', async () => {
+          const id = `wf-${uniqueId()}`;
           await expect(
-            workflow.describe(TENANT_A, workflowId),
-          ).resolves.toMatchObject({ workflowId });
+            workflow.start(TENANT_A, CONFORMANCE_WORKFLOW_TYPE, [], {
+              workflowId: id,
+            }),
+          ).resolves.toEqual({ workflowId: id, alreadyStarted: false });
+          await expect(
+            workflow.start(TENANT_A, CONFORMANCE_WORKFLOW_TYPE, [], {
+              workflowId: id,
+            }),
+          ).resolves.toEqual({ workflowId: id, alreadyStarted: true });
         });
 
         it('describes an unknown id as null', async () => {
@@ -136,23 +138,11 @@ export function describeWorkflowPort(
             workflow.start(TENANT_B, CONFORMANCE_WORKFLOW_TYPE, [], {
               workflowId: id,
             }),
-          ).resolves.toEqual({ workflowId: id });
+          ).resolves.toEqual({ workflowId: id, alreadyStarted: false });
           await expect(workflow.describe(TENANT_B, id)).resolves.toMatchObject({
             workflowId: id,
             status: 'RUNNING',
           });
-        });
-
-        it('rejects a second start of a running id in one tenant', async () => {
-          const id = `wf-${uniqueId()}`;
-          await workflow.start(TENANT_A, CONFORMANCE_WORKFLOW_TYPE, [], {
-            workflowId: id,
-          });
-          await expect(
-            workflow.start(TENANT_A, CONFORMANCE_WORKFLOW_TYPE, [], {
-              workflowId: id,
-            }),
-          ).rejects.toThrow();
         });
 
         it("counts and lists only the tenant's executions, newest first", async () => {
@@ -217,7 +207,9 @@ export function describeWorkflowPort(
 
         it('refuses a type no module registered', async () => {
           await expect(
-            workflow.start(TENANT_A, 'unregisteredWorkflow', []),
+            workflow.start(TENANT_A, 'unregisteredWorkflow', [], {
+              workflowId: 'w',
+            }),
           ).rejects.toThrow(/register/i);
         });
 
@@ -251,7 +243,9 @@ export function describeWorkflowPort(
 
         it('rejects every call instead of pretending to succeed', async () => {
           await expect(
-            workflow.start(TENANT_A, CONFORMANCE_WORKFLOW_TYPE, []),
+            workflow.start(TENANT_A, CONFORMANCE_WORKFLOW_TYPE, [], {
+              workflowId: 'w',
+            }),
           ).rejects.toThrow();
           await expect(workflow.describe(TENANT_A, 'any')).rejects.toThrow();
           await expect(

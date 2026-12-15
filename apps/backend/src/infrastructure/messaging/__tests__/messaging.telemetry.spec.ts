@@ -238,6 +238,9 @@ function fakePulsar() {
     ({
       getData: () => m.data,
       getProperties: () => m.properties ?? {},
+      getMessageId: () => ({ toString: () => '1:0:-1' }),
+      getPartitionKey: () => '',
+      getPublishTimestamp: () => Date.now(),
     }) as unknown as Pulsar.Message;
   const client = {
     createProducer: () =>
@@ -280,7 +283,9 @@ function fakePulsar() {
 describe('Pulsar adapter propagation', () => {
   it('injects traceparent and the envelope into properties and continues the trace', async () => {
     const pulsar = fakePulsar();
-    const adapter = new PulsarMessagingAdapter(pulsar.client);
+    const adapter = new PulsarMessagingAdapter(pulsar.client, {
+      namespace: 'public/default',
+    });
     const seen: Seen[] = [];
     const sub = await adapter.subscribe(TOPIC, 'sub', recordingHandler(seen));
 

@@ -1,13 +1,15 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import type { HydratedDocument } from 'mongoose';
 import { ANALYTICS_EVENT_TYPES, type AnalyticsEventType } from '@tropis/shared';
+import { indexOptions } from '../../../infrastructure/documents/indexes';
 import { tenantScopePlugin } from '../../../infrastructure/documents/tenant-scope';
+import { EVENT_LOG_INDEXES } from '../constants/analytics.indexes';
 
 export type EventLogDocument = HydratedDocument<EventLog>;
 
 @Schema({ timestamps: true, versionKey: false })
 export class EventLog {
-  @Prop({ required: true, index: true })
+  @Prop({ required: true })
   tenantId: string;
 
   @Prop({ required: true })
@@ -17,24 +19,27 @@ export class EventLog {
     type: String,
     required: true,
     enum: Object.values(ANALYTICS_EVENT_TYPES),
-    index: true,
   })
   eventType: AnalyticsEventType;
 
-  @Prop({ required: true, index: true })
+  @Prop({ required: true })
   userId: string;
 
   @Prop({ type: Object, default: {} })
   metadata: Record<string, unknown>;
 
-  // Indexed: event-log reads sort by timestamp descending. Sorting an
-  // unindexed field forces an in-memory sort that hard-fails once the result
-  // set passes MongoDB's 32MB sort limit.
-  @Prop({ required: true, index: true })
+  @Prop({ required: true })
   timestamp: number;
+
+  /** The CreateEvent request's idempotency key, when the client sent one. */
+  @Prop({ type: String })
+  idempotencyKey?: string;
 }
 
 export const EventLogSchema = SchemaFactory.createForClass(EventLog);
 EventLogSchema.plugin(tenantScopePlugin);
-// Recent-events reads are always "this tenant, newest first".
-EventLogSchema.index({ tenantId: 1, timestamp: -1 });
+// Each index is declared, with the query it serves, in analytics.indexes.ts;
+// the Mongo migrations build them (migrations-mongo/0004-event-log-indexes.ts).
+for (const spec of EVENT_LOG_INDEXES) {
+  EventLogSchema.index({ ...spec.key }, indexOptions(spec));
+}

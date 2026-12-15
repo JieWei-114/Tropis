@@ -37,12 +37,12 @@ export class TrackingController {
   @Throttle({ default: { limit: 600, ttl: 60_000 } })
   @ApiOperation({
     summary:
-      'Ingest a batch of user-behavior events (max 100). Responds 202 immediately; delivery is best-effort.',
+      'Ingest a batch of user-behavior events (max 100). Responds 202 once the batch is on the broker; 503 when it could not be queued (retry it).',
   })
   async track(@Body() dto: TrackBatchDto): Promise<{ accepted: number }> {
     const tenant = this.tenantCtx.tenant;
     await this.trackingService.assertAccepting(tenant);
-    void this.trackingService.ingest(tenant, dto);
+    await this.trackingService.ingest(tenant, dto);
     return { accepted: dto.events.length };
   }
 
@@ -66,7 +66,7 @@ export class TrackingController {
   async trackSecure(@Body() dto: TrackBatchDto): Promise<{ accepted: number }> {
     const tenant = this.tenantCtx.tenant;
     await this.trackingService.assertAccepting(tenant);
-    void this.trackingService.ingest(tenant, dto);
+    await this.trackingService.ingest(tenant, dto);
     return { accepted: dto.events.length };
   }
 }

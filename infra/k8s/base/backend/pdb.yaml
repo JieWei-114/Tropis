@@ -1,12 +1,17 @@
 # The scheduler runs one replica and has no budget: a drain restarts it, and
 # a missed tick is re-enqueued on the next one.
+#
+# Every budget is `maxUnavailable: 1`, never `minAvailable`: with one replica
+# (staging, or an HPA at its floor) `minAvailable: 1` allows zero evictions
+# and blocks every node drain and cluster upgrade, while `maxUnavailable: 1`
+# still evicts one pod at a time.
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
   name: backend-public
   namespace: tropis
 spec:
-  minAvailable: 1
+  maxUnavailable: 1
   selector:
     matchLabels:
       app: backend-public
@@ -17,7 +22,7 @@ metadata:
   name: backend-private
   namespace: tropis
 spec:
-  minAvailable: 1
+  maxUnavailable: 1
   selector:
     matchLabels:
       app: backend-private
@@ -28,7 +33,7 @@ metadata:
   name: backend-worker
   namespace: tropis
 spec:
-  minAvailable: 1
+  maxUnavailable: 1
   selector:
     matchLabels:
       app: backend-worker

@@ -1,8 +1,9 @@
 package com.app.flink.jobs;
 
 import com.app.flink.deserializers.AppEventDeserializer;
+import com.app.flink.functions.AppEventFilter;
 import com.app.flink.models.AppEvent;
-import org.apache.flink.api.java.utils.ParameterTool;
+import org.apache.flink.api.common.eventtime.WatermarkStrategy;
 import org.apache.flink.connector.jdbc.JdbcConnectionOptions;
 import org.apache.flink.connector.jdbc.JdbcExecutionOptions;
 import org.apache.flink.connector.jdbc.JdbcSink;
@@ -15,79 +16,73 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Flink job: Pulsar analytics topic -> ClickHouse `logs.analytics_events`.
+ * Flink job: Pulsar analytics topic -> ClickHouse `logs.analytics_events_v2`.
  *
- * One owner writes that table. Run this job only with the backend's
- * STREAM_ENGINE=flink: the Node AnalyticsProcessor then does not subscribe,
- * so each event is written once. With STREAM_ENGINE=node do not submit it,
- * because MergeTree does not deduplicate and two writers double every count.
+ * Delivery is at-least-once (checkpoints every 10 s): a restart replays the
+ * rows since the last checkpoint. The table deduplicates by event_id
+ * (ReplacingMergeTree, read with FINAL; infra/clickhouse/init-analytics.sql),
+ * so a replay never changes a count. In steady state one engine writes the
+ * table: run this job with the backend's STREAM_ENGINE=flink, so the Node
+ * AnalyticsProcessor does not subscribe. The dedup makes the overlap of a
+ * node<->flink cutover safe (docs/architecture.md, "Stream engine handover").
+ *
+ * The subscription is flink-analytics-clickhouse-<env>. Its first start reads
+ * from the earliest retained message, so a new deployment loses nothing that
+ * was published before it; later starts resume the subscription's cursor (or
+ * the checkpoint).
  *
  * The tenant comes from the envelope (`ce_tenantid`); events without one, or
- * whose body names another tenant, are dropped. Delivery is at-least-once
- * (checkpoints every 10 s): a restart can replay rows since the last
- * checkpoint.
+ * whose body names another tenant, are dropped and counted (AppEventFilter).
  *
- * Run locally:
+ * Run locally (every parameter is required; see JobConfig):
  *   mvn package -f services/flink/pom.xml
- *   flink run services/flink/target/flink-jobs-0.0.1.jar \
+ *   CLICKHOUSE_PASSWORD= flink run services/flink/target/flink-jobs-0.0.1.jar \
+ *     --env           local \
  *     --pulsar-url    pulsar://localhost:6650  \
  *     --pulsar-admin  http://localhost:8080    \
  *     --pulsar-topic  persistent://public/default/analytics-events \
  *     --ch-url        jdbc:clickhouse://localhost:8123/logs \
- *     --ch-table      analytics_events
+ *     --ch-user       default \
+ *     --ch-table      analytics_events_v2
  */
 public class PulsarToClickHouseJob {
 
     private static final Logger LOG = LoggerFactory.getLogger(PulsarToClickHouseJob.class);
 
     public static void main(String[] args) throws Exception {
+        JobConfig config = JobConfig.from(args, System.getenv());
 
-        // ── Parameters ────────────────────────────────────────────────────
-        ParameterTool params = ParameterTool.fromArgs(args);
-
-        String pulsarUrl   = params.get("pulsar-url",   "pulsar://localhost:6650");
-        String pulsarAdmin = params.get("pulsar-admin", "http://localhost:8080");
-        String pulsarTopic = params.get("pulsar-topic", "persistent://public/default/analytics-events");
-        String chUrl       = params.get("ch-url",       "jdbc:clickhouse://localhost:8123/logs");
-        String chTable     = params.get("ch-table",     "analytics_events");
-        if (!chTable.matches("[A-Za-z_][A-Za-z0-9_]*")) {
-            throw new IllegalArgumentException("Invalid --ch-table " + chTable);
-        }
-
-        // ── Flink environment ──────────────────────────────────────────────
         StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
-
-        // Checkpoint every 10 s — guarantees at-least-once delivery
         env.enableCheckpointing(10_000);
 
-        // ── Pulsar source ──────────────────────────────────────────────────
         PulsarSource<AppEvent> pulsarSource = PulsarSource.<AppEvent>builder()
-                .setServiceUrl(pulsarUrl)
-                .setAdminUrl(pulsarAdmin)
-                .setTopics(pulsarTopic)
-                .setStartCursor(StartCursor.latest())
+                .setServiceUrl(config.pulsarUrl)
+                .setAdminUrl(config.pulsarAdmin)
+                .setTopics(config.pulsarTopic)
+                // Used only when the subscription is created.
+                .setStartCursor(StartCursor.earliest())
                 .setDeserializationSchema(new AppEventDeserializer())
-                .setSubscriptionName("flink-clickhouse-sub")
+                .setSubscriptionName(config.subscriptionName())
                 .build();
 
-        DataStream<AppEvent> events = env
-                .fromSource(pulsarSource,
-                        org.apache.flink.api.common.eventtime.WatermarkStrategy.noWatermarks(),
-                        "Pulsar: app-events");
+        DataStream<AppEvent> events =
+                env.fromSource(pulsarSource, WatermarkStrategy.noWatermarks(), "Pulsar: app-events");
 
-        // ── Transform: filter invalid events ──────────────────────────────
-        DataStream<AppEvent> validEvents = events
-                .filter(e -> e.getEventType() != null && !e.getEventType().isBlank())
-                .name("filter: drop events without type")
-                .filter(e -> e.getTenantId() != null)
-                .name("filter: drop events without tenant");
+        validEvents(events).addSink(clickHouseSink(config)).name("ClickHouse: " + config.chTable);
 
-        // Log events in debug mode (disable in prod)
-        validEvents.map(e -> { LOG.debug("Processing {}", e); return e; }).name("debug-log");
+        LOG.info("event=flink.analytics.job-submitted env={} topic={} subscription={} table={}",
+                config.env, config.pulsarTopic, config.subscriptionName(), config.chTable);
+        env.execute("PulsarToClickHouseJob-" + config.env);
+    }
 
-        // ── ClickHouse sink ────────────────────────────────────────────────
-        SinkFunction<AppEvent> clickHouseSink = JdbcSink.sink(
-                "INSERT INTO " + chTable + " "
+    /** The events the job writes; the rest are counted and dropped. */
+    static DataStream<AppEvent> validEvents(DataStream<AppEvent> events) {
+        return events.filter(new AppEventFilter()).name("filter: type and envelope tenant");
+    }
+
+    private static SinkFunction<AppEvent> clickHouseSink(JobConfig config) {
+        return JdbcSink.sink(
+                "INSERT INTO " + config.chTable + " "
                         + "(tenant_id, event_id, event_type, user_id, payload, ts) "
                         + "VALUES (?, ?, ?, ?, ?, ?)",
                 (stmt, event) -> {
@@ -104,14 +99,10 @@ public class PulsarToClickHouseJob {
                         .withMaxRetries(3)
                         .build(),
                 new JdbcConnectionOptions.JdbcConnectionOptionsBuilder()
-                        .withUrl(chUrl)
+                        .withUrl(config.chUrl)
                         .withDriverName("com.clickhouse.jdbc.ClickHouseDriver")
-                        .build()
-        );
-
-        validEvents.addSink(clickHouseSink).name("ClickHouse: " + chTable);
-
-        // ── Execute ───────────────────────────────────────────────────────
-        env.execute("PulsarToClickHouseJob");
+                        .withUsername(config.chUser)
+                        .withPassword(config.chPassword)
+                        .build());
     }
 }

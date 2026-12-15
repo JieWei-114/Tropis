@@ -54,7 +54,8 @@ async function login(
  * validated, so Vault can supply any declared key (JWT_SECRET, API_KEYS,
  * datastore credentials); the environment still overrides Vault, and Vault
  * overrides the schema defaults. Does nothing unless SECRETS_ADAPTER is
- * `vault` (the default) and VAULT_ADDR is set. Outside production an
+ * `vault` (the default); without VAULT_ADDR it warns, and in production it
+ * rejects. Outside production an
  * unreachable Vault (or missing credentials) is logged and the environment
  * applies as it is; in production it rejects, so the process fails to boot
  * instead of running on the schema's development defaults.
@@ -67,9 +68,23 @@ export async function loadVaultSecretsIntoEnv(
 ): Promise<number> {
   if ((env.SECRETS_ADAPTER || 'vault') !== 'vault') return 0;
   const addr = env.VAULT_ADDR;
-  if (!addr) return 0;
-  const path = env.VAULT_SECRET_PATH || 'secret/data/tropis';
   const production = env.NODE_ENV === 'production';
+  if (!addr) {
+    // The vault adapter is selected but nothing says where Vault is: in
+    // production that is a misconfiguration (SECRETS_ADAPTER=env is the
+    // explicit choice of environment-only secrets), elsewhere a local run.
+    if (production) {
+      throw new Error(
+        'SECRETS_ADAPTER is vault but VAULT_ADDR is not set; set VAULT_ADDR, or SECRETS_ADAPTER=env to read secrets from the environment only',
+      );
+    }
+    logger.warn(
+      'vault-not-configured',
+      'SECRETS_ADAPTER is vault but VAULT_ADDR is not set; secrets come from the environment',
+    );
+    return 0;
+  }
+  const path = env.VAULT_SECRET_PATH || 'secret/data/tropis';
   try {
     const client = await login(env, addr, factory);
     if (!client) {

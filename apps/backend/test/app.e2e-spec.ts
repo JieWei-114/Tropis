@@ -80,6 +80,7 @@ describe('Application (e2e)', () => {
       host: '127.0.0.1',
       reflection: false,
       corsOrigins: [],
+      maxInFlight: 256,
     });
     const transport = createGrpcTransport({
       baseUrl: `http://127.0.0.1:${publicPort}`,

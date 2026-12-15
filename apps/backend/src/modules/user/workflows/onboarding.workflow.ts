@@ -32,11 +32,6 @@ export async function userOnboardingWorkflow(
   input: OnboardingInput,
 ): Promise<OnboardingResult> {
   await sleep(input.delayMs);
-  await sendFollowUpEmail({
-    tenantId: input.tenantId,
-    userId: input.userId,
-    email: input.email,
-    name: input.name,
-  });
+  await sendFollowUpEmail({ tenantId: input.tenantId, userId: input.userId });
   return { userId: input.userId, followUpSentAt: Date.now() };
 }

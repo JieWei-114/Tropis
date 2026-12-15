@@ -1,0 +1,9 @@
+# Exceptions for the Flink dependency audit (.github/scripts/audit-maven.sh,
+# run by ci.yml and nightly by audit.yml). Fix by upgrading first; an
+# exception is for an advisory with no fixed version that the job cannot
+# reach, and states why and until when:
+#
+# [[IgnoredVulns]]
+# id = "GHSA-xxxx-xxxx-xxxx"
+# ignoreUntil = 2027-03-31 # review date; the audit fails again after it
+# reason = "Why it does not apply, and the upgrade that removes it."

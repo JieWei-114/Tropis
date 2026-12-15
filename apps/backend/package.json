@@ -28,6 +28,8 @@
     "migrate:up": "pnpm migrate up",
     "migrate:down": "pnpm migrate down",
     "migrate:create": "pnpm migrate create",
+    "migrate:mongo": "ts-node --transpile-only scripts/mongo-migrate.ts up",
+    "migrate:mongo:status": "ts-node --transpile-only scripts/mongo-migrate.ts status",
     "lint:arch": "depcruise src test --config .dependency-cruiser.cjs",
     "promote-admin": "ts-node scripts/promote-admin.ts",
     "tenant-create": "ts-node --transpile-only scripts/tenant-create.ts",

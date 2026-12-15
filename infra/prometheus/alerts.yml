@@ -1,3 +1,12 @@
+# Rules for the backend, OPA and Pulsar, loaded by the Compose Prometheus
+# (prometheus.yml) and by a cluster Prometheus (prometheus-k8s.yml, which also
+# loads alerts-k8s.yml). Both name the backend scrape job `nestjs` and give
+# each series a `role` (public, private, worker, scheduler; `all` locally).
+#
+# A rate or max() over series that are not scraped returns nothing, so such a
+# rule is silent exactly when the target is gone. The `absent()` rules in
+# `availability` (and per role in alerts-k8s.yml) cover that case; a rule
+# below that must fire on a missing series says so itself.
 groups:
   - name: availability
     rules:
@@ -10,6 +19,24 @@ groups:
           summary: 'Instance {{ $labels.instance }} (job {{ $labels.job }}) is down'
           description: 'Prometheus has been unable to scrape {{ $labels.instance }} for more than 2 minutes.'
 
+      - alert: BackendNotScraped
+        expr: absent(up{job="nestjs"})
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'No backend instance is being scraped'
+          description: 'Prometheus has no `nestjs` target at all: every backend pod is gone, or the scrape configuration lost them. Every other backend rule is silent while this fires.'
+
+      - alert: OpaUnavailable
+        expr: absent(up{job="opa"}) or sum(up{job="opa"}) == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'No OPA instance is up'
+          description: 'Every authorization check needs OPA; while none answers, the backend fails each protected call as unavailable (503). Check the opa Deployment and its /health on the diagnostic port (8282).'
+
   - name: nodejs-runtime
     rules:
       - alert: HighEventLoopLag
@@ -21,75 +48,96 @@ groups:
           summary: 'High event-loop lag on {{ $labels.instance }}'
           description: 'p99 event-loop lag is {{ $value | humanizeDuration }} (> 200ms) for 5 minutes. The Node.js process is likely CPU-bound or blocked.'
 
-      - alert: HighHeapUsage
-        expr: nodejs_heap_size_used_bytes{job="nestjs"} / nodejs_heap_size_total_bytes{job="nestjs"} > 0.9
+      # Used heap against the V8 heap limit, not against the committed heap
+      # (V8 commits close to what it uses, so that ratio stays high and says
+      # nothing). Container memory against its limit is in alerts-k8s.yml.
+      - alert: HeapNearLimit
+        expr: nodejs_heap_size_used_bytes{job="nestjs"} / tropis_process_heap_limit_bytes{job="nestjs"} > 0.85
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: 'Heap usage above 90% on {{ $labels.instance }}'
-          description: 'V8 heap used is {{ $value | humanizePercentage }} of total heap for 5 minutes — risk of GC thrash / OOM.'
-
-      - alert: HighResidentMemory
-        expr: process_resident_memory_bytes{job="nestjs"} > 1.5e9
-        for: 10m
-        labels:
-          severity: warning
-        annotations:
-          summary: 'RSS above 1.5 GiB on {{ $labels.instance }}'
-          description: 'Resident memory is {{ $value | humanize1024 }}B for 10 minutes.'
+          summary: 'Heap above 85% of its limit on {{ $labels.instance }} ({{ $labels.role }})'
+          description: 'V8 heap used is {{ $value | humanizePercentage }} of the heap limit for 5 minutes: GC is running hot and a heap OOM is near. Look for a leak (heap snapshot) or raise the memory limit and --max-old-space-size together.'
 
   - name: http
     rules:
       - alert: HighHttp5xxRate
         expr: |
-          sum(rate(tropis_http_server_requests_total{job="nestjs", status_class="5xx"}[5m]))
+          sum by (role) (rate(tropis_http_server_requests_total{job="nestjs", status_class="5xx"}[5m]))
             /
-          sum(rate(tropis_http_server_requests_total{job="nestjs"}[5m])) > 0.05
+          sum by (role) (rate(tropis_http_server_requests_total{job="nestjs"}[5m])) > 0.05
         for: 5m
         labels:
           severity: critical
         annotations:
-          summary: 'HTTP 5xx error rate above 5%'
+          summary: 'HTTP 5xx error rate above 5% ({{ $labels.role }})'
           description: '{{ $value | humanizePercentage }} of requests are failing with 5xx over the last 5 minutes.'
 
       - alert: HighHttpLatencyP95
         expr: |
           histogram_quantile(0.95,
-            sum by (le) (rate(tropis_http_server_duration_seconds_bucket{job="nestjs"}[5m]))
+            sum by (role, le) (rate(tropis_http_server_duration_seconds_bucket{job="nestjs"}[5m]))
           ) > 1
         for: 10m
         labels:
           severity: warning
         annotations:
-          summary: 'HTTP p95 latency above 1s'
+          summary: 'HTTP p95 latency above 1s ({{ $labels.role }})'
           description: 'p95 request duration is {{ $value | humanizeDuration }} over the last 5 minutes.'
 
   - name: rpc
     rules:
       - alert: HighRpcServerErrorRate
         expr: |
-          sum(rate(tropis_rpc_server_requests_total{job="nestjs", code=~"unknown|internal|unavailable|data_loss|deadline_exceeded|unimplemented"}[5m]))
+          sum by (role) (rate(tropis_rpc_server_requests_total{job="nestjs", code=~"unknown|internal|unavailable|data_loss|deadline_exceeded|unimplemented"}[5m]))
             /
-          sum(rate(tropis_rpc_server_requests_total{job="nestjs"}[5m])) > 0.05
+          sum by (role) (rate(tropis_rpc_server_requests_total{job="nestjs"}[5m])) > 0.05
         for: 5m
         labels:
           severity: critical
         annotations:
-          summary: 'RPC server error rate above 5%'
+          summary: 'RPC server error rate above 5% ({{ $labels.role }})'
           description: '{{ $value | humanizePercentage }} of RPC calls ended with a server-side Connect code over the last 5 minutes.'
 
       - alert: HighRpcLatencyP95
         expr: |
           histogram_quantile(0.95,
-            sum by (le) (rate(tropis_rpc_server_duration_seconds_bucket{job="nestjs"}[5m]))
+            sum by (role, le) (rate(tropis_rpc_server_duration_seconds_bucket{job="nestjs"}[5m]))
           ) > 1
         for: 10m
         labels:
           severity: warning
         annotations:
-          summary: 'RPC p95 latency above 1s'
+          summary: 'RPC p95 latency above 1s ({{ $labels.role }})'
           description: 'p95 RPC call duration is {{ $value | humanizeDuration }} over the last 5 minutes.'
+
+  # tropis_errors_total counts error responses by catalog code on both
+  # transports, so a wrong password, a revoked token and a rate limit are
+  # told apart (the status class and Connect code cannot).
+  - name: security
+    rules:
+      - alert: AuthFailureSpike
+        expr: |
+          sum(rate(tropis_errors_total{job="nestjs", code=~"AUTH_INVALID_CREDENTIALS|AUTH_TOKEN_INVALID|AUTH_TOKEN_REVOKED|AUTH_LOGIN_LOCKED|AUTH_CSRF_REJECTED|OAUTH_STATE_INVALID|OAUTH_CODE_INVALID|API_KEY_UNKNOWN|SIGNATURE_INVALID|NONCE_REUSED"}[5m])) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Authentication failures above 1/s for 10 minutes'
+          description: '{{ $value | humanize }} failed authentications per second (wrong passwords, bad or revoked tokens, rejected signatures). A sustained rate is credential stuffing or a client stuck on a stale token. Break it down with `sum by (code, transport) (rate(tropis_errors_total[5m]))` and read the auth logs for the source addresses.'
+
+      - alert: RateLimitingHigh
+        expr: |
+          sum by (role) (rate(tropis_errors_total{job="nestjs", code="RATE_LIMITED"}[5m]))
+            /
+          clamp_min(sum by (role) (rate({__name__=~"tropis_http_server_requests_total|tropis_rpc_server_requests_total", job="nestjs"}[5m])), 1e-9) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Over 5% of requests are rate limited ({{ $labels.role }})'
+          description: '{{ $value | humanizePercentage }} of requests answered RATE_LIMITED for 10 minutes. Either an abusive client (check the auth and tracking limits by source) or limits set below real traffic (RATE_LIMIT_*).'
 
   - name: jobs
     rules:
@@ -132,13 +180,15 @@ groups:
           description: 'Each relay poll publishes up to 50 aggregates and polls again at once after a full batch (otherwise every 5 seconds), so a floor of {{ $value }} PENDING rows over 10 minutes means the relays are not keeping up or not running. Check OutboxRelayStalled, the per-aggregate leases in Redis, and whether writes are outpacing the relays.'
 
       - alert: OutboxRelayStalled
-        expr: time() - max(tropis_outbox_relay_last_poll_timestamp_seconds{job="nestjs"}) > 60
+        # The `or absent(...)` keeps it firing when no relay reports at all
+        # (every worker gone): then max() has no series to compare.
+        expr: (time() - max(tropis_outbox_relay_last_poll_timestamp_seconds{job="nestjs"}) > 60) or absent(tropis_outbox_relay_last_poll_timestamp_seconds{job="nestjs"})
         for: 2m
         labels:
           severity: critical
         annotations:
           summary: 'Outbox relay has not polled for over a minute'
-          description: 'No relay instance has polled for more than 60 seconds (each polls at least every 5s). Nothing is being published: every domain event is piling up as PENDING. Check that the backend is running and the relay logs for outbox.relay-poll-failed and outbox.relay-lock-unavailable (Redis unreachable, so no aggregate lease can be taken).'
+          description: 'No relay instance has polled for more than 60 seconds (each polls at least every 5s), or none reports at all. Nothing is being published: every domain event is piling up as PENDING. Check that the backend is running and the relay logs for outbox.relay-poll-failed and outbox.relay-lock-unavailable (Redis unreachable, so no aggregate lease can be taken).'
 
   - name: messaging
     rules:
@@ -159,6 +209,21 @@ groups:
         annotations:
           summary: 'Consumer {{ $labels.subscription }} fails over 20% of attempts'
           description: 'A sink the consumer writes to is failing or rejecting; messages are being redelivered with backoff and will be dead-lettered if it lasts.'
+
+      # The backlog of the live subscriptions, not the DLQs: consumers are
+      # down or slower than producers. Kafka lag needs a Kafka exporter,
+      # which this stack does not run.
+      - alert: PulsarConsumerBacklogGrowing
+        expr: |
+          sum by (topic, subscription) (pulsar_subscription_back_log{job="pulsar", topic!~".*-DLQ"}) > 1000
+            and
+          sum by (topic, subscription) (deriv(pulsar_subscription_back_log{job="pulsar", topic!~".*-DLQ"}[15m])) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Subscription {{ $labels.subscription }} on {{ $labels.topic }} is falling behind'
+          description: '{{ $value }} unacknowledged messages and still growing after 15 minutes: the consumers are down, failing (see ConsumerFailureRateHigh) or slower than the producers. Check the worker pods and their consumer logs; scale the worker if it is throughput.'
 
       - alert: PulsarDeadLetterBacklog
         expr: pulsar_msg_backlog{job="pulsar", topic=~".*-DLQ"} > 0

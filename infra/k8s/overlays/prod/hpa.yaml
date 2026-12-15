@@ -1,3 +1,10 @@
+# CPU only. A Node process's resident memory (V8 heap plus the OTel
+# instrumentation) rarely shrinks after a peak, so a memory target would hold
+# the replica count at its high-water mark and never scale back down. Memory
+# pressure is alerted on instead (infra/prometheus/alerts.yml,
+# ContainerMemoryNearLimit). The CPU target is a share of the request, so the
+# requests in base/ are the numbers to set from a step-load measurement
+# (load/README.md).
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
@@ -17,12 +24,6 @@ spec:
         target:
           type: Utilization
           averageUtilization: 70
-    - type: Resource
-      resource:
-        name: memory
-        target:
-          type: Utilization
-          averageUtilization: 80
 ---
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
@@ -43,12 +44,6 @@ spec:
         target:
           type: Utilization
           averageUtilization: 70
-    - type: Resource
-      resource:
-        name: memory
-        target:
-          type: Utilization
-          averageUtilization: 80
 ---
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler

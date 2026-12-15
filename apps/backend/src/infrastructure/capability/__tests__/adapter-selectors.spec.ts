@@ -9,7 +9,12 @@ import { SIGNING_ADAPTERS } from '../../signing/signing.port';
 import { VECTOR_ADAPTERS } from '../../vector/vector.port';
 import { WORKFLOW_ADAPTERS } from '../../workflow/workflow.port';
 
-const base = { JWT_SECRET: 'x'.repeat(32) };
+// SERVICE_TOKEN: the native signing adapter requires one.
+const base = {
+  NODE_ENV: 'development',
+  JWT_SECRET: 'x'.repeat(32),
+  SERVICE_TOKEN: 't'.repeat(32),
+};
 
 describe('adapter selectors in env validation', () => {
   it.each([

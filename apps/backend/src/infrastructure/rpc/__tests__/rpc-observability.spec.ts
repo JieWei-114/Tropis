@@ -21,12 +21,16 @@ import {
   TRACEPARENT,
 } from '../../../common/observability/__tests__/harness';
 import { createLogger } from '../../../common/observability/logger';
-import { RPC_REQUESTS_METRIC } from '../../../common/observability/metrics';
+import {
+  ERRORS_METRIC,
+  RPC_REQUESTS_METRIC,
+} from '../../../common/observability/metrics';
 import { HealthService } from '../../../gen/health/v1/health_pb';
 import {
   BadRequestSchema,
   ErrorInfoSchema,
 } from '../../../gen/google/rpc/error_details_pb';
+import { accessLogInterceptor } from '../interceptors/access-log.interceptor';
 import { correlationInterceptor } from '../interceptors/correlation.interceptor';
 import { errorsInterceptor } from '../interceptors/errors.interceptor';
 import { metricsInterceptor } from '../interceptors/metrics.interceptor';
@@ -66,6 +70,7 @@ describe('RPC errors, trace propagation and RED metrics', () => {
       interceptors: [
         metricsInterceptor(),
         correlationInterceptor,
+        accessLogInterceptor(() => false),
         errorsInterceptor,
       ],
     }) as RpcRequestHandler;
@@ -196,6 +201,34 @@ describe('RPC errors, trace propagation and RED metrics', () => {
     });
   });
 
+  it('writes one access record per call: info on success, warn with the code on failure', async () => {
+    await call(transports[0][1](), { traceparent: TRACEPARENT });
+    await call(transports[0][1](), {
+      traceparent: TRACEPARENT,
+      'x-case': 'domain',
+    });
+    const access = logs.records.filter((r) =>
+      String(r.event).startsWith('rpc.request-'),
+    );
+    expect(access).toEqual([
+      expect.objectContaining({
+        level: 'info',
+        event: 'rpc.request-completed',
+        trace_id: TRACE_ID,
+        'rpc.service': 'tropis.health.v1.HealthService',
+        'rpc.method': 'Check',
+        'rpc.connect_rpc.error_code': 'ok',
+        'rpc.server.duration': expect.any(Number) as number,
+      }),
+      expect.objectContaining({
+        level: 'warn',
+        event: 'rpc.request-failed',
+        trace_id: TRACE_ID,
+        'rpc.connect_rpc.error_code': 'not_found',
+      }),
+    ]);
+  });
+
   it('counts calls by service, method and Connect code', async () => {
     await call(transports[0][1](), {});
     await call(transports[0][1](), { 'x-case': 'domain' });
@@ -219,6 +252,14 @@ describe('RPC errors, trace propagation and RED metrics', () => {
           code: 'internal',
         },
       ]),
+    );
+  });
+
+  it('counts error responses by catalog code', async () => {
+    await call(transports[0][1](), { 'x-case': 'domain' });
+    const metric = await register.getSingleMetric(ERRORS_METRIC)!.get();
+    expect(metric.values.map((v) => v.labels)).toEqual(
+      expect.arrayContaining([{ transport: 'rpc', code: 'USER_NOT_FOUND' }]),
     );
   });
 });

@@ -71,6 +71,19 @@ describe('loadVaultSecretsIntoEnv', () => {
     expect(vault.calls).toEqual([]);
   });
 
+  it('refuses to boot in production when the vault adapter has no VAULT_ADDR', async () => {
+    const vault = fakeVault({ JWT_SECRET: 'x' });
+    await expect(
+      loadVaultSecretsIntoEnv({ NODE_ENV: 'production' }, vault.factory),
+    ).rejects.toThrow(/VAULT_ADDR is not set/);
+    await expect(
+      loadVaultSecretsIntoEnv(
+        { NODE_ENV: 'production', SECRETS_ADAPTER: 'env' },
+        vault.factory,
+      ),
+    ).resolves.toBe(0);
+  });
+
   it('falls back to the environment when Vault is unreachable', async () => {
     const env: NodeJS.ProcessEnv = { VAULT_ADDR: 'http://v', VAULT_TOKEN: 't' };
     const factory: VaultClientFactory = () => ({

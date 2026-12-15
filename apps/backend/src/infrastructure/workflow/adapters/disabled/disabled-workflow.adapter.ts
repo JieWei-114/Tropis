@@ -3,14 +3,18 @@ import {
   CapabilityDisabledError,
   type CapabilityHealth,
 } from '../../../capability';
-import type { WorkflowExecution, WorkflowPort } from '../../workflow.port';
+import type {
+  WorkflowExecution,
+  WorkflowPort,
+  WorkflowStart,
+} from '../../workflow.port';
 
 export class DisabledWorkflowAdapter implements WorkflowPort {
   isAvailable(): boolean {
     return false;
   }
 
-  start(): Promise<{ workflowId: string }> {
+  start(): Promise<WorkflowStart> {
     return Promise.reject(new CapabilityDisabledError('workflow', 'start'));
   }
 

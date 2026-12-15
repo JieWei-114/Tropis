@@ -19,7 +19,10 @@ import { UpdateUserHandler } from './commands/update-user.command';
 import { DeleteUserHandler } from './commands/delete-user.command';
 import { UpdateRolesHandler } from './commands/update-roles.command';
 import { GetUserHandler } from './queries/get-user.query';
-import { ListUsersHandler } from './queries/list-users.query';
+import {
+  ListUsersHandler,
+  ListUsersPageHandler,
+} from './queries/list-users.query';
 import { UserEventStoreService } from './event-store/user-event-store.service';
 import {
   UserEvent,
@@ -32,7 +35,7 @@ const CommandHandlers = [
   DeleteUserHandler,
   UpdateRolesHandler,
 ];
-const QueryHandlers = [GetUserHandler, ListUsersHandler];
+const QueryHandlers = [GetUserHandler, ListUsersHandler, ListUsersPageHandler];
 
 /**
  * Users without any transport: services, CQRS handlers and storage. The

@@ -16,6 +16,9 @@ message CreateEventRequest {
   string event_type = 1;
   string user_id    = 2;
   string metadata   = 3; // JSON string
+  // optional — a repeat with the same key in this tenant returns the event
+  // first recorded under it instead of recording a second one
+  string idempotency_key = 4;
 }
 
 message EventResponse {

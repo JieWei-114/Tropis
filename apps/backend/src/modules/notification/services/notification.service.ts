@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { TenantId } from '../../../common/keyspace';
+import { NotificationLedgerRepository } from '../repositories/notification-ledger.repository';
 import { createLogger } from '../../../common/observability/logger';
 import {
   JOBS,
@@ -44,17 +45,47 @@ export class NotificationService {
     @Inject(REALTIME) private readonly realtime: RealtimePort,
     @Inject(MAIL) private readonly mail: MailPort,
     @Inject(JOBS) private readonly jobs: JobsPort,
+    private readonly ledger: NotificationLedgerRepository,
   ) {}
 
   /**
    * Queues a notification for the notification worker, which retries it and
-   * dead-letters it once retries are exhausted. A `jobId` makes the enqueue
-   * idempotent: a second enqueue with the same id is dropped.
+   * dead-letters it once retries are exhausted. A `jobId` makes it
+   * idempotent twice over: a second enqueue with the same id is dropped
+   * while the queue still holds the job, and the id is the job's dedup key
+   * in the notification ledger, so a replay after that does not send again
+   * (sendOnce).
    */
   enqueue(job: NotificationJobData, jobId?: string): Promise<EnqueuedJob> {
-    return this.jobs.enqueue(QUEUE_NOTIFICATION, JOB_SEND_NOTIFICATION, job, {
-      jobId,
-    });
+    return this.jobs.enqueue(
+      QUEUE_NOTIFICATION,
+      JOB_SEND_NOTIFICATION,
+      jobId ? { ...job, dedupKey: jobId } : job,
+      { jobId },
+    );
+  }
+
+  /**
+   * Runs `send` unless the ledger says the notification under `key` was
+   * already sent, then records it. A crash between the send and the record
+   * sends once more on the retry (at least once, never lost).
+   */
+  async sendOnce(
+    tenantId: TenantId,
+    key: string,
+    send: () => Promise<void>,
+  ): Promise<'sent' | 'already-sent'> {
+    if (await this.ledger.wasSent(tenantId, key)) {
+      this.logger.info(
+        'notification-already-sent',
+        'Notification already sent under this key; not sent again',
+        { tenantId, 'notification.key': key },
+      );
+      return 'already-sent';
+    }
+    await send();
+    await this.ledger.recordSent(tenantId, key);
+    return 'sent';
   }
 
   /**
@@ -64,7 +95,7 @@ export class NotificationService {
    */
   async sendEmail(payload: EmailPayload): Promise<void> {
     await this.mail.send(payload);
-    this.logger.debug('email-sent', 'Email sent', {
+    this.logger.info('email-sent', 'Email sent', {
       'mail.subject': payload.subject,
     });
   }
@@ -88,7 +119,7 @@ export class NotificationService {
       payload.event,
       payload.data,
     );
-    this.logger.debug('push-sent', 'In-app push sent', {
+    this.logger.info('push-sent', 'In-app push sent', {
       'user.id': payload.userId,
       'notification.event': payload.event,
     });

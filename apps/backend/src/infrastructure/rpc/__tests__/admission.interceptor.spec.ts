@@ -1,0 +1,141 @@
+import {
+  Code,
+  ConnectError,
+  createClient,
+  type ConnectRouter,
+  type HandlerContext,
+} from '@connectrpc/connect';
+import {
+  connectNodeAdapter,
+  createConnectTransport,
+} from '@connectrpc/connect-node';
+import { register } from 'prom-client';
+import { RPC_IN_FLIGHT_METRIC } from '../../../common/observability/metrics';
+import { HealthService } from '../../../gen/health/v1/health_pb';
+import { admissionInterceptor } from '../interceptors/admission.interceptor';
+import { errorsInterceptor } from '../interceptors/errors.interceptor';
+import { RpcListener } from '../rpc-listener';
+import type { RpcRequestHandler } from '../rpc-cors';
+
+const DEADLINE_CAP_MS = 300;
+const SLOW_MS = 1_000;
+
+/**
+ * Admission control over the wire: the server answers at the deadline
+ * (the client's or its own cap) rather than whenever the handler returns,
+ * and sheds calls past the in-flight cap with UNAVAILABLE.
+ */
+describe('admissionInterceptor', () => {
+  let listener: RpcListener;
+  let port: number;
+  let release: (() => void) | undefined;
+  const aborted: boolean[] = [];
+
+  const impl = {
+    async check(_req: unknown, ctx: HandlerContext) {
+      switch (ctx.requestHeader.get('x-case')) {
+        case 'slow':
+          // Ignores the signal (records it only), as a handler stuck in a
+          // driver call would: the answer must still come at the deadline.
+          ctx.signal.addEventListener('abort', () => aborted.push(true));
+          await new Promise((resolve) => setTimeout(resolve, SLOW_MS));
+          return { status: 'late' };
+        case 'held':
+          await new Promise<void>((resolve) => (release = resolve));
+          return { status: 'released' };
+        default:
+          return { status: 'ok' };
+      }
+    },
+  };
+
+  beforeAll(async () => {
+    const handler = connectNodeAdapter({
+      routes: (router: ConnectRouter) => router.service(HealthService, impl),
+      interceptors: [
+        errorsInterceptor,
+        admissionInterceptor({
+          tier: 'public',
+          maxInFlight: 1,
+          deadlineCapMs: DEADLINE_CAP_MS,
+          exempt: () => false,
+        }),
+      ],
+    }) as RpcRequestHandler;
+    listener = new RpcListener(handler);
+    port = await listener.listen(0, '127.0.0.1');
+  });
+
+  afterAll(() => listener.close());
+
+  const inFlight = async () =>
+    (await register.getSingleMetric(RPC_IN_FLIGHT_METRIC)!.get()).values[0]
+      ?.value ?? 0;
+
+  beforeEach(() => (aborted.length = 0));
+
+  // A handler that ignored its deadline still holds its slot until it
+  // settles, so the cap bounds real work; wait for it between tests.
+  afterEach(async () => {
+    while ((await inFlight()) > 0) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  });
+
+  const client = () =>
+    createClient(
+      HealthService,
+      createConnectTransport({
+        baseUrl: `http://127.0.0.1:${port}`,
+        httpVersion: '1.1',
+      }),
+    );
+
+  /** A Connect unary call over plain fetch, so only the server enforces time. */
+  const rawCall = async (headers: Record<string, string>) => {
+    const started = Date.now();
+    const res = await fetch(
+      `http://127.0.0.1:${port}/${HealthService.typeName}/Check`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...headers },
+        body: '{}',
+      },
+    );
+    const body = (await res.json()) as { code?: string };
+    return { elapsed: Date.now() - started, status: res.status, body };
+  };
+
+  it("answers DEADLINE_EXCEEDED at the client's deadline and aborts the handler signal", async () => {
+    const res = await rawCall({
+      'x-case': 'slow',
+      'connect-timeout-ms': '100',
+    });
+    expect(res.body.code).toBe('deadline_exceeded');
+    expect(res.elapsed).toBeLessThan(DEADLINE_CAP_MS);
+    expect(aborted).toEqual([true]);
+  });
+
+  it('caps a call with no client deadline at the server deadline', async () => {
+    const res = await rawCall({ 'x-case': 'slow' });
+    expect(res.body.code).toBe('deadline_exceeded');
+    expect(res.elapsed).toBeGreaterThanOrEqual(DEADLINE_CAP_MS - 20);
+    expect(res.elapsed).toBeLessThan(SLOW_MS);
+    expect(aborted).toEqual([true]);
+  });
+
+  it('sheds a call past the in-flight cap with UNAVAILABLE, and admits again once a slot frees', async () => {
+    const held = client().check({}, { headers: { 'x-case': 'held' } });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(await inFlight()).toBe(1);
+
+    const shed = await client()
+      .check({})
+      .catch((e: unknown) => ConnectError.from(e));
+    expect((shed as ConnectError).code).toBe(Code.Unavailable);
+
+    release?.();
+    await expect(held).resolves.toMatchObject({ status: 'released' });
+    await expect(client().check({})).resolves.toMatchObject({ status: 'ok' });
+  });
+});

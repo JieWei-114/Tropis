@@ -1,0 +1,122 @@
+name: Dependency audit (nightly)
+
+# The audits CI runs on every push, run again every night against the
+# current advisory databases, so an advisory published while nobody pushes
+# still alerts. A failure opens (or comments on) one GitHub issue labelled
+# `dependency-audit`; the next clean run closes it. No external service or
+# secret is involved: the alert is the issue, which notifies watchers.
+on:
+  schedule:
+    - cron: '17 3 * * *' # 03:17 UTC daily, off the top of the hour
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-audit
+  cancel-in-progress: false
+
+jobs:
+  # Production dependencies of every pnpm workspace, at the same threshold
+  # as the CI jobs' audit step.
+  pnpm:
+    name: pnpm audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - name: Audit production dependencies
+        run: pnpm audit --prod --audit-level=critical
+
+  # Both Cargo workspaces against their deny.toml (advisories, licenses,
+  # bans, sources), as the CI job `rust-deny` does.
+  cargo:
+    name: cargo deny (${{ matrix.workspace }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        workspace: [., apps/desktop/src-tauri]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Read the Rust toolchain version
+        id: rust
+        run: echo "toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          toolchain: ${{ steps.rust.outputs.toolchain }}
+
+      - name: Install cargo-deny
+        run: .github/scripts/install-audit-tools.sh cargo-deny
+
+      - name: cargo deny
+        working-directory: ${{ matrix.workspace }}
+        run: cargo-deny --locked check advisories bans licenses sources
+
+  # What the Flink job's shaded jar ships, against OSV.
+  maven:
+    name: Maven audit (Flink)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          java-version: 11
+          distribution: temurin
+          cache: maven
+
+      - name: Install osv-scanner
+        run: .github/scripts/install-audit-tools.sh osv-scanner
+
+      - name: Audit the runtime dependencies
+        run: .github/scripts/audit-maven.sh
+
+  # The alert: one open issue while any audit fails, closed once all pass.
+  report:
+    name: Report
+    needs: [pnpm, cargo, maven]
+    if: always() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      RESULTS: 'pnpm: ${{ needs.pnpm.result }}, cargo: ${{ needs.cargo.result }}, maven: ${{ needs.maven.result }}'
+    steps:
+      - name: Open, update or close the audit issue
+        run: |
+          label=dependency-audit
+          gh label create "$label" --color B60205 \
+            --description "Nightly dependency audit failure (audit.yml)" --force
+          issue=$(gh issue list --label "$label" --state open --json number --jq '.[0].number // empty')
+          if [ "$FAILED" = "true" ]; then
+            body="The nightly dependency audit failed ($RESULTS): $RUN_URL"
+            if [ -n "$issue" ]; then
+              gh issue comment "$issue" --body "$body"
+            else
+              gh issue create --label "$label" --title "Nightly dependency audit failed" \
+                --body "$body
+
+          Fix by upgrading the dependency. An exception goes in deny.toml (Rust) or services/flink/osv-scanner.toml (Maven) with its reason and an expiry; see docs/security-checklist.md."
+            fi
+            exit 1
+          elif [ -n "$issue" ]; then
+            gh issue close "$issue" --comment "The nightly dependency audit passes again: $RUN_URL"
+          fi

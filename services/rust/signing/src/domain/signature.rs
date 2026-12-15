@@ -20,6 +20,7 @@
 //! and the request context.
 
 use std::collections::HashMap;
+use std::fmt;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use hmac::{Hmac, Mac};
@@ -30,7 +31,7 @@ use crate::error::DomainError;
 
 /// Signed requests are valid for ±300 s around the server clock — mirrors
 /// `SIGNATURE_MAX_SKEW_SECONDS` in the backend guard.
-pub(crate) const SIGNATURE_MAX_SKEW_SECONDS: i64 = 300;
+pub(crate) const SIGNATURE_MAX_SKEW_SECONDS: u64 = 300;
 
 /// Verification reason strings — the shared vocabulary with the TS guard
 /// (`VerifySignatureResponse.reason` in the proto contract).
@@ -115,9 +116,18 @@ pub(crate) fn now_secs() -> i64 {
 
 /// Key store: `{keyId: secret}` — the same JSON map format the backend
 /// uses in the `API_KEYS` env var (parsed/validated in `config.rs`).
-#[derive(Debug, Default, Clone)]
+#[derive(Default, Clone)]
 pub(crate) struct KeyStore {
     keys: HashMap<String, String>,
+}
+
+/// Secrets never print: the number of keys only.
+impl fmt::Debug for KeyStore {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("KeyStore")
+            .field("keys", &self.keys.len())
+            .finish()
+    }
 }
 
 impl KeyStore {
@@ -148,7 +158,9 @@ impl KeyStore {
     /// Verifies `signature` against `input` at time `now`:
     ///
     /// 1. Timestamp window ±300 s (mirrors the TS guard order; header
-    ///    presence is the transport's concern — proto fields exist).
+    ///    presence is the transport's concern — proto fields exist). The
+    ///    distance is taken as an unsigned `abs_diff`, so no timestamp — not
+    ///    even `i64::MIN` — can overflow it into a value inside the window.
     /// 2. Key lookup.
     /// 3. Recompute and compare constant-time (`subtle::ConstantTimeEq`).
     ///    Nonce replay dedup is the caller's concern — see module docs.
@@ -158,7 +170,7 @@ impl KeyStore {
         signature: &str,
         now: i64,
     ) -> VerifyOutcome {
-        if (now - input.timestamp).abs() > SIGNATURE_MAX_SKEW_SECONDS {
+        if now.abs_diff(input.timestamp) > SIGNATURE_MAX_SKEW_SECONDS {
             return VerifyOutcome::Expired;
         }
         let Ok(expected) = self.compute(input) else {
@@ -313,12 +325,42 @@ mod tests {
     #[test]
     fn timestamp_window_boundary_is_inclusive() {
         let now = now_secs();
-        let req = input(now - SIGNATURE_MAX_SKEW_SECONDS);
+        let skew = SIGNATURE_MAX_SKEW_SECONDS as i64;
+        let req = input(now - skew);
         let sig = store().compute(&req).unwrap();
         assert!(store().verify(&req, &sig, now).is_valid());
 
-        let req = input(now - SIGNATURE_MAX_SKEW_SECONDS - 1);
+        let req = input(now + skew);
+        let sig = store().compute(&req).unwrap();
+        assert!(store().verify(&req, &sig, now).is_valid());
+
+        let req = input(now - skew - 1);
         let sig = store().compute(&req).unwrap();
         assert_eq!(store().verify(&req, &sig, now), VerifyOutcome::Expired);
+    }
+
+    /// Regression: `(now - timestamp).abs()` overflowed for a timestamp 2^63
+    /// below now — it wrapped to `i64::MIN`, whose `abs()` stays negative,
+    /// so the signature passed the window and stayed valid forever (and
+    /// panicked in a debug build).
+    #[test]
+    fn extreme_timestamps_are_expired_not_wrapped_into_the_window() {
+        let now = now_secs();
+        for timestamp in [i64::MIN, now.wrapping_add(i64::MIN), i64::MAX] {
+            let req = input(timestamp);
+            let sig = store().compute(&req).unwrap();
+            assert_eq!(
+                store().verify(&req, &sig, now),
+                VerifyOutcome::Expired,
+                "timestamp {timestamp}"
+            );
+        }
+    }
+
+    #[test]
+    fn debug_never_prints_a_secret() {
+        let printed = format!("{:?}", store());
+        assert!(!printed.contains(VECTOR.secret), "{printed}");
+        assert!(printed.contains("keys: 1"), "{printed}");
     }
 }

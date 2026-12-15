@@ -1,0 +1,121 @@
+# Prometheus configuration for a cluster running infra/k8s (prod, staging,
+# dev). It gives the pods the same job names and a `role` label as the
+# Compose stack (prometheus.yml), so alerts.yml and the Grafana dashboards
+# match without change, and adds the cluster rules in alerts-k8s.yml.
+#
+# Use it as the config of a Prometheus in the `monitoring` namespace (the
+# NetworkPolicies admit only that namespace to the ops ports), with this
+# directory mounted at /etc/prometheus, or copy the scrape jobs into an
+# existing Prometheus. alerts-k8s.yml needs kube-state-metrics (any
+# Service named kube-state-metrics) and the kubelet's cAdvisor metrics, both
+# scraped below. With kube-prometheus-stack, keep only the `nestjs` and `opa`
+# jobs (as additionalScrapeConfigs) and load both rule files.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - alerts.yml
+  - alerts-k8s.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ['alertmanager.monitoring.svc:9093'] # ← adjust
+
+scrape_configs:
+  # Every backend role's ops port (9464), found by the prometheus.io/*
+  # annotations in infra/k8s/base/backend/. `role` comes from the pod's
+  # `app` label (backend-public → public).
+  - job_name: nestjs
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names: [tropis, tropis-staging]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_label_component]
+        regex: backend
+        action: keep
+      - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+        regex: 'true'
+        action: keep
+      - source_labels:
+          [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port]
+        regex: '([^:]+)(?::\d+)?;(\d+)'
+        replacement: '$1:$2'
+        target_label: __address__
+      - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]
+        regex: (.+)
+        target_label: __metrics_path__
+      - source_labels: [__meta_kubernetes_pod_label_app]
+        regex: backend-(.+)
+        target_label: role
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+
+  # OPA's diagnostic listener (8282: /health and /metrics only).
+  - job_name: opa
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names: [tropis, tropis-staging]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_label_app]
+        regex: opa
+        action: keep
+      - source_labels: [__meta_kubernetes_pod_container_port_name]
+        regex: diag
+        action: keep
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+
+  # The signing service's ops port (components/signing), when deployed.
+  - job_name: signing
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names: [tropis, tropis-staging]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_label_app]
+        regex: signing
+        action: keep
+      - source_labels: [__meta_kubernetes_pod_container_port_name]
+        regex: ops
+        action: keep
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+
+  # Container memory and CPU (cAdvisor), through the API server proxy.
+  - job_name: kubelet-cadvisor
+    scheme: https
+    metrics_path: /metrics/cadvisor
+    kubernetes_sd_configs:
+      - role: node
+    authorization:
+      credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+    tls_config:
+      ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+    relabel_configs:
+      - target_label: __address__
+        replacement: kubernetes.default.svc:443
+      - source_labels: [__meta_kubernetes_node_name]
+        target_label: __metrics_path__
+        replacement: /api/v1/nodes/$1/proxy/metrics/cadvisor
+
+  # Pod, container, Deployment and HPA state.
+  - job_name: kube-state-metrics
+    kubernetes_sd_configs:
+      - role: endpoints
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_service_name]
+        regex: kube-state-metrics
+        action: keep
+      - source_labels: [__meta_kubernetes_endpoint_port_name]
+        regex: http-metrics|http
+        action: keep

@@ -14,6 +14,7 @@ jest.setTimeout(120_000);
  * Runs the conformance suite against the real native signing service
  * (services/rust/signing). Needs a built binary: `cargo build -p signing`.
  */
+const SERVICE_TOKEN = 'conformance-service-token-32-chars!!';
 const BINARY = resolve(__dirname, '../../../../target/debug/signing');
 const describeWithBinary = existsSync(BINARY) ? describe : describe.skip;
 if (!existsSync(BINARY)) {
@@ -32,6 +33,9 @@ describeWithBinary('Signing conformance (native service)', () => {
       env: {
         ...process.env,
         GRPC_PORT: String(port),
+        OPS_PORT: String(await freePort()),
+        SERVICE_TOKEN,
+        SHUTDOWN_DELAY_MS: '0',
         API_KEYS: JSON.stringify({
           [SIGNING_VECTOR.keyId]: {
             secret: SIGNING_VECTOR.secret,
@@ -42,7 +46,10 @@ describeWithBinary('Signing conformance (native service)', () => {
       },
       stdio: 'ignore',
     });
-    adapter = new NativeSigningAdapter(`http://127.0.0.1:${port}`);
+    adapter = new NativeSigningAdapter(
+      `http://127.0.0.1:${port}`,
+      SERVICE_TOKEN,
+    );
     await waitUntil(
       'signing service',
       async () => (await adapter.health()).status === 'up',

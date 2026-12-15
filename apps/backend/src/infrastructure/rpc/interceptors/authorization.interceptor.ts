@@ -1,23 +1,27 @@
 import type { DescMethod } from '@bufbuild/protobuf';
 import type { Interceptor } from '@connectrpc/connect';
 import type { AuthorizationService } from '../../../common/authz/authorization.service';
-import type { Permission } from '../../../common/authz/authorize.decorator';
+import type { RpcAccess } from '../rpc-access';
 import { callerOf, RPC_CREDENTIALS } from '../rpc-authz.service';
 
 /**
- * Enforces @Authorize on RPC handlers: a method whose handler carries a
- * permission runs only for a verified caller whose roles the policy allows.
- * Innermost in the chain, so a denial is audited like any other failure.
+ * Enforces each method's access (rpc-access.ts): a public or service method
+ * runs as is; any other runs only for a verified caller, and one with
+ * @Authorize only when the policy allows the caller's roles. Innermost before
+ * validation, so a denial is audited like any other failure.
  */
 export function authorizationInterceptor(
   authorization: AuthorizationService,
-  permissionOf: (method: DescMethod) => Permission | undefined,
+  accessOf: (method: DescMethod) => RpcAccess | undefined,
 ): Interceptor {
   return (next) => async (req) => {
-    const permission = permissionOf(req.method);
-    if (permission) {
-      const caller = callerOf(req.contextValues.get(RPC_CREDENTIALS));
-      await authorization.assert(caller.roles, permission);
+    const access = accessOf(req.method);
+    if (access?.kind === 'public' || access?.kind === 'service') {
+      return next(req);
+    }
+    const caller = callerOf(req.contextValues.get(RPC_CREDENTIALS));
+    if (access?.kind === 'permission') {
+      await authorization.assert(caller.roles, access.permission);
     }
     return next(req);
   };

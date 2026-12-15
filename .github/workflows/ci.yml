@@ -3,6 +3,9 @@ name: CI
 on:
   push:
     branches: [main, develop]
+    # A release tag runs the full pipeline too: deploy-prod.yml deploys a tag
+    # only after this workflow succeeded on it, using the images it scanned.
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   pull_request:
     branches: [main, develop]
 
@@ -99,16 +102,22 @@ jobs:
       - name: Install protoc (tonic-prost-build shells out to it)
         run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
 
+      # The channel comes from rust-toolchain.toml, the one source of the
+      # Rust version (the signing Dockerfile's FROM line matches it).
+      - name: Read the Rust toolchain version
+        id: rust
+        run: echo "toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+
       - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
         with:
-          toolchain: stable
+          toolchain: ${{ steps.rust.outputs.toolchain }}
 
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
           workspaces: .
 
       - name: Build the native signing service
-        run: cargo build -p signing
+        run: cargo build --locked -p signing
 
       - name: Run integration tests
         run: pnpm --filter @tropis/backend test:int
@@ -234,9 +243,15 @@ jobs:
           node-version: 22
           cache: pnpm
 
+      # The channel comes from rust-toolchain.toml, the one source of the
+      # Rust version (the signing Dockerfile's FROM line matches it).
+      - name: Read the Rust toolchain version
+        id: rust
+        run: echo "toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+
       - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
         with:
-          toolchain: stable
+          toolchain: ${{ steps.rust.outputs.toolchain }}
 
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
@@ -250,7 +265,7 @@ jobs:
 
       # beforeBuildCommand runs `pnpm --filter @tropis/helm build` for us
       - name: Tauri build (compile only)
-        run: pnpm --filter @tropis/desktop exec tauri build --no-bundle
+        run: pnpm --filter @tropis/desktop exec tauri build --no-bundle -- --locked
 
   # ── Rust services ──────────────────────────────────────────────────
   # Rust services in the Cargo workspace at the repo root (members live under
@@ -268,9 +283,15 @@ jobs:
       - name: Install protoc (tonic-prost-build shells out to it)
         run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
 
+      # The channel comes from rust-toolchain.toml, the one source of the
+      # Rust version (the signing Dockerfile's FROM line matches it).
+      - name: Read the Rust toolchain version
+        id: rust
+        run: echo "toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+
       - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
         with:
-          toolchain: stable
+          toolchain: ${{ steps.rust.outputs.toolchain }}
           components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
@@ -281,19 +302,66 @@ jobs:
         run: cargo fmt --check
 
       - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
       - name: Tests
-        run: cargo test --workspace
+        run: cargo test --locked --workspace
 
-  # ── Docker images — build + vulnerability scan ─────────────────────
-  # Builds one backend image per role (no push) and scans each with Trivy.
-  # Fails on CRITICAL vulnerabilities that have an available fix.
+  # ── Rust dependency policy ─────────────────────────────────────────
+  # cargo-deny on both Cargo workspaces: RustSec advisories (vulnerable,
+  # unsound, unmaintained, yanked), licenses, banned/wildcard versions and
+  # allowed sources. Policy and commented exceptions: deny.toml in each
+  # workspace root. audit.yml runs the same check nightly.
+  rust-deny:
+    name: Rust — cargo deny (${{ matrix.workspace }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        workspace: [., apps/desktop/src-tauri]
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Read the Rust toolchain version
+        id: rust
+        run: echo "toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+
+      # cargo-deny reads the crate graph through `cargo metadata`.
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          toolchain: ${{ steps.rust.outputs.toolchain }}
+
+      - name: Install cargo-deny
+        run: .github/scripts/install-audit-tools.sh cargo-deny
+
+      - name: cargo deny
+        working-directory: ${{ matrix.workspace }}
+        run: cargo-deny --locked check advisories bans licenses sources
+
+  # ── Docker images — build, scan, publish ──────────────────────────
+  # Builds one backend image per role and scans each with Trivy (fails on
+  # CRITICAL vulnerabilities that have a fix) and generates its SBOM. On a
+  # push to main or a release tag, the image that was scanned is pushed to
+  # GHCR as `sha-<commit>` (plus the version tag on a release) and gets a
+  # build-provenance and an SBOM attestation. deploy-prod.yml deploys those
+  # images by digest after this workflow succeeds on the tag, so the image
+  # that ships is the one scanned here, never a rebuild.
   docker-backend:
-    name: Docker — backend ${{ matrix.role }} build & Trivy scan
+    name: Docker — backend ${{ matrix.role }} build, scan, publish
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: [backend]
+    permissions:
+      contents: read
+      packages: write # push to GHCR
+      id-token: write # sign the attestations (Sigstore)
+      attestations: write
+    env:
+      PUBLISH: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
+      LOCAL_IMAGE: ci-backend-${{ matrix.role }}:${{ github.sha }}
+      IMAGE: backend-${{ matrix.role }}
     strategy:
       fail-fast: false
       matrix:
@@ -312,12 +380,12 @@ jobs:
           target: ${{ matrix.role }}
           push: false
           load: true
-          tags: ci-backend-${{ matrix.role }}:${{ github.sha }}
+          tags: ${{ env.LOCAL_IMAGE }}
 
       - name: Scan backend-${{ matrix.role }} image (Trivy)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: ci-backend-${{ matrix.role }}:${{ github.sha }}
+          image-ref: ${{ env.LOCAL_IMAGE }}
           format: table
           exit-code: '1'
           severity: CRITICAL
@@ -326,31 +394,90 @@ jobs:
       - name: Generate backend-${{ matrix.role }} SBOM (SPDX)
         uses: anchore/sbom-action@3ad7283483fc7af8ff2b4ea19663c2d5ca935e26 # v0.24.2
         with:
-          image: ci-backend-${{ matrix.role }}:${{ github.sha }}
+          image: ${{ env.LOCAL_IMAGE }}
           format: spdx-json
-          output-file: backend-${{ matrix.role }}-sbom.spdx.json
-          artifact-name: backend-${{ matrix.role }}-sbom.spdx.json
+          output-file: ${{ env.IMAGE }}-sbom.spdx.json
+          artifact-name: ${{ env.IMAGE }}-sbom.spdx.json
           upload-release-assets: false
 
-  # Builds the console (helm), harbor and signing images (no push) and scans
-  # each with Trivy.
+      - name: Log in to GHCR
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push the scanned image
+        id: push
+        if: env.PUBLISH == 'true'
+        run: .github/scripts/push-scanned-image.sh "$LOCAL_IMAGE" "$IMAGE"
+
+      - name: Attest build provenance
+        if: env.PUBLISH == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.push.outputs.name }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+      - name: Attest the SBOM
+        if: env.PUBLISH == 'true'
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-name: ${{ steps.push.outputs.name }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          sbom-path: ${{ env.IMAGE }}-sbom.spdx.json
+          push-to-registry: true
+
+  # Builds the console (helm), harbor, OPA and signing images and scans each
+  # with Trivy; publishes them for deploy-prod.yml the same way as the
+  # backend roles above (signing runs only in an overlay that includes
+  # infra/k8s/components/signing, but its image is published either way). The helm and harbor
+  # bundles bake their public URLs in at build time, so they are built with
+  # the production values (repository variables, Settings → Variables →
+  # Actions) and the image deployed is the image scanned.
   docker:
-    name: Docker — ${{ matrix.image }} build & Trivy scan
+    name: Docker — ${{ matrix.image }} build, scan, publish
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: [frontend, harbor, rust, policy]
+    permissions:
+      contents: read
+      packages: write # push to GHCR
+      id-token: write # sign the attestations (Sigstore)
+      attestations: write
+    env:
+      PUBLISH: ${{ matrix.deployed && github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
+      LOCAL_IMAGE: ci-${{ matrix.image }}:${{ github.sha }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - image: frontend
             file: apps/frontend/helm/Dockerfile
+            deployed: true
+            # VITE_SITE_URL is the console's own origin (its canonical/OG
+            # URLs), the same URL harbor links to as the console.
+            build-args: |
+              VITE_API_BASE_URL=${{ vars.PROD_API_BASE_URL }}
+              VITE_RPC_URL=${{ vars.PROD_RPC_URL }}
+              VITE_WS_URL=${{ vars.PROD_WS_URL }}
+              VITE_SITE_URL=${{ vars.PROD_CONSOLE_URL }}
+              VITE_TENANT_ID=${{ vars.PROD_TENANT_ID }}
           - image: harbor
             file: apps/frontend/harbor/Dockerfile
-          - image: signing
-            file: services/rust/signing/Dockerfile
+            deployed: true
+            # Next.js prerenders pages with these, so they are fixed per image.
+            build-args: |
+              NEXT_PUBLIC_SITE_URL=${{ vars.PROD_SITE_URL }}
+              NEXT_PUBLIC_CONSOLE_URL=${{ vars.PROD_CONSOLE_URL }}
           - image: opa
             file: infra/opa/Dockerfile
+            deployed: true
+          - image: signing
+            file: services/rust/signing/Dockerfile
+            deployed: true
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -364,12 +491,13 @@ jobs:
           file: ${{ matrix.file }}
           push: false
           load: true
-          tags: ci-${{ matrix.image }}:${{ github.sha }}
+          tags: ${{ env.LOCAL_IMAGE }}
+          build-args: ${{ matrix.build-args }}
 
       - name: Scan ${{ matrix.image }} image (Trivy)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: ci-${{ matrix.image }}:${{ github.sha }}
+          image-ref: ${{ env.LOCAL_IMAGE }}
           format: table
           exit-code: '1'
           severity: CRITICAL
@@ -381,11 +509,43 @@ jobs:
       - name: Generate ${{ matrix.image }} SBOM (SPDX)
         uses: anchore/sbom-action@3ad7283483fc7af8ff2b4ea19663c2d5ca935e26 # v0.24.2
         with:
-          image: ci-${{ matrix.image }}:${{ github.sha }}
+          image: ${{ env.LOCAL_IMAGE }}
           format: spdx-json
           output-file: ${{ matrix.image }}-sbom.spdx.json
           artifact-name: ${{ matrix.image }}-sbom.spdx.json
           upload-release-assets: false
+
+      - name: Log in to GHCR
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push the scanned image
+        id: push
+        if: env.PUBLISH == 'true'
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: .github/scripts/push-scanned-image.sh "$LOCAL_IMAGE" "$IMAGE"
+
+      - name: Attest build provenance
+        if: env.PUBLISH == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.push.outputs.name }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+      - name: Attest the SBOM
+        if: env.PUBLISH == 'true'
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-name: ${{ steps.push.outputs.name }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          sbom-path: ${{ matrix.image }}-sbom.spdx.json
+          push-to-registry: true
 
   # ── Dependency license compliance ──────────────────────────────────
   # Fails if any (non-private) dependency ships under GPL-3.0/AGPL-3.0 —
@@ -455,6 +615,54 @@ jobs:
           docker run --rm -v "$PWD/infra/opa:/policies:ro" "$opa_image" check --strict /policies
           docker run --rm -v "$PWD/infra/opa:/policies:ro" "$opa_image" test -v /policies
 
+  # ── Infrastructure manifests ───────────────────────────────────────
+  # Renders every Kustomize entry point, validates the Prometheus rules and
+  # both scrape configs, and resolves the compose file, so a manifest that
+  # no longer builds fails here instead of during a deploy.
+  infra:
+    name: Infra — kustomize, promtool, compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Same Prometheus version as the compose stack (prom/prometheus:v2.51.2),
+      # pinned by digest.
+      PROMETHEUS_IMAGE: prom/prometheus@sha256:4f6c47e39a9064028766e8c95890ed15690c30f00c4ba14e7ce6ae1ded0295b1
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install kubectl
+        uses: azure/setup-kubectl@776406bce94f63e41d621b960d78ee25c8b76ede # v4.0.1
+
+      - name: Render every Kustomize entry point
+        run: |
+          for dir in infra/k8s infra/k8s/overlays/dev infra/k8s/overlays/local-kind \
+                     infra/k8s/overlays/staging infra/k8s/overlays/prod; do
+            echo "── $dir"
+            kubectl kustomize "$dir" > /dev/null
+          done
+
+      - name: Check the alert rules
+        run: |
+          docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/etc/prometheus:ro" \
+            "$PROMETHEUS_IMAGE" check rules /etc/prometheus/alerts.yml /etc/prometheus/alerts-k8s.yml
+
+      # prometheus-k8s.yml reads the in-cluster service account token and CA,
+      # and promtool checks that those files exist, so empty stand-ins are
+      # mounted where Kubernetes would put them.
+      - name: Check the Prometheus configs (compose and Kubernetes)
+        run: |
+          sa="$RUNNER_TEMP/serviceaccount"
+          mkdir -p "$sa" && touch "$sa/token" "$sa/ca.crt"
+          docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/etc/prometheus:ro" \
+            "$PROMETHEUS_IMAGE" check config /etc/prometheus/prometheus.yml
+          docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/etc/prometheus:ro" \
+            -v "$sa:/var/run/secrets/kubernetes.io/serviceaccount:ro" \
+            "$PROMETHEUS_IMAGE" check config /etc/prometheus/prometheus-k8s.yml
+
+      - name: Resolve the compose file
+        run: docker compose -f infra/docker/docker-compose.yml config --quiet
+
   # ── Formatting ─────────────────────────────────────────────────────
   # Enforced here as well as in the pre-commit hook: the hook only sees staged
   # files in the paths it is configured for, so drift in anything else — infra
@@ -515,7 +723,7 @@ jobs:
 
   # ── Stream analytics (Flink job) ───────────────────────────────────
   flink:
-    name: Stream analytics (Flink) — compile
+    name: Stream analytics (Flink) — test
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -531,8 +739,31 @@ jobs:
           distribution: temurin
           cache: maven
 
-      - name: Compile
-        run: mvn clean compile -q
+      # Unit and MiniCluster tests, then the shaded jar.
+      - name: Test and package
+        run: mvn clean verify -q
+
+  # Known vulnerabilities in what the shaded jar ships (runtime scope), from
+  # OSV (no API key). audit.yml runs the same check nightly.
+  flink-audit:
+    name: Stream analytics (Flink) — dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          java-version: 11
+          distribution: temurin
+          cache: maven
+
+      - name: Install osv-scanner
+        run: .github/scripts/install-audit-tools.sh osv-scanner
+
+      - name: Audit the runtime dependencies
+        run: .github/scripts/audit-maven.sh
 
   # ── E2E tests ──────────────────────────────────────────────────────
   # Mirrors `make test-e2e`: the backend profiles of the compose stack, the
@@ -578,6 +809,9 @@ jobs:
 
       - name: Apply PostgreSQL migrations
         run: pnpm --filter @tropis/backend migrate:up
+
+      - name: Apply MongoDB migrations
+        run: pnpm --filter @tropis/backend migrate:mongo
 
       - name: Run backend E2E tests
         run: pnpm --filter @tropis/backend test:e2e
@@ -827,4 +1061,4 @@ jobs:
         run: pnpm build
 
       - name: Run Lighthouse CI
-        run: pnpm dlx @lhci/cli@0.14.x autorun --config=.lighthouserc.json
+        run: pnpm dlx @lhci/cli@0.14.0 autorun --config=.lighthouserc.json

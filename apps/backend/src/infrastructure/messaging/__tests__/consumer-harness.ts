@@ -1,28 +1,42 @@
 import type { EventEnvelope } from '@tropis/shared';
-import type { DedupPort } from '../../dedup/dedup.port';
+import type { ClaimState, DedupPort } from '../../dedup/dedup.port';
 import { runInTenant } from '../../../common/tenant/tenant.context';
-import { toTenantId } from '../../../common/keyspace';
+import { toTenantId, type DedupKey } from '../../../common/keyspace';
 import { EventConsumer } from '../event-consumer';
 import type { MessageHandler, MessagingPort } from '../messaging.port';
 
-/** Dedup fake with real claim and owner semantics. */
+/** Dedup fake with real claim, owner and claim-state semantics. */
 export function inMemoryDedup() {
-  const keys = new Map<string, string>();
+  const keys = new Map<string, { owner: string; ttl: number }>();
   const owns = (key: string, owner?: string) =>
-    keys.has(key) && (owner === undefined || keys.get(key) === owner);
-  const claimMany = jest.fn(
-    (ks: readonly string[], _ttl: number, owner: string = '1') =>
+    keys.has(key) && (owner === undefined || keys.get(key)!.owner === owner);
+  const claimStates = jest.fn(
+    (ks: readonly string[], ttl: number, owner: string = '1') =>
       Promise.resolve(
-        ks.map((key) => {
-          if (keys.has(key)) return false;
-          keys.set(key, owner);
-          return true;
+        ks.map((key): ClaimState => {
+          const marker = keys.get(key);
+          if (!marker) {
+            keys.set(key, { owner, ttl });
+            return 'claimed';
+          }
+          if (owner !== '1' && marker.owner === owner) return 'claimed';
+          return marker.ttl > ttl ? 'seen' : 'busy';
         }),
       ),
   );
+  const claimMany = jest.fn(
+    async (ks: readonly string[], ttl: number, owner: string = '1') =>
+      (await claimStates(ks, ttl, owner)).map((s) => s === 'claimed'),
+  );
   const extendMany = jest.fn(
-    (ks: readonly string[], _ttl: number, owner?: string) =>
-      Promise.resolve(ks.map((key) => owns(key, owner))),
+    (ks: readonly string[], ttl: number, owner?: string) =>
+      Promise.resolve(
+        ks.map((key) => {
+          if (!owns(key, owner)) return false;
+          keys.get(key)!.ttl = ttl;
+          return true;
+        }),
+      ),
   );
   const releaseMany = jest.fn((ks: readonly string[], owner?: string) =>
     Promise.resolve(
@@ -35,6 +49,7 @@ export function inMemoryDedup() {
   );
   return {
     keys,
+    claimStates,
     claimMany,
     extendMany,
     releaseMany,
@@ -55,6 +70,27 @@ export function inMemoryDedup() {
 }
 
 /**
+ * A dedup fake that only answers claimMany: a key it does not win counts as
+ * already handled (`seen`).
+ */
+function withClaimStates<
+  D extends Pick<DedupPort, 'claimMany' | 'extendMany' | 'releaseMany'>,
+>(dedup: D): D & Pick<DedupPort, 'claimStates'> {
+  const own = (dedup as Partial<DedupPort>).claimStates;
+  if (own) return dedup as D & Pick<DedupPort, 'claimStates'>;
+  return Object.assign(dedup, {
+    claimStates: async (
+      keys: readonly DedupKey[],
+      ttl: number,
+      owner: string,
+    ): Promise<ClaimState[]> =>
+      (await dedup.claimMany(keys, ttl, owner)).map((won) =>
+        won ? 'claimed' : 'seen',
+      ),
+  });
+}
+
+/**
  * A real EventConsumer over a messaging fake that captures the subscription
  * handler; deliver() hands it one decoded message inside the envelope's
  * tenant, as the adapters do.
@@ -71,7 +107,10 @@ export function consumerHarness<
     },
   );
   const messaging = { subscribe } as unknown as MessagingPort;
-  const consumer = new EventConsumer(messaging, dedup as unknown as DedupPort);
+  const consumer = new EventConsumer(
+    messaging,
+    withClaimStates(dedup) as unknown as DedupPort,
+  );
   const started = () => subscribe.mock.calls.length > 0;
   const deliver = (
     data: unknown,
@@ -91,7 +130,8 @@ export function consumerHarness<
       data,
     } as EventEnvelope;
     const raw = Buffer.from(JSON.stringify(data));
-    const run = () => Promise.resolve(handler!(raw, full));
+    const run = () =>
+      Promise.resolve(handler!(raw, full, new AbortController().signal));
     return tenant ? runInTenant(toTenantId(tenant), run) : run();
   };
   return { consumer, dedup, subscribe, deliver, started };

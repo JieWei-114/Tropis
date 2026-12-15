@@ -111,7 +111,7 @@ jest.mock('../../relational/relational.module', () => {
 
 /** Every schema default, as the validated config provides them. */
 const DEFAULTS = envValidationSchema.validate(
-  { JWT_SECRET: 'x'.repeat(32) },
+  { NODE_ENV: 'development', JWT_SECRET: 'x'.repeat(32) },
   { abortEarly: false },
 ).value as Record<string, unknown>;
 
@@ -306,7 +306,11 @@ describe('capability modules select the configured adapter', () => {
       NativeSigningAdapter,
     ],
   ] as const)('%#: %s=%s', async (module, token, variable, value, expected) => {
-    const env = { [variable]: value, NEO4J_PASSWORD: 'unused' };
+    const env = {
+      [variable]: value,
+      NEO4J_PASSWORD: 'unused',
+      SERVICE_TOKEN: 'unused',
+    };
     expect(await resolve(module, token, env)).toBeInstanceOf(expected);
   });
 

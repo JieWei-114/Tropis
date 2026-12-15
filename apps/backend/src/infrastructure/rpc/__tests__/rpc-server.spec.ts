@@ -29,6 +29,8 @@ import { RpcAuthzService } from '../rpc-authz.service';
 import { AuthorizationService } from '../../../common/authz/authorization.service';
 import { UserSearchService } from '../../../modules/user/services/user-search.service';
 import { POLICY } from '../../policy/policy.port';
+import { RATE_LIMIT } from '../../ratelimit/ratelimit.port';
+import { InMemoryRateLimitAdapter } from '../../ratelimit/__tests__/in-memory-ratelimit.adapter';
 import { LoginLockoutService } from '../../../modules/auth/services/login-lockout.service';
 import { TenantContext } from '../../../common/tenant/tenant.context';
 import { AuditLogService } from '../../../common/audit/audit-log.service';
@@ -103,8 +105,24 @@ describe('RpcServer (live listeners)', () => {
   const grpcWeb = (port: number): Transport =>
     createGrpcWebTransport({ baseUrl: url(port), httpVersion: '1.1' });
 
-  const start = async (reflection: boolean) => {
+  let rateLimit: InMemoryRateLimitAdapter;
+  let settings: Record<string, unknown>;
+  const defaultSettings = (): Record<string, unknown> => ({
+    SERVICE_TOKEN,
+    RATE_LIMIT_TTL_MS: 60_000,
+    RATE_LIMIT_DEFAULT: 1000,
+    RATE_LIMIT_AUTH: 1000,
+    RATE_LIMIT_REFRESH: 1000,
+  });
+
+  const start = async (
+    reflection: boolean,
+    overrides: Record<string, unknown> = {},
+    maxInFlight = 64,
+  ) => {
     verifier = testTokenVerifier();
+    rateLimit = new InMemoryRateLimitAdapter();
+    settings = { ...defaultSettings(), ...overrides };
     moduleRef = await Test.createTestingModule({
       imports: [DiscoveryModule],
       providers: [
@@ -123,12 +141,15 @@ describe('RpcServer (live listeners)', () => {
         { provide: LoginLockoutService, useValue: lockout },
         { provide: AuthDomainService, useValue: authDomain },
         { provide: TOKEN_VERIFIER, useValue: verifier.verifier },
+        { provide: RATE_LIMIT, useValue: rateLimit },
         {
           provide: ConfigService,
           useValue: {
-            getOrThrow: (key: string) =>
-              key === 'SERVICE_TOKEN' ? SERVICE_TOKEN : 'unused',
-            get: () => undefined,
+            getOrThrow: (key: string) => {
+              if (!(key in settings)) throw new Error(`${key} not set`);
+              return settings[key];
+            },
+            get: (key: string) => settings[key],
           },
         },
       ],
@@ -141,6 +162,7 @@ describe('RpcServer (live listeners)', () => {
       host: '127.0.0.1',
       reflection,
       corsOrigins: [ALLOWED_ORIGIN],
+      maxInFlight,
     })) as Required<RpcServerAddresses>;
   };
 
@@ -225,7 +247,8 @@ describe('RpcServer (live listeners)', () => {
       expect(authDomain.loginAccessOnly).toHaveBeenCalledWith(
         'acme',
         { email: 'nobody@example.com', password: 'x' },
-        'unknown',
+        // No X-Forwarded-For: the connection's own peer address.
+        '127.0.0.1',
       );
       expect(err.metadata.get('x-request-id')).toBeTruthy();
     });
@@ -685,6 +708,96 @@ describe('RpcServer (live listeners)', () => {
         HealthCheckResponse_ServingStatus.NOT_SERVING,
       );
       await stopping;
+    });
+  });
+
+  describe('rate limits and limits', () => {
+    beforeEach(() =>
+      start(false, { RATE_LIMIT_DEFAULT: 3, RATE_LIMIT_AUTH: 2 }),
+    );
+
+    const login = (headers: Record<string, string> = {}) =>
+      createClient(AuthService, connect(ports.publicPort)).login(
+        { email: 'a@example.com', password: 'x' },
+        { headers: { 'x-tenant-id': 'acme', ...headers } },
+      );
+
+    it('limits Login with the HTTP `auth` limit per client address', async () => {
+      authDomain.loginAccessOnly.mockResolvedValue('access-token');
+      await login();
+      await login();
+      const err = await expectCode(login(), Code.ResourceExhausted);
+      expect(err.findDetails(ErrorInfoSchema)[0]).toMatchObject({
+        reason: 'RATE_LIMITED',
+        metadata: {
+          retryAfterSeconds: expect.stringMatching(/^\d+$/) as unknown,
+        },
+      });
+      expect(authDomain.loginAccessOnly).toHaveBeenCalledTimes(2);
+      // Another client address has its own budget.
+      await expect(
+        login({ 'x-forwarded-for': '203.0.113.9' }),
+      ).resolves.toMatchObject({ accessToken: 'access-token' });
+    });
+
+    it('counts an authenticated caller per user across addresses', async () => {
+      userService.findAll.mockResolvedValue({
+        data: [],
+        total: 0,
+        page: 1,
+        limit: 20,
+        totalPages: 0,
+      });
+      const client = createClient(UserServiceDesc, connect(ports.publicPort));
+      const bearer = `Bearer ${token({ tenantId: 'acme' })}`;
+      for (const hop of ['198.51.100.1', '198.51.100.2', '198.51.100.3']) {
+        await client.findAll(
+          {},
+          { headers: { authorization: bearer, 'x-forwarded-for': hop } },
+        );
+      }
+      await expectCode(
+        client.findAll(
+          {},
+          {
+            headers: {
+              authorization: bearer,
+              'x-forwarded-for': '198.51.100.4',
+            },
+          },
+        ),
+        Code.ResourceExhausted,
+      );
+    });
+
+    it('never limits health checks', async () => {
+      const client = createClient(Health, grpc(ports.publicPort));
+      for (let i = 0; i < 5; i++) {
+        const res = await client.check({});
+        expect(res.status).toBe(HealthCheckResponse_ServingStatus.SERVING);
+      }
+    });
+
+    it('lets calls through when the rate limit store is down', async () => {
+      jest.spyOn(rateLimit, 'hit').mockRejectedValue(new Error('redis down'));
+      authDomain.loginAccessOnly.mockResolvedValue('access-token');
+      for (let i = 0; i < 3; i++) {
+        await expect(login()).resolves.toMatchObject({
+          accessToken: 'access-token',
+        });
+      }
+    });
+
+    it('refuses a request message larger than 1 MiB', async () => {
+      await expectCode(
+        createClient(UserServiceDesc, connect(ports.publicPort)).create({
+          name: 'x'.repeat(1024 * 1024 + 1),
+          email: 'big@example.com',
+          password: 'Password1!',
+        }),
+        Code.ResourceExhausted,
+      );
+      expect(userService.signUp).not.toHaveBeenCalled();
     });
   });
 

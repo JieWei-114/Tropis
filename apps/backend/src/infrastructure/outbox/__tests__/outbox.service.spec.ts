@@ -8,7 +8,7 @@ import {
   TRACEPARENT,
 } from '../../../common/observability/__tests__/harness';
 import { runInExtractedSpan } from '../../../common/observability/propagation';
-import { OutboxService } from '../outbox.service';
+import { OutboxService, retryDelayMs } from '../outbox.service';
 import { Outbox, OutboxHead, OutboxStatus } from '../outbox.schema';
 
 const otel = installTracing();
@@ -22,7 +22,11 @@ describe('OutboxService', () => {
     updateMany: jest.Mock;
     distinct: jest.Mock;
   };
-  let heads: { updateOne: jest.Mock; bulkWrite: jest.Mock };
+  let heads: {
+    updateOne: jest.Mock;
+    bulkWrite: jest.Mock;
+    findOneAndUpdate: jest.Mock;
+  };
 
   beforeEach(async () => {
     model = {
@@ -33,9 +37,15 @@ describe('OutboxService', () => {
       updateMany: jest.fn().mockResolvedValue({ modifiedCount: 2 }),
       distinct: jest.fn(() => ({ exec: () => Promise.resolve(['user-1']) })),
     };
+    let v = 0;
     heads = {
       updateOne: jest.fn().mockResolvedValue({}),
       bulkWrite: jest.fn().mockResolvedValue({ upsertedCount: 0 }),
+      findOneAndUpdate: jest.fn(() => {
+        v += 1;
+        const head = { v };
+        return { lean: () => ({ exec: () => Promise.resolve(head) }) };
+      }),
     };
     const module = await Test.createTestingModule({
       providers: [
@@ -98,7 +108,7 @@ describe('OutboxService', () => {
     ).resolves.toBe('evt-9');
   });
 
-  it('markFailed schedules the next attempt with exponential backoff', async () => {
+  it('markFailed schedules the next attempt with jittered exponential backoff', async () => {
     const before = Date.now();
     const status = await service.markFailed(
       { _id: new Types.ObjectId(), attempts: 2 } as never,
@@ -112,10 +122,26 @@ describe('OutboxService', () => {
       { $set: { attempts: number; nextAttemptAt: Date; status: string } },
     ];
     expect(update.$set.attempts).toBe(3);
-    // Third attempt => 5s * 2^2 = 20s out.
+    // Third attempt => 5s * 2^2 = 20s out, ±25 %.
     const delay = update.$set.nextAttemptAt.getTime() - before;
-    expect(delay).toBeGreaterThanOrEqual(20_000);
-    expect(delay).toBeLessThan(21_000);
+    expect(delay).toBeGreaterThanOrEqual(15_000);
+    expect(delay).toBeLessThan(26_000);
+  });
+
+  it('retryDelayMs spreads rows that failed together', () => {
+    expect(retryDelayMs(1, () => 0)).toBe(3_750);
+    expect(retryDelayMs(1, () => 1)).toBe(6_250);
+    expect(retryDelayMs(3, () => 0.5)).toBe(20_000);
+  });
+
+  it('markFailed moves a rejected row to DEAD on its first attempt', async () => {
+    const status = await service.markFailed(
+      { _id: new Types.ObjectId(), attempts: 0 } as never,
+      'MessageTooBig',
+      5,
+      { permanent: true },
+    );
+    expect(status).toBe(OutboxStatus.DEAD);
   });
 
   it('markFailed moves the row to DEAD on its last attempt', async () => {
@@ -204,14 +230,38 @@ describe('OutboxService', () => {
       },
       session as never,
     );
-    expect(heads.updateOne).toHaveBeenCalledWith(
+    expect(heads.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: 'agg-1' },
       { $setOnInsert: { dueAt: expect.any(Date) as unknown }, $inc: { v: 1 } },
-      { upsert: true, session },
+      {
+        upsert: true,
+        returnDocument: 'after',
+        projection: { v: 1 },
+        session,
+      },
     );
-    expect(heads.updateOne.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(heads.findOneAndUpdate.mock.invocationCallOrder[0]).toBeLessThan(
       model.create.mock.invocationCallOrder[0],
     );
+  });
+
+  // Reproduces #12: rows of one aggregate were ordered by the writing pod's
+  // clock; the order is now the head version each write took in its
+  // transaction.
+  it("stamps each row with its aggregate's head version as seq", async () => {
+    const input = {
+      topic: 't',
+      aggregateId: 'agg-1',
+      type: 'x.y.recorded',
+      tenantId: 'acme',
+      data: {},
+    };
+    await service.write(input);
+    await service.write(input);
+    const seqs = model.create.mock.calls.map(
+      ([[row]]: [[{ seq: number }]]) => row.seq,
+    );
+    expect(seqs).toEqual([1, 2]);
   });
 
   // Reproduces the unbounded growth: dispatched and skipped rows were kept

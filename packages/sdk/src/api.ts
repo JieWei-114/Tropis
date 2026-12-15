@@ -284,10 +284,17 @@ export interface Api {
   getHealth: () => Promise<HealthStatus>;
 
   // Analytics
+  /**
+   * Records an analytics event. `idempotencyKey` makes a retry safe: the
+   * backend answers a repeat with the event it first recorded. A fresh key
+   * is generated per call when none is given, so a retry of this call (the
+   * token-refresh retry) records once; pass your own to retry across calls.
+   */
   fireEvent: (
     eventType: EventType,
     userId: string,
     metadata?: Record<string, unknown>,
+    idempotencyKey?: string,
   ) => Promise<AnalyticsEvent>;
   fetchStats: () => Promise<AnalyticsStats>;
   fetchRecent: () => Promise<AnalyticsEvent[]>;
@@ -506,11 +513,12 @@ export function createApi(options: ApiOptions): Api {
     listOnboardingWorkflows: () => rest.listOnboardingWorkflows(),
     getHealth: () => rest.getHealth(),
 
-    async fireEvent(eventType, userId, metadata) {
+    async fireEvent(eventType, userId, metadata, idempotencyKey) {
       const res = await clients.analytics.createEvent({
         eventType,
         userId,
         metadata: metadata ? JSON.stringify(metadata) : '',
+        idempotencyKey: idempotencyKey ?? globalThis.crypto.randomUUID(),
       });
       return toEvent(res);
     },

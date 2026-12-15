@@ -1,3 +1,4 @@
+import { KvHealthIndicator } from '../../../infrastructure/kv/kv.health';
 import type { ModuleRef } from '@nestjs/core';
 import { HealthCheckError } from '@nestjs/terminus';
 import { GraphHealthIndicator } from '../../../infrastructure/graph/graph.health';
@@ -60,20 +61,27 @@ describe('HealthProbesService', () => {
       'workflow',
       'relational',
       'vector',
+      // Both degrade on their own: a Redis blip must not empty the pool.
+      'cache',
+      'ratelimit',
     ];
     for (const keys of Object.values(READINESS_PROBES)) {
       expect(keys.filter((k) => optional.includes(k))).toEqual([]);
     }
     expect(requiredProbes('public')).toEqual(
-      expect.arrayContaining([
-        'documents',
-        'cache',
-        'kv',
-        'policy',
-        'messaging',
-      ]),
+      expect.arrayContaining(['documents', 'kv', 'policy', 'messaging']),
     );
     expect(requiredProbes('unknown')).toBe(READINESS_PROBES.all);
+  });
+
+  // Reproduces #37: a required probe whose module the role does not load
+  // was skipped, and the pod reported ready without it.
+  it('fails the boot when a required capability is not loaded', () => {
+    const { probes } = service({}, [KvHealthIndicator]);
+    expect(() => probes.assertRequiredLoaded(['documents'])).not.toThrow();
+    expect(() => probes.assertRequiredLoaded(['documents', 'kv'])).toThrow(
+      /requires kv/,
+    );
   });
 
   it('reports an optional dependency outage as degraded, not an error', async () => {

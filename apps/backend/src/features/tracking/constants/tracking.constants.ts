@@ -19,8 +19,12 @@ export const TRACKING_MAX_BATCH = 100;
 /** Maximum length of free-text string fields on an ingested event. */
 export const TRACKING_MAX_FIELD_LEN = 1024;
 
-/** OLAP destination table. */
-export const TRACKING_TABLE = 'logs.user_behavior';
+/**
+ * OLAP destination table: a ReplacingMergeTree keyed on event_id
+ * (infra/clickhouse/init-tracking.sql), so every read uses FINAL and a
+ * duplicate not merged yet counts once.
+ */
+export const TRACKING_TABLE = 'logs.user_behavior_v2';
 
 /** Insights defaults. */
 export const TRACKING_INSIGHTS_DEFAULT_DAYS = 7;
@@ -28,25 +32,11 @@ export const TRACKING_TOP_PAGES_LIMIT = 10;
 export const TRACKING_RECENT_LIMIT = 20;
 
 /**
- * Idempotency marker per ingested event: forTenant(tenantId, eventId).
- *
- * Every event carries a client-generated `eventId` UUID. `logs.user_behavior`
- * is a plain MergeTree with no deduplication, so without this marker a
- * retried batch — the normal case, since `navigator.sendBeacon` and the SDK
- * both retry on network failure — is counted twice and inflates every
- * aggregate built on it.
- */
-export const TRACKING_EVENT_SEEN = defineKey({
-  capability: 'dedup',
-  module: 'tracking',
-  name: 'event-seen',
-  version: 'v1',
-});
-
-/**
- * Consumer write marker per event: forTenant(tenantId, eventId). Separate
- * from TRACKING_EVENT_SEEN, which ingest already claimed; this one stops a
- * broker redelivery of a written batch from being inserted again.
+ * Consumer write marker per event: forTenant(tenantId, eventId). Every event
+ * carries a client-generated eventId and a retried batch is the normal case
+ * (navigator.sendBeacon and the SDK retry on network failure); the marker
+ * stops a retried or redelivered event from being inserted again. Counts do
+ * not depend on it: TRACKING_TABLE deduplicates by event id.
  */
 export const TRACKING_EVENT_WRITTEN = defineKey({
   capability: 'dedup',
@@ -61,13 +51,22 @@ export const TRACKING_EVENT_WRITTEN = defineKey({
  */
 export const TRACKING_SEEN_TTL_SECONDS = 24 * 60 * 60;
 
-/**
- * TTL of the claim held while a batch is being published; extended to
- * TRACKING_SEEN_TTL_SECONDS once the publish succeeded and released when it
- * failed, so a crashed or failed publish never marks an event as seen.
- */
-export const TRACKING_CLAIM_TTL_SECONDS = 30;
-
-/** Counter of events the ingest dedup claim rejected. */
+/** Counter of events the consumer skipped because they were already written. */
 export const TRACKING_DUPLICATES_METRIC =
   'tropis_tracking_duplicate_events_dropped_total';
+
+/** Cached insights per tenant and window: forTenant(tenantId, days). */
+export const TRACKING_INSIGHTS_CACHE = defineKey({
+  capability: 'cache',
+  module: 'tracking',
+  name: 'insights',
+  version: 'v1',
+});
+export const TRACKING_INSIGHTS_CACHE_TTL_SEC = 60;
+
+/**
+ * The recent-events read looks at this many days first, and widens to the
+ * insights window only when they hold no event, so a dashboard load does
+ * not scan the tenant's whole history.
+ */
+export const TRACKING_RECENT_FIRST_DAYS = 1;

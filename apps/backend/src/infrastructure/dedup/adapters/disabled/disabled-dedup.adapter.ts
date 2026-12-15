@@ -3,7 +3,7 @@ import {
   CapabilityDisabledError,
   type CapabilityHealth,
 } from '../../../capability';
-import type { DedupPort } from '../../dedup.port';
+import type { ClaimState, DedupPort } from '../../dedup.port';
 
 export class DisabledDedupAdapter implements DedupPort {
   claim(): Promise<boolean> {
@@ -12,6 +12,10 @@ export class DisabledDedupAdapter implements DedupPort {
 
   claimMany(): Promise<boolean[]> {
     return Promise.reject(new CapabilityDisabledError('dedup', 'claimMany'));
+  }
+
+  claimStates(): Promise<ClaimState[]> {
+    return Promise.reject(new CapabilityDisabledError('dedup', 'claimStates'));
   }
 
   extend(): Promise<boolean> {

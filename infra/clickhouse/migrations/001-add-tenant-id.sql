@@ -1,76 +1,29 @@
--- Migration 001 — add tenant_id to the analytics and user-event tables.
+-- Migration 001 — add tenant_id to the pre-tenancy analytics event table.
 --
 -- Run: docker exec -i tropis_clickhouse clickhouse-client --multiquery \
 --        < infra/clickhouse/migrations/001-add-tenant-id.sql
 --
--- WHY A REBUILD AND NOT `ALTER TABLE ADD COLUMN`
--- Adding the column is trivial, but tenant_id has to be the FIRST key column
--- (see init-analytics.sql), and ClickHouse cannot change a MergeTree sort key
--- to add a new leading column in place. So each table is recreated with the
--- correct key, backfilled, and swapped in atomically with EXCHANGE TABLES.
+-- WHO NEEDS IT
+-- Only installs whose logs.analytics_events was created before multi-tenancy
+-- (no tenant_id column). Run it before 002-dedup-by-event-id.sql, which copies
+-- tenant_id from that table into logs.analytics_events_v2. An install created
+-- from the current init scripts has no logs.analytics_events: the statement
+-- stops with UNKNOWN_TABLE and changes nothing.
 --
--- Existing rows predate multi-tenancy and all belong to the default tenant,
--- so they are backfilled with 'default'.
+-- WHAT
+-- One metadata-only ALTER: the column is added with DEFAULT 'default', so
+-- rows written before multi-tenancy read as the default tenant (they all
+-- belong to it) and no part is rewritten. Writers keep running.
 --
--- Idempotent: re-running is a no-op once the tables already carry tenant_id
--- as their leading key, because the *_new tables are dropped at the end.
+-- The tenant-first sort key is not built here. ClickHouse cannot add a new
+-- leading key column in place, and a rebuild + EXCHANGE would lose writes
+-- that land between the copy and the swap. The *_v2 tables from 002 carry
+-- the tenant-first key; this table is only their source.
+--
+-- SAFE TO RE-RUN
+-- ADD COLUMN IF NOT EXISTS is a no-op once the column exists: no row is
+-- copied, no tenant is rewritten, nothing is dropped or swapped, and the
+-- materialized view keeps running.
 
-CREATE DATABASE IF NOT EXISTS logs;
-
--- ── logs.analytics_events ──────────────────────────────────────────────────
-CREATE TABLE IF NOT EXISTS logs.analytics_events_new
-(
-    tenant_id   LowCardinality(String),
-    event_id    String,
-    event_type  LowCardinality(String),
-    user_id     String,
-    payload     String,
-    ts          Int64,
-    ingested_at DateTime DEFAULT now()
-)
-ENGINE = MergeTree()
-ORDER BY (tenant_id, event_type, ts)
-PARTITION BY toYYYYMM(toDateTime(ts / 1000));
-
-INSERT INTO logs.analytics_events_new
-    (tenant_id, event_id, event_type, user_id, payload, ts, ingested_at)
-SELECT 'default', event_id, event_type, user_id, payload, ts, ingested_at
-FROM logs.analytics_events;
-
-EXCHANGE TABLES logs.analytics_events AND logs.analytics_events_new;
-DROP TABLE IF EXISTS logs.analytics_events_new;
-
--- ── logs.analytics_minutely_agg + its materialized view ────────────────────
--- The view has to be dropped before the aggregate table is swapped: it writes
--- into that table, and its SELECT list must gain tenant_id at the same time.
-DROP VIEW IF EXISTS logs.analytics_minutely;
-
-CREATE TABLE IF NOT EXISTS logs.analytics_minutely_agg_new
-(
-    tenant_id    LowCardinality(String),
-    window_start DateTime,
-    event_type   LowCardinality(String),
-    event_count  UInt64
-)
-ENGINE = SummingMergeTree(event_count)
-ORDER BY (tenant_id, window_start, event_type)
-PARTITION BY toYYYYMM(window_start);
-
-INSERT INTO logs.analytics_minutely_agg_new
-    (tenant_id, window_start, event_type, event_count)
-SELECT 'default', window_start, event_type, event_count
-FROM logs.analytics_minutely_agg;
-
-EXCHANGE TABLES logs.analytics_minutely_agg AND logs.analytics_minutely_agg_new;
-DROP TABLE IF EXISTS logs.analytics_minutely_agg_new;
-
-CREATE MATERIALIZED VIEW IF NOT EXISTS logs.analytics_minutely
-TO logs.analytics_minutely_agg
-AS
-SELECT
-    tenant_id,
-    toStartOfMinute(toDateTime(ts / 1000)) AS window_start,
-    event_type,
-    count()                                AS event_count
-FROM logs.analytics_events
-GROUP BY tenant_id, window_start, event_type;
+ALTER TABLE logs.analytics_events
+    ADD COLUMN IF NOT EXISTS tenant_id LowCardinality(String) DEFAULT 'default' FIRST;

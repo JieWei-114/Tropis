@@ -1,5 +1,6 @@
 import type { Interceptor } from '@connectrpc/connect';
 import { createLogger } from '../../../common/observability/logger';
+import { errorsCounter } from '../../../common/observability/metrics';
 import { mapRpcError } from '../rpc-errors';
 
 const logger = createLogger('rpc');
@@ -16,6 +17,7 @@ export const errorsInterceptor: Interceptor = (next) => async (req) => {
     return await next(req);
   } catch (err) {
     const mapped = mapRpcError(err);
+    errorsCounter().inc({ transport: 'rpc', code: mapped.code });
     if (mapped.unexpected) {
       logger.error(
         'unhandled-error',

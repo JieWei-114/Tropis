@@ -24,10 +24,14 @@ spec:
         prometheus.io/port: '9464'
         prometheus.io/path: /metrics
     spec:
-      # preStop (5s) lets the endpoint removal reach every proxy before
-      # SIGTERM; then the app stops accepting and drains in-flight calls (at
-      # most 10s, DRAIN_TIMEOUT_MS) before it tears down connections.
-      terminationGracePeriodSeconds: 30
+      # Two-stage drain: preStop (10s) keeps serving while the endpoint
+      # removal reaches every proxy (kube-proxy, ingress-nginx); SIGTERM then
+      # flips /readyz, stops accepting and drains in-flight calls (at most
+      # 10s, DRAIN_TIMEOUT_MS) before it tears down connections, all within
+      # the 20s shutdown deadline (bootstrap.ts shutdownDeadlineMs). Grace =
+      # preStop 10s + deadline 20s + 5s margin, so the app always exits on
+      # its own before a SIGKILL.
+      terminationGracePeriodSeconds: 35
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
@@ -68,7 +72,7 @@ spec:
           lifecycle:
             preStop:
               exec:
-                command: ['sleep', '5']
+                command: ['sleep', '10']
           envFrom:
             - configMapRef:
                 name: backend-config
@@ -76,9 +80,10 @@ spec:
                 name: backend-secret
           # Readiness: this role's dependency probes. Liveness: the process
           # only, so a dependency outage never restarts the pod.
-          # The ops listener opens once boot finishes (connection retries can
-          # take minutes), so the startup probe holds liveness off for up to
-          # 180s instead of a fixed initial delay.
+          # The ops listener opens first, so /livez answers at once and the
+          # startup probe passes early; /readyz stays 503 ("starting") until
+          # boot finishes (connection retries can take minutes), and the
+          # process exits on its own if boot passes BOOT_TIMEOUT_MS.
           startupProbe:
             httpGet:
               path: /livez
@@ -95,10 +100,13 @@ spec:
               path: /livez
               port: ops
             periodSeconds: 20
+          # No CPU limit: CFS throttling stalls the whole Node event loop, so
+          # every in-flight request waits out the throttle period long before
+          # the pod uses its share. The CPU request reserves capacity and is
+          # what the HPA scales on; memory stays limited (not compressible).
           resources:
             requests:
               cpu: '100m'
               memory: '256Mi'
             limits:
-              cpu: '500m'
               memory: '512Mi'

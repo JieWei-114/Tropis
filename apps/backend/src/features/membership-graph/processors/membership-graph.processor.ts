@@ -27,9 +27,12 @@ const PROJECTED: ReadonlySet<string> = new Set([
  * Consumes identity.user.created / updated / deleted (the shared user
  * events contract, legacy names included) on its own key_shared subscription and projects them
  * into the membership graph, once per envelope id. When the graph capability
- * is disabled it does not subscribe at all. A nacked event can still come
- * back after a later one, so the projection ignores anything that arrives
- * after the removal.
+ * is disabled it does not subscribe at all.
+ *
+ * Version-safe, so order is not needed for correctness: every write is a
+ * MERGE (set union, applied twice or late changes nothing) and removal is a
+ * terminal tombstone, so an event that arrives after the removal (a
+ * redelivery after a crash, an operator's DLQ redrive) is ignored.
  */
 @Injectable()
 export class MembershipGraphProcessor implements OnModuleInit, OnModuleDestroy {
@@ -68,11 +71,29 @@ export class MembershipGraphProcessor implements OnModuleInit, OnModuleDestroy {
     envelope,
     tenantId,
   }: ConsumedEvent<Partial<UserEventData>>): Promise<void> {
+    const fields = {
+      'cloudevents.event_id': envelope.id,
+      'cloudevents.event_type': envelope.type,
+    };
+    const type = canonicalEventType(envelope.type);
+    if (!PROJECTED.has(type)) {
+      this.logger.warn(
+        'event-type-ignored',
+        'User event type outside the membership projection; acked without effect',
+        fields,
+      );
+      return;
+    }
     const userId =
       typeof data.userId === 'string' ? data.userId : envelope.subject;
-    if (typeof userId !== 'string' || !userId) return;
-    const type = canonicalEventType(envelope.type);
-    if (!PROJECTED.has(type)) return;
+    if (typeof userId !== 'string' || !userId) {
+      this.logger.warn(
+        'event-without-user',
+        'User event names no user; acked without effect',
+        fields,
+      );
+      return;
+    }
     const invitedBy =
       'invitedBy' in data && typeof data.invitedBy === 'string'
         ? data.invitedBy || undefined
@@ -83,6 +104,10 @@ export class MembershipGraphProcessor implements OnModuleInit, OnModuleDestroy {
       async () => {
         if (type === EVENT_TYPES.USER_DELETED) {
           await this.membership.removeMember(tenantId, userId);
+          this.logger.info('member-removed', 'Member removed from the graph', {
+            ...fields,
+            'user.id': userId,
+          });
           return;
         }
         const applied = await this.membership.recordMember(tenantId, {
@@ -90,10 +115,10 @@ export class MembershipGraphProcessor implements OnModuleInit, OnModuleDestroy {
           invitedBy,
         });
         if (!applied) {
-          this.logger.debug(
+          this.logger.info(
             'event-after-removal',
             'Event for a removed member ignored',
-            { 'cloudevents.event_id': envelope.id },
+            { ...fields, 'user.id': userId },
           );
         }
       },

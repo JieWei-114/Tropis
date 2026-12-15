@@ -6,6 +6,8 @@ const require = createRequire(import.meta.url);
 const {
   encodeOffsetPageToken,
   decodeOffsetPageToken,
+  decodePageToken,
+  encodeKeysetPageToken,
   resolvePageSize,
 } = require('../../../dist/index.js');
 
@@ -34,4 +36,30 @@ test('page sizes are clamped', () => {
   assert.equal(resolvePageSize(500), 100);
   assert.equal(resolvePageSize(7, 20, 50), 7);
   assert.equal(resolvePageSize(-3, 10, 50), 10);
+});
+
+test('a keyset token round-trips its position and is url-safe', () => {
+  const position = { after: '6650a1f2c3d4e5f601234567', served: 40 };
+  const token = encodeKeysetPageToken(position);
+  assert.match(token, /^[A-Za-z0-9_-]+$/);
+  assert.deepEqual(decodePageToken(token), { keyset: position });
+});
+
+test('decodePageToken still reads offset tokens and the empty token', () => {
+  assert.deepEqual(decodePageToken(''), { offset: 0 });
+  assert.deepEqual(decodePageToken(encodeOffsetPageToken(20)), { offset: 20 });
+});
+
+test('decodePageToken rejects keyset tokens it did not issue', () => {
+  assert.equal(decodePageToken(btoa('k:x:abc')), undefined);
+  assert.equal(decodePageToken(btoa('k:1:a b')), undefined);
+  assert.equal(decodePageToken('%%%'), undefined);
+  assert.throws(
+    () => encodeKeysetPageToken({ after: 'a/b', served: 0 }),
+    RangeError,
+  );
+  assert.throws(
+    () => encodeKeysetPageToken({ after: 'a', served: -1 }),
+    RangeError,
+  );
 });

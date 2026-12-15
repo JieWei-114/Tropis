@@ -1,18 +1,28 @@
 JAR          := target/flink-jobs-0.0.1.jar
 FLINK        := http://localhost:8081
-PULSAR_URL   := pulsar://localhost:6650
-PULSAR_ADMIN := http://localhost:8080
+# The job runs inside the Flink containers, so the addresses below are the
+# Compose service names (localhost would be the Flink container itself).
+PULSAR_URL   := pulsar://pulsar:6650
+PULSAR_ADMIN := http://pulsar:8080
 PULSAR_TOPIC := persistent://public/default/analytics-events
-CH_JDBC      := jdbc:clickhouse://localhost:8123/logs
-CH_TABLE     := analytics_events
+CH_JDBC      := jdbc:clickhouse://clickhouse:8123/logs
+CH_USER      := default
+CH_TABLE     := analytics_events_v2
+STREAM_ENV   := local
 JOB          ?= PulsarToClickHouseJob
-ARGS         ?= --pulsar-url $(PULSAR_URL) --pulsar-admin $(PULSAR_ADMIN) --pulsar-topic $(PULSAR_TOPIC) --ch-url $(CH_JDBC) --ch-table $(CH_TABLE)
+# Every job parameter is required (JobConfig). The ClickHouse password is not
+# an argument: the JobManager reads CLICKHOUSE_PASSWORD from its environment.
+ARGS         ?= --env $(STREAM_ENV) --pulsar-url $(PULSAR_URL) --pulsar-admin $(PULSAR_ADMIN) --pulsar-topic $(PULSAR_TOPIC) --ch-url $(CH_JDBC) --ch-user $(CH_USER) --ch-table $(CH_TABLE)
 
-.PHONY: build submit logs
+.PHONY: build test submit logs
 
-## Build the fat JAR
+## Build the fat JAR (runs the tests first)
 build:
 	mvn clean package -q -f pom.xml
+
+## Unit and MiniCluster tests
+test:
+	mvn verify -q -f pom.xml
 
 ## Submit one job (JOB=<class in jobs/>, ARGS=<program args>) to the local Flink cluster; builds first
 submit: build

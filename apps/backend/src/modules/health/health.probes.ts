@@ -36,17 +36,17 @@ export type ServiceRole = 'all' | 'public' | 'private' | 'worker' | 'scheduler';
  * any of these is down. Every other probe is optional: a failure is reported
  * as degraded in /readyz and /api/health but keeps the role in rotation, so
  * an outage of a store only some requests touch does not take the role out.
- * A required capability the role does not load (its modules do not use it)
- * is not checked.
+ * Cache and ratelimit are never required: both degrade on their own (a cache
+ * miss loads from the source, the rate limiter lets calls through), so a
+ * Redis blip must not take every pod out of rotation. A required capability
+ * the role does not load fails its boot (HealthProbesService).
  */
 export const READINESS_PROBES: Readonly<
   Record<ServiceRole, readonly ProbeKey[]>
 > = {
   all: [
     'documents',
-    'cache',
     'kv',
-    'ratelimit',
     'lock',
     'dedup',
     'policy',
@@ -54,8 +54,8 @@ export const READINESS_PROBES: Readonly<
     'consumers',
     'jobs',
   ],
-  public: ['documents', 'cache', 'kv', 'ratelimit', 'policy', 'messaging'],
-  private: ['documents', 'cache', 'kv'],
+  public: ['documents', 'kv', 'policy', 'messaging'],
+  private: ['documents', 'kv'],
   worker: ['documents', 'lock', 'dedup', 'messaging', 'consumers', 'jobs'],
   scheduler: ['jobs'],
 };

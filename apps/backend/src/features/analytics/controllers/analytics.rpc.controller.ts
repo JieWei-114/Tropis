@@ -61,6 +61,7 @@ export class AnalyticsRpcController implements ServiceImpl<
       eventType: req.eventType as AnalyticsEventType,
       userId: req.userId,
       metadata: (req.metadata && parseJsonObject(req.metadata)) || {},
+      idempotencyKey: req.idempotencyKey || undefined,
     });
     return AnalyticsTransformer.toRpcEvent(event);
   }

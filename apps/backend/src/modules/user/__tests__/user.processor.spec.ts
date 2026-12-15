@@ -3,13 +3,17 @@ import type { EventEnvelope } from '@tropis/shared';
 import { toTenantId } from '../../../common/keyspace';
 import { TenantContext } from '../../../common/tenant/tenant.context';
 import type { CachePort } from '../../../infrastructure/cache/cache.port';
-import { CapabilityDisabledError } from '../../../infrastructure/capability';
+import {
+  CapabilityDisabledError,
+  CapabilityUnavailableError,
+} from '../../../infrastructure/capability';
 import type { JobsPort } from '../../../infrastructure/jobs/jobs.port';
 import type { MailPort } from '../../../infrastructure/mail/mail.port';
 import { consumerHarness } from '../../../infrastructure/messaging/__tests__/consumer-harness';
 import type { RealtimePort } from '../../../infrastructure/realtime/realtime.port';
 import type { SearchPort } from '../../../infrastructure/search/search.port';
 import type { WorkflowPort } from '../../../infrastructure/workflow/workflow.port';
+import type { NotificationLedgerRepository } from '../../notification/repositories/notification-ledger.repository';
 import { NotificationService } from '../../notification/services/notification.service';
 import {
   USER_EVENTS,
@@ -23,6 +27,8 @@ import { OnboardingService } from '../services/onboarding.service';
 import { UserProjectionService } from '../services/user-projection.service';
 import { UserSearchService } from '../services/user-search.service';
 import type { UserSimilarityService } from '../services/user-similarity.service';
+import { PoisonMessageError } from '../../../infrastructure/messaging/messaging.port';
+import { deliveryDecision } from '../../../infrastructure/messaging/messaging.delivery';
 
 /**
  * The created-user fan-out is the app's most consequential handler: it owns
@@ -76,7 +82,9 @@ describe('UserProcessor', () => {
     jobs = { enqueue: jest.fn().mockResolvedValue({ id: 'job-1' }) };
     workflows = {
       isAvailable: jest.fn().mockReturnValue(true),
-      start: jest.fn().mockResolvedValue({ workflowId: 'wf' }),
+      start: jest
+        .fn()
+        .mockResolvedValue({ workflowId: 'wf', alreadyStarted: false }),
     };
     users = {
       findById: jest.fn((_t: string, id: string) =>
@@ -106,6 +114,7 @@ describe('UserProcessor', () => {
         {} as RealtimePort,
         {} as MailPort,
         jobs as unknown as JobsPort,
+        {} as NotificationLedgerRepository,
       ),
       new OnboardingService(
         workflows as unknown as WorkflowPort,
@@ -141,6 +150,14 @@ describe('UserProcessor', () => {
       tenant,
     );
   };
+
+  it('acks an event that names no user without touching any sink', async () => {
+    await expect(
+      handle({ name: 'Ada' }, { tenantid: 'acme' }),
+    ).resolves.toBeUndefined();
+    expect(dedup.claimMany).not.toHaveBeenCalled();
+    expect(search.index).not.toHaveBeenCalled();
+  });
 
   it('reads the event data from the body and id/type/subject from the envelope', async () => {
     await handle(
@@ -216,9 +233,10 @@ describe('UserProcessor', () => {
   });
 
   it('has no fallback tenant: an event without one is rejected, not filed elsewhere', async () => {
-    await expect(handle(created('user-1', null))).rejects.toMatchObject({
-      code: 'TENANT_REQUIRED',
-    });
+    // Poison: dead-lettered at once, never retried into another tenant.
+    await expect(handle(created('user-1', null))).rejects.toBeInstanceOf(
+      PoisonMessageError,
+    );
     expect(search.index).not.toHaveBeenCalled();
   });
 
@@ -263,6 +281,25 @@ describe('UserProcessor', () => {
     expect(dedup.extendMany).not.toHaveBeenCalled(); // never committed
   });
 
+  it('retries a sink outage without spending redeliveries, but a sink bug within the budget', async () => {
+    // Arrange: one sink's dependency is unreachable.
+    search.index.mockRejectedValueOnce(
+      Object.assign(new Error('connect ECONNREFUSED'), {
+        code: 'ECONNREFUSED',
+      }),
+    );
+
+    // Act / Assert: an outage is deferred (retried without counting).
+    const outage = await handle(created()).catch((e: unknown) => e);
+    expect(deliveryDecision(outage)).toBe('defer');
+
+    // A sink that rejects for any other reason is an ordinary failure, so
+    // it cannot stall the subscription forever.
+    search.index.mockRejectedValueOnce(new Error('mapping conflict'));
+    const bug = await handle(created()).catch((e: unknown) => e);
+    expect(deliveryDecision(bug)).toBe('retry');
+  });
+
   it('skips an event whose id was already claimed', async () => {
     dedup.claimMany.mockResolvedValue([false]); // claim lost
 
@@ -272,12 +309,23 @@ describe('UserProcessor', () => {
     expect(jobs.enqueue).not.toHaveBeenCalled();
   });
 
-  it('does not fail the handler when the workflow engine is unavailable', async () => {
-    workflows.isAvailable.mockReturnValue(false);
+  // Reproduces #26: the onboarding start ran after the sinks and its
+  // failure was swallowed, so the event was acked and the start never ran.
+  it('retries the event without spending a redelivery while the workflow engine is unreachable', async () => {
+    workflows.start.mockRejectedValueOnce(
+      new CapabilityUnavailableError('workflow'),
+    );
+    const err = await handle(created()).catch((e: unknown) => e);
+    expect(deliveryDecision(err)).toBe('defer');
+    expect(dedup.extendMany).not.toHaveBeenCalled(); // not committed
+  });
 
+  it('commits when the workflow capability is switched off', async () => {
+    workflows.start.mockRejectedValueOnce(
+      new CapabilityDisabledError('workflow', 'start'),
+    );
     await expect(handle(created())).resolves.toBeUndefined();
-    expect(workflows.start).not.toHaveBeenCalled();
-    expect(dedup.extendMany).toHaveBeenCalled(); // still committed
+    expect(dedup.extendMany).toHaveBeenCalled();
   });
 
   it('an update redelivered after the delete purges instead of resurrecting', async () => {

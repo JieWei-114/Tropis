@@ -46,11 +46,13 @@ spec:
                 - ALL
           ports:
             - containerPort: 8080 # non-root nginx listens on 8080
-          # Lets the endpoint removal reach the ingress before nginx stops.
+          # Lets the endpoint removal reach the ingress before nginx stops
+          # (ingress-nginx can take more than 5s to drop an endpoint); the
+          # default 30s grace covers it.
           lifecycle:
             preStop:
               exec:
-                command: ['sleep', '5']
+                command: ['sleep', '10']
           # nginx needs these paths writable even with a read-only root fs
           volumeMounts:
             - name: nginx-cache

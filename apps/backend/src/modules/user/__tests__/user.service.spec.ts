@@ -65,7 +65,6 @@ describe('UserService', () => {
 
     repo = {
       findAll: jest.fn(),
-      findAllRaw: jest.fn(),
       findById: jest.fn(),
       findByEmail: jest.fn(),
       findByEmailWithPassword: jest.fn(),
@@ -286,6 +285,26 @@ describe('UserService', () => {
         expect.objectContaining({ page: 1, limit: 20 }),
       );
       expect(result.total).toBe(1);
+    });
+  });
+
+  describe('findPage', () => {
+    it('dispatches ListUsersPageQuery with the limit and position', async () => {
+      queryBus.execute.mockResolvedValue({ data: [], total: 0, next: null });
+      const position = { after: USER_ID, served: 20 };
+
+      await service.findPage(20, position);
+
+      expect(queryBus.execute).toHaveBeenCalledWith(
+        expect.objectContaining({ limit: 20, position }),
+      );
+    });
+
+    it('rejects a position whose key is not a user id', async () => {
+      await expect(
+        service.findPage(20, { after: 'not-an-id', served: 0 }),
+      ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+      expect(queryBus.execute).not.toHaveBeenCalled();
     });
   });
 

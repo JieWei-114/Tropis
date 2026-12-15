@@ -25,20 +25,26 @@ end
 return {count, ttl}
 `;
 
+/** HIT as a command defined on the client, so it is sent by EVALSHA. */
+interface RateLimitCommands {
+  rateLimitHit(key: string, windowSeconds: string): Promise<[number, number]>;
+}
+
 export class RedisRateLimitAdapter implements RateLimitPort {
-  constructor(private readonly redis: Redis) {}
+  constructor(private readonly redis: Redis) {
+    if (!('rateLimitHit' in redis)) {
+      redis.defineCommand('rateLimitHit', { numberOfKeys: 1, lua: HIT });
+    }
+  }
 
   async hit(
     key: RateLimitKey,
     policy: RateLimitPolicy,
   ): Promise<RateLimitResult> {
     assertRateLimitPolicy(policy);
-    const [count, ttl] = (await this.redis.eval(
-      HIT,
-      1,
-      key,
-      String(policy.windowSeconds),
-    )) as [number, number];
+    const [count, ttl] = await (
+      this.redis as unknown as RateLimitCommands
+    ).rateLimitHit(key, String(policy.windowSeconds));
     return toRateLimitResult(policy, count, ttl);
   }
 

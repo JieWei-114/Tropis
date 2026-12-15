@@ -12,6 +12,7 @@ import { DisabledMessagingAdapter } from './adapters/disabled/disabled-messaging
 import { KafkaMessagingAdapter } from './adapters/kafka/kafka-messaging.adapter';
 import { PulsarMessagingAdapter } from './adapters/pulsar/pulsar-messaging.adapter';
 import { ConsumersHealthIndicator } from './consumers.health';
+import { DEFAULT_CONSUMER_CONCURRENCY } from './messaging.concurrency';
 import { EventConsumer } from './event-consumer';
 import { MessagingHealthIndicator } from './messaging.health';
 import {
@@ -45,13 +46,23 @@ function redeliveryFrom(config: ConfigService): RedeliveryOptions {
   };
 }
 
+function concurrencyFrom(config: ConfigService): number {
+  return Number(
+    config.get<number>(
+      'MESSAGING_CONSUMER_CONCURRENCY',
+      DEFAULT_CONSUMER_CONCURRENCY,
+    ),
+  );
+}
+
 /**
  * Provides MESSAGING (MessagingPort) and EventConsumer, adapter chosen by
  * MESSAGING_ADAPTER: `pulsar` (default) reuses PULSAR_CLIENT, which is
- * opened only when Pulsar is selected; `kafka` owns its own kafkajs client
+ * opened only when Pulsar is selected, with its topics in PULSAR_NAMESPACE; `kafka` owns its own kafkajs client
  * (KAFKA_BROKERS, KAFKA_CLIENT_ID); `disabled` rejects publish/subscribe.
  * Redelivery comes from MESSAGING_MAX_REDELIVERIES,
- * MESSAGING_REDELIVERY_DELAY_MS and MESSAGING_MAX_REDELIVERY_DELAY_MS.
+ * MESSAGING_REDELIVERY_DELAY_MS and MESSAGING_MAX_REDELIVERY_DELAY_MS,
+ * consumer concurrency from MESSAGING_CONSUMER_CONCURRENCY.
  */
 @Module({})
 export class MessagingModule {
@@ -95,6 +106,7 @@ export class MessagingModule {
                     .filter(Boolean),
                   clientId: config.getOrThrow<string>('KAFKA_CLIENT_ID'),
                   redelivery: redeliveryFrom(config),
+                  concurrency: concurrencyFrom(config),
                 });
               case 'pulsar':
                 if (!pulsar) {
@@ -102,10 +114,11 @@ export class MessagingModule {
                     'MESSAGING_ADAPTER=pulsar requires PulsarConnectionModule',
                   );
                 }
-                return new PulsarMessagingAdapter(
-                  pulsar,
-                  redeliveryFrom(config),
-                );
+                return new PulsarMessagingAdapter(pulsar, {
+                  namespace: config.getOrThrow<string>('PULSAR_NAMESPACE'),
+                  redelivery: redeliveryFrom(config),
+                  concurrency: concurrencyFrom(config),
+                });
             }
           },
         },

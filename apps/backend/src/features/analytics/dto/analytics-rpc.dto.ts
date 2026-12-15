@@ -2,6 +2,7 @@ import {
   IsIn,
   IsInt,
   IsString,
+  Matches,
   MaxLength,
   Min,
   ValidateBy,
@@ -60,6 +61,14 @@ export class CreateEventRpcDto {
   @MaxLength(METADATA_MAX_LENGTH)
   @IsJsonObjectText()
   metadata!: string;
+
+  @ProtoOptional()
+  @IsString()
+  @MaxLength(128)
+  @Matches(/^[\x21-\x7e]+$/, {
+    message: 'idempotencyKey must be printable ASCII without spaces',
+  })
+  idempotencyKey!: string;
 }
 
 /** tropis.analytics.v1.AnalyticsService GetMinutelyStats; clamped to MAX_MINUTES. */
