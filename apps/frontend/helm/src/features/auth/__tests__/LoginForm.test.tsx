@@ -108,6 +108,31 @@ describe('LoginForm', () => {
     expect(onLogin).toHaveBeenCalledWith('token-abc');
   });
 
+  // Reproduces the gap: after the account was created a failed auto-login
+  // left the register form up, and submitting it again only answered
+  // "email already exists".
+  it('moves to sign-in with the email kept when login fails after registering', async () => {
+    createUserMock.mockResolvedValue(undefined);
+    loginMock.mockRejectedValue(new Error('Service unavailable'));
+    const ui = userEvent.setup();
+    const onLogin = vi.fn();
+    render(<LoginForm onLogin={onLogin} />);
+
+    await ui.click(screen.getByRole('button', { name: /register/i }));
+    await ui.type(screen.getByTestId('login-name'), 'Alice');
+    await ui.type(screen.getByTestId('login-email'), 'alice@example.com');
+    await ui.type(screen.getByTestId('login-password'), 'secret123');
+    const submit = screen
+      .getAllByRole('button', { name: /create account/i })
+      .find((b) => b.getAttribute('type') === 'submit');
+    await ui.click(submit as HTMLElement);
+
+    expect(onLogin).not.toHaveBeenCalled();
+    expect(await screen.findByText(/account was created/i)).toBeInTheDocument();
+    expect(screen.queryByTestId('login-name')).toBeNull(); // sign-in mode
+    expect(screen.getByTestId('login-email')).toHaveValue('alice@example.com');
+  });
+
   it('shows error when createUser fails during registration', async () => {
     createUserMock.mockRejectedValue(new Error('Email already taken'));
     const ui = userEvent.setup();

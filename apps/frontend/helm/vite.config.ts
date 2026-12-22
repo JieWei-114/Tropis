@@ -1,13 +1,52 @@
-/// <reference types="vitest" />
+/// <reference types="vitest/config" />
 import { fileURLToPath, URL } from 'node:url';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+/** The build-time endpoints src/lib/env.ts reads. */
+const ENDPOINT_KEYS = [
+  'VITE_API_BASE_URL',
+  'VITE_RPC_URL',
+  'VITE_WS_URL',
+  'VITE_SITE_URL',
+  'VITE_TENANT_ID',
+];
+
+/**
+ * A release must name its endpoints. src/lib/env.ts falls back to the local
+ * dev stack, which serves `vite dev` and the builds that only run tests, but
+ * a shipped app built that way talks to localhost and signs in to `dev`. The
+ * web image checks this in its Dockerfile; the shells build here: a Tauri
+ * release (Tauri sets TAURI_ENV_DEBUG=false) and a mobile build
+ * (`build:release`, TROPIS_RELEASE=1). Values come from the environment or
+ * a `.env` file, the way Vite reads them.
+ */
+function requireReleaseEndpoints(): Plugin {
+  return {
+    name: 'tropis-release-endpoints',
+    apply: 'build',
+    configResolved(config) {
+      const release =
+        process.env.TAURI_ENV_DEBUG === 'false' ||
+        process.env.TROPIS_RELEASE === '1';
+      if (!release) return;
+      const env = config.env as Record<string, string | undefined>;
+      const missing = ENDPOINT_KEYS.filter((key) => !env[key]?.trim());
+      if (missing.length > 0) {
+        throw new Error(
+          `A release build needs ${missing.join(', ')}: set them in the environment or apps/frontend/helm/.env (docs/deployment.md#build-time-endpoints)`,
+        );
+      }
+    },
+  };
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
+    requireReleaseEndpoints(),
     react(),
     tailwindcss(),
     VitePWA({
@@ -17,8 +56,8 @@ export default defineConfig({
         name: 'Tropis',
         short_name: 'Tropis',
         description: 'Tropis — full-stack playground dashboard',
-        theme_color: '#13131f',
-        background_color: '#0b0b14',
+        theme_color: '#f2ecdf',
+        background_color: '#f2ecdf',
         display: 'standalone',
         icons: [
           { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },

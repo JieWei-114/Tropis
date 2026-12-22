@@ -27,8 +27,9 @@ COPY packages/sdk/ ./packages/sdk/
 COPY packages/shared/ ./packages/shared/
 
 # Vite inlines these at build time, so each image is bound to the endpoints it
-# was built with. No defaults here: an unset or empty value makes
-# src/lib/env.ts fall back to its local-dev default and log a warning.
+# was built with. Every one is required: src/lib/env.ts falls back to the
+# local dev stack when a value is missing, which is right for `vite dev` and
+# the CI test builds but would ship a console that talks to localhost.
 ARG VITE_API_BASE_URL
 ARG VITE_RPC_URL
 ARG VITE_WS_URL
@@ -39,6 +40,14 @@ ENV VITE_API_BASE_URL=$VITE_API_BASE_URL \
     VITE_WS_URL=$VITE_WS_URL \
     VITE_SITE_URL=$VITE_SITE_URL \
     VITE_TENANT_ID=$VITE_TENANT_ID
+
+RUN for key in VITE_API_BASE_URL VITE_RPC_URL VITE_WS_URL VITE_SITE_URL VITE_TENANT_ID; do \
+      eval "value=\${$key}"; \
+      if [ -z "$value" ]; then \
+        echo "build arg $key is empty: pass --build-arg $key=... (CI: the PROD_* repository variable, see ci.yml)" >&2; \
+        exit 1; \
+      fi; \
+    done
 
 # `tsc -b` resolves @tropis/shared's types from its build output.
 RUN pnpm --filter @tropis/shared build

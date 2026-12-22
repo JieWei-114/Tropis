@@ -20,12 +20,17 @@ import {
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { SecureTokenStore } from '@tropis/sdk';
-import { NATIVE_SESSION_ORIGINS } from '@tropis/shared';
+import {
+  DEFAULT_NATIVE_OAUTH_REDIRECT,
+  NATIVE_SESSION_ORIGINS,
+} from '@tropis/shared';
 
 export type NativeShell = 'capacitor' | 'tauri';
 
 const REFRESH_TOKEN_KEY = 'tropis.refresh-token';
-const CALLBACK_PREFIX = 'tropis://auth/callback';
+const PKCE_VERIFIER_KEY = 'tropis.oauth-pkce';
+// The same URL the SDK sends as the sign-in's return address.
+const CALLBACK_PREFIX = DEFAULT_NATIVE_OAUTH_REDIRECT;
 const TAURI_CALLBACK_EVENT = 'oauth-callback';
 
 function isTauri(): boolean {
@@ -69,6 +74,33 @@ export function secureTokenStore(shell: NativeShell): SecureTokenStore {
       ),
     async clear() {
       await SecureStorage.remove(REFRESH_TOKEN_KEY, false);
+    },
+  };
+}
+
+/**
+ * Where the mobile shell keeps an OAuth sign-in's PKCE verifier: the OS may
+ * kill the app while the user is in the system browser, and sessionStorage
+ * dies with it. Desktop processes are not reclaimed that way, so Tauri keeps
+ * the SDK's default (sessionStorage) and gets undefined here.
+ */
+export function pkceStore(shell: NativeShell): SecureTokenStore | undefined {
+  if (shell !== 'capacitor') return undefined;
+  return {
+    async get() {
+      const value = await SecureStorage.get(PKCE_VERIFIER_KEY, false, false);
+      return typeof value === 'string' && value ? value : null;
+    },
+    set: (value) =>
+      SecureStorage.set(
+        PKCE_VERIFIER_KEY,
+        value,
+        false,
+        false,
+        KeychainAccess.afterFirstUnlockThisDeviceOnly,
+      ),
+    async clear() {
+      await SecureStorage.remove(PKCE_VERIFIER_KEY, false);
     },
   };
 }
@@ -118,13 +150,18 @@ export function onOAuthCallback(
   };
 
   if (shell === 'tauri') {
-    const unlisten = listen<string>(TAURI_CALLBACK_EVENT, (e) =>
-      handle(e.payload),
-    );
-    void unlisten
-      .then(() => invoke<string | null>('take_oauth_callback'))
-      .then(handle)
-      .catch(() => undefined);
+    // The shell keeps the last callback until it is taken, so the event is
+    // only a nudge: the code is always read with take_oauth_callback, which
+    // empties the slot. A code is then handled once, never handed back to a
+    // later subscription after it was used.
+    const take = () =>
+      void invoke<string | null>('take_oauth_callback')
+        .then(handle)
+        .catch(() => undefined);
+    const unlisten = listen<string>(TAURI_CALLBACK_EVENT, take);
+    // A callback that arrived before this listener (the one that launched
+    // the app) is waiting in the slot already.
+    void unlisten.then(take).catch(() => undefined);
     return () => {
       active = false;
       void unlisten.then((off) => off()).catch(() => undefined);

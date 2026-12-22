@@ -8,19 +8,27 @@
  * requires the `manage_roles` permission, which OPA grants to `admin` only.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { getToken, getUserRoles, setUserRoles } from '../../lib/api';
+import { getUserRoles, setUserRoles } from '../../lib/api';
+import { useAuthStore } from '../../state/zustand/authStore';
 import { parseApiError } from '../../lib/error';
 
 const ROLES_PAGE_SIZE = 100;
 
 /** Every page of the roles listing, merged into one map keyed by user id. */
-async function readAllRoles(): Promise<Record<string, string[]>> {
+async function readAllRoles({
+  signal,
+}: {
+  signal: AbortSignal;
+}): Promise<Record<string, string[]>> {
   const byUser: Record<string, string[]> = {};
   const seen = new Set<string>();
   let pageToken = '';
   do {
     seen.add(pageToken);
-    const page = await getUserRoles({ pageSize: ROLES_PAGE_SIZE, pageToken });
+    const page = await getUserRoles(
+      { pageSize: ROLES_PAGE_SIZE, pageToken },
+      { signal },
+    );
     for (const { userId, roles } of page.items) byUser[userId] = roles;
     pageToken = page.nextPageToken;
   } while (pageToken && !seen.has(pageToken));
@@ -30,22 +38,9 @@ async function readAllRoles(): Promise<Record<string, string[]>> {
 export const ROLES = ['admin', 'editor', 'viewer', 'member'] as const;
 export type Role = (typeof ROLES)[number];
 
-/** Roles of the signed-in user, read from the JWT's `roles` claim. */
-function currentUserRoles(): string[] {
-  const token = getToken();
-  if (!token) return [];
-  try {
-    const payload = token.split('.')[1];
-    const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'));
-    const claims = JSON.parse(json) as { roles?: unknown };
-    return Array.isArray(claims.roles) ? (claims.roles as string[]) : [];
-  } catch {
-    return [];
-  }
-}
-
 export function useUserRoles() {
   const queryClient = useQueryClient();
+  const isAdmin = useAuthStore((s) => s.roles.includes('admin'));
 
   const query = useQuery({
     queryKey: ['users', 'roles'],
@@ -76,6 +71,6 @@ export function useUserRoles() {
     /** Set when the roles map could not be read (e.g. 403 for a non-admin). */
     error: query.error,
     setRoles,
-    isAdmin: currentUserRoles().includes('admin'),
+    isAdmin,
   };
 }

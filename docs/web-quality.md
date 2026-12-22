@@ -43,11 +43,8 @@ helm is CSR and lives behind auth, so it must not be indexed. Per-page
 metadata is set with the `<Seo>` component
 (`apps/frontend/helm/src/features/seo/Seo.tsx`, via `react-helmet-async`) — mainly to
 mark routes `noindex` and to give correct titles/social previews when an admin
-shares a link. Only `AnalyticsPage` renders `<Seo … noindex />`; `UsersPage` and
-`StackPage` render no `<Seo>`, and `index.html` has no robots meta, so those
-routes rely on `public/robots.txt` alone. Rule: every new helm page renders
-`<Seo … noindex />`, so a page stays out of the index even where robots.txt is
-not honoured:
+shares a link. Every helm page renders `<Seo … noindex />`, so a page stays
+out of the index even where `public/robots.txt` is not honoured:
 
 ```tsx
 import { Seo } from '../features/seo';
@@ -147,8 +144,10 @@ categories to `error`, not SEO. harbor is not audited by this job.
 
 helm is configured via `vite-plugin-pwa` in `vite.config.ts`: installable
 manifest (`display: standalone`), auto-updating service worker, offline
-app-shell precache, network-first caching for `/api/` (5 s timeout), and a
-navigation fallback that never handles `/api/`. Icons (`pwa-192x192.png`,
+app-shell precache, and a navigation fallback that never handles `/api/`. API
+requests always go to the network (`NetworkOnly`): no API response is cached,
+so a later user of the browser cannot read one back, and the runtime caches
+older builds left are deleted on start-up and on logout (`src/lib/caches.ts`). Icons (`pwa-192x192.png`,
 `pwa-512x512.png`, `apple-touch-icon.png`) live in `apps/frontend/helm/public/`.
 
 ## AEO / GEO (answer & generative engines)

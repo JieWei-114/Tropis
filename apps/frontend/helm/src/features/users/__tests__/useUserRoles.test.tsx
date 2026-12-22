@@ -8,6 +8,11 @@ vi.mock('../../../lib/api', () => ({
   getToken: vi.fn(() => null),
   getUserRoles: vi.fn(),
   setUserRoles: vi.fn(),
+  // The auth store (who is signed in) subscribes to token changes.
+  onTokenChange: vi.fn(),
+  setToken: vi.fn(),
+  restoreSession: vi.fn(),
+  logout: vi.fn(),
 }));
 
 import * as api from '../../../lib/api';
@@ -40,14 +45,18 @@ describe('useUserRoles', () => {
         u2: ['viewer'],
       }),
     );
-    expect(api.getUserRoles).toHaveBeenNthCalledWith(1, {
-      pageSize: 100,
-      pageToken: '',
-    });
-    expect(api.getUserRoles).toHaveBeenNthCalledWith(2, {
-      pageSize: 100,
-      pageToken: 'next',
-    });
+    // Every page carries the query's signal, so leaving cancels the walk.
+    const signal = { signal: expect.any(AbortSignal) as AbortSignal };
+    expect(api.getUserRoles).toHaveBeenNthCalledWith(
+      1,
+      { pageSize: 100, pageToken: '' },
+      signal,
+    );
+    expect(api.getUserRoles).toHaveBeenNthCalledWith(
+      2,
+      { pageSize: 100, pageToken: 'next' },
+      signal,
+    );
   });
 
   it('stops when the server repeats a page token', async () => {

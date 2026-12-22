@@ -20,20 +20,46 @@ const ThemeContext = createContext<ThemeContextValue>({
   setTheme: () => {},
 });
 
+/** --background of each theme (src/index.css), for the browser chrome. */
+const THEME_COLOR = { light: '#f2ecdf', dark: '#201c16' } as const;
+
 function applyTheme(theme: Theme) {
   const dark =
     theme === 'dark' ||
     (theme === 'system' &&
       window.matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.classList.toggle('dark', dark);
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute('content', dark ? THEME_COLOR.dark : THEME_COLOR.light);
+}
+
+/**
+ * localStorage throws when the browser blocks storage (privacy settings,
+ * some embedded WebViews). The theme is a preference: losing it must leave
+ * the default, never stop the app, which renders this above every boundary.
+ */
+function readStoredTheme(): Theme {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    return stored === 'dark' || stored === 'system' ? stored : 'light';
+  } catch {
+    return 'light';
+  }
+}
+
+function storeTheme(theme: Theme): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, theme);
+  } catch {
+    // Not remembered across reloads; the choice still applies now.
+  }
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<Theme>(() => {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    // Default = light: the warm beige look.
-    return stored === 'dark' || stored === 'system' ? stored : 'light';
-  });
+  // Default = light: the warm beige look (the same default as the
+  // first-paint script in index.html).
+  const [theme, setThemeState] = useState<Theme>(readStoredTheme);
 
   useEffect(() => {
     applyTheme(theme);
@@ -45,7 +71,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [theme]);
 
   const setTheme = (next: Theme) => {
-    localStorage.setItem(STORAGE_KEY, next);
+    storeTheme(next);
     setThemeState(next);
   };
 

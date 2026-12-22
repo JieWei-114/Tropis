@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useEffect, useCallback } from 'react';
+import { lazy, Suspense, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetProvider } from 'react-helmet-async';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -20,6 +20,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { ErrorBoundary } from './ErrorBoundary';
+import { RouteErrorBoundary } from './RouteErrorBoundary';
 import {
   LoginForm,
   OAuthCallback,
@@ -32,7 +33,8 @@ import { useKeyboardAwareInputs } from './useKeyboardAwareInputs';
 import { ThemeProvider, useTheme, type Theme } from './ThemeProvider';
 import { tracker } from '../lib/tracking';
 import { TRACKING_EVENTS } from '@tropis/shared';
-import { connectWs, isConnected, type WsEvent } from '../lib/websocket';
+import type { WsEvent } from '../lib/websocket';
+import { useRealtimeSync } from './useRealtimeSync';
 import { useAuthStore } from '../state/zustand/authStore';
 import { useToastStore } from '../state/zustand/toastStore';
 import { queryClient } from '../state/tanstack/queryClient';
@@ -139,14 +141,6 @@ function LanguageSwitcher() {
   );
 }
 
-function stringField(
-  data: Record<string, unknown>,
-  key: string,
-): string | undefined {
-  const v = data[key];
-  return typeof v === 'string' ? v : undefined;
-}
-
 function AppInner() {
   // Android back gesture -> SPA history. No-op on web and desktop.
   useNativeBackButton();
@@ -157,6 +151,7 @@ function AppInner() {
   const { t } = useTranslation();
   const authed = useAuthStore((s) => s.authed);
   const restoring = useAuthStore((s) => s.restoring);
+  const unreachable = useAuthStore((s) => s.unreachable);
   const restore = useAuthStore((s) => s.restore);
   const login = useAuthStore((s) => s.login);
   const logout = useAuthStore((s) => s.logout);
@@ -164,7 +159,6 @@ function AppInner() {
   const push = useToastStore((s) => s.push);
   const dismiss = useToastStore((s) => s.dismiss);
 
-  const [wsOn, setWsOn] = useState(false);
   const location = useLocation();
   const onOAuthCallback = location.pathname === OAUTH_CALLBACK_PATH;
 
@@ -189,43 +183,31 @@ function AppInner() {
   const handleWsEvent = useCallback(
     (e: WsEvent) => {
       if (e.name === 'user.created') {
-        const name = stringField(e.data, 'name') ?? t('toasts.someone');
+        const name = e.data.name || t('toasts.someone');
         push({
           type: 'success',
           title: t('toasts.newUserTitle'),
           message: t('toasts.newUserJoined', { name }),
         });
       } else if (e.name === 'user.updated') {
-        const name = stringField(e.data, 'name') ?? t('toasts.aUser');
+        // Sent only to the user whose account it is.
         push({
           type: 'info',
           title: t('toasts.userUpdatedTitle'),
-          message: t('toasts.userUpdatedBody', { name }),
+          message: t('toasts.userUpdatedBody'),
         });
       } else if (e.name === 'notification') {
         push({
           type: 'info',
           title: t('toasts.notification'),
-          message: stringField(e.data, 'message') ?? '',
+          message: e.data.message,
         });
       }
     },
     [push, t],
   );
 
-  useEffect(() => {
-    if (!authed) {
-      setWsOn(false);
-      return;
-    }
-    const disconnect = connectWs(handleWsEvent);
-    const t = setTimeout(() => setWsOn(isConnected()), 1000);
-    return () => {
-      clearTimeout(t);
-      disconnect();
-      setWsOn(false);
-    };
-  }, [authed, handleWsEvent]);
+  const wsOn = useRealtimeSync(authed, handleWsEvent);
 
   // OAuth providers redirect here with a one-time code; it is handled before
   // the auth gate because the visitor is not signed in yet.
@@ -241,6 +223,11 @@ function AppInner() {
     return (
       <main className="min-h-dvh">
         <PageFallback />
+        {unreachable && (
+          <p role="status" className="text-center text-sm text-muted">
+            {t('auth.restoreUnreachable')}
+          </p>
+        )}
       </main>
     );
   }
@@ -371,7 +358,7 @@ function AppInner() {
         </header>
 
         <main id="main-content" className="min-w-0 flex-1">
-          <ErrorBoundary>
+          <RouteErrorBoundary>
             <Suspense fallback={<PageFallback />}>
               <Routes>
                 <Route
@@ -391,27 +378,33 @@ function AppInner() {
                 />
               </Routes>
             </Suspense>
-          </ErrorBoundary>
+          </RouteErrorBoundary>
         </main>
       </div>
 
-      <Toasts toasts={toasts} onDismiss={dismiss} />
+      <ErrorBoundary name="toasts" variant="panel">
+        <Toasts toasts={toasts} onDismiss={dismiss} />
+      </ErrorBoundary>
     </>
   );
 }
 
 export default function App() {
   return (
-    <HelmetProvider>
-      <QueryClientProvider client={queryClient}>
-        <ThemeProvider>
-          <BrowserRouter>
-            <PageTracker />
-            <AppInner />
-          </BrowserRouter>
-        </ThemeProvider>
-      </QueryClientProvider>
-    </HelmetProvider>
+    // The outermost boundary covers what the route boundary cannot: the login
+    // and OAuth screens, the theme provider and the shell itself.
+    <ErrorBoundary name="app">
+      <HelmetProvider>
+        <QueryClientProvider client={queryClient}>
+          <ThemeProvider>
+            <BrowserRouter>
+              <PageTracker />
+              <AppInner />
+            </BrowserRouter>
+          </ThemeProvider>
+        </QueryClientProvider>
+      </HelmetProvider>
+    </ErrorBoundary>
   );
 }
 

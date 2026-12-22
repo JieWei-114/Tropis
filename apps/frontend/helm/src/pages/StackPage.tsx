@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { useStackHealth, SystemMap, TechStack } from '../features/stack';
 import { useOnboardingWorkflows } from '../features/workflows';
+import { Seo } from '../features/seo';
 
 export function StackPage() {
   const { t } = useTranslation();
@@ -12,11 +13,12 @@ export function StackPage() {
   const notes: Record<string, string> = {};
   if (onboarding.available) {
     const { running, completed } = onboarding.summary;
-    notes.Temporal = `${running} running · ${completed} done`;
+    notes.Temporal = t('stack.temporalNote', { running, completed });
   }
 
   return (
     <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-7 px-8 py-8 max-md:px-4">
+      <Seo title={t('stack.title')} noindex />
       {/* ── Header ── */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1.5">

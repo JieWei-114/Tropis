@@ -33,13 +33,19 @@ COPY apps/frontend/harbor/ ./apps/frontend/harbor/
 # Next.js inlines NEXT_PUBLIC_* at build time and prerenders pages with them
 # (lib/site.ts: canonical/OG URLs and the console link), so each image is bound
 # to the URLs it was built with. Build args reach RUN as environment variables.
-# lib/site.ts falls back to its local-dev default only when a variable is
-# absent, not when it is empty, so an arg passed empty is unset before the build.
+# Both are required: lib/site.ts falls back to the local dev stack when one is
+# missing, which is right for `next dev` and the CI test build but would ship
+# canonical, Open Graph and sitemap URLs pointing at localhost.
 ARG NEXT_PUBLIC_SITE_URL
 ARG NEXT_PUBLIC_CONSOLE_URL
 
-RUN [ -n "$NEXT_PUBLIC_SITE_URL" ] || unset NEXT_PUBLIC_SITE_URL; \
-    [ -n "$NEXT_PUBLIC_CONSOLE_URL" ] || unset NEXT_PUBLIC_CONSOLE_URL; \
+RUN for key in NEXT_PUBLIC_SITE_URL NEXT_PUBLIC_CONSOLE_URL; do \
+      eval "value=\${$key}"; \
+      if [ -z "$value" ]; then \
+        echo "build arg $key is empty: pass --build-arg $key=... (CI: the PROD_* repository variable, see ci.yml)" >&2; \
+        exit 1; \
+      fi; \
+    done; \
     pnpm --filter @tropis/harbor build
 
 # ── Stage 2: production image ──────────────────────────────────────────────────

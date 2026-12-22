@@ -8,7 +8,16 @@
     "confirm": "确认",
     "edit": "编辑",
     "delete": "删除",
-    "genericError": "出错了，请稍后重试"
+    "genericError": "出错了，请稍后重试",
+    "errorBoundary": {
+      "title": "出了点问题",
+      "panelTitle": "这个区块无法显示",
+      "message": "其他功能仍可使用。请重试；如果一直发生，请稍后再来。",
+      "chunkMessage": "控制台已发布新版本，请重新载入。",
+      "retry": "重试",
+      "reload": "重新载入"
+    },
+    "retry": "重试"
   },
   "nav": {
     "analytics": "数据分析",
@@ -29,11 +38,21 @@
     "newUserTitle": "新用户",
     "newUserJoined": "{{name}} 刚刚加入",
     "someone": "有人",
-    "userUpdatedTitle": "用户已更新",
-    "userUpdatedBody": "{{name}} 的资料已修改",
-    "aUser": "某位用户",
+    "userUpdatedTitle": "帐号已更新",
+    "userUpdatedBody": "你的帐号资料已变更。",
     "notification": "通知",
-    "dismiss": "关闭通知"
+    "dismiss": "关闭通知",
+    "users": {
+      "createFailed": "新建失败",
+      "createFailedBody": "无法新建用户",
+      "created": "已新建用户",
+      "createdBody": "已新增 {{name}}",
+      "saved": "已更新用户",
+      "savedBody": "已保存 {{name}}",
+      "deleted": "已删除用户",
+      "avatarUploaded": "头像已上传",
+      "avatarFailed": "头像上传失败"
+    }
   },
   "analytics": {
     "title": "分析仪表盘",
@@ -64,7 +83,8 @@
       "cachedAt": "缓存于 {{time}}"
     },
     "liveFeed": "实时事件流",
-    "waitingForEvents": "等待事件中…"
+    "waitingForEvents": "等待事件中…",
+    "live": "即时"
   },
   "auth": {
     "signIn": "登录",
@@ -90,7 +110,9 @@
       "continueWith": "使用 {{provider}} 继续",
       "or": "或",
       "starting": "正在跳转…"
-    }
+    },
+    "restoreUnreachable": "暂时连不到服务器，正在重试，你的登入状态会保留。",
+    "registeredSignInFailed": "帐号已建立，但自动登入失败（{{reason}}）。请登入继续。"
   },
   "users": {
     "title": "用户",
@@ -137,6 +159,7 @@
       "email": "邮箱 *",
       "password": "密码 *",
       "passwordKeep": "密码（留空则保持不变）",
+      "currentPassword": "当前密码（修改邮箱或密码时需要）",
       "age": "年龄",
       "status": "状态 *",
       "savePut": "保存（PUT）",
@@ -146,9 +169,14 @@
       "nameRequired": "请输入姓名",
       "emailInvalid": "请输入有效的邮箱地址",
       "passwordMin8": "密码至少需要 8 个字符",
-      "ageRange": "年龄必须在 1 到 120 之间"
+      "ageRange": "年龄必须在 1 到 120 之间",
+      "currentPasswordRequired": "修改邮箱或密码需要输入当前密码"
     },
-    "adminRequired": "管理用户目录需要管理员账号。请让管理员为你授予该角色 (make promote-admin EMAIL=<你的邮箱>)，然后重新登录。"
+    "adminRequired": "管理用户目录需要管理员账号。请让管理员为你授予该角色 (make promote-admin EMAIL=<你的邮箱>)，然后重新登录。",
+    "showingCount": "显示 {{shown}} / {{total}} 位用户",
+    "loadMore": "载入更多",
+    "roleConfirm": "将 {{name}} 的角色改为 {{role}}？这会取代他目前的所有角色。",
+    "roleSelfDemote": "你正在移除自己的 admin 角色，之后将无法再管理用户与角色。确定改为 {{role}}？"
   },
   "stack": {
     "title": "技术栈",
@@ -163,7 +191,8 @@
       "delivery": "交付与工具"
     },
     "builtWith": "技术构成",
-    "statusUnknown": "未知"
+    "statusUnknown": "未知",
+    "temporalNote": "{{running}} 个进行中 · {{completed}} 个已完成"
   },
   "behavior": {
     "funnelTitle": "转化漏斗",
@@ -179,6 +208,7 @@
     },
     "noPageViews": "暂无页面浏览记录 — 先四处逛逛再回来看看。",
     "noEvents": "暂无事件。",
-    "noData": "暂无数据。"
+    "noData": "暂无数据。",
+    "loadFailed": "无法载入这部分资料。"
   }
 }

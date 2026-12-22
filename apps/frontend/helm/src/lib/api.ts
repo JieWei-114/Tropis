@@ -14,6 +14,7 @@ import {
   nativeShell,
   onOAuthCallback,
   openInSystemBrowser,
+  pkceStore,
   secureTokenStore,
 } from './native';
 
@@ -24,6 +25,7 @@ export const api = createApi({
   restBaseUrl: env.VITE_API_BASE_URL,
   tenantId: env.VITE_TENANT_ID,
   secureTokenStore: shell ? secureTokenStore(shell) : undefined,
+  pkceStore: shell ? pkceStore(shell) : undefined,
 });
 
 /**
@@ -67,6 +69,7 @@ export type {
   OAuthProvider,
   OnboardingWorkflow,
   OnboardingWorkflows,
+  UserPage,
 } from '@tropis/sdk';
 
 // Auth
@@ -77,7 +80,7 @@ export const completeOAuthSignIn = api.completeOAuthSignIn;
 export const logout = api.logout;
 
 // Users
-export const fetchUsers = api.fetchUsers;
+export const listUsers = api.listUsers;
 export const createUser = api.createUser;
 export const replaceUser = api.replaceUser;
 export const deleteUser = api.deleteUser;

@@ -1,9 +1,10 @@
 /**
  * Validated environment config.
  *
- * Reads Vite env vars once at module load, applies defaults for local dev,
- * and warns when a default is used so misconfiguration is visible in the
- * console instead of silently pointing at localhost.
+ * Reads Vite env vars once at module load. A missing value falls back to the
+ * local dev stack, with a warning: that serves `vite dev` and the builds that
+ * only run tests. An image never gets here without its values, since the
+ * Dockerfile refuses to build without them.
  */
 
 interface Env {

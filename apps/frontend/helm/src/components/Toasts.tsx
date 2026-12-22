@@ -44,14 +44,15 @@ function ToastItem({
   return (
     <div
       className={`pointer-events-auto flex max-w-[380px] min-w-[280px] animate-toast-in items-start gap-2.5 rounded-[10px] border p-3 backdrop-blur-md ${TYPE_CLASSES[toast.type]}`}
-      role="alert"
+      // An error interrupts the screen reader; anything else waits its turn.
+      role={toast.type === 'error' ? 'alert' : 'status'}
     >
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-[13px] font-semibold text-foreground">
           {toast.title}
         </span>
         {toast.message && (
-          <span className="truncate text-xs text-body">{toast.message}</span>
+          <span className="text-xs break-words text-body">{toast.message}</span>
         )}
       </div>
       <button

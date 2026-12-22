@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { completeOAuthSignIn, getToken } from '../../../lib/api';
+import { errorMessage } from '../../../lib/error';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 
@@ -47,9 +48,7 @@ export function OAuthCallback({ onLogin, onCancel }: Props) {
         if (token) onLogin(token);
         else setError(t('auth.oauth.failed'));
       })
-      .catch((err: unknown) =>
-        setError(err instanceof Error ? err.message : t('auth.oauth.failed')),
-      );
+      .catch((err: unknown) => setError(errorMessage(err)));
   }, [onLogin, t]);
 
   return (

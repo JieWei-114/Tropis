@@ -1,7 +1,8 @@
 import { useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
-import { parseApiError } from '../lib/error';
+import { Seo } from '../features/seo';
+import { errorMessage, parseApiError } from '../lib/error';
 import {
   UserTable,
   UserModal,
@@ -42,7 +43,10 @@ export function UsersPage() {
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // ── Server state — TanStack Query ────────────────────────────────
-  const { data: allUsers = [], isLoading, error } = useUsers();
+  const directory = useUsers();
+  const { isLoading, error } = directory;
+  const allUsers = directory.data?.pages.flatMap((p) => p.users) ?? [];
+  const totalUsers = directory.data?.pages[0]?.totalSize ?? 0;
   const { data: searchResults = [], isFetching: searching } =
     useUserSearch(debouncedQ);
   const { data: similarUsers = [] } = useSimilarUsers(similarId);
@@ -89,42 +93,44 @@ export function UsersPage() {
     fileInputRef.current?.click();
   };
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  // `mutate`, not `mutateAsync`: the mutation's onError already shows the
+  // failure, and nothing here would catch the rejection.
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !avatarUser) return;
     const user = avatarUser;
     e.target.value = '';
     setAvatarUser(null);
-    const url = await uploadAvatarMutation.mutateAsync({
-      userId: user.id,
-      file,
-    });
-    setAvatarUrls((prev) => ({ ...prev, [user.id]: url }));
-    setLastAction(t('users.actions.avatarUploaded', { name: user.name }));
+    uploadAvatarMutation.mutate(
+      { userId: user.id, file },
+      {
+        onSuccess: (url) => {
+          setAvatarUrls((prev) => ({ ...prev, [user.id]: url }));
+          setLastAction(t('users.actions.avatarUploaded', { name: user.name }));
+        },
+      },
+    );
   };
 
+  // A failed save rejects, so the modal stays open with what was typed and
+  // shows the error in the form; the modal closes itself on success.
   const handleSave = async (
     data: CreateUserPayload | ReplaceUserPayload,
     method: 'POST' | 'PUT',
   ) => {
-    try {
-      setActionError('');
-      if (method === 'POST') {
-        const created = await createMutation.mutateAsync(
-          data as CreateUserPayload,
-        );
-        setLastAction(t('users.actions.created', { name: created.name }));
-      } else {
-        const editingUser = modalUser as User;
-        const updated = await replaceMutation.mutateAsync({
-          id: editingUser.id,
-          data: data as ReplaceUserPayload,
-        });
-        setLastAction(t('users.actions.updated', { name: updated.name }));
-      }
-      setModalUser(null);
-    } catch (err) {
-      setActionError(parseApiError(err).message);
+    setActionError('');
+    if (method === 'POST') {
+      const created = await createMutation.mutateAsync(
+        data as CreateUserPayload,
+      );
+      setLastAction(t('users.actions.created', { name: created.name }));
+    } else {
+      const editingUser = modalUser as User;
+      const updated = await replaceMutation.mutateAsync({
+        id: editingUser.id,
+        data: data as ReplaceUserPayload,
+      });
+      setLastAction(t('users.actions.updated', { name: updated.name }));
     }
   };
 
@@ -134,7 +140,7 @@ export function UsersPage() {
       await deleteMutation.mutateAsync(user.id);
       setLastAction(t('users.actions.deleted', { name: user.name }));
     } catch (err) {
-      setActionError(parseApiError(err).message);
+      setActionError(errorMessage(err));
     }
   };
 
@@ -146,10 +152,15 @@ export function UsersPage() {
   const listError = error ? parseApiError(error) : null;
   const errorMsg =
     actionError ||
-    (listError?.isAuth ? t('users.adminRequired') : (listError?.message ?? ''));
+    (listError?.isAuth
+      ? t('users.adminRequired')
+      : error
+        ? errorMessage(error)
+        : '');
 
   return (
     <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-8 py-8 max-md:px-4">
+      <Seo title={t('users.title')} noindex />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-heading">{t('users.title')}</h2>
@@ -198,7 +209,10 @@ export function UsersPage() {
       </div>
 
       {errorMsg && (
-        <p className="rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
+        <p
+          role="alert"
+          className="rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger"
+        >
           {errorMsg}
         </p>
       )}
@@ -210,7 +224,7 @@ export function UsersPage() {
         accept="image/*"
         style={{ display: 'none' }}
         onChange={(e) => {
-          void handleFileChange(e);
+          handleFileChange(e);
         }}
       />
 
@@ -233,7 +247,7 @@ export function UsersPage() {
                   setLastAction(
                     t('users.actions.roleChanged', { name: u.name, role }),
                   ),
-                onError: (e: Error) => setActionError(e.message),
+                onError: (e: Error) => setActionError(errorMessage(e)),
               },
             );
           }}
@@ -241,9 +255,36 @@ export function UsersPage() {
           onDelete={(u) => {
             void handleDelete(u);
           }}
+          deletingId={
+            deleteMutation.isPending ? deleteMutation.variables : undefined
+          }
           onFindSimilar={handleFindSimilar}
           onUploadAvatar={handleAvatarClick}
         />
+      )}
+
+      {/* Paging belongs to the directory, not to search or similar results. */}
+      {!isLoading && !similarId && !debouncedQ && totalUsers > 0 && (
+        <div className="flex items-center justify-between gap-3 text-[12px] text-muted">
+          <span>
+            {t('users.showingCount', {
+              shown: allUsers.length,
+              total: totalUsers,
+            })}
+          </span>
+          {directory.hasNextPage && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={directory.isFetchingNextPage}
+              onClick={() => void directory.fetchNextPage()}
+            >
+              {directory.isFetchingNextPage
+                ? t('common.loading')
+                : t('users.loadMore')}
+            </Button>
+          )}
+        </div>
       )}
 
       {similarId && similarUsers.length > 0 && (

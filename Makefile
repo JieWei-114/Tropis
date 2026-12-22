@@ -214,7 +214,7 @@ rust-test: ## Test the Rust services (fmt + clippy + tests, incl. the shared HMA
 	cargo fmt --check && cargo clippy --locked --workspace --all-targets -- -D warnings && cargo test --locked --workspace
 
 android: ## Build web app + sync into the Capacitor Android project (then open in Android Studio)
-	pnpm --filter @tropis/helm build
+	pnpm --filter @tropis/helm build:release
 	pnpm --filter @tropis/helm cap:sync android
 	@echo ""
 	@echo "Android project synced (apps/frontend/helm/android/)."
