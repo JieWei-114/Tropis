@@ -57,7 +57,7 @@ Each technology is classified by how the running code uses it.
 | Technology            | Job                                                                                                                                                                                                                                                                                                                                                                     |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | NestJS backend        | All business logic, every transport                                                                                                                                                                                                                                                                                                                                     |
-| MongoDB (replica set) | System of record: users, `tenants` (the tenant directory), `user_event_store`, `outbox`, analytics event log. Transactions make the domain write and outbox row atomic                                                                                                                                                                                                  |
+| MongoDB (replica set) | System of record: users, `tenants` (the tenant directory), `outbox`, analytics event log. Transactions make the domain write and outbox row atomic                                                                                                                                                                                                                      |
 | Redis                 | Behind the `cache`, `lock`, `ratelimit` and `dedup` ports (user profile, tenant record and stats cache, outbox aggregate leases, login, sign-up and HTTP throttler counters, consumer and nonce dedup claims), the `kv` port by default (token revocations, refresh tokens, suspension markers, sessions, idempotent responses), BullMQ, and the realtime Redis adapter |
 | Pulsar                | Event bus behind the `MESSAGING` port (logical topics `user-events`, `analytics-events`, `tracking-events`, mapped to `persistent://<PULSAR_NAMESPACE>/<topic>`, one namespace per environment); `MESSAGING_ADAPTER=pulsar` is the default, `kafka` and `disabled` the alternatives                                                                                     |
 | ClickHouse            | Append-only analytics store: `analytics_events_v2`, `analytics_minutely_v2_agg`, `user_behavior_v2`, `audit_log`                                                                                                                                                                                                                                                        |
@@ -122,7 +122,7 @@ The helm `/stack` page (`features/stack/`) lists every technology grouped by cat
                                                         │
    ┌────────────────────────────────── NestJS backend ──┴─────────────────────────────────┐
    │  controllers (REST + RPC)  ─► services ─► repositories                               │
-   │        │                          ├─► MongoDB     users, event store, outbox, logs   │
+   │        │                          ├─► MongoDB     users, outbox, logs                │
    │        │                          ├─► Redis       cache, kv, locks, limits, dedup    │
    │        │                          ├─► PostgreSQL  pgvector vector_embeddings         │
    │        │                          ├─► Elasticsearch  users index                     │
@@ -227,7 +227,6 @@ RPC UserService/Create { name, email, password, idempotency_key? }
   │   ② password floor (8) + per-tenant email uniqueness pre-check
   │   ③ DOCUMENTS.withTransaction(tx => …):
   │        UserRepository.create(…, tx)            → users (with idempotencyKey + idempotencyRequester)
-  │        UserEventStoreService.append(…, tx)     → user_event_store
   │        OutboxService.write(…, tx)              → outbox (status pending, topic user-events)
   │   ④ EventEmitter2.emit(UserCreatedEvent)
   │        └─ UserEventHandlers.onUserCreated()   → REALTIME.publishToRoles([admin], 'user.created', { userId, name })
@@ -249,9 +248,9 @@ Asynchronously:
 
 A unique-index race on email is reported as `USER_ALREADY_EXISTS`, not as a driver error. Roles are never taken from the create request; new users get the schema default (`member`).
 
-### CQRS and event sourcing (user module)
+### CQRS (user module)
 
-The user module uses `@nestjs/cqrs`: commands (`commands/`) write and queries (`queries/`) read. The create, update, delete and role-change commands append to the event store and write an outbox row. An OAuth sign-up goes through the same create command (`UserService.signUpWithProvider`), so it emits `identity.user.created` like any sign-up. `UpdateRolesCommand` (`UserService.updateRoles`) writes the roles, the event-store entry and a `identity.user.updated` outbox event carrying `roles` and `status` in one transaction. Only the login counter writes `users` directly and emits no event.
+The user module uses `@nestjs/cqrs`: commands (`commands/`) write and queries (`queries/`) read. The create, update, delete and role-change commands write the user and an outbox row in one transaction. An OAuth sign-up goes through the same create command (`UserService.signUpWithProvider`), so it emits `identity.user.created` like any sign-up. `UpdateRolesCommand` (`UserService.updateRoles`) writes the roles and an `identity.user.updated` outbox event carrying `roles` and `status` in one transaction. Only the login counter writes `users` directly and emits no event.
 
 Two rules hold inside those transactions:
 
@@ -261,7 +260,6 @@ Two rules hold inside those transactions:
 ```
 Write  UserService.create|update|delete|updateRoles ─► CommandBus ─► *Handler
           ├─ UserRepository               → MongoDB users (current state)
-          ├─ UserEventStoreService.append  → user_event_store (history)
           └─ OutboxService.write          → outbox → Pulsar → UserProcessor
 
 Read   UserService.findById ─► QueryBus ─► GetUserHandler
@@ -269,7 +267,7 @@ Read   UserService.findById ─► QueryBus ─► GetUserHandler
           └─ miss → UserRepository.findById(tenantId, id) → cache SET (300 s, single-flight)
 ```
 
-Event store documents have the shape `{ aggregateId, type, payload, version, schemaVersion, occurredAt }`. `UserEventStoreService.replay(aggregateId)` passes each payload through `migratePayload` (keyed on `schemaVersion`) and applies the events in order to rebuild a user's state; `getHistory(aggregateId)` returns them raw. Neither method has a caller outside the service.
+There is no event store: the user's history is not kept as events. A per-user event log duplicated personal data that a deletion could not reach, cost a write in every transaction and had no reader; who changed what is the audit log's job.
 
 ### Cache-aside
 
@@ -380,7 +378,7 @@ Why: without a registry any string in `X-Tenant-ID` would become a tenant on fir
 
 | Store                     | Fence                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Documents (MongoDB)       | Repositories extend `TenantScopedRepository` (`infrastructure/documents/tenant-scope.ts`), whose methods take the `TenantId` first and add it to every filter and insert. `tenantScopePlugin` on each tenant schema (users, user event store, event logs) rejects any query, update or aggregation without a valid `tenantId`, any update that changes it, and any insert without one; only `runGlobal()` passes (index sync)                             |
+| Documents (MongoDB)       | Repositories extend `TenantScopedRepository` (`infrastructure/documents/tenant-scope.ts`), whose methods take the `TenantId` first and add it to every filter and insert. `tenantScopePlugin` on each tenant schema (users, event logs) rejects any query, update or aggregation without a valid `tenantId`, any update that changes it, and any insert without one; only `runGlobal()` passes (index sync)                                               |
 | Relational (Postgres)     | Tables with tenant rows have `tenant_id` under row-level security (`tenant_isolation` policy on `current_setting('app.tenant_id')`, forced for the owner). `RelationalPort.withTenant()` runs one transaction that sets `app.tenant_id` transaction-locally and switches to the non-owner role `tropis_tenant_scope`, so the policy applies even to a superuser connection. The tables and policies come from the migrations (`apps/backend/migrations/`) |
 | Vector (pgvector)         | Every statement runs in `withTenant()` on the RLS table `vector_embeddings`, and `(tenant_id, collection, id)` is the primary key                                                                                                                                                                                                                                                                                                                         |
 | OLAP (ClickHouse)         | `tenant_id` leads every tenant table's sort key; `insert(tenantId, …)` stamps `tenant_id` on each row (a row naming another tenant is rejected) after checking once per table that the sort key leads with `tenant_id`; `query(tenantId, …)` binds `{tenant_id:String}` and rejects SQL without a `tenant_id = {tenant_id:String}` predicate                                                                                                              |
@@ -482,13 +480,13 @@ Idempotency lives with the data, not in a cache written after the commit, so no 
 
 ### Idempotent consumers (replay-safe side effects)
 
-At-least-once delivery, ack timeouts and outbox lease expiry can deliver one event more than once. Each consumer claims the event id through `EventConsumer` (`infrastructure/messaging/event-consumer.ts`), which owns the claim, its TTL and its release for every consumer:
+At-least-once delivery (a consumer that goes away unacked, a redelivery after a failure) and outbox lease expiry can deliver one event more than once. Each consumer claims the event id through `EventConsumer` (`infrastructure/messaging/event-consumer.ts`), which owns the claim, its TTL and its release for every consumer:
 
 ```
 EventConsumer.once(<MODULE>_EVENT_SEEN.global(eventId), work)     (onceEach for a batch: one key per item)
   DEDUP.claim(key, CONSUMER_CLAIM_TTL_SECONDS = 30 s)
-  → false   duplicate → skip
-  → true    run the work
+  → seen    an earlier attempt handled it → skip
+  → claimed run the work
               success → DEDUP.extend(key, 24 h)   (commit the dedup window; a failed extend only warns)
               failure → DEDUP.release(key), rethrow   (the retry runs it again)
   → busy    another attempt still holds the claim (crashed, or abandoned at the handler timeout)

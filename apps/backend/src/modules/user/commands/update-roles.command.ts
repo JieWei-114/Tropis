@@ -18,7 +18,6 @@ import {
   USER_TOPIC,
 } from '../constants/user.constants';
 import { UserRole } from '../constants/user.enums';
-import { UserEventStoreService } from '../event-store/user-event-store.service';
 import { UserRepository } from '../repositories/user.repository';
 import type { UserDocument } from '../schemas/user.schema';
 
@@ -30,8 +29,8 @@ export class UpdateRolesCommand implements ICommand {
 }
 
 /**
- * Replaces a user's roles in one transaction with the event-store entry and
- * the `identity.user.updated` outbox event (carrying the roles), and bumps the token
+ * Replaces a user's roles in one transaction with the `identity.user.updated`
+ * outbox event (carrying the roles), and bumps the token
  * version so sessions issued under the old roles end. Demoting an admin
  * requires another active admin, checked inside the same transaction
  * (UserRepository.touchOtherAdmins), so concurrent demotions cannot remove
@@ -44,7 +43,6 @@ export class UpdateRolesHandler implements ICommandHandler<
 > {
   constructor(
     private readonly userRepo: UserRepository,
-    private readonly eventStore: UserEventStoreService,
     private readonly outboxService: OutboxService,
     @Inject(CACHE) private readonly cache: CachePort,
     @Inject(DOCUMENTS) private readonly documents: DocumentsPort,
@@ -77,13 +75,6 @@ export class UpdateRolesHandler implements ICommandHandler<
       );
       if (!user) throw new AppError(USER_ERROR_CODES.NOT_FOUND);
 
-      await this.eventStore.append(
-        tenant,
-        cmd.id,
-        'UserUpdated',
-        { roles: cmd.roles },
-        tx,
-      );
       await this.outboxService.write(
         {
           topic: USER_TOPIC,

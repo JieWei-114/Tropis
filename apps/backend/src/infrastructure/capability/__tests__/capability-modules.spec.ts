@@ -121,7 +121,12 @@ const DEFAULTS = envValidationSchema.validate(
   providers: [
     {
       provide: REDIS_CLIENT,
-      useValue: { ping: () => Promise.resolve('PONG') },
+      // The Redis adapters register their Lua scripts with defineCommand when
+      // they are built, so the stand-in needs it as well as ping.
+      useValue: {
+        ping: () => Promise.resolve('PONG'),
+        defineCommand: () => {},
+      },
     },
     { provide: AEROSPIKE_CLIENT, useValue: null },
     { provide: PULSAR_CLIENT, useValue: {} },

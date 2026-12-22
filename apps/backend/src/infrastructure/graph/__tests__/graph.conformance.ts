@@ -86,6 +86,19 @@ export function describeGraphPort(
       ).rejects.toThrow(/outside the tenant/);
     });
 
+    // Reproduces the gap: without the constraint, concurrent MERGEs of one
+    // key both missed and each created the node.
+    it('keeps one node per key under concurrent merges once the key is unique', async () => {
+      await graph.ensureUniqueNodes(['Person']);
+      await graph.ensureUniqueNodes(['Person']); // idempotent
+      await Promise.all(
+        Array.from({ length: 8 }, () =>
+          graph.mergeNode(tenantA, 'Person', 'racer'),
+        ),
+      );
+      expect(await countPeople(tenantA, 'racer')).toBe(1);
+    });
+
     it('keeps equal ids in different tenants as separate nodes', async () => {
       await graph.mergeNode(tenantA, 'Person', 'shared', { name: 'in-a' });
       await graph.mergeNode(tenantB, 'Person', 'shared', { name: 'in-b' });

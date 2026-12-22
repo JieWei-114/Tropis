@@ -74,16 +74,18 @@ describe('NotificationService', () => {
     ).resolves.not.toThrow();
   });
 
-  it('sends in-app push through the realtime port', async () => {
+  it('sends an in-app message as the contract notification push', async () => {
     await service.sendPush({
       tenantId: toTenantId('acme'),
       userId: 'u1',
-      event: 'test',
-      data: { x: 1 },
+      message: 'Welcome aboard',
     });
-    expect(realtime.publishToUser).toHaveBeenCalledWith('acme', 'u1', 'test', {
-      x: 1,
-    });
+    expect(realtime.publishToUser).toHaveBeenCalledWith(
+      'acme',
+      'u1',
+      'notification',
+      { message: 'Welcome aboard' },
+    );
   });
 
   it('sendAll calls all channels and does not throw on partial failure', async () => {
@@ -95,8 +97,7 @@ describe('NotificationService', () => {
         push: {
           tenantId: toTenantId('acme'),
           userId: 'u2',
-          event: 'ev',
-          data: {},
+          message: 'msg',
         },
       }),
     ).resolves.not.toThrow();

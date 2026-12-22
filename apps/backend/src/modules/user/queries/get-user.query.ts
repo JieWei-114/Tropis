@@ -33,6 +33,13 @@ export class GetUserHandler implements IQueryHandler<
   /**
    * Cache-aside with single-flight. The key is tenant-scoped, so a cached
    * profile is only ever returned to the tenant it was loaded for.
+   *
+   * The cached value is the whole response, email included: the read needs
+   * every field, so caching a subset would send each hit back to MongoDB.
+   * The price is personal data in Redis, readable by anyone with access to
+   * it; what bounds that is Redis itself (password, TLS, network policy).
+   * Update and delete remove the key at once, and the 300 s TTL bounds what
+   * a failed removal leaves behind.
    */
   execute(query: GetUserQuery): Promise<IUserResponse> {
     const tenant = this.tenantCtx.tenant;

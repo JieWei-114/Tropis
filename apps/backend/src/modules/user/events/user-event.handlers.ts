@@ -5,7 +5,7 @@ import {
   REALTIME,
   type RealtimePort,
 } from '../../../infrastructure/realtime/realtime.port';
-import { USER_REALTIME_EVENTS } from '../constants/user.constants';
+import { REALTIME_EVENTS } from '@tropis/shared';
 import { UserRole } from '../constants/user.enums';
 
 /**
@@ -23,7 +23,7 @@ export class UserEventHandlers {
     await this.realtime.publishToRoles(
       event.tenantId,
       [UserRole.ADMIN],
-      USER_REALTIME_EVENTS.CREATED,
+      REALTIME_EVENTS.USER_CREATED,
       { userId: event.userId, name: event.name },
     );
   }
@@ -33,7 +33,7 @@ export class UserEventHandlers {
     await this.realtime.publishToUser(
       event.tenantId,
       event.userId,
-      USER_REALTIME_EVENTS.UPDATED,
+      REALTIME_EVENTS.USER_UPDATED,
       { userId: event.userId },
     );
   }

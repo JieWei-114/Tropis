@@ -8,6 +8,7 @@ import {
 import { ANALYTICS_LIVE_FEED_ROLES } from '../constants/analytics.constants';
 import type { IEventLog } from '../interfaces/analytics.interface';
 import { AnalyticsRepository } from '../repositories/analytics.repository';
+import { REALTIME_EVENTS } from '@tropis/shared';
 
 /** The OLAP write and live feed of one recorded analytics event. */
 @Injectable()
@@ -40,7 +41,7 @@ export class AnalyticsSinkService {
       .publishToRoles(
         tenantId,
         ANALYTICS_LIVE_FEED_ROLES,
-        'analytics.event',
+        REALTIME_EVENTS.ANALYTICS_EVENT,
         event,
       )
       .catch((err: unknown) =>

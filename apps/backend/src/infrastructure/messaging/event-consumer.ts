@@ -26,12 +26,13 @@ import {
 } from './messaging.port';
 
 /**
- * How long a dedup claim is held while its handler runs. Above the handler
- * timeout: an attempt abandoned at the timeout may still be running, and
- * its retry must find the claim still taken (and wait) rather than run the
- * work a second time alongside it. A pod killed mid-handler cannot release
- * its claim; the broker redelivers at once, the redelivery finds the claim
- * busy and is retried, without spending a redelivery, until it expires.
+ * How long a dedup claim lasts without renewal. The work renews it every
+ * third of this while it runs, so an attempt abandoned at the handler
+ * timeout that is still running keeps it: its retry finds the claim taken
+ * and waits, rather than running the work a second time alongside it. A pod
+ * killed mid-handler renews nothing, so its claim expires after this; the
+ * broker redelivers at once, the redelivery finds the claim busy and is
+ * retried, without spending a redelivery, until then.
  */
 export const CONSUMER_CLAIM_TTL_SECONDS = 30;
 
@@ -262,9 +263,24 @@ export class EventConsumer implements HealthCheckable, OnModuleDestroy {
       );
     }
     if (!fresh.length) return [];
+    const renew = setInterval(
+      () =>
+        void this.dedup
+          .extendMany(claimed, CONSUMER_CLAIM_TTL_SECONDS, owner)
+          .catch((err: unknown) =>
+            createLogger('messaging').warn(
+              'dedup-renew-failed',
+              'Dedup claim not renewed; a retry may start alongside this attempt once it expires',
+              {},
+              err,
+            ),
+          ),
+      (CONSUMER_CLAIM_TTL_SECONDS * 1000) / 3,
+    );
     try {
       await work(fresh);
     } catch (err) {
+      clearInterval(renew);
       await this.dedup
         .releaseMany(claimed, owner)
         .catch((releaseErr: unknown) =>
@@ -276,6 +292,7 @@ export class EventConsumer implements HealthCheckable, OnModuleDestroy {
         );
       throw err;
     }
+    clearInterval(renew);
     const seen = options.seenTtlSeconds ?? CONSUMER_SEEN_TTL_SECONDS;
     await this.dedup
       .extendMany(claimed, seen, owner)

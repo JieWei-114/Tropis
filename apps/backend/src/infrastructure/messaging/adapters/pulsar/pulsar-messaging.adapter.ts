@@ -24,7 +24,7 @@ import {
   destinationName,
   publishEnveloped,
 } from '../../messaging.envelope';
-import { deliver } from '../../messaging.delivery';
+import { deliver, SubscriptionProgress } from '../../messaging.delivery';
 import {
   DEFAULT_CONSUMER_CONCURRENCY,
   KeyedLimiter,
@@ -221,6 +221,7 @@ export class PulsarMessagingAdapter
     };
     const closing = new AbortController();
     const limiter = new KeyedLimiter(opts?.concurrency ?? this.concurrency);
+    const progress = new SubscriptionProgress();
     let sequence = 0;
     const orderingKey = (msg: Pulsar.Message): string => {
       if (type === 'shared') return String((sequence += 1));
@@ -235,6 +236,7 @@ export class PulsarMessagingAdapter
 
     const settle = async (msg: Pulsar.Message) => {
       const outcome = await deliver({
+        progress,
         attempt: (signal) =>
           consumeEnveloped(
             'pulsar',

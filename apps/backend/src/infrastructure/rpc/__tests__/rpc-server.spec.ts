@@ -605,8 +605,10 @@ describe('RpcServer (live listeners)', () => {
             )
           : r.messageResponse.case,
       );
+      // The file and every import it needs, so a client can resolve the types.
       const userFiles = [
         'user/v1/user.proto',
+        'google/protobuf/field_mask.proto',
         'google/protobuf/timestamp.proto',
       ];
       expect(fileNames).toEqual([

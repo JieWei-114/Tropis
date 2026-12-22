@@ -12,7 +12,6 @@ import {
   USER_PROFILE_CACHE,
   USER_TOPIC,
 } from '../constants/user.constants';
-import { UserEventStoreService } from '../event-store/user-event-store.service';
 import { OutboxService } from '../../../infrastructure/outbox/outbox.service';
 import {
   CACHE,
@@ -33,7 +32,6 @@ export class DeleteUserHandler implements ICommandHandler<
 > {
   constructor(
     private readonly userRepo: UserRepository,
-    private readonly eventStore: UserEventStoreService,
     private readonly outboxService: OutboxService,
     @Inject(CACHE) private readonly cache: CachePort,
     @Inject(DOCUMENTS) private readonly documents: DocumentsPort,
@@ -58,13 +56,6 @@ export class DeleteUserHandler implements ICommandHandler<
       user = await this.userRepo.delete(tenant, cmd.id, tx);
       if (!user) throw new AppError(USER_ERROR_CODES.NOT_FOUND);
 
-      await this.eventStore.append(
-        tenant,
-        cmd.id,
-        'UserDeleted',
-        { email: user.email },
-        tx,
-      );
       await this.outboxService.write(
         {
           topic: USER_TOPIC,

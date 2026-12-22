@@ -13,7 +13,6 @@ import {
   USER_TOPIC,
 } from '../constants/user.constants';
 import { UserRole, UserStatus } from '../constants/user.enums';
-import type { UserEventStoreService } from '../event-store/user-event-store.service';
 import type { UserRepository } from '../repositories/user.repository';
 
 const TENANT = toTenantId('acme');
@@ -36,7 +35,6 @@ describe('UpdateRolesHandler', () => {
     touchOtherAdmins: jest.Mock;
   };
   let outbox: { write: jest.Mock };
-  let eventStore: { append: jest.Mock };
   let cache: { del: jest.Mock };
   let handler: UpdateRolesHandler;
 
@@ -49,11 +47,9 @@ describe('UpdateRolesHandler', () => {
       touchOtherAdmins: jest.fn().mockResolvedValue(1),
     };
     outbox = { write: jest.fn().mockResolvedValue(undefined) };
-    eventStore = { append: jest.fn().mockResolvedValue(undefined) };
     cache = { del: jest.fn().mockResolvedValue(undefined) };
     handler = new UpdateRolesHandler(
       repo as unknown as UserRepository,
-      eventStore as unknown as UserEventStoreService,
       outbox as unknown as OutboxService,
       cache as unknown as CachePort,
       {
@@ -79,13 +75,6 @@ describe('UpdateRolesHandler', () => {
           status: UserStatus.ACTIVE,
         }) as unknown,
       }),
-      expect.anything(),
-    );
-    expect(eventStore.append).toHaveBeenCalledWith(
-      TENANT,
-      ID,
-      'UserUpdated',
-      { roles: [UserRole.EDITOR] },
       expect.anything(),
     );
   });

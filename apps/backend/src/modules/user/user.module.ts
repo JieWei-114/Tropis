@@ -23,11 +23,6 @@ import {
   ListUsersHandler,
   ListUsersPageHandler,
 } from './queries/list-users.query';
-import { UserEventStoreService } from './event-store/user-event-store.service';
-import {
-  UserEvent,
-  UserEventSchema,
-} from './event-store/user-event-store.schema';
 
 const CommandHandlers = [
   CreateUserHandler,
@@ -54,17 +49,13 @@ const QueryHandlers = [GetUserHandler, ListUsersHandler, ListUsersPageHandler];
     RateLimitModule.forRoot(),
     RealtimeModule.forRoot(),
     TenantDirectoryModule,
-    MongooseModule.forFeature([
-      { name: User.name, schema: UserSchema },
-      { name: UserEvent.name, schema: UserEventSchema },
-    ]),
+    MongooseModule.forFeature([{ name: User.name, schema: UserSchema }]),
   ],
   providers: [
     UserService,
     SignupPolicyService,
     UserRepository,
     UserEventHandlers,
-    UserEventStoreService,
     ...CommandHandlers,
     ...QueryHandlers,
   ],

@@ -33,7 +33,7 @@ import {
   headersToStrings,
   publishEnveloped,
 } from '../../messaging.envelope';
-import { deliver } from '../../messaging.delivery';
+import { deliver, SubscriptionProgress } from '../../messaging.delivery';
 import { DEFAULT_CONSUMER_CONCURRENCY } from '../../messaging.concurrency';
 import { consumerLabels, consumerMetrics } from '../../messaging.metrics';
 
@@ -244,6 +244,7 @@ export class KafkaMessagingAdapter
     try {
       await consumer.subscribe({ topics: [kafkaTopic], fromBeginning: false });
       const metrics = consumerMetrics();
+      const progress = new SubscriptionProgress();
       await consumer.run({
         partitionsConsumedConcurrently: opts?.concurrency ?? this.concurrency,
         eachMessage: async (payload) => {
@@ -258,6 +259,7 @@ export class KafkaMessagingAdapter
           metrics.inFlight.inc(labels);
           try {
             const outcome = await deliver({
+              progress,
               attempt: (signal) =>
                 consumeEnveloped(
                   'kafka',

@@ -49,14 +49,20 @@ describe('NotificationProcessor', () => {
 
   it('routes sms and in-app jobs to their channels', async () => {
     await processor.process(job('sms', { to: '+1' }));
-    await processor.process(job('in-app', { x: 1 }));
+    await processor.process(job('in-app', { message: 'Welcome aboard' }));
     expect(notifications.sendSms).toHaveBeenCalled();
     expect(notifications.sendPush).toHaveBeenCalledWith({
       tenantId: 'acme',
       userId: 'u1',
-      event: 'welcome',
-      data: { x: 1 },
+      message: 'Welcome aboard',
     });
+  });
+
+  it('falls back to the template name when an in-app job has no message', async () => {
+    await processor.process(job('in-app', {}));
+    expect(notifications.sendPush).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'welcome' }),
+    );
   });
 
   it('fails the attempt when sending throws, so the job is retried', async () => {

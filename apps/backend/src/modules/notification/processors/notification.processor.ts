@@ -92,8 +92,10 @@ export class NotificationProcessor implements JobProcessor<NotificationJobData> 
         this.notifications.sendPush({
           tenantId: parseTenantId(tenantId),
           userId,
-          event: template,
-          data: payload,
+          message:
+            typeof payload['message'] === 'string'
+              ? payload['message']
+              : template,
         });
     }
     return undefined;

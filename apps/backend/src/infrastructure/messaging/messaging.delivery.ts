@@ -33,6 +33,33 @@ export function deliveryDecision(err: unknown): DeliveryDecision {
   }
 }
 
+/**
+ * How long a message may defer while its subscription keeps handling others
+ * before its failure counts against its own redelivery budget.
+ */
+export const DEFER_ISOLATION_MS = 120_000;
+
+/**
+ * When a subscription last handled a message. A `defer` says "a dependency
+ * is down, wait without spending redeliveries", which is right while nothing
+ * gets through. Once other messages of the same subscription succeed and
+ * this one still defers, the dependency is up for them: the failure belongs
+ * to this message (say, one record a downstream keeps refusing with a 503),
+ * and waiting on it forever would hold its key, and the slots of the
+ * messages queued behind it, for good.
+ */
+export class SubscriptionProgress {
+  private lastHandledAt = 0;
+
+  handled(): void {
+    this.lastHandledAt = Date.now();
+  }
+
+  handledSince(time: number): boolean {
+    return this.lastHandledAt > time;
+  }
+}
+
 /** An attempt that outran MESSAGING_HANDLER_TIMEOUT_MS. */
 export class HandlerTimeoutError extends Error {
   constructor(readonly timeoutMs: number) {
@@ -59,6 +86,10 @@ export interface Delivery {
   labels: Record<'system' | 'destination' | 'subscription', string>;
   fields: Record<string, unknown>;
   handlerTimeoutMs?: number;
+  /** The subscription's progress; enables DEFER_ISOLATION_MS. */
+  progress?: SubscriptionProgress;
+  /** Overrides DEFER_ISOLATION_MS (tests). */
+  deferIsolationMs?: number;
 }
 
 /**
@@ -73,13 +104,34 @@ export async function deliver(delivery: Delivery): Promise<DeliveryOutcome> {
   const { redelivery } = delivery;
   let failures = 0;
   let deferrals = 0;
+  let deferringSince: number | undefined;
+  const isolateAfter = delivery.deferIsolationMs ?? DEFER_ISOLATION_MS;
   for (;;) {
     if (delivery.closed.aborted) return { kind: 'closed' };
     try {
       await attemptOnce(delivery);
+      delivery.progress?.handled();
       return { kind: 'handled' };
     } catch (err) {
-      const decision = deliveryDecision(err);
+      let decision = deliveryDecision(err);
+      if (decision === 'defer') {
+        deferringSince ??= Date.now();
+        if (
+          Date.now() - deferringSince >= isolateAfter &&
+          delivery.progress?.handledSince(deferringSince)
+        ) {
+          decision = 'retry';
+          logger.warn(
+            'handler-defer-isolated',
+            'Message keeps deferring while others are handled; counting its failures from now on',
+            {
+              ...delivery.fields,
+              'messaging.retry.deferrals': deferrals,
+            },
+            err,
+          );
+        }
+      }
       if (decision === 'dead-letter') {
         return { kind: 'dead-letter', reason: 'poison', error: err };
       }

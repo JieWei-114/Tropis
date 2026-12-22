@@ -55,14 +55,19 @@ export function describeRealtimePort(
       const b1 = recorder(await cluster.nodes[0].connect(tenantB, 'u1'));
       const b2 = recorder(await cluster.nodes[last].connect(tenantB, 'u2'));
 
-      await cluster.publisher.publishToTenant(tenantA, 'tenant.news', {
-        n: 1,
+      await cluster.publisher.publishToTenant(tenantA, 'tracking.event', {
+        count: 1,
+        at: 0,
       });
 
       await eventually(() => a1.length > 0 && a2.length > 0);
       await sleep(300);
-      expect(a1).toEqual([{ event: 'tenant.news', data: { n: 1 } }]);
-      expect(a2).toEqual([{ event: 'tenant.news', data: { n: 1 } }]);
+      expect(a1).toEqual([
+        { event: 'tracking.event', data: { count: 1, at: 0 } },
+      ]);
+      expect(a2).toEqual([
+        { event: 'tracking.event', data: { count: 1, at: 0 } },
+      ]);
       expect(b1).toEqual([]);
       expect(b2).toEqual([]);
     });
@@ -78,12 +83,14 @@ export function describeRealtimePort(
       );
 
       await cluster.publisher.publishToUser(tenantA, 'me', 'notification', {
-        hi: true,
+        message: 'hi',
       });
 
       await eventually(() => target.length > 0);
       await sleep(300);
-      expect(target).toEqual([{ event: 'notification', data: { hi: true } }]);
+      expect(target).toEqual([
+        { event: 'notification', data: { message: 'hi' } },
+      ]);
       expect(sameTenant).toEqual([]);
       expect(sameIdOtherTenant).toEqual([]);
     });
@@ -104,13 +111,13 @@ export function describeRealtimePort(
         tenantA,
         ['admin', 'editor'],
         'user.created',
-        { userId: 'u9' },
+        { userId: 'u9', name: 'Nine' },
       );
 
       await eventually(() => admin.length > 0);
       await sleep(300);
       expect(admin).toEqual([
-        { event: 'user.created', data: { userId: 'u9' } },
+        { event: 'user.created', data: { userId: 'u9', name: 'Nine' } },
       ]);
       expect(member).toEqual([]);
       expect(otherAdmin).toEqual([]);

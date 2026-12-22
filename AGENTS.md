@@ -37,8 +37,8 @@ non-Node services under `services/`. How it fits together:
      `interfaces/`, `dto/`); a backend suite under `test/` importing a
      feature unless it lives in `test/integration/features/<feature>/`;
    - `controllers/`, `gateways/` and `processors/` importing `repositories/`
-     or `schemas/`; any unit importing another's `repositories/`,
-     `schemas/` or `event-store/`;
+     or `schemas/`; any unit importing another's `repositories/`
+     or `schemas/`;
    - a backend role root (`src/roles/<role>/`) reaching what that role does
      not run: controllers, gateways or the RPC server from the worker or
      scheduler, processors, jobs, workflows, crons or the relay from public,

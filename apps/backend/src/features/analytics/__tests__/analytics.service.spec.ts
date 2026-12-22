@@ -35,6 +35,7 @@ describe('AnalyticsService', () => {
   let analyticsRepo: jest.Mocked<Pick<AnalyticsRepository, 'getStatsByType'>>;
   let outboxService: { write: jest.Mock };
   let cache: CacheClient;
+  let cacheDel: jest.SpyInstance;
   const tx = { tx: true };
   let documents: { withTransaction: jest.Mock };
 
@@ -54,7 +55,7 @@ describe('AnalyticsService', () => {
     outboxService = { write: jest.fn().mockResolvedValue(undefined) };
 
     cache = new CacheClient(new InMemoryCacheStore());
-    jest.spyOn(cache, 'del');
+    cacheDel = jest.spyOn(cache, 'del');
 
     documents = {
       withTransaction: jest.fn(async (fn: (t: unknown) => Promise<unknown>) =>
@@ -120,7 +121,7 @@ describe('AnalyticsService', () => {
         eventType: AnalyticsEventType.PAGE_VIEW,
         userId: 'user-123',
       });
-      expect(cache.del).not.toHaveBeenCalled();
+      expect(cacheDel).not.toHaveBeenCalled();
     });
 
     it('stores the idempotency key with the event', async () => {

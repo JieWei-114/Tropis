@@ -18,7 +18,6 @@ import {
   USER_TOPIC,
 } from '../constants/user.constants';
 import { UserUpdatedEvent } from '../events/user.events';
-import { UserEventStoreService } from '../event-store/user-event-store.service';
 import { OutboxService } from '../../../infrastructure/outbox/outbox.service';
 import {
   CACHE,
@@ -49,7 +48,6 @@ export class UpdateUserHandler implements ICommandHandler<
 > {
   constructor(
     private readonly userRepo: UserRepository,
-    private readonly eventStore: UserEventStoreService,
     private readonly outboxService: OutboxService,
     private readonly eventEmitter: EventEmitter2,
     @Inject(CACHE) private readonly cache: CachePort,
@@ -79,9 +77,6 @@ export class UpdateUserHandler implements ICommandHandler<
       delete updateData.password;
     }
 
-    const eventPayload = { ...cmd.patch } as Record<string, unknown>;
-    delete eventPayload.password;
-
     const tenant = this.tenantCtx.tenant;
     let user: UserDocument | null = null;
 
@@ -110,13 +105,6 @@ export class UpdateUserHandler implements ICommandHandler<
       });
       if (!user) throw new AppError(USER_ERROR_CODES.NOT_FOUND);
 
-      await this.eventStore.append(
-        tenant,
-        cmd.id,
-        'UserUpdated',
-        eventPayload,
-        tx,
-      );
       // Outbox carries the FULL current fields (not just the patch) so the
       // downstream consumer can do a complete re-index / vector upsert.
       await this.outboxService.write(

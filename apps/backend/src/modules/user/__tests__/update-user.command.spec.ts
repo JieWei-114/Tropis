@@ -13,7 +13,6 @@ import {
   DeleteUserHandler,
 } from '../commands/delete-user.command';
 import { UserRole, UserStatus } from '../constants/user.enums';
-import type { UserEventStoreService } from '../event-store/user-event-store.service';
 import type { UserRepository } from '../repositories/user.repository';
 
 const TENANT = toTenantId('acme');
@@ -50,7 +49,6 @@ describe('UpdateUserHandler', () => {
     outbox = { write: jest.fn().mockResolvedValue(undefined) };
     handler = new UpdateUserHandler(
       repo as unknown as UserRepository,
-      { append: jest.fn() } as unknown as UserEventStoreService,
       outbox as unknown as OutboxService,
       { emit: jest.fn() } as unknown as EventEmitter2,
       { del: jest.fn().mockResolvedValue(undefined) } as unknown as CachePort,
@@ -123,7 +121,6 @@ describe('DeleteUserHandler', () => {
     };
     const handler = new DeleteUserHandler(
       repo as unknown as UserRepository,
-      { append: jest.fn() } as unknown as UserEventStoreService,
       { write: jest.fn() } as unknown as OutboxService,
       { del: jest.fn() } as unknown as CachePort,
       {

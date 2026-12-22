@@ -17,6 +17,7 @@ import {
   QUEUE_NOTIFICATION,
   type NotificationJobData,
 } from '../constants/notification.constants';
+import { REALTIME_EVENTS } from '@tropis/shared';
 
 export interface EmailPayload {
   to: string;
@@ -30,11 +31,14 @@ export interface SmsPayload {
   body: string;
 }
 
+/**
+ * An in-app message: always the realtime `notification` push, so the client
+ * knows its shape (REALTIME_EVENTS in @tropis/shared).
+ */
 export interface PushPayload {
   tenantId: TenantId;
   userId: string;
-  event: string;
-  data: Record<string, unknown>;
+  message: string;
 }
 
 @Injectable()
@@ -116,12 +120,11 @@ export class NotificationService {
     await this.realtime.publishToUser(
       payload.tenantId,
       payload.userId,
-      payload.event,
-      payload.data,
+      REALTIME_EVENTS.NOTIFICATION,
+      { message: payload.message },
     );
     this.logger.info('push-sent', 'In-app push sent', {
       'user.id': payload.userId,
-      'notification.event': payload.event,
     });
   }
 

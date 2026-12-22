@@ -103,6 +103,58 @@ export class UserRpcController implements ServiceImpl<typeof UserServiceDesc> {
     return caller;
   }
 
+  /**
+   * The fields an UpdateUser writes. With an update_mask (AIP-134), exactly
+   * the listed ones, zero values included, which is the only way to set age
+   * to 0; a listed field that cannot be empty (name, email, password, status)
+   * but is, and a path that is not updatable, are validation errors. Without
+   * one, a field at its proto zero value counts as not set.
+   */
+  private static patchFrom(req: UpdateUserRequest): UpdateUserDto {
+    const dto = new UpdateUserDto();
+    const paths = req.updateMask?.paths ?? [];
+    if (paths.length === 0) {
+      if (req.name) dto.name = req.name;
+      if (req.email) dto.email = req.email;
+      if (req.password) dto.password = req.password;
+      if (req.age) dto.age = req.age;
+      if (req.status) dto.status = req.status as UserStatus;
+      return dto;
+    }
+    const violations: { field: string; description: string }[] = [];
+    const required = (field: string, value: string) => {
+      if (value) return true;
+      violations.push({ field, description: `${field} cannot be cleared` });
+      return false;
+    };
+    for (const path of new Set(paths)) {
+      switch (path) {
+        case 'name':
+          if (required(path, req.name)) dto.name = req.name;
+          break;
+        case 'email':
+          if (required(path, req.email)) dto.email = req.email;
+          break;
+        case 'password':
+          if (required(path, req.password)) dto.password = req.password;
+          break;
+        case 'status':
+          if (required(path, req.status)) dto.status = req.status as UserStatus;
+          break;
+        case 'age':
+          dto.age = req.age;
+          break;
+        default:
+          violations.push({
+            field: 'update_mask',
+            description: `${path} is not an updatable field`,
+          });
+      }
+    }
+    if (violations.length > 0) throw AppError.validation(violations);
+    return dto;
+  }
+
   private static assertMayWriteStatus(caller: RpcCaller): void {
     if (!caller.roles.includes(UserRole.ADMIN)) {
       throw new AppError('FORBIDDEN', {
@@ -211,17 +263,12 @@ export class UserRpcController implements ServiceImpl<typeof UserServiceDesc> {
     ctx: HandlerContext,
   ): Promise<UserResponse> {
     const caller = this.assertCanActOn(ctx, req.id);
-    const dto = new UpdateUserDto();
-    if (req.name) dto.name = req.name;
-    if (req.email) dto.email = req.email;
-    if (req.password) dto.password = req.password;
-    if (req.age) dto.age = req.age;
+    const dto = UserRpcController.patchFrom(req);
     // status is an access-control field (a suspended user cannot log in), so
     // only an admin may write it; otherwise anyone could lift their own
     // suspension by updating themselves back to active.
-    if (req.status) {
+    if (dto.status !== undefined) {
       UserRpcController.assertMayWriteStatus(caller);
-      dto.status = req.status as UserStatus;
     }
     return toRpcUser(
       await this.userService.update(req.id, dto, {

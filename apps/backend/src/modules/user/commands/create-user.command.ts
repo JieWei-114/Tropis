@@ -16,7 +16,6 @@ import {
   USER_TOPIC,
 } from '../constants/user.constants';
 import { UserCreatedEvent } from '../events/user.events';
-import { UserEventStoreService } from '../event-store/user-event-store.service';
 import { AppError } from '../../../common/errors';
 import { OutboxService } from '../../../infrastructure/outbox/outbox.service';
 import { createLogger } from '../../../common/observability/logger';
@@ -55,7 +54,6 @@ export class CreateUserHandler implements ICommandHandler<
 > {
   constructor(
     private readonly userRepo: UserRepository,
-    private readonly eventStore: UserEventStoreService,
     private readonly outboxService: OutboxService,
     private readonly eventEmitter: EventEmitter2,
     @Inject(DOCUMENTS) private readonly documents: DocumentsPort,
@@ -133,7 +131,7 @@ export class CreateUserHandler implements ICommandHandler<
       ? ''
       : await bcrypt.hash(cmd.password, BCRYPT_SALT);
 
-    // Atomic transaction: user write + event-store append + outbox write all commit or all roll back.
+    // Atomic transaction: the user write and the outbox write commit or roll back together.
     // The outbox relay then publishes to Pulsar independently — guaranteed at-least-once delivery.
     let user: Awaited<ReturnType<typeof this.userRepo.create>>;
 
@@ -162,18 +160,6 @@ export class CreateUserHandler implements ICommandHandler<
           tx,
         );
         const userId = user._id.toString();
-
-        await this.eventStore.append(
-          tenantId,
-          userId,
-          'UserCreated',
-          {
-            name: cmd.name,
-            email: cmd.email,
-            age: cmd.age,
-          },
-          tx,
-        );
 
         await this.outboxService.write(
           {

@@ -17,6 +17,7 @@ import {
   type MessagingPort,
 } from '../messaging.port';
 import { consumerHarness, inMemoryDedup } from './consumer-harness';
+import { InMemoryDedupAdapter } from '../../dedup/__tests__/in-memory-dedup.adapter';
 
 const KEY = defineKey({
   capability: 'dedup',
@@ -303,5 +304,39 @@ describe('EventConsumer.onceEach with a claim in progress', () => {
       consumer.onceEach(['a', 'b'], (id) => KEY.global(id), work),
     ).resolves.toEqual(['b']);
     expect(work).toHaveBeenCalledWith(['b']);
+  });
+});
+
+describe('EventConsumer.once while the work outlives the claim TTL', () => {
+  // Reproduces the gap: an attempt abandoned at the handler timeout kept
+  // running, its claim expired after 30 s, and the retry then ran the same
+  // work alongside it.
+  it('keeps renewing the claim, so the retry waits instead of running too', async () => {
+    jest.useFakeTimers();
+    try {
+      const consumer = new EventConsumer(
+        {} as MessagingPort,
+        new InMemoryDedupAdapter(),
+      );
+      let finish!: () => void;
+      const slow = consumer.once(
+        KEY.global('a'),
+        () => new Promise<void>((resolve) => (finish = resolve)),
+      );
+      await jest.advanceTimersByTimeAsync(CONSUMER_CLAIM_TTL_SECONDS * 2000);
+
+      const retry = jest.fn(() => Promise.resolve());
+      await expect(
+        consumer.once(KEY.global('a'), retry),
+      ).rejects.toBeInstanceOf(RetryLaterError);
+      expect(retry).not.toHaveBeenCalled();
+
+      finish();
+      await expect(slow).resolves.toBe(true);
+      // Done: a later redelivery is now skipped as handled.
+      await expect(consumer.once(KEY.global('a'), retry)).resolves.toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

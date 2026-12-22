@@ -9,7 +9,6 @@ import {
   CreateUserHandler,
 } from '../commands/create-user.command';
 import { USER_EVENTS, USER_TOPIC } from '../constants/user.constants';
-import type { UserEventStoreService } from '../event-store/user-event-store.service';
 import type { UserRepository } from '../repositories/user.repository';
 
 describe('CreateUserHandler idempotency', () => {
@@ -85,9 +84,6 @@ describe('CreateUserHandler idempotency', () => {
     };
     handler = new CreateUserHandler(
       repo as unknown as UserRepository,
-      {
-        append: jest.fn().mockResolvedValue(undefined),
-      } as unknown as UserEventStoreService,
       outbox as unknown as OutboxService,
       { emit: jest.fn() } as unknown as EventEmitter2,
       documents as unknown as DocumentsPort,

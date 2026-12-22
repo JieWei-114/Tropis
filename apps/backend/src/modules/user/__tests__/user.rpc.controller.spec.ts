@@ -448,6 +448,39 @@ describe('UserRpcController', () => {
       expect(userService.update).not.toHaveBeenCalled();
     });
 
+    // Reproduces the gap: a zero value meant "not set", so age could never
+    // be set to 0.
+    it('writes exactly the masked fields, a zero age included', async () => {
+      userService.update.mockResolvedValue(mockUser());
+      await controller.update(
+        req({ age: 0, name: 'ignored', updateMask: { paths: ['age'] } }),
+        ctx(validToken),
+      );
+      const dto = userService.update.mock.calls[0][1];
+      expect(dto.age).toBe(0);
+      expect(dto.name).toBeUndefined();
+    });
+
+    it('rejects a masked field that cannot be empty, and an unknown path', async () => {
+      for (const paths of [['name'], ['roles']]) {
+        const code = await rpcCode(
+          controller.update(req({ updateMask: { paths } }), ctx(validToken)),
+        );
+        expect(code).toBe(Code.InvalidArgument);
+      }
+      expect(userService.update).not.toHaveBeenCalled();
+    });
+
+    it('keeps an admin check on status written through the mask', async () => {
+      const code = await rpcCode(
+        controller.update(
+          req({ status: 'active', updateMask: { paths: ['status'] } }),
+          ctx(validToken),
+        ),
+      );
+      expect(code).toBe(Code.PermissionDenied);
+    });
+
     it('lets only an admin write status', async () => {
       const code = await rpcCode(
         controller.update(req({ status: 'active' }), ctx(validToken)),

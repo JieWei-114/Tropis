@@ -55,7 +55,10 @@ export const RPC_PEER_ADDRESS = createContextKey<string | undefined>(
  * hop, the one the single trusted proxy appended. Hops to its left are
  * whatever the client sent, so they are never used. Without the header, the
  * connection's own peer address (a caller reaching the pod directly), and
- * 'unknown' only when neither exists.
+ * 'unknown' only when neither exists. "One trusted proxy" holds because only
+ * the ingress controller may reach the public RPC port (infra/k8s/base/
+ * networkpolicy.yaml, rule 3); a client that could reach the pod directly
+ * would choose its own rate-limit bucket.
  */
 export function clientAddress(headers: Headers, values: ContextValues): string {
   const hops = (headers.get('x-forwarded-for') ?? '')

@@ -194,13 +194,13 @@ module.exports = {
       severity: 'error',
       comment:
         "Cross-module access goes through the other module's services (or events) — " +
-        'never its repositories/, schemas/ or event-store/.',
+        'never its repositories/ or schemas/.',
       from: { path: UNIT },
       to: {
-        path: '^src/(?:modules|features)/([^/]+)/(repositories|schemas|event-store)/',
+        path: '^src/(?:modules|features)/([^/]+)/(repositories|schemas)/',
         pathNot: [
-          '^src/modules/$1/(repositories|schemas|event-store)/',
-          '^src/features/$1/(repositories|schemas|event-store)/',
+          '^src/modules/$1/(repositories|schemas)/',
+          '^src/features/$1/(repositories|schemas)/',
         ],
       },
     },
@@ -231,7 +231,7 @@ module.exports = {
       comment:
         'The one driver allowed outside adapters: repositories are the documents adapter ' +
         'layer of their module (a query-shaped port would only re-implement the ODM), so ' +
-        'mongoose stays in repositories/, schemas/, event-store/ and the outbox, and a ' +
+        'mongoose stays in repositories/, schemas/ and the outbox, and a ' +
         '*.module.ts registers its schemas with MongooseModule.forFeature. Services and ' +
         'commands open transactions through DocumentsPort.withTransaction, never a ' +
         'Mongoose connection or session.',
@@ -241,7 +241,7 @@ module.exports = {
           ADAPTERS,
           CONNECTIONS,
           TEST_FILES,
-          '^src/(modules|features)/[^/]+/(repositories|schemas|event-store)/',
+          '^src/(modules|features)/[^/]+/(repositories|schemas)/',
           '^src/(modules|features)/[^/]+/[^/]+\\.module\\.ts$',
           '^src/infrastructure/outbox/outbox\\.(schema|service|module)\\.ts$',
         ],
