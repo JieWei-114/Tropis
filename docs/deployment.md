@@ -114,7 +114,7 @@ helm (the console) is a static SPA; its image and Deployment are named
 `frontend`. Its five `VITE_*` values (`apps/frontend/helm/src/lib/env.ts`) are
 inlined by `vite build`, so they are fixed per image:
 
-| Variable            | Value                                                                                       | Default if unset         | Dockerfile `ARG` | Passed by CI (`docker` job) |
+| Variable            | Value                                                                                       | Local-dev default        | Dockerfile `ARG` | Passed by CI (`docker` job) |
 | ------------------- | ------------------------------------------------------------------------------------------- | ------------------------ | ---------------- | --------------------------- |
 | `VITE_API_BASE_URL` | Bare API origin, **without** `/api` (the SDK appends it), e.g. `https://api.yourdomain.com` | `http://localhost:3100`  | yes              | yes (`PROD_API_BASE_URL`)   |
 | `VITE_WS_URL`       | Socket.io origin, e.g. `https://api.yourdomain.com`                                         | `http://localhost:3100`  | yes              | yes (`PROD_WS_URL`)         |
@@ -122,12 +122,13 @@ inlined by `vite build`, so they are fixed per image:
 | `VITE_SITE_URL`     | The console's own origin, used for absolute SEO URLs                                        | `http://localhost:5173`  | yes              | yes (`PROD_CONSOLE_URL`)    |
 | `VITE_TENANT_ID`    | The tenant the console signs in to, sent as `X-Tenant-ID`                                   | `dev`                    | yes              | yes (`PROD_TENANT_ID`)      |
 
-A plain `docker build` of helm passes no build args, so every value falls back
-to its default. The deployed image gets all five from the CI `docker` job,
-which reads them from GitHub repository variables (Settings → Variables →
-Actions) on every run, so the image CI scans is the one that ships.
-An unset `PROD_TENANT_ID` builds a console that signs in to `dev`, which a
-production tenant directory does not hold, so every sign-in fails.
+The defaults serve `vite dev` and the builds that only run tests (CI's lint
+and test jobs, the e2e preview, Lighthouse). The image requires all five: its
+Dockerfile stops the build naming the first empty one, because a console
+built without them talks to localhost and signs in to `dev`. The CI `docker`
+job reads them from GitHub repository variables (Settings → Variables →
+Actions) on every run, so the image CI scans is the one that ships; until
+those variables are set, the helm and harbor image builds fail.
 
 The image also renders its Content-Security-Policy from the same build args:
 `scripts/render-nginx-conf.mjs` fills the `connect-src` of `nginx.conf` with
@@ -141,11 +142,11 @@ runs it as the `nginx` user through `runAsUser: 101` in
 `infra/k8s/base/frontend/deployment.yaml`.
 
 harbor reads `NEXT_PUBLIC_SITE_URL` and `NEXT_PUBLIC_CONSOLE_URL`
-(`apps/frontend/harbor/lib/site.ts`, defaults `http://localhost:4000` and
-`http://localhost:8088`). `NEXT_PUBLIC_*` values are inlined by `next build`.
-The harbor Dockerfile declares both as `ARG`s; the CI `docker` job passes them
-from the repository variables `PROD_SITE_URL` and `PROD_CONSOLE_URL`, and a
-plain `docker build` bakes the localhost defaults into its prerendered pages.
+(`apps/frontend/harbor/lib/site.ts`, local-dev defaults `http://localhost:4000`
+and `http://localhost:8088`). `NEXT_PUBLIC_*` values are inlined by `next build`.
+The harbor Dockerfile requires both as `ARG`s, for the same reason as helm's;
+the CI `docker` job passes them from the repository variables `PROD_SITE_URL`
+and `PROD_CONSOLE_URL`.
 
 ### Tags and registry
 
@@ -153,6 +154,9 @@ CI builds every image, scans it with Trivy and generates its SBOM; on a push
 to `main` or a release tag it pushes that same image (retagged, not rebuilt)
 to GHCR as `ghcr.io/<owner>/<repo>/{backend-<role>,frontend,harbor,opa}`,
 tagged `sha-<commit>` and, on a release tag, also with the version (`v1.2.3`).
+`sha-<commit>` is not unique to one run (a push to `main` and a release tag on
+the same commit both write it), so the deploy resolves the version tag, which
+only the release tag's run writes.
 Each pushed digest carries two signed attestations stored in the registry and
 the repository: SLSA build provenance and the SPDX SBOM
 (`gh attestation verify oci://<image>@<digest> --repo <owner>/<repo>`).
@@ -552,7 +556,7 @@ first rollout. The `deploy` job, in the `production` environment (waits for
 a required reviewer):
 
 1. check that the run's ref is a release tag and check out its commit;
-2. resolve the eight images CI pushed (the seven Deployments plus signing) as `sha-<commit>` to their digests and verify each one's build provenance with `gh attestation verify` (an image not built by this repository's CI fails the deploy);
+2. resolve the eight images the release tag's CI run pushed (the seven Deployments plus signing) as the version tag to their digests and verify each one's build provenance with `gh attestation verify` (an image not built by this repository's CI fails the deploy);
 3. write the kubeconfig from the environment secret `KUBE_CONFIG`, run `kustomize edit set image` in `infra/k8s/overlays/prod` to pin all eight images by digest and `kustomize edit set configmap` to set `SERVICE_VERSION` to the tag (on the runner only, not committed), then `kubectl apply -k infra/k8s/overlays/prod`;
 4. wait for `kubectl rollout status`: each backend role 180 s, frontend 60 s, harbor 90 s, OPA 60 s, and signing 90 s when the overlay includes `components/signing`;
 5. if the rollout step fails, run `kubectl rollout undo` on every Deployment it waited for, wait for them to settle, and exit non-zero so the release is marked failed.
@@ -978,11 +982,11 @@ Never rewrite history; emit compensating events.
 
 **Backed up** (data that cannot be recreated):
 
-| Store                                       | Contents                                                  | Tool                                                                       |
-| ------------------------------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------- |
-| MongoDB (`tropis_mongodb`)                  | Users, tenants, outbox, event store: the system of record | `mongodump --archive --gzip`                                               |
-| PostgreSQL (`tropis_postgres`)              | pgvector embeddings, migration state                      | `pg_dump -Fc`                                                              |
-| ClickHouse (`tropis_clickhouse`, db `logs`) | Analytics, tracking and audit history                     | per table `SHOW CREATE TABLE` + `SELECT ... FORMAT Native` (views skipped) |
+| Store                                       | Contents                                     | Tool                                                                       |
+| ------------------------------------------- | -------------------------------------------- | -------------------------------------------------------------------------- |
+| MongoDB (`tropis_mongodb`)                  | Users, tenants, outbox: the system of record | `mongodump --archive --gzip`                                               |
+| PostgreSQL (`tropis_postgres`)              | pgvector embeddings, migration state         | `pg_dump -Fc`                                                              |
+| ClickHouse (`tropis_clickhouse`, db `logs`) | Analytics, tracking and audit history        | per table `SHOW CREATE TABLE` + `SELECT ... FORMAT Native` (views skipped) |
 
 **Not backed up** (rebuildable or derived):
 
@@ -1086,8 +1090,22 @@ VITE_WS_URL=http://192.168.1.20:3100
 VITE_RPC_URL=http://192.168.1.20:50051
 ```
 
-Then rebuild (`pnpm --filter @tropis/helm build`) and re-sync or re-bundle. On
-the Android emulator, `10.0.2.2` is the host.
+Then rebuild (`pnpm --filter @tropis/helm build:release`) and re-sync or
+re-bundle. On the Android emulator, `10.0.2.2` is the host.
+
+A shell build is a release build: `build:release` (used by `make android` and
+the iOS steps below) and a Tauri release (`make desktop`; Tauri sets
+`TAURI_ENV_DEBUG=false`) fail unless all five `VITE_*` values are set, in the
+environment or in `apps/frontend/helm/.env`, and name the missing ones. The
+local-dev fallback of `src/lib/env.ts` only serves `vite dev` and the builds
+that run tests; a shipped app built on it would call localhost and sign in to
+`dev`. The web images enforce the same in their Dockerfiles.
+
+The desktop shell opens a sign-in page only on the origin of
+`VITE_API_BASE_URL`, read the same way when the shell is compiled (the
+environment, then `apps/frontend/helm/.env`; `src-tauri/build.rs`), and only
+over https in a release build: a release pointed at a plain-http API cannot
+sign in with Google or GitHub.
 
 ### Native prerequisites
 
@@ -1138,7 +1156,7 @@ clone runs `pod install`, which needs full Xcode.
 sudo xcode-select --switch /Applications/Xcode.app
 sudo xcodebuild -license accept
 pnpm install                                     # the Podfile references Capacitor inside node_modules
-pnpm --filter @tropis/helm build
+pnpm --filter @tropis/helm build:release         # fails unless the VITE_* endpoints are set
 cd apps/frontend/helm/ios/App && pod install
 cd ../.. && npx cap sync ios
 npx cap open ios                                 # Xcode: set the signing team, then Run or Archive

@@ -72,6 +72,11 @@ async fn channel(addr: &str) -> Channel {
 }
 
 async fn health(addr: &str) -> Result<ServingStatus, Status> {
+    health_of(addr, SERVICE).await
+}
+
+/// The status of `service` ("" is the server as a whole).
+async fn health_of(addr: &str, service: &str) -> Result<ServingStatus, Status> {
     let channel = Channel::from_shared(addr.to_string())
         .unwrap()
         .connect()
@@ -80,7 +85,7 @@ async fn health(addr: &str) -> Result<ServingStatus, Status> {
     let mut client = HealthClient::new(channel);
     let resp = client
         .check(HealthCheckRequest {
-            service: SERVICE.into(),
+            service: service.into(),
         })
         .await?;
     Ok(resp.into_inner().status())
@@ -143,6 +148,12 @@ async fn an_in_flight_call_completes_and_health_flips_first() {
     // Stage 1: NOT_SERVING within a second, new calls still answered.
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(health(&addr).await.unwrap(), ServingStatus::NotServing);
+    // Reproduces the gap: only the named service flipped, so a probe that
+    // names none (the k8s default) still read SERVING during the drain.
+    assert_eq!(
+        health_of(&addr, "").await.unwrap(),
+        ServingStatus::NotServing
+    );
     let mut late = SigningServiceClient::new(channel(&addr).await);
     assert!(
         late.verify_signature(authed(VerifySignatureRequest::default()))

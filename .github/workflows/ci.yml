@@ -263,8 +263,17 @@ jobs:
       - name: Build shared package
         run: pnpm --filter @tropis/shared build
 
-      # beforeBuildCommand runs `pnpm --filter @tropis/helm build` for us
+      # beforeBuildCommand runs `pnpm --filter @tropis/helm build` for us. A
+      # Tauri release build requires the VITE_* endpoints (vite.config.ts);
+      # this one only checks that the shell compiles and is never shipped,
+      # so it names the local dev stack explicitly.
       - name: Tauri build (compile only)
+        env:
+          VITE_API_BASE_URL: http://localhost:3100
+          VITE_RPC_URL: http://localhost:50051
+          VITE_WS_URL: http://localhost:3100
+          VITE_SITE_URL: http://localhost:5173
+          VITE_TENANT_ID: dev
         run: pnpm --filter @tropis/desktop exec tauri build --no-bundle -- --locked
 
   # ── Rust services ──────────────────────────────────────────────────

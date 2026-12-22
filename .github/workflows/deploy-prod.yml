@@ -39,7 +39,6 @@ jobs:
       attestations: read # verify the provenance CI attached
     env:
       VERSION: ${{ github.event.workflow_run.head_branch }}
-      SHA: ${{ github.event.workflow_run.head_sha }}
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -57,17 +56,20 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Every image CI pushed as sha-<commit> for this commit, resolved to the
-      # digest the registry serves, and checked against the provenance CI
+      # Every image the release tag's CI run pushed as <version>, resolved to
+      # the digest the registry serves, and checked against the provenance CI
       # signed for this repository: an image pushed by anything else fails.
+      # The version tag, not sha-<commit>: a push to main and the release tag
+      # on the same commit both write sha-<commit>, and the deploy must take
+      # the build of the run it follows.
       - name: Resolve and verify the scanned images
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           repo="ghcr.io/${GITHUB_REPOSITORY,,}"
           for image in backend-public backend-private backend-worker backend-scheduler frontend harbor opa signing; do
-            digest=$(docker buildx imagetools inspect "$repo/$image:sha-$SHA" --format '{{json .Manifest}}' | jq -r .digest)
-            [[ "$digest" == sha256:* ]] || { echo "no image $repo/$image:sha-$SHA"; exit 1; }
+            digest=$(docker buildx imagetools inspect "$repo/$image:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
+            [[ "$digest" == sha256:* ]] || { echo "no image $repo/$image:$VERSION"; exit 1; }
             gh attestation verify "oci://$repo/$image@$digest" --repo "$GITHUB_REPOSITORY" >/dev/null
             echo "$image $repo/$image@$digest"
             key=$(echo "${image//-/_}" | tr '[:lower:]' '[:upper:]')

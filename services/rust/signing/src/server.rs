@@ -35,12 +35,25 @@ const MAX_CONNECTION_AGE: Duration = Duration::from_secs(300);
 const MAX_CONNECTION_AGE_GRACE: Duration = Duration::from_secs(10);
 
 /// How the server is run.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct ServeOptions {
     pub service_token: String,
     pub hardening: Hardening,
     pub shutdown_delay: Duration,
     pub drain_timeout: Duration,
+}
+
+/// By hand, like `Config`'s: a derived Debug would print the service token
+/// the moment anyone logs the options.
+impl std::fmt::Debug for ServeOptions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ServeOptions")
+            .field("service_token", &"<redacted>")
+            .field("hardening", &self.hardening)
+            .field("shutdown_delay", &self.shutdown_delay)
+            .field("drain_timeout", &self.drain_timeout)
+            .finish()
+    }
 }
 
 /// How the drain ended.
@@ -90,8 +103,13 @@ pub async fn serve<S: SigningService>(
         () = shutdown.cancelled() => {}
     }
 
-    // Stage 1: out of rotation, still serving.
+    // Stage 1: out of rotation, still serving. Both the named service and the
+    // server-wide "" status flip: a probe that names no service (the default
+    // of a k8s grpc probe) reads "", which would otherwise stay SERVING.
     health.set_not_serving::<SigningServiceServer<S>>().await;
+    health
+        .set_service_status("", tonic_health::ServingStatus::NotServing)
+        .await;
     tracing::info!(
         delay_ms = options.shutdown_delay.as_millis() as u64,
         "shutdown: health NOT_SERVING, still serving while load balancers converge"
@@ -117,5 +135,24 @@ pub async fn serve<S: SigningService>(
             tracing::warn!("shutdown: drain timed out; dropping the remaining calls");
             Ok(Drain::TimedOut)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Reproduces the gap: the derived Debug printed the service token.
+    #[test]
+    fn debug_never_prints_the_service_token() {
+        let options = ServeOptions {
+            service_token: "s3cret-token".to_owned(),
+            hardening: Hardening::DEFAULT,
+            shutdown_delay: Duration::from_secs(1),
+            drain_timeout: Duration::from_secs(1),
+        };
+        let printed = format!("{options:?}");
+        assert!(!printed.contains("s3cret-token"), "{printed}");
+        assert!(printed.contains("<redacted>"));
     }
 }

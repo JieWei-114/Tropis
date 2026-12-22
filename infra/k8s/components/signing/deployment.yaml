@@ -78,8 +78,10 @@ spec:
           # shutdown begins. Liveness: the process only (its ops port
           # answers), so it never restarts a pod that is draining.
           readinessProbe:
+            # Names the service: its status is the one the drain flips first.
             grpc:
               port: 50052
+              service: tropis.signing.v1.SigningService
             periodSeconds: 5
             failureThreshold: 2
           livenessProbe:

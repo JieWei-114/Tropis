@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Pushes an image CI built and scanned (already loaded into the local Docker
 # engine) to GHCR, unchanged: it is only retagged, so the pushed image is
-# the scanned one. Tags: `sha-<commit>` always (immutable by convention:
-# nothing else writes it) and the version on a release tag. Writes the
-# registry digest to the step outputs `name` and `digest`, which the
-# attestation steps sign and deploy-prod.yml deploys.
+# the scanned one. Tags: `sha-<commit>` always, and the version on a release
+# tag. `sha-<commit>` is not unique to one run: a push to main and a release
+# tag on the same commit both write it, so deploy-prod.yml deploys by the
+# version tag, which only the release tag's run writes. Writes the registry
+# digest to the step outputs `name` and `digest`, which the attestation steps
+# sign and deploy-prod.yml deploys.
 #
 #   push-scanned-image.sh <local image> <image name, e.g. backend-public>
 set -euo pipefail
@@ -21,8 +23,12 @@ fi
 
 # The digest the registry serves for the tag (manifest or index), the value
 # a `name@sha256:...` reference resolves.
-digest=$(docker buildx imagetools inspect "$name:sha-$GITHUB_SHA" --format '{{json .Manifest}}' | jq -r .digest)
-[[ "$digest" == sha256:* ]] || { echo "no digest for $name:sha-$GITHUB_SHA" >&2; exit 1; }
+# On a release tag, the version tag: sha-<commit> may already have been
+# moved by another run of the same commit.
+tag="sha-$GITHUB_SHA"
+[[ "$GITHUB_REF" == refs/tags/v* ]] && tag="$GITHUB_REF_NAME"
+digest=$(docker buildx imagetools inspect "$name:$tag" --format '{{json .Manifest}}' | jq -r .digest)
+[[ "$digest" == sha256:* ]] || { echo "no digest for $name:$tag" >&2; exit 1; }
 
 echo "Pushed $name@$digest"
 {
