@@ -17,8 +17,8 @@
     "@types/node": "^24.0.0",
     "bullmq": "^5.76.6",
     "dotenv": "^16.4.7",
-    "mongoose": "^9.9.5",
-    "socket.io-client": "^4.8.3",
+    "mongoose": "^9.13.6",
+    "socket.io-client": "^4.8.4",
     "tsx": "^4.23.12",
     "typescript": "^5.7.3"
   },

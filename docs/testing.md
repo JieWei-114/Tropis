@@ -68,6 +68,8 @@ const mongo = await new MongoDBContainer('mongo:7').start();
 process.env.MONGODB_URI = mongo.getConnectionString();
 ```
 
+`test:int` runs Jest with `NODE_OPTIONS=--experimental-vm-modules`. The MongoDB driver (7.8 and later) loads its `os` adapter with a dynamic `import()`, which Jest's sandbox refuses without that flag; the driver then sends a handshake without its `driver` metadata, the server rejects it, and every suite that connects to MongoDB hangs until its timeout. Production is unaffected: it runs in plain Node.
+
 Suites:
 
 - `auth`, `outbox`, `repository` and `membership-graph` (`*.integration.spec.ts`): queries, indexes, transactions with the outbox and the graph projection, which unit tests cannot cover honestly.
