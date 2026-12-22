@@ -11,6 +11,7 @@ import {
   type HealthStatus,
   type OAuthProvider,
   type OnboardingWorkflows,
+  type RequestOptions,
   type RestClient,
   type UserRolesOptions,
   type UserRolesPage,
@@ -22,6 +23,7 @@ import {
   setToken,
 } from './auth/token';
 import { createRefresher } from './auth/refresh';
+import { NetworkError } from './errors/index';
 import { beginPkce, takePkceVerifier } from './auth/pkce';
 import type { SecureTokenStore } from './auth/session-store';
 import { DEFAULT_NATIVE_OAUTH_REDIRECT } from '@tropis/shared';
@@ -82,6 +84,9 @@ export interface ReplaceUserPayload {
   /** The caller's current password; required to change their own password or email. */
   currentPassword?: string;
 }
+/** The fields a PATCH can write; each is an update_mask path. */
+const PATCHABLE = ['name', 'email', 'password', 'age', 'status'] as const;
+
 export interface PatchUserPayload {
   name?: string;
   email?: string;
@@ -224,6 +229,13 @@ export interface ApiOptions {
    * in the server's NATIVE_OAUTH_REDIRECTS. Defaults to tropis://auth/callback.
    */
   nativeOAuthRedirect?: string;
+  /**
+   * Native mode on a mobile OS: where the OAuth PKCE verifier waits while the
+   * user signs in in the system browser, since the OS may kill the app in the
+   * meantime and sessionStorage dies with it. A secure store, under its own
+   * key (not the refresh token's). Omit it in a browser and on desktop.
+   */
+  pkceStore?: SecureTokenStore;
 }
 
 export interface Api {
@@ -237,8 +249,10 @@ export interface Api {
   login: (email: string, password: string) => Promise<void>;
   /**
    * Restores the session on app start from the refresh cookie (native: the
-   * secure store); resolves to whether a session exists. Also removes tokens
-   * older SDK versions left in localStorage.
+   * secure store); resolves to whether a session exists. Rejects with a
+   * NetworkError when the server cannot be reached, since that says nothing
+   * about the session: the caller should retry, not sign the user out. Also
+   * removes tokens older SDK versions left in localStorage.
    */
   restoreSession: () => Promise<boolean>;
   /**
@@ -258,19 +272,33 @@ export interface Api {
 
   // Users
   /** First page of users. */
-  fetchUsers: (pageSize?: number) => Promise<User[]>;
-  listUsers: (options?: ListUsersOptions) => Promise<UserPage>;
-  fetchUser: (id: string) => Promise<User>;
-  fetchMe: () => Promise<User>;
+  fetchUsers: (pageSize?: number, request?: RequestOptions) => Promise<User[]>;
+  listUsers: (
+    options?: ListUsersOptions,
+    request?: RequestOptions,
+  ) => Promise<UserPage>;
+  fetchUser: (id: string, request?: RequestOptions) => Promise<User>;
+  fetchMe: (request?: RequestOptions) => Promise<User>;
   createUser: (body: CreateUserPayload) => Promise<User>;
   replaceUser: (id: string, body: ReplaceUserPayload) => Promise<User>;
   patchUser: (id: string, body: PatchUserPayload) => Promise<User>;
   deleteUser: (id: string) => Promise<void>;
-  searchUsers: (query: string, size?: number) => Promise<User[]>;
-  findSimilarUsers: (userId: string, limit?: number) => Promise<User[]>;
+  searchUsers: (
+    query: string,
+    size?: number,
+    request?: RequestOptions,
+  ) => Promise<User[]>;
+  findSimilarUsers: (
+    userId: string,
+    limit?: number,
+    request?: RequestOptions,
+  ) => Promise<User[]>;
   uploadAvatar: (userId: string, file: File) => Promise<string>;
   /** One page of user roles in the tenant (admin only). */
-  getUserRoles: (options?: UserRolesOptions) => Promise<UserRolesPage>;
+  getUserRoles: (
+    options?: UserRolesOptions,
+    request?: RequestOptions,
+  ) => Promise<UserRolesPage>;
   /** Replaces a user's roles (admin only). */
   setUserRoles: (
     id: string,
@@ -278,10 +306,12 @@ export interface Api {
   ) => Promise<{ id: string; roles: string[] }>;
 
   // Workflows
-  listOnboardingWorkflows: () => Promise<OnboardingWorkflows>;
+  listOnboardingWorkflows: (
+    request?: RequestOptions,
+  ) => Promise<OnboardingWorkflows>;
 
   // Health
-  getHealth: () => Promise<HealthStatus>;
+  getHealth: (request?: RequestOptions) => Promise<HealthStatus>;
 
   // Analytics
   /**
@@ -296,12 +326,18 @@ export interface Api {
     metadata?: Record<string, unknown>,
     idempotencyKey?: string,
   ) => Promise<AnalyticsEvent>;
-  fetchStats: () => Promise<AnalyticsStats>;
-  fetchRecent: () => Promise<AnalyticsEvent[]>;
-  fetchMinutelyStats: (minutes?: number) => Promise<MinutelyStat[]>;
+  fetchStats: (request?: RequestOptions) => Promise<AnalyticsStats>;
+  fetchRecent: (request?: RequestOptions) => Promise<AnalyticsEvent[]>;
+  fetchMinutelyStats: (
+    minutes?: number,
+    request?: RequestOptions,
+  ) => Promise<MinutelyStat[]>;
 
   // Tracking (user behavior) — read side; ingest goes through createTracker()
-  fetchTrackingInsights: (days?: number) => Promise<TrackingInsights>;
+  fetchTrackingInsights: (
+    days?: number,
+    request?: RequestOptions,
+  ) => Promise<TrackingInsights>;
 }
 
 /** Tabs of one app tell each other about a logout. */
@@ -363,11 +399,14 @@ export function createApi(options: ApiOptions): Api {
     setToken(accessToken);
   };
 
-  const listUsers = async ({
-    pageSize = 0,
-    pageToken = '',
-  }: ListUsersOptions = {}): Promise<UserPage> => {
-    const res = await clients.users.findAll({ pageSize, pageToken });
+  const listUsers = async (
+    { pageSize = 0, pageToken = '' }: ListUsersOptions = {},
+    request: RequestOptions = {},
+  ): Promise<UserPage> => {
+    const res = await clients.users.findAll(
+      { pageSize, pageToken },
+      { signal: request.signal },
+    );
     return {
       users: res.users.map(toUser),
       nextPageToken: res.nextPageToken,
@@ -375,8 +414,13 @@ export function createApi(options: ApiOptions): Api {
     };
   };
 
-  const fetchRecent = async (): Promise<AnalyticsEvent[]> => {
-    const res = await clients.analytics.getRecent({});
+  const fetchRecent = async (
+    request: RequestOptions = {},
+  ): Promise<AnalyticsEvent[]> => {
+    const res = await clients.analytics.getRecent(
+      {},
+      { signal: request.signal },
+    );
     return res.events.map(toEvent);
   };
 
@@ -399,13 +443,19 @@ export function createApi(options: ApiOptions): Api {
     async restoreSession() {
       clearLegacyTokens();
       if (getToken()) return true;
-      return (await refresh()) !== null;
+      const result = await refresh.outcome();
+      if (result.status === 'unreachable') {
+        throw new NetworkError(
+          'Cannot reach the server to restore the session',
+        );
+      }
+      return result.status === 'refreshed';
     },
 
     async startOAuthSignIn(provider) {
       return rest.oauthStartUrl(
         provider,
-        await beginPkce(),
+        await beginPkce(options.pkceStore),
         nativeSession
           ? (options.nativeOAuthRedirect ?? DEFAULT_NATIVE_OAUTH_REDIRECT)
           : undefined,
@@ -413,7 +463,7 @@ export function createApi(options: ApiOptions): Api {
     },
 
     async completeOAuthSignIn(code) {
-      const verifier = takePkceVerifier();
+      const verifier = await takePkceVerifier(options.pkceStore);
       if (!verifier) {
         throw new Error(
           'This sign-in was not started in this browser tab; start it again',
@@ -440,18 +490,20 @@ export function createApi(options: ApiOptions): Api {
       channel?.postMessage('logout');
     },
 
-    async fetchUsers(pageSize = 20) {
-      return (await listUsers({ pageSize })).users;
+    async fetchUsers(pageSize = 20, request) {
+      return (await listUsers({ pageSize }, request)).users;
     },
 
     listUsers,
 
-    async fetchUser(id) {
-      return toUser(await clients.users.findById({ id }));
+    async fetchUser(id, request) {
+      return toUser(
+        await clients.users.findById({ id }, { signal: request?.signal }),
+      );
     },
 
-    async fetchMe() {
-      return toUser(await clients.users.getMe({}));
+    async fetchMe(request) {
+      return toUser(await clients.users.getMe({}, { signal: request?.signal }));
     },
 
     async createUser(body) {
@@ -480,6 +532,9 @@ export function createApi(options: ApiOptions): Api {
     },
 
     async patchUser(id, body) {
+      // The mask names exactly the fields the caller gave, so a 0 (age) is
+      // written instead of read as "not set".
+      const paths = PATCHABLE.filter((field) => body[field] !== undefined);
       return toUser(
         await clients.users.update({
           id,
@@ -489,6 +544,7 @@ export function createApi(options: ApiOptions): Api {
           age: body.age ?? 0,
           status: body.status ?? '',
           currentPassword: body.currentPassword ?? '',
+          updateMask: { paths },
         }),
       );
     },
@@ -497,21 +553,27 @@ export function createApi(options: ApiOptions): Api {
       await clients.users.delete({ id });
     },
 
-    async searchUsers(query, size = 10) {
-      const res = await clients.users.search({ query, pageSize: size });
+    async searchUsers(query, size = 10, request) {
+      const res = await clients.users.search(
+        { query, pageSize: size },
+        { signal: request?.signal },
+      );
       return res.users.map(toUser);
     },
 
-    async findSimilarUsers(userId, limit = 5) {
-      const res = await clients.users.findSimilar({ userId, pageSize: limit });
+    async findSimilarUsers(userId, limit = 5, request) {
+      const res = await clients.users.findSimilar(
+        { userId, pageSize: limit },
+        { signal: request?.signal },
+      );
       return res.users.map(toUser);
     },
 
     uploadAvatar: (userId, file) => rest.uploadAvatar(userId, file),
-    getUserRoles: (options) => rest.getUserRoles(options),
+    getUserRoles: (options, request) => rest.getUserRoles(options, request),
     setUserRoles: (id, roles) => rest.setUserRoles(id, roles),
-    listOnboardingWorkflows: () => rest.listOnboardingWorkflows(),
-    getHealth: () => rest.getHealth(),
+    listOnboardingWorkflows: (request) => rest.listOnboardingWorkflows(request),
+    getHealth: (request) => rest.getHealth(request),
 
     async fireEvent(eventType, userId, metadata, idempotencyKey) {
       const res = await clients.analytics.createEvent({
@@ -523,8 +585,11 @@ export function createApi(options: ApiOptions): Api {
       return toEvent(res);
     },
 
-    async fetchStats() {
-      const res = await clients.analytics.getStats({});
+    async fetchStats(request) {
+      const res = await clients.analytics.getStats(
+        {},
+        { signal: request?.signal },
+      );
       return {
         totalEvents: res.totalEvents,
         byType: res.byType.map((s) => ({
@@ -539,8 +604,11 @@ export function createApi(options: ApiOptions): Api {
 
     fetchRecent,
 
-    async fetchMinutelyStats(minutes = 60) {
-      const res = await clients.analytics.getMinutelyStats({ minutes });
+    async fetchMinutelyStats(minutes = 60, request) {
+      const res = await clients.analytics.getMinutelyStats(
+        { minutes },
+        { signal: request?.signal },
+      );
       return res.stats.map((s) => ({
         windowMs: epochMs(s.windowStartTime, s.windowMs),
         eventType: s.eventType,
@@ -548,8 +616,11 @@ export function createApi(options: ApiOptions): Api {
       }));
     },
 
-    async fetchTrackingInsights(days = 7) {
-      const res = await clients.tracking.getInsights({ days });
+    async fetchTrackingInsights(days = 7, request) {
+      const res = await clients.tracking.getInsights(
+        { days },
+        { signal: request?.signal },
+      );
       return {
         topPages: res.topPages.map((p) => ({ page: p.page, count: p.count })),
         eventsByName: res.eventsByName.map((e) => ({

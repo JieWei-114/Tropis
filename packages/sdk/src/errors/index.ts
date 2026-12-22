@@ -114,6 +114,24 @@ export async function readApiError(res: Response): Promise<ApiRequestError> {
 
 const NETWORK_MESSAGE = 'Network error — check your connection';
 
+/**
+ * The request never got an answer: no connection, DNS, CORS, or the client's
+ * own timeout. fetch reports those as a TypeError whose message differs per
+ * engine (Chrome "Failed to fetch", Firefox "NetworkError…", Safari and
+ * WKWebView "Load failed"), so the SDK wraps them where it calls fetch and
+ * callers test the type instead of the wording.
+ */
+export class NetworkError extends Error {
+  override readonly name = 'NetworkError';
+  constructor(
+    message: string,
+    /** What fetch threw. */
+    readonly cause?: unknown,
+  ) {
+    super(message);
+  }
+}
+
 function definitionOf(code: string): ErrorDefinition | undefined {
   return isErrorCode(code) ? ERROR_CATALOG[code] : undefined;
 }
@@ -220,8 +238,12 @@ export function parseApiError(err: unknown): ApiError {
   if (isProblemBody(err)) return fromProblem(err, undefined);
 
   if (err instanceof Error) {
+    // The type is the answer for anything the SDK fetched; the wording is
+    // the fallback for a fetch made elsewhere.
     const isNetwork =
+      err instanceof NetworkError ||
       err.message.includes('Failed to fetch') ||
+      err.message.includes('Load failed') ||
       err.message.includes('NetworkError') ||
       err.message.includes('net::') ||
       err.message.includes('timed out');

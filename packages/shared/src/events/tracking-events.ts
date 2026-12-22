@@ -60,7 +60,7 @@ export const TRACKING_EVENTS = {
 
   /**
    * Fired after a successful registration in LoginForm, before auto-login.
-   * Props: `{ email: string }`.
+   * No props: the email would put personal data into the behaviour store.
    */
   USER_REGISTER: {
     name: 'user.register',
@@ -98,5 +98,15 @@ export const TRACKING_EVENTS = {
   PERF_WEB_VITALS: {
     name: 'perf.web_vitals',
     description: 'A Core Web Vitals metric (LCP/INP/CLS/FCP/TTFB) settled.',
+  },
+  /**
+   * An error boundary caught a render error. Carries where it happened, never
+   * the error message, which can hold user data.
+   * Props: `{ boundary: string; route: string; errorName: string;
+   *          chunkLoad: boolean }`.
+   */
+  UI_ERROR: {
+    name: 'ui.error',
+    description: 'An error boundary caught a render error.',
   },
 } as const satisfies Record<string, TrackingEventDef>;

@@ -22,8 +22,23 @@ import { clearToken, setToken } from './token';
 import type { SecureTokenStore } from './session-store';
 import { resolveTraceparent, type TraceparentProvider } from '../trace/index';
 
-/** Resolves to the new access token, or null when the session is gone. */
+/** Resolves to the new access token, or null when there is none to use. */
 export type Refresher = () => Promise<string | null>;
+
+/**
+ * Why a refresh ended as it did. `unreachable` (no answer, a timeout or a
+ * 5xx) says nothing about the session, which may well still be valid; only
+ * `ended` means the server refused it.
+ */
+export type RefreshOutcome =
+  | { status: 'refreshed'; token: string }
+  | { status: 'ended' }
+  | { status: 'unreachable' };
+
+/** The single-flight refresher, which can also say why it has no token. */
+export interface SessionRefresher extends Refresher {
+  outcome(): Promise<RefreshOutcome>;
+}
 
 export interface RefresherOptions {
   fetchImpl?: typeof fetch;
@@ -70,14 +85,14 @@ function withLock<T>(run: () => Promise<T>): Promise<T> {
 export function createRefresher(
   restBaseUrl: string,
   options: RefresherOptions = {},
-): Refresher {
+): SessionRefresher {
   const {
     fetchImpl,
     traceparent,
     timeoutMs = REFRESH_TIMEOUT_MS,
     store,
   } = options;
-  let inFlight: Promise<string | null> | null = null;
+  let inFlight: Promise<RefreshOutcome> | null = null;
   const base = `${restBaseUrl.replace(/\/$/, '')}/api/auth`;
 
   const post = async (url: string, init: RequestInit) => {
@@ -96,13 +111,13 @@ export function createRefresher(
     }
   };
 
-  const endSession = async (): Promise<null> => {
+  const endSession = async (): Promise<RefreshOutcome> => {
     if (store) await quietly(() => store.clear());
     clearToken();
-    return null;
+    return { status: 'ended' };
   };
 
-  const run = async (): Promise<string | null> => {
+  const run = async (): Promise<RefreshOutcome> => {
     let res: Response | undefined;
     const trace = { [HEADERS.TRACEPARENT]: resolveTraceparent(traceparent) };
     if (store) {
@@ -124,7 +139,7 @@ export function createRefresher(
       });
     }
     // Network error or timeout: the session may still be valid; keep it.
-    if (!res) return null;
+    if (!res) return { status: 'unreachable' };
     if (
       res.status === 204 ||
       res.status === 401 ||
@@ -133,7 +148,7 @@ export function createRefresher(
     ) {
       return endSession();
     }
-    if (!res.ok) return null;
+    if (!res.ok) return { status: 'unreachable' };
     const data = (await res.json().catch(() => ({}))) as {
       accessToken?: string;
       refreshToken?: string;
@@ -152,13 +167,18 @@ export function createRefresher(
       }
     }
     setToken(data.accessToken);
-    return data.accessToken;
+    return { status: 'refreshed', token: data.accessToken };
   };
 
-  return () => {
+  const outcome = (): Promise<RefreshOutcome> => {
     inFlight ??= withLock(run).finally(() => {
       inFlight = null;
     });
     return inFlight;
   };
+  const refresh = async (): Promise<string | null> => {
+    const result = await outcome();
+    return result.status === 'refreshed' ? result.token : null;
+  };
+  return Object.assign(refresh, { outcome });
 }

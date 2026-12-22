@@ -18,10 +18,40 @@ import {
 } from '../auth/refresh';
 import {
   isProblemBody,
+  NetworkError,
   readApiError,
   type ProblemDetails,
 } from '../errors/index';
 import { resolveTraceparent, type TraceparentProvider } from '../trace/index';
+
+/** Per-call options of a read. */
+export interface RequestOptions {
+  /**
+   * Cancels the request, e.g. TanStack Query's signal when the component
+   * unmounts or a newer search replaces it. A cancelled call rejects with the
+   * AbortError, never with a NetworkError, so it is not retried.
+   */
+  signal?: AbortSignal;
+}
+
+/**
+ * A signal that aborts when any of `signals` does. `AbortSignal.any` where
+ * the runtime has it; older WebViews (iOS before 17.4) get the same by hand.
+ */
+function anySignal(signals: AbortSignal[]): AbortSignal {
+  if (typeof AbortSignal.any === 'function') return AbortSignal.any(signals);
+  const controller = new AbortController();
+  for (const signal of signals) {
+    if (signal.aborted) {
+      controller.abort(signal.reason);
+      break;
+    }
+    signal.addEventListener('abort', () => controller.abort(signal.reason), {
+      once: true,
+    });
+  }
+  return controller.signal;
+}
 
 export interface RestOptions {
   /** REST API origin, e.g. http://localhost:3100 (the SDK appends /api). */
@@ -148,16 +178,21 @@ export interface RestClient {
   /** POST /api/users/:id/avatar — multipart upload, returns the avatar URL. */
   uploadAvatar(userId: string, file: File): Promise<string>;
   /** GET /api/users/roles — one page of user roles in the tenant (admin). */
-  getUserRoles(options?: UserRolesOptions): Promise<UserRolesPage>;
+  getUserRoles(
+    options?: UserRolesOptions,
+    request?: RequestOptions,
+  ): Promise<UserRolesPage>;
   /** PATCH /api/users/:id/roles — replaces a user's roles (admin). */
   setUserRoles(
     id: string,
     roles: string[],
   ): Promise<{ id: string; roles: string[] }>;
   /** GET /api/workflows/onboarding — onboarding workflow summary. */
-  listOnboardingWorkflows(): Promise<OnboardingWorkflows>;
+  listOnboardingWorkflows(
+    request?: RequestOptions,
+  ): Promise<OnboardingWorkflows>;
   /** GET /api/health — every capability with its status and adapter. */
-  getHealth(): Promise<HealthStatus>;
+  getHealth(request?: RequestOptions): Promise<HealthStatus>;
 }
 
 interface ProbeEntry {
@@ -224,11 +259,25 @@ export function createRestClient(options: RestOptions): RestClient {
   ): Promise<Response> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const caller = init.signal ?? undefined;
+    const signal = caller
+      ? anySignal([caller, controller.signal])
+      : controller.signal;
     try {
-      return await fetch(input, { ...init, signal: controller.signal });
+      return await fetch(input, { ...init, signal });
     } catch (err) {
+      // The caller cancelled: not a failure of the request, so it keeps its
+      // own error and is neither reported nor retried as a network one.
+      if (caller?.aborted) throw err;
       if ((err as Error).name === 'AbortError') {
-        throw new Error(`Request timed out after ${timeoutMs}ms: ${input}`);
+        throw new NetworkError(
+          `Request timed out after ${timeoutMs}ms: ${input}`,
+          err,
+        );
+      }
+      // fetch rejects with a TypeError only when no response arrived.
+      if (err instanceof TypeError) {
+        throw new NetworkError(`Network request failed: ${input}`, err);
       }
       throw err;
     } finally {
@@ -330,13 +379,18 @@ export function createRestClient(options: RestOptions): RestClient {
       return (await json<{ url: string }>(res)).url;
     },
 
-    async getUserRoles({ pageSize, pageToken }: UserRolesOptions = {}) {
+    async getUserRoles(
+      { pageSize, pageToken }: UserRolesOptions = {},
+      request: RequestOptions = {},
+    ) {
       const query = new URLSearchParams();
       if (pageSize !== undefined) query.set('pageSize', String(pageSize));
       if (pageToken) query.set('pageToken', pageToken);
       const qs = query.toString();
       return json<UserRolesPage>(
-        await authedFetch(`${apiBase}/users/roles${qs ? `?${qs}` : ''}`),
+        await authedFetch(`${apiBase}/users/roles${qs ? `?${qs}` : ''}`, {
+          signal: request.signal,
+        }),
       );
     },
 
@@ -350,15 +404,18 @@ export function createRestClient(options: RestOptions): RestClient {
       );
     },
 
-    async listOnboardingWorkflows() {
+    async listOnboardingWorkflows(request: RequestOptions = {}) {
       return json<OnboardingWorkflows>(
-        await authedFetch(`${apiBase}/workflows/onboarding`),
+        await authedFetch(`${apiBase}/workflows/onboarding`, {
+          signal: request.signal,
+        }),
       );
     },
 
-    async getHealth() {
+    async getHealth(request: RequestOptions = {}) {
       const res = await timedFetch(`${apiBase}/health`, {
         headers: traceHeaders(),
+        signal: request.signal,
       });
       // A 503 still describes every capability; only an unreadable body is
       // an error.

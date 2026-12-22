@@ -37,6 +37,7 @@ export {
   createRestClient,
   type RestClient,
   type RestOptions,
+  type RequestOptions,
   type AccessTokenResponse,
   type OAuthProvider,
   type OnboardingWorkflow,
@@ -63,6 +64,7 @@ export {
   readApiError,
   isProblemBody,
   ApiRequestError,
+  NetworkError,
   ERROR_DOMAIN,
   type ApiError,
   type FieldError,
@@ -84,6 +86,8 @@ export {
   createRefresher,
   type Refresher,
   type RefresherOptions,
+  type RefreshOutcome,
+  type SessionRefresher,
 } from './auth/refresh';
 export type { SecureTokenStore } from './auth/session-store';
 export {

@@ -58,6 +58,12 @@ export interface Tracker {
   /** Attach a userId — subsequent events carry both anonymousId and userId. */
   identify(userId: string): void;
   /**
+   * Sign-out: sends what the previous user produced, then drops the userId
+   * and starts a new anonymousId, so the next person on this browser is not
+   * tied to the previous one.
+   */
+  reset(): void;
+  /**
    * Record an A/B experiment exposure — emits the registered
    * 'experiment.exposed' tracking event with { experiment, variant }
    * (see docs/tracking-plan.md → Experiments).
@@ -72,6 +78,8 @@ export interface Tracker {
 const ANON_ID_KEY = 'trk_anon_id';
 const SESSION_KEY = 'trk_session';
 const SESSION_TTL_MS = 30 * 60 * 1000; // 30-min sliding window
+/** Base pause before the one retry of a failed batch. */
+const RETRY_DELAY_MS = 2000;
 
 // ── Helpers (all defensive: storage may be unavailable) ──────────────────────
 
@@ -93,12 +101,20 @@ function getAnonymousId(): string {
   try {
     const existing = window.localStorage.getItem(ANON_ID_KEY);
     if (existing) return existing;
-    const id = uuid();
-    window.localStorage.setItem(ANON_ID_KEY, id);
-    return id;
   } catch {
-    return uuid();
+    /* storage blocked: a per-page id still works */
   }
+  return newAnonymousId();
+}
+
+function newAnonymousId(): string {
+  const id = uuid();
+  try {
+    window.localStorage.setItem(ANON_ID_KEY, id);
+  } catch {
+    /* storage blocked: the id lives for this page only */
+  }
+  return id;
 }
 
 /** Session id in sessionStorage with a 30-minute sliding expiry. */
@@ -128,6 +144,7 @@ const NOOP_TRACKER: Tracker = {
   track: () => undefined,
   page: () => undefined,
   identify: () => undefined,
+  reset: () => undefined,
   exposeExperiment: () => undefined,
   flush: () => undefined,
   destroy: () => undefined,
@@ -150,7 +167,7 @@ export function createTracker(options: TrackerOptions): Tracker {
     ? `${options.endpoint}${options.endpoint.includes('?') ? '&' : '?'}tenant=${encodeURIComponent(tenantId)}`
     : options.endpoint;
 
-  const anonymousId = getAnonymousId();
+  let anonymousId = getAnonymousId();
   let userId: string | undefined;
   let buffer: TrackedEvent[] = [];
   let destroyed = false;
@@ -164,9 +181,28 @@ export function createTracker(options: TrackerOptions): Tracker {
       : '',
   });
 
-  /** Send a batch. `beacon: true` on page hide (sendBeacon survives unload). */
-  const send = (events: TrackedEvent[], beacon: boolean): void => {
+  /**
+   * Send a batch. `beacon: true` on page hide (sendBeacon survives unload).
+   *
+   * A batch that got no answer, a 429 or a 5xx is sent once more after a
+   * short, jittered pause. Sending it twice is safe: every event carries its
+   * eventId, the consumer skips one it already wrote and the OLAP table
+   * collapses rows with the same event_id. A 4xx other than 429 is the batch
+   * itself being refused, so it is not retried.
+   */
+  const send = (
+    events: TrackedEvent[],
+    beacon: boolean,
+    retried = false,
+  ): void => {
     if (events.length === 0) return;
+    const retryOnce = () => {
+      if (retried || destroyed) return;
+      setTimeout(
+        () => send(events, false, true),
+        RETRY_DELAY_MS + Math.random() * RETRY_DELAY_MS,
+      );
+    };
     const body = JSON.stringify({ events });
     try {
       if (beacon && typeof navigator !== 'undefined' && navigator.sendBeacon) {
@@ -187,7 +223,11 @@ export function createTracker(options: TrackerOptions): Tracker {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body,
-      }).catch(() => undefined);
+      })
+        .then((res) => {
+          if (res.status === 429 || res.status >= 500) retryOnce();
+        })
+        .catch(retryOnce);
     } catch {
       /* fire-and-forget — never throw */
     }
@@ -238,6 +278,11 @@ export function createTracker(options: TrackerOptions): Tracker {
     },
     identify(id) {
       userId = id;
+    },
+    reset() {
+      flushBuffer();
+      userId = undefined;
+      anonymousId = newAnonymousId();
     },
     exposeExperiment(experiment, variant) {
       enqueue(TRACKING_EVENTS.EXPERIMENT_EXPOSED.name, { experiment, variant });

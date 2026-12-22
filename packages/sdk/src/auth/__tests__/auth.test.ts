@@ -191,8 +191,8 @@ describe('PKCE', () => {
     const challenge = await beginPkce();
     const verifier = sessionStorage.getItem(OAUTH_VERIFIER_KEY)!;
     await expect(codeChallenge(verifier)).resolves.toBe(challenge);
-    expect(takePkceVerifier()).toBe(verifier);
-    expect(takePkceVerifier()).toBeNull();
+    expect(await takePkceVerifier()).toBe(verifier);
+    expect(await takePkceVerifier()).toBeNull();
   });
 });
 

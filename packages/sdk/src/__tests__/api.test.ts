@@ -160,3 +160,28 @@ describe('api analytics', () => {
     expect(req.idempotencyKey).toBe('order-42');
   });
 });
+
+describe('api patchUser', () => {
+  // Reproduces the gap: without a mask a 0 was read as "not set", so a
+  // patch could never set age to 0.
+  it('masks exactly the fields given, so a zero is written', async () => {
+    const fetchMock = vi.fn(async () =>
+      proto(
+        toBinary(
+          UserResponseSchema,
+          create(UserResponseSchema, { id: 'u1', name: 'A', email: 'a@b.co' }),
+        ),
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await api().patchUser('u1', { age: 0 });
+
+    const calls = fetchMock.mock.calls as unknown as Array<
+      [string, RequestInit]
+    >;
+    const req = fromBinary(UpdateUserRequestSchema, await bodyOf(calls[0]![1]));
+    expect(req.updateMask?.paths).toEqual(['age']);
+    expect(req.age).toBe(0);
+  });
+});
