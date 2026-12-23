@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router';
-import { ErrorBoundary } from '../ErrorBoundary';
+import { ErrorBoundary } from '../../features/errors';
 import { RouteErrorBoundary } from '../RouteErrorBoundary';
 
 const track = vi.hoisted(() => vi.fn());

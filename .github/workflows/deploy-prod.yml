@@ -73,7 +73,7 @@ jobs:
       # Every image the release tag's CI run pushed as <version>, resolved to
       # the digest the registry serves, checked against the provenance CI
       # signed, and pinned in the overlay (.github/scripts/pin-images.sh).
-      # The version tag, not sha-<commit>: a push to main and the release tag
+      # The version tag, not sha-<commit>: a push to master and the release tag
       # on the same commit both write sha-<commit>, and the deploy must take
       # the build of the run it follows.
       - name: Pin verified image digests and SERVICE_VERSION in the overlay
@@ -97,11 +97,11 @@ jobs:
       #   run: |
       #     git config user.name  "github-actions[bot]"
       #     git config user.email "github-actions[bot]@users.noreply.github.com"
-      #     git fetch origin main
-      #     git checkout main
+      #     git fetch origin master
+      #     git checkout master
       #     git add infra/k8s/overlays/prod/kustomization.yaml
       #     git commit -m "chore(deploy): pin images to $VERSION [skip ci]"
-      #     git push origin main
+      #     git push origin master
 
       # ── Fallback: direct kubectl deploy (non-GitOps path) ──────────────
       # The policy goes first and is serving before any backend pod that may

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ErrorBoundary } from '../app/ErrorBoundary';
+import { ErrorBoundary } from '../features/errors';
 import { Seo } from '../features/seo';
 import { errorMessage } from '../lib/error';
 import { connectWs } from '../lib/websocket';

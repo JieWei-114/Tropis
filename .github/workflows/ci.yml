@@ -2,12 +2,12 @@ name: CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [master, develop]
     # A release tag runs the full pipeline too: deploy-prod.yml deploys a tag
     # only after this workflow succeeded on it, using the images it scanned.
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
   pull_request:
-    branches: [main, develop]
+    branches: [master, develop]
 
 permissions:
   contents: read
@@ -354,7 +354,7 @@ jobs:
   # ── Docker images — build, scan, publish ──────────────────────────
   # Builds one backend image per role and scans each with Trivy (fails on
   # CRITICAL vulnerabilities that have a fix) and generates its SBOM. On a
-  # push to main or a release tag, the image that was scanned is pushed to
+  # push to master or a release tag, the image that was scanned is pushed to
   # GHCR as `sha-<commit>` (plus the version tag on a release) and gets a
   # build-provenance and an SBOM attestation. deploy-prod.yml deploys those
   # images by digest after this workflow succeeds on the tag, so the image
@@ -383,7 +383,7 @@ jobs:
       id-token: write # sign the attestations (Sigstore)
       attestations: write
     env:
-      PUBLISH: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
+      PUBLISH: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v')) }}
       LOCAL_IMAGE: ci-backend-${{ matrix.role }}:${{ github.sha }}
       IMAGE: backend-${{ matrix.role }}
     strategy:
@@ -473,7 +473,7 @@ jobs:
       id-token: write # sign the attestations (Sigstore)
       attestations: write
     env:
-      PUBLISH: ${{ matrix.deployed && github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
+      PUBLISH: ${{ matrix.deployed && github.event_name == 'push' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v')) }}
       LOCAL_IMAGE: ci-${{ matrix.image }}:${{ github.sha }}
     strategy:
       fail-fast: false
@@ -825,7 +825,11 @@ jobs:
     needs: [backend, frontend, shared] # only run if all unit tests and builds pass
     env:
       COMPOSE: docker compose -f infra/docker/docker-compose.yml --profile relational --profile search --profile olap --profile objects --profile workflow --profile secrets --profile kv-scale
+      # Above the defaults, as in the Makefile: the suite signs in, registers and
+      # reloads (each page load refreshes the session) from one address.
+      E2E_RATE_LIMIT: 1000
       E2E_RATE_LIMIT_AUTH: 200
+      E2E_SIGNUP_RATE_LIMIT: 1000
       TENANT_ID: dev
 
     steps:
@@ -875,7 +879,10 @@ jobs:
 
       - name: Start backend (all role, background)
         run: |
-          RATE_LIMIT_AUTH=$E2E_RATE_LIMIT_AUTH nohup pnpm --filter @tropis/backend start > backend-e2e.log 2>&1 &
+          export RATE_LIMIT_DEFAULT=$E2E_RATE_LIMIT RATE_LIMIT_REFRESH=$E2E_RATE_LIMIT
+          export RATE_LIMIT_AUTH=$E2E_RATE_LIMIT_AUTH
+          export SIGNUP_RATE_LIMIT_IP=$E2E_SIGNUP_RATE_LIMIT SIGNUP_RATE_LIMIT_TENANT=$E2E_SIGNUP_RATE_LIMIT
+          nohup pnpm --filter @tropis/backend start > backend-e2e.log 2>&1 &
           echo "backend started"
 
       - name: Wait for backend readiness
@@ -1071,10 +1078,10 @@ jobs:
           git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/heads/${BASE_REF}"
           $BUF breaking --against ".git#branch=${BASE_REF}"
 
-      # A push straight to main or develop (no pull request, so the check
+      # A push straight to master or develop (no pull request, so the check
       # above never ran) is checked against the commit the branch pointed at
       # before the push. A new branch (no previous commit) and a release tag
-      # (its commit was already checked on main) have nothing to compare.
+      # (its commit was already checked on master) have nothing to compare.
       - name: Breaking change check (push)
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/') && github.event.before != '0000000000000000000000000000000000000000'
         env:

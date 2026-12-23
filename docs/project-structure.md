@@ -910,11 +910,11 @@ Feature-first — the frontend mirror of the backend's module anatomy.
 ```
 main.tsx           # entrypoint — the only file allowed to import app/
 app/               # App shell: App.tsx (router, QueryClientProvider, sidebar nav +
-│                  #   mobile top bar), ErrorBoundary, PageTracker, ThemeProvider
+│                  #   mobile top bar), RouteErrorBoundary, PageTracker, ThemeProvider
 │                  #   (light default / dark / system), native-shell hooks
 │                  #   (useNativeBackButton, useKeyboardAwareInputs)
 features/          # one folder per domain feature: analytics, auth, behavior,
-├── <feature>/     #   seo, stack, users, workflows
+├── <feature>/     #   errors (ErrorBoundary), seo, stack, users, workflows
 │   ├── components/  # feature-private components
 │   ├── hooks/       # feature-specific hooks
 │   ├── __tests__/   # feature specs

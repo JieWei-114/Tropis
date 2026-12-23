@@ -1,7 +1,7 @@
 # Release automation — release-please
 #
 # The flow:
-#   1. Conventional commits land on main (squash-merged PRs whose titles are
+#   1. Conventional commits land on master (squash-merged PRs whose titles are
 #      valid conventional commits — checked by reviewers; the commit-msg hook
 #      only warns).
 #   2. release-please maintains a "release PR" that accumulates those commits:
@@ -28,7 +28,7 @@ name: Release Please
 on:
   push:
     branches:
-      - main
+      - master
 
 permissions:
   contents: write # create tags, releases, and the release branch

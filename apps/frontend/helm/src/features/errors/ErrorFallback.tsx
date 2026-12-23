@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { isChunkLoadError } from '../lib/errorReporting';
+import { isChunkLoadError } from '../../lib/errorReporting';
 
 /** What an ErrorBoundary shows in place of the tree that threw. */
 export function ErrorFallback({

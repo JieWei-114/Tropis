@@ -153,10 +153,10 @@ and `PROD_CONSOLE_URL`.
 ### Tags and registry
 
 CI builds every image, scans it with Trivy and generates its SBOM; on a push
-to `main` or a release tag it pushes that same image (retagged, not rebuilt)
+to `master` or a release tag it pushes that same image (retagged, not rebuilt)
 to GHCR as `ghcr.io/<owner>/<repo>/{backend-<role>,helm,harbor,opa}`,
 tagged `sha-<commit>` and, on a release tag, also with the version (`v1.2.3`).
-`sha-<commit>` is not unique to one run (a push to `main` and a release tag on
+`sha-<commit>` is not unique to one run (a push to `master` and a release tag on
 the same commit both write it), so the deploy resolves the version tag, which
 only the release tag's run writes.
 Each pushed digest carries two signed attestations stored in the registry and
@@ -430,7 +430,7 @@ Both overlays name every image with the tag `set-by-deploy`, which no
 registry has: an overlay applied before its images are pinned fails to pull,
 with that tag in the error, instead of running whatever a moving tag points
 at. `deploy-prod.yml` pins prod. Pin staging with the same script, to a
-commit CI built on `main`, on a copy that is applied and not committed:
+commit CI built on `master`, on a copy that is applied and not committed:
 
 ```bash
 GITHUB_REPOSITORY=<owner>/<repo> .github/scripts/pin-images.sh infra/k8s/overlays/staging sha-<commit>
@@ -790,7 +790,7 @@ Argo CD watches the repo and syncs the cluster to git instead of CI running
 | File               | What                                                                                                                                                                    |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `project.yaml`     | AppProject `tropis`: this repo only, destination namespace `tropis` only, cluster-scoped kind `Namespace` allowed                                                       |
-| `app-prod.yaml`    | Application `tropis-prod`: tracks `infra/k8s/overlays/prod` on `main`, automated sync with `prune` and `selfHeal`, `CreateNamespace=true`, `revisionHistoryLimit: 10`   |
+| `app-prod.yaml`    | Application `tropis-prod`: tracks `infra/k8s/overlays/prod` on `master`, automated sync with `prune` and `selfHeal`, `CreateNamespace=true`, `revisionHistoryLimit: 10` |
 | `app-dev.yaml`     | Optional Application `tropis-dev` for a dev cluster, tracks the base (`infra/k8s`)                                                                                      |
 | `app-staging.yaml` | Fully commented Application `tropis-staging` for `infra/k8s/overlays/staging`. Uncomment it and add `tropis-staging` to the `project.yaml` destinations before applying |
 
@@ -806,7 +806,7 @@ kubectl apply -f infra/argocd/app-prod.yaml
 applies them directly, while Argo syncs what is in git, where the overlay holds
 no released image. With both active, Argo's self-heal reverts every CI deploy. To hand deploys to Argo, edit `deploy-prod.yml`:
 
-1. Uncomment the "Commit image tag bump" step, which commits the digest-pinned `infra/k8s/overlays/prod/kustomization.yaml` to `main`.
+1. Uncomment the "Commit image tag bump" step, which commits the digest-pinned `infra/k8s/overlays/prod/kustomization.yaml` to `master`.
 2. Remove the kubectl steps (Set up kubeconfig, Install kubectl, Apply prod overlay, Wait for rollout, Rollback on rollout failure).
 3. Change the job permission `contents: read` to `contents: write`.
 

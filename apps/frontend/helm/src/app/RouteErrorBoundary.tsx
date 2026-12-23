@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useLocation } from 'react-router';
-import { ErrorBoundary } from './ErrorBoundary';
+import { ErrorBoundary } from '../features/errors';
 
 /**
  * The boundary around the routes, remounted on every path change. Without

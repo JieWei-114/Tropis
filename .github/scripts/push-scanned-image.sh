@@ -2,7 +2,7 @@
 # Pushes an image CI built and scanned (already loaded into the local Docker
 # engine) to GHCR, unchanged: it is only retagged, so the pushed image is
 # the scanned one. Tags: `sha-<commit>` always, and the version on a release
-# tag. `sha-<commit>` is not unique to one run: a push to main and a release
+# tag. `sha-<commit>` is not unique to one run: a push to master and a release
 # tag on the same commit both write it, so deploy-prod.yml deploys by the
 # version tag, which only the release tag's run writes. Writes the registry
 # digest to the step outputs `name` and `digest`, which the attestation steps

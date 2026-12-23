@@ -65,7 +65,7 @@ closes them.
   - **Implemented**: the base carries no Secret; the placeholder lives in `infra/k8s/overlays/dev` (and local-kind on top of it), and the staging and prod overlays include `infra/k8s/components/external-secrets` (ESO `external-secrets.io/v1`, Vault over HTTPS with Kubernetes auth, no static token; Reloader restarts the pods when a secret rotates). Prerequisites: ESO, Reloader, the Vault role and the secrets at `secret/tropis` (staging `secret/tropis-staging`).
   - **Implemented**: with `NODE_ENV=production` the backend refuses to start on a `JWT_SECRET` or `OPA_TOKEN` committed to the repository (`apps/backend/src/config/dev-secrets.constants.ts`, kept complete by `dev-secrets.spec.ts`), unless `ALLOW_DEV_SECRETS=true`, which only the dev and local-kind overlays set.
 - [ ] **gitleaks** secret scan green in CI and run once over the full git history
-  - **Implemented**: the `ci.yml` `secrets` job runs `gitleaks/gitleaks-action` with `fetch-depth: 0` on every push/PR to `main` and `develop`.
+  - **Implemented**: the `ci.yml` `secrets` job runs `gitleaks/gitleaks-action` with `fetch-depth: 0` on every push/PR to `master` and `develop`.
 - [ ] `JWT_SECRET` is random and **≥ 32 characters** (enforced by Joi in `apps/backend/src/config/env.validation.ts` — `min(32).required()`, no default)
 - [ ] Vault: dev mode OFF in production, auto-unseal configured, root token revoked, least-privilege policies (`infra/vault/policy.hcl`) reviewed
 
@@ -115,7 +115,7 @@ closes them.
 
 - [ ] SonarCloud quality gate passing (`sonar-project.properties`); CodeQL SAST job green
   - **Implemented**: `sonar.qualitygate.wait=true` — a failing quality gate fails the CI `sonarcloud` job. The scan step is skipped when no `SONAR_TOKEN` secret is set, so it needs that secret and a linked SonarCloud project to run.
-  - **Implemented**: the `ci.yml` `codeql` job runs GitHub CodeQL with the `security-and-quality` queries on push/PR to `main` and `develop`.
+  - **Implemented**: the `ci.yml` `codeql` job runs GitHub CodeQL with the `security-and-quality` queries on push/PR to `master` and `develop`.
 - [ ] OPA policies (`infra/opa/authz.rego`) reviewed: default deny, every role→resource→action pair intentional, unit-tested with `opa test` (`infra/opa/*_test.rego`)
 - [ ] OPA reachable only from the backend, and run with `--authentication=token --authorization=basic`, the system policy `infra/opa/system_authz.rego` and a random `OPA_TOKEN` in its environment; the backend's `OPA_TOKEN` holds the same value (sent as a bearer token)
   - **Implemented**: Compose and the Kubernetes `opa` Deployment run OPA this way, and CI runs `opa check --strict` and `opa test` on every change (`policy` job); only backend pods reach it (`allow-opa-from-backend`); the system policy admits only that token, plus unauthenticated `GET /health` and `GET /metrics` (probes and the Prometheus scrape, on the diagnostic port 8282 that only the `monitoring` namespace reaches), and an OPA without `OPA_TOKEN` admits nothing else (`infra/opa/system_authz_test.rego`, policy conformance with token auth on and off).

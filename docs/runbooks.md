@@ -374,6 +374,6 @@ cache; a worker that caches something wrong keeps serving it.
 
 A tab opened before a deploy asks for code chunks that no longer exist. The
 error boundary recognises a chunk-load error and asks the user to reload
-(`app/ErrorFallback.tsx`); if users still report blank pages, keep the
+(`features/errors/ErrorFallback.tsx`); if users still report blank pages, keep the
 previous release's `/assets/` files on the server for a day after each
 deploy.

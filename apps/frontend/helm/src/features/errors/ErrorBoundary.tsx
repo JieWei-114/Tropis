@@ -1,5 +1,5 @@
 import { Component, type ReactNode, type ErrorInfo } from 'react';
-import { reportUiError } from '../lib/errorReporting';
+import { reportUiError } from '../../lib/errorReporting';
 import { ErrorFallback } from './ErrorFallback';
 
 interface Props {

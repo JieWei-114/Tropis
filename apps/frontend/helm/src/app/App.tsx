@@ -19,7 +19,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { ErrorBoundary } from './ErrorBoundary';
+import { ErrorBoundary } from '../features/errors';
 import { RouteErrorBoundary } from './RouteErrorBoundary';
 import {
   LoginForm,

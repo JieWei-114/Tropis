@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the latest release (highest `v*` tag) and the `main` branch receive security fixes.
+Only the latest release (highest `v*` tag) and the `master` branch receive security fixes.
 
 ## Reporting a vulnerability
 

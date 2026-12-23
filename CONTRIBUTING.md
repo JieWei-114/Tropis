@@ -13,7 +13,7 @@
 Every change travels the same path, from issue to production:
 
 ```
-Issue (#123) ──► branch feat/123-… ──► conventional commits ──► PR (squash) ──► main
+Issue (#123) ──► branch feat/123-… ──► conventional commits ──► PR (squash) ──► master
                                                                                   │
                               release-please accumulates commits ◄───────────────┘
                                         │
@@ -36,7 +36,7 @@ Security vulnerabilities never go in a public issue; see [SECURITY.md](SECURITY.
 
 ### Branches
 
-Branch from `main` and include the issue number: `<type>/<issue>-<short-topic>`.
+Branch from `master` and include the issue number: `<type>/<issue>-<short-topic>`.
 
 ```
 feat/123-notification-digest    # new feature or story
@@ -55,7 +55,7 @@ Write [Conventional Commits](https://www.conventionalcommits.org/):
 <body: why, not what>
 
 Refs: #123        relates to the issue
-Closes: #123      closes the issue when the commit lands on main
+Closes: #123      closes the issue when the commit lands on master
 ```
 
 - **Types** (from `@commitlint/config-conventional`): `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
@@ -69,18 +69,18 @@ Two husky hooks run on every commit:
 | `pre-commit` | `lint-staged` (config in root `package.json`) | ESLint and Prettier on staged backend, helm (the console) and harbor TypeScript; Prettier on staged JSON, Markdown, YAML and CSS. Can reformat or block. |
 | `commit-msg` | `commitlint --edit`                           | Checks the message. The hook ends in `\|\| true`, so it never rejects a commit.                                                                          |
 
-Commit messages are not linted in CI, and nothing lints PR titles. What reaches `main` is the squash title of the PR, so that title is the one that must be valid; reviewers check it (see below).
+Commit messages are not linted in CI, and nothing lints PR titles. What reaches `master` is the squash title of the PR, so that title is the one that must be valid; reviewers check it (see below).
 
 ### Pull requests
 
-1. Open the PR against `main`. The template (`.github/pull_request_template.md`) asks for the linked issue (`Closes #123`), what and why, type of change, **test evidence** (commands you ran and their output), and a checklist: conventional PR title, tests (repro test for bug fixes), docs updated, breaking-change rules, no secrets in the diff.
-2. CI must be green (see [CI checks](#ci-checks)) and the PR needs at least one approving review (set as branch protection on `main`).
+1. Open the PR against `master`. The template (`.github/pull_request_template.md`) asks for the linked issue (`Closes #123`), what and why, type of change, **test evidence** (commands you ran and their output), and a checklist: conventional PR title, tests (repro test for bug fixes), docs updated, breaking-change rules, no secrets in the diff.
+2. CI must be green (see [CI checks](#ci-checks)) and the PR needs at least one approving review (set as branch protection on `master`).
 3. One concern per PR; separate refactors from behavior changes, because a mixed diff hides behavior changes from the reviewer.
-4. **Squash-merge only** (set as branch protection on `main`). The PR title becomes the commit on `main`, so it must itself be a valid conventional commit: release-please derives the version bump and changelog from it. No workflow lints the title, so the reviewer checks it before squash-merging. One issue, one commit on `main`; the work-in-progress history stays in the PR.
+4. **Squash-merge only** (set as branch protection on `master`). The PR title becomes the commit on `master`, so it must itself be a valid conventional commit: release-please derives the version bump and changelog from it. No workflow lints the title, so the reviewer checks it before squash-merging. One issue, one commit on `master`; the work-in-progress history stays in the PR.
 
 ### Releases
 
-`.github/workflows/release-please.yml` runs on every push to `main` (`release-type: node`, one version for the whole monorepo):
+`.github/workflows/release-please.yml` runs on every push to `master` (`release-type: node`, one version for the whole monorepo):
 
 - It maintains a **release PR** that accumulates every conventional commit since the last release, bumps the root `package.json` version (`fix` → patch, `feat` → minor, `BREAKING CHANGE` → major) and updates `CHANGELOG.md`.
 - Nothing ships until a maintainer **merges the release PR**. The merge creates the tag `vX.Y.Z` and a GitHub release.
@@ -126,7 +126,7 @@ So **merging the release PR is the production deploy button** only when the `REL
 
 ## CI checks
 
-`.github/workflows/ci.yml` runs on pushes and pull requests to `main` and `develop`, and on release tags (`vX.Y.Z`), whose successful run is what `deploy-prod.yml` deploys. The workflow token is read-only (`permissions: contents: read`; `codeql` adds `security-events: write`, and the two image jobs add `packages: write`, `id-token: write` and `attestations: write` to publish and attest), a newer push to a pull request cancels its running CI (`concurrency`), and every job has a `timeout-minutes` so a hung step cannot hold a runner for hours. Every action is pinned to a commit SHA with its version in a comment, because a tag can be moved to different code; Dependabot updates the pins. pnpm comes from the root `packageManager` field (`pnpm/action-setup` takes no `version`), the Rust toolchain from `rust-toolchain.toml` (both Cargo workspaces), every cargo command runs with `--locked`, and tools fetched at run time are exact versions (`@lhci/cli`, and cargo-deny and osv-scanner checksum-verified by `.github/scripts/install-audit-tools.sh`). Jobs:
+`.github/workflows/ci.yml` runs on pushes and pull requests to `master` and `develop`, and on release tags (`vX.Y.Z`), whose successful run is what `deploy-prod.yml` deploys. The workflow token is read-only (`permissions: contents: read`; `codeql` adds `security-events: write`, and the two image jobs add `packages: write`, `id-token: write` and `attestations: write` to publish and attest), a newer push to a pull request cancels its running CI (`concurrency`), and every job has a `timeout-minutes` so a hung step cannot hold a runner for hours. Every action is pinned to a commit SHA with its version in a comment, because a tag can be moved to different code; Dependabot updates the pins. pnpm comes from the root `packageManager` field (`pnpm/action-setup` takes no `version`), the Rust toolchain from `rust-toolchain.toml` (both Cargo workspaces), every cargo command runs with `--locked`, and tools fetched at run time are exact versions (`@lhci/cli`, and cargo-deny and osv-scanner checksum-verified by `.github/scripts/install-audit-tools.sh`). Jobs:
 
 | Job              | Checks                                                                                                                                                                                                                                                                      |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -137,7 +137,7 @@ So **merging the release PR is the production deploy button** only when the `REL
 | `desktop`        | Tauri shell compile (`tauri build --no-bundle`)                                                                                                                                                                                                                             |
 | `rust`           | Root Cargo workspace (`services/rust/signing`): `cargo fmt --check`, clippy with `-D warnings`, `cargo test`                                                                                                                                                                |
 | `rust-deny`      | `cargo deny check advisories bans licenses sources` for both Cargo workspaces (root and `apps/desktop/src-tauri`), policy and commented exceptions in each `deny.toml`                                                                                                      |
-| `docker-backend` | Build one backend image per role (public, private, worker, scheduler), Trivy scan (fails on fixable CRITICAL), SPDX SBOMs; on `main` and release tags, push the scanned image as `sha-<commit>` (plus the version on a tag) with build-provenance and SBOM attestations     |
+| `docker-backend` | Build one backend image per role (public, private, worker, scheduler), Trivy scan (fails on fixable CRITICAL), SPDX SBOMs; on `master` and release tags, push the scanned image as `sha-<commit>` (plus the version on a tag) with build-provenance and SBOM attestations   |
 | `docker`         | Build the helm (with the `PROD_*` build variables), harbor, signing and OPA images, Trivy scan (fails on fixable CRITICAL), SPDX SBOMs; helm, harbor and OPA are published and attested like the backend                                                                    |
 | `licenses`       | Fails on GPL-3.0 or AGPL-3.0 dependencies                                                                                                                                                                                                                                   |
 | `shared`         | `packages/shared` build                                                                                                                                                                                                                                                     |
