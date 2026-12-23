@@ -9,7 +9,7 @@
 # uses the same bytes.
 
 # ── Build stage ──────────────────────────────────────────────────────
-FROM rust:1.97-slim-bookworm@sha256:2775a09d208ff0d7c1f50490c45b62db929e87ba1dcbc3f2132ac71a704bcdd3 AS build
+FROM rust:1.100-slim-bookworm@sha256:47145dcd375f5f2a29b245a79009b5a341c6001cf42e9bff5f5e5ab9f4abf16a AS build
 
 # tonic-prost-build shells out to protoc.
 RUN apt-get update && apt-get install -y --no-install-recommends protobuf-compiler \
