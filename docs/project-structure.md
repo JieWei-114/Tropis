@@ -893,7 +893,15 @@ packages/contracts-errors/src/     @tropis/contracts-errors (backend, SDK)
 └── error-codes.ts  ERROR_CODES
 ```
 
-Both pair with `proto/events/v1/testdata` (golden vectors) and
+And one the frontends share (D-18):
+
+```
+packages/design-tokens/src/        @tropis/design-tokens (helm, harbor)
+├── tokens.css        the palette and shadows, light and `.dark`
+└── system-dark.css   the same dark theme by system preference (harbor)
+```
+
+It holds values only; components are not shared. The contract packages pair with `proto/events/v1/testdata` (golden vectors) and
 `services/rust/contracts-events` (the Rust types). CI builds the three
 packages (`pnpm -w build:packages`) before the backend and helm checks,
 because their imports resolve from `dist/`, and runs their tests in the
@@ -915,7 +923,8 @@ app/               # App shell: App.tsx (router, QueryClientProvider, sidebar na
 │                  #   (light default / dark / system), native-shell hooks
 │                  #   (useNativeBackButton, useKeyboardAwareInputs)
 features/          # one folder per domain feature: analytics, auth, behavior,
-├── <feature>/     #   errors (ErrorBoundary), seo, stack, users, workflows
+├── <feature>/     #   errors (ErrorBoundary, QueryPanel), privacy, seo, stack,
+│                  #   users, workflows
 │   ├── components/  # feature-private components
 │   ├── hooks/       # feature-specific hooks
 │   ├── __tests__/   # feature specs
@@ -925,12 +934,13 @@ pages/             # Route-level views — THIN: compose features, no business l
 components/        # Shared *presentational* components used by 2+ features (Toasts)
 ├── ui/            # shadcn/ui primitives (badge, button, card, dialog, dropdown-menu,
 │                  #   input, label, select, table) — copied-in, owned code restyled
-│                  #   onto the design tokens in index.css (edit freely)
+│                  #   onto the design tokens (@tropis/design-tokens) (edit freely)
 state/
 ├── zustand/       # Global client state (authStore, presenceStore, toastStore)
 └── tanstack/      # Server-state cache: queryClient + query hooks — DEFAULT for API data
 lib/               # SDK wiring: api.ts, tracking.ts, realtime.ts, env.ts, error.ts,
-                   #   webVitals.ts, utils.ts (shadcn `cn`), forms.ts, i18n.ts
+                   #   webVitals.ts, utils.ts (shadcn `cn`), forms.ts, i18n.ts,
+                   #   format.ts (Intl), useUrlState.ts, native.ts (shells)
 locales/           # en/common.json (default), zh/common.json
 ```
 
@@ -949,6 +959,13 @@ thrown value (RFC 9457 problem, Connect error, network failure) into one
 | component `useState` | Local state         | Form state, UI toggles, component-local data | Lost on unmount; no sharing without prop-drilling |
 | `state/zustand/`     | Global client store | Auth session, toasts, UI globals             | Manual invalidation; no background refetch        |
 | `state/tanstack/`    | TanStack Query      | Any server data                              | Overkill for purely local UI state                |
+
+State someone would want back after a reload, with Back or from a link (a
+search, a selection) goes in the URL: `useUrlState(schema)`.
+
+A panel of server data renders through `QueryPanel` (or `QueryState` without the
+card), which owns its loading, failed, empty and not-current states. Pages wrap
+the feature's component in it, so the component only ever gets data.
 
 `queryClient.ts` defaults: `staleTime` 30 s, `gcTime` 5 min, `retry` 2,
 `refetchOnWindowFocus: true`; mutations do not retry. Never mirror server data

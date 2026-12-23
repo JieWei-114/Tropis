@@ -48,6 +48,29 @@ describe('token store', () => {
     expect(changes).toEqual([expired]);
   });
 
+  // Reproduces the gap: on a device whose clock ran ahead, a token that had
+  // just arrived counted as expired, and so did the one after it.
+  it.each([
+    ['an hour ahead', 3600],
+    ['an hour behind', -3600],
+  ])('gives a token its full lifetime on a clock %s', (_name, offset) => {
+    vi.useFakeTimers();
+    try {
+      const serverNow = Math.floor(Date.now() / 1000) - offset;
+      const payload = btoa(
+        JSON.stringify({ iat: serverNow, exp: serverNow + 900 }),
+      );
+      const token = `h.${payload}.s`;
+      setToken(token);
+      vi.advanceTimersByTime(899_000);
+      expect(getToken()).toBe(token);
+      vi.advanceTimersByTime(2_000);
+      expect(getToken()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('notifies listeners on set and clear', () => {
     const changes: Array<string | null> = [];
     const off = tokens.onTokenChange((t) => changes.push(t));
@@ -261,6 +284,9 @@ describe('api session', () => {
 
     expect(a.session.getToken()).toBeNull();
     expect(fetchMock.mock.calls[1][0]).toBe('http://api.test/api/auth/logout');
+    // A browser cancels the requests of a page being closed, except
+    // keepalive ones; a cancelled one would leave the session valid.
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({ keepalive: true });
   });
 
   it('runs an OAuth sign-in with a verifier bound to its challenge', async () => {

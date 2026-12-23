@@ -13,7 +13,8 @@ export type TokenListener = (token: string | null) => void;
 
 export interface TokenStore {
   /**
-   * The current access token, or null when there is none or it has expired.
+   * The current access token, or null when there is none or it has expired
+   * (by its lifetime since it arrived, not by the device's date).
    * An expired token stays stored: the next call answers 401, the client
    * refreshes, and only a failed refresh clears it.
    */
@@ -26,11 +27,13 @@ export interface TokenStore {
 
 export function createTokenStore(): TokenStore {
   let accessToken: string | null = null;
+  let expiresAt = 0;
   const listeners = new Set<TokenListener>();
 
   const store = (token: string | null): void => {
     if (token === accessToken) return;
     accessToken = token;
+    expiresAt = token ? expiryOf(token) : 0;
     for (const listener of listeners) {
       try {
         listener(token);
@@ -42,7 +45,7 @@ export function createTokenStore(): TokenStore {
 
   return {
     getToken: () =>
-      accessToken && !isExpired(accessToken) ? accessToken : null,
+      accessToken && Date.now() < expiresAt ? accessToken : null,
     setToken: store,
     clearToken: () => store(null),
     onTokenChange(listener) {
@@ -54,14 +57,25 @@ export function createTokenStore(): TokenStore {
   };
 }
 
-function isExpired(token: string): boolean {
+/**
+ * When a token that arrived just now expires, on this device's clock.
+ *
+ * `exp` is a date on the server's clock, and a device's clock can be hours
+ * off: compared directly, one that runs ahead sees every new token as already
+ * expired and refreshes forever. The lifetime (`exp - iat`) is a difference of
+ * two server times, so it is right whatever the device thinks the time is.
+ */
+function expiryOf(token: string): number {
   try {
     const payload = token.split('.')[1] ?? '';
     const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'));
-    const { exp } = JSON.parse(json) as { exp?: number };
-    return typeof exp === 'number' && exp * 1000 < Date.now();
+    const { exp, iat } = JSON.parse(json) as { exp?: number; iat?: number };
+    if (typeof exp !== 'number') return Infinity;
+    return typeof iat === 'number'
+      ? Date.now() + (exp - iat) * 1000
+      : exp * 1000;
   } catch {
-    return true;
+    return 0;
   }
 }
 

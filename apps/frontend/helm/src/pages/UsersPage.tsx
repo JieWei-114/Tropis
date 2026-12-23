@@ -1,8 +1,11 @@
-import { useState, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { z } from 'zod';
 import { Button } from '@/components/ui/button';
+import { QueryState, SkeletonRows } from '../features/errors';
 import { Seo } from '../features/seo';
 import { errorMessage, parseApiError } from '../lib/error';
+import { useUrlState } from '../lib/useUrlState';
 import {
   UserTable,
   UserModal,
@@ -21,14 +24,24 @@ import {
 } from '../state/tanstack/useUsersQuery';
 import type { User, CreateUserPayload, ReplaceUserPayload } from '../lib/api';
 
+/**
+ * What the table shows, in the URL: the directory, a search, or the
+ * neighbours of one user. A reload, Back and a shared link all bring it back.
+ */
+const viewSchema = z.object({
+  q: z.string().trim().max(200).catch(''),
+  similar: z.string().max(100).catch(''),
+});
+const SEARCH_DELAY_MS = 350;
+
 export function UsersPage() {
   const { t } = useTranslation();
   // ── UI state (local — not server data) ────────────────────────────
   const [modalUser, setModalUser] = useState<User | null | 'new'>(null);
   const [lastAction, setLastAction] = useState('');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [debouncedQ, setDebouncedQ] = useState('');
-  const [similarId, setSimilarId] = useState<string | null>(null);
+  const [{ q, similar: similarId }, setView] = useUrlState(viewSchema);
+  // What is being typed; it becomes `q` once the typing pauses.
+  const [typed, setTyped] = useState(q);
   const [avatarUrls, setAvatarUrls] = useState<Record<string, string>>({});
   const [avatarUser, setAvatarUser] = useState<User | null>(null);
   const [actionError, setActionError] = useState('');
@@ -39,47 +52,59 @@ export function UsersPage() {
 
   // ── Server state — TanStack Query ────────────────────────────────
   const directory = useUsers();
-  const { isLoading, error } = directory;
   const allUsers = directory.data?.pages.flatMap((p) => p.users) ?? [];
   const totalUsers = directory.data?.pages[0]?.totalSize ?? 0;
-  const { data: searchResults = [], isFetching: searching } =
-    useUserSearch(debouncedQ);
-  const { data: similarUsers = [] } = useSimilarUsers(similarId);
+  const search = useUserSearch(q);
+  const similar = useSimilarUsers(similarId || null);
 
   const createMutation = useCreateUser();
   const replaceMutation = useReplaceUser();
   const deleteMutation = useDeleteUser();
   const uploadAvatarMutation = useUploadAvatar();
 
-  // Derive displayed list: similar > search > all
-  const displayUsers: User[] = similarId
-    ? similarUsers
-    : debouncedQ
-      ? searchResults
-      : allUsers;
+  // The one list on screen, with its own loading and error: a search that
+  // failed must not read as "no users found".
+  const shown = similarId
+    ? similar
+    : q
+      ? search
+      : { ...directory, data: directory.data && allUsers };
 
   // ── Handlers ──────────────────────────────────────────────────────
 
-  const handleSearchChange = (q: string) => {
-    setSearchQuery(q);
-    setSimilarId(null);
+  const stopSearchTimer = () => {
     if (searchTimer.current) clearTimeout(searchTimer.current);
-    if (!q.trim()) {
-      setDebouncedQ('');
-      return;
-    }
-    searchTimer.current = setTimeout(() => setDebouncedQ(q), 350);
+    searchTimer.current = null;
+  };
+  useEffect(() => stopSearchTimer, []);
+
+  // `q` also changes without typing (Back, a link): the box follows it, but
+  // never while something is being typed.
+  useEffect(() => {
+    if (!searchTimer.current) setTyped(q);
+  }, [q]);
+
+  // Replaces the entry, or Back would step through every pause in typing.
+  const handleSearchChange = (text: string) => {
+    setTyped(text);
+    stopSearchTimer();
+    const search = () => {
+      searchTimer.current = null;
+      setView({ q: text.trim(), similar: '' }, { replace: true });
+    };
+    if (text.trim()) searchTimer.current = setTimeout(search, SEARCH_DELAY_MS);
+    else search();
   };
 
   const handleFindSimilar = (user: User) => {
-    setSimilarId(user.id);
-    setSearchQuery('');
-    setDebouncedQ('');
+    stopSearchTimer();
+    setTyped('');
+    setView({ similar: user.id, q: '' });
     setLastAction(t('users.actions.showingSimilarTo', { name: user.name }));
   };
 
   const handleClearSimilar = () => {
-    setSimilarId(null);
+    setView({ similar: '' });
     setLastAction('');
   };
 
@@ -144,21 +169,16 @@ export function UsersPage() {
   // Listing the directory is admin-only, so a signed-in non-admin gets a
   // PERMISSION_DENIED here. Explain what to do instead of showing the raw
   // transport message.
-  const listError = error ? parseApiError(error) : null;
-  const errorMsg =
-    actionError ||
-    (listError?.isAuth
-      ? t('users.adminRequired')
-      : error
-        ? errorMessage(error)
-        : '');
+  const forbidden =
+    directory.error !== null && parseApiError(directory.error).isAuth;
+  const errorMsg = actionError || (forbidden ? t('users.adminRequired') : '');
 
   return (
     <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-8 py-8 max-md:px-4">
       <Seo title={t('users.title')} noindex />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-heading">{t('users.title')}</h2>
+          <h1 className="text-xl font-bold text-heading">{t('users.title')}</h1>
           <p className="mt-[3px] text-xs text-muted">
             gRPC{' '}
             <span className="font-mono text-primary-soft">
@@ -186,10 +206,12 @@ export function UsersPage() {
             aria-label={t('users.searchPlaceholder')}
             className="flex-1 border-none bg-transparent text-[13px] text-foreground outline-none placeholder:text-faint"
             placeholder={t('users.searchPlaceholder')}
-            value={searchQuery}
+            value={typed}
             onChange={(e) => handleSearchChange(e.target.value)}
           />
-          {searching && <span className="text-xs text-primary-soft">…</span>}
+          {q && search.isFetching && (
+            <span className="text-xs text-primary-soft">…</span>
+          )}
         </div>
         {similarId && (
           <span className="rounded-md border border-primary/25 bg-primary/10 px-2.5 py-1 text-xs text-primary-soft">
@@ -225,41 +247,43 @@ export function UsersPage() {
         }}
       />
 
-      {isLoading ? (
-        <p className="text-[13px] text-muted">{t('common.loading')}</p>
-      ) : (
-        <UserTable
-          users={displayUsers}
-          avatarUrls={avatarUrls}
-          onboardingByUser={onboarding.byUser}
-          canManageRoles={isAdmin}
-          roleUpdating={setRoles.isPending}
-          onChangeRole={(u, role) => {
-            setRoles.mutate(
-              { id: u.id, roles: [role as Role] },
-              {
-                onSuccess: () =>
-                  setLastAction(
-                    t('users.actions.roleChanged', { name: u.name, role }),
-                  ),
-                onError: (e: Error) => setActionError(errorMessage(e)),
-              },
-            );
-          }}
-          onEdit={(u) => setModalUser(u)}
-          onDelete={(u) => {
-            void handleDelete(u);
-          }}
-          deletingId={
-            deleteMutation.isPending ? deleteMutation.variables : undefined
-          }
-          onFindSimilar={handleFindSimilar}
-          onUploadAvatar={handleAvatarClick}
-        />
+      {!forbidden && (
+        <QueryState query={shown} skeleton={<SkeletonRows rows={8} />}>
+          {(users) => (
+            <UserTable
+              users={users}
+              avatarUrls={avatarUrls}
+              onboardingByUser={onboarding.byUser}
+              canManageRoles={isAdmin}
+              roleUpdating={setRoles.isPending}
+              onChangeRole={(u, role) => {
+                setRoles.mutate(
+                  { id: u.id, roles: [role as Role] },
+                  {
+                    onSuccess: () =>
+                      setLastAction(
+                        t('users.actions.roleChanged', { name: u.name, role }),
+                      ),
+                    onError: (e: Error) => setActionError(errorMessage(e)),
+                  },
+                );
+              }}
+              onEdit={(u) => setModalUser(u)}
+              onDelete={(u) => {
+                void handleDelete(u);
+              }}
+              deletingId={
+                deleteMutation.isPending ? deleteMutation.variables : undefined
+              }
+              onFindSimilar={handleFindSimilar}
+              onUploadAvatar={handleAvatarClick}
+            />
+          )}
+        </QueryState>
       )}
 
       {/* Paging belongs to the directory, not to search or similar results. */}
-      {!isLoading && !similarId && !debouncedQ && totalUsers > 0 && (
+      {!similarId && !q && totalUsers > 0 && (
         <div className="flex items-center justify-between gap-3 text-[12px] text-muted">
           <span>
             {t('users.showingCount', {
@@ -282,9 +306,9 @@ export function UsersPage() {
         </div>
       )}
 
-      {similarId && similarUsers.length > 0 && (
+      {similarId && similar.data && similar.data.length > 0 && (
         <p className="mt-2 text-[11px] text-muted">
-          {t('users.similarFooter', { total: similarUsers.length })}
+          {t('users.similarFooter', { total: similar.data.length })}
         </p>
       )}
 

@@ -215,8 +215,13 @@ export function createRestClient(options: RestOptions): RestClient {
   }
 
   /** POST to an auth endpoint, in the cookie or the native session flow. */
-  function authPost(path: string, body?: unknown): Promise<Response> {
+  function authPost(
+    path: string,
+    body?: unknown,
+    init: RequestInit = {},
+  ): Promise<Response> {
     return timedFetch(`${apiBase}/auth/${path}`, {
+      ...init,
       method: 'POST',
       credentials: nativeSession ? 'omit' : 'include',
       headers: {
@@ -254,9 +259,12 @@ export function createRestClient(options: RestOptions): RestClient {
     async logout(refreshToken) {
       // Best effort: a network failure must still let the caller clear the
       // local session rather than trap the user signed in.
+      // `keepalive`: people sign out and close the tab. Without it the browser
+      // drops the request with the page, and the session lives on.
+      const last = { keepalive: true };
       const sent = nativeSession
-        ? authPost('native/logout', refreshToken ? { refreshToken } : {})
-        : authPost('logout');
+        ? authPost('native/logout', refreshToken ? { refreshToken } : {}, last)
+        : authPost('logout', undefined, last);
       await sent.catch(() => undefined);
     },
 

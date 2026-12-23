@@ -14,10 +14,12 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: 'border border-transparent bg-primary text-primary-foreground',
+        default:
+          'border border-transparent bg-primary-soft text-primary-foreground',
         secondary: 'border border-edge/60 bg-raised text-soft',
         outline: 'border border-edge bg-transparent text-soft',
-        destructive: 'border border-transparent bg-danger text-white',
+        destructive:
+          'border border-transparent bg-danger text-destructive-foreground',
         'destructive-outline':
           'border border-danger/60 bg-transparent text-danger',
         ghost:

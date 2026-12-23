@@ -8,17 +8,11 @@
  * A shell counts as native only when the page is served from a shell origin
  * (NATIVE_SESSION_ORIGINS): `pnpm tauri dev` and Capacitor live reload load
  * the Vite dev server, whose origin is a web origin, and keep the cookie flow.
+ *
+ * The plugins behind it are loaded on first use and only in the shell that has
+ * them: a browser, which needs none, does not download them.
  */
 
-import { Capacitor } from '@capacitor/core';
-import { App } from '@capacitor/app';
-import { Browser } from '@capacitor/browser';
-import {
-  KeychainAccess,
-  SecureStorage,
-} from '@aparajita/capacitor-secure-storage';
-import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
 import type { SecureTokenStore } from '@tropis/sdk';
 import { reportCrash, type CrashReport } from './telemetry';
 import {
@@ -27,6 +21,18 @@ import {
 } from '@tropis/shared';
 
 export type NativeShell = 'capacitor' | 'tauri';
+
+const capacitor = () => import('./native-capacitor');
+const tauri = () => import('./native-tauri');
+
+/** One of the desktop shell's commands (apps/desktop/src-tauri/src). */
+async function invoke<T>(
+  command: string,
+  args?: Record<string, unknown>,
+): Promise<T> {
+  const shell = await tauri();
+  return args ? shell.invoke<T>(command, args) : shell.invoke<T>(command);
+}
 
 const REFRESH_TOKEN_KEY = 'tropis.refresh-token';
 const PKCE_VERIFIER_KEY = 'tropis.oauth-pkce';
@@ -38,6 +44,19 @@ function isTauri(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
+/**
+ * Whether a Capacitor bridge is there: the same check @capacitor/core makes
+ * (`getPlatformId`), without loading it.
+ */
+function isCapacitor(): boolean {
+  if (typeof window === 'undefined') return false;
+  const w = window as Window & {
+    androidBridge?: unknown;
+    webkit?: { messageHandlers?: { bridge?: unknown } };
+  };
+  return Boolean(w.androidBridge ?? w.webkit?.messageHandlers?.bridge);
+}
+
 /** The native shell the console runs in, or null in a browser. */
 export function nativeShell(
   origin: string = globalThis.location?.origin ?? '',
@@ -45,7 +64,7 @@ export function nativeShell(
   if (!(NATIVE_SESSION_ORIGINS as readonly string[]).includes(origin)) {
     return null;
   }
-  if (Capacitor.isNativePlatform()) return 'capacitor';
+  if (isCapacitor()) return 'capacitor';
   if (isTauri()) return 'tauri';
   return null;
 }
@@ -60,21 +79,30 @@ export function secureTokenStore(shell: NativeShell): SecureTokenStore {
       clear: () => invoke('session_token_clear'),
     };
   }
+  return keychainEntry(REFRESH_TOKEN_KEY);
+}
+
+/** One value in the iOS Keychain / Android Keystore, on this device only. */
+function keychainEntry(key: string): SecureTokenStore {
   return {
     async get() {
-      const value = await SecureStorage.get(REFRESH_TOKEN_KEY, false, false);
+      const { SecureStorage } = await capacitor();
+      const value = await SecureStorage.get(key, false, false);
       return typeof value === 'string' && value ? value : null;
     },
-    set: (token) =>
-      SecureStorage.set(
-        REFRESH_TOKEN_KEY,
-        token,
+    async set(value) {
+      const { SecureStorage, KeychainAccess } = await capacitor();
+      await SecureStorage.set(
+        key,
+        value,
         false,
         false,
         KeychainAccess.afterFirstUnlockThisDeviceOnly,
-      ),
+      );
+    },
     async clear() {
-      await SecureStorage.remove(REFRESH_TOKEN_KEY, false);
+      const { SecureStorage } = await capacitor();
+      await SecureStorage.remove(key, false);
     },
   };
 }
@@ -87,23 +115,7 @@ export function secureTokenStore(shell: NativeShell): SecureTokenStore {
  */
 export function pkceStore(shell: NativeShell): SecureTokenStore | undefined {
   if (shell !== 'capacitor') return undefined;
-  return {
-    async get() {
-      const value = await SecureStorage.get(PKCE_VERIFIER_KEY, false, false);
-      return typeof value === 'string' && value ? value : null;
-    },
-    set: (value) =>
-      SecureStorage.set(
-        PKCE_VERIFIER_KEY,
-        value,
-        false,
-        false,
-        KeychainAccess.afterFirstUnlockThisDeviceOnly,
-      ),
-    async clear() {
-      await SecureStorage.remove(PKCE_VERIFIER_KEY, false);
-    },
-  };
+  return keychainEntry(PKCE_VERIFIER_KEY);
 }
 
 /**
@@ -133,6 +145,7 @@ export async function openInSystemBrowser(
     await invoke('open_oauth_url', { url });
     return;
   }
+  const { Browser } = await capacitor();
   await Browser.open({ url });
 }
 
@@ -177,7 +190,9 @@ export function onOAuthCallback(
       void invoke<string | null>('take_oauth_callback')
         .then(handle)
         .catch(() => undefined);
-    const unlisten = listen<string>(TAURI_CALLBACK_EVENT, take);
+    const unlisten = tauri().then(({ listen }) =>
+      listen<string>(TAURI_CALLBACK_EVENT, take),
+    );
     // A callback that arrived before this listener (the one that launched
     // the app) is waiting in the slot already.
     void unlisten.then(take).catch(() => undefined);
@@ -187,18 +202,40 @@ export function onOAuthCallback(
     };
   }
 
-  const listener = App.addListener('appUrlOpen', ({ url }) => {
-    if (callbackCode(url)) void Browser.close().catch(() => undefined);
-    handle(url);
-  });
-  void App.getLaunchUrl()
-    .then((launch) => {
-      const url = launch?.url;
-      if (!url || deliveredLaunchUrls.has(url)) return;
-      deliveredLaunchUrls.add(url);
+  const listener = capacitor().then(({ App, Browser }) => {
+    void App.getLaunchUrl()
+      .then((launch) => {
+        const url = launch?.url;
+        if (!url || deliveredLaunchUrls.has(url)) return;
+        deliveredLaunchUrls.add(url);
+        handle(url);
+      })
+      .catch(() => undefined);
+    return App.addListener('appUrlOpen', ({ url }) => {
+      if (callbackCode(url)) void Browser.close().catch(() => undefined);
       handle(url);
-    })
-    .catch(() => undefined);
+    });
+  });
+  return () => {
+    active = false;
+    void listener.then((l) => l.remove()).catch(() => undefined);
+  };
+}
+
+/**
+ * Android's back gesture: `onBack` hears it, with whether the web view has
+ * history to go back to and a way to leave the app. Returns the unsubscribe.
+ */
+export function onBackButton(
+  onBack: (back: { canGoBack: boolean; exitApp: () => void }) => void,
+): () => void {
+  if (!isCapacitor()) return () => undefined;
+  let active = true;
+  const listener = capacitor().then(({ App }) =>
+    App.addListener('backButton', ({ canGoBack }) => {
+      if (active) onBack({ canGoBack, exitApp: () => void App.exitApp() });
+    }),
+  );
   return () => {
     active = false;
     void listener.then((l) => l.remove()).catch(() => undefined);

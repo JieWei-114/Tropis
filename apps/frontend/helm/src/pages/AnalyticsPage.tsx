@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ErrorBoundary } from '../features/errors';
+import { ErrorBoundary, QueryPanel, QueryState } from '../features/errors';
 import { Seo } from '../features/seo';
-import { errorMessage } from '../lib/error';
+import type { AnalyticsEvent } from '../lib/api';
+import { useFormat } from '../lib/format';
 import { eventStream, toAnalyticsEvent } from '../lib/realtime';
+import { throttle } from '../lib/throttle';
 import { queryKeys } from '../state/tanstack/queryClient';
 import {
-  pushRecentEvent,
+  pushRecentEvents,
   useAnalyticsStats,
   useMinutelyStats,
   useRecentEvents,
@@ -27,21 +29,56 @@ import {
   FunnelChart,
 } from '../features/behavior';
 
+/** Pushed events are put on screen together this often, not one by one. */
+const FEED_BATCH_MS = 250;
+const STATS_EVERY_MS = 2_000;
+const INSIGHTS_EVERY_MS = 3_000;
+/** "Live" stays lit this long after the last batch. */
+const LIVE_MS = 8_000;
+
+/** Room for a chart, so the page does not jump when the data arrives. */
+const chartSkeleton = (
+  <div className="h-[260px] animate-pulse rounded-lg bg-raised" />
+);
+
+/**
+ * The live feed in a component of its own: it re-renders with every batch of
+ * events, and the charts around it do not have to.
+ */
+function LiveFeedPanel() {
+  const { t } = useTranslation();
+  return (
+    <QueryPanel
+      name="live-feed"
+      title={
+        <>
+          {t('analytics.liveFeed')}{' '}
+          <span className="ml-1.5 inline-block h-2 w-2 animate-blink rounded-full bg-success" />{' '}
+          {t('analytics.live')}
+        </>
+      }
+      query={useRecentEvents()}
+      isEmpty={(events) => events.length === 0}
+      empty={t('analytics.waitingForEvents')}
+    >
+      {(events) => <LiveFeed events={events} />}
+    </QueryPanel>
+  );
+}
+
 export function AnalyticsPage() {
   const { t } = useTranslation();
+  const { zone } = useFormat();
   const qc = useQueryClient();
 
-  // Analytics events (ClickHouse) — top metrics, per-type + per-minute charts, live feed.
+  // Analytics events (ClickHouse) — top metrics, per-type + per-minute charts.
   const stats = useAnalyticsStats();
   const minutely = useMinutelyStats();
-  const recent = useRecentEvents();
   // Tracking insights (7-day) — top pages, funnel, daily uniques.
   const insights = useTrackingInsights(7);
 
   const [live, setLive] = useState(false);
   const liveTimer = useRef<ReturnType<typeof setTimeout>>();
-  const lastInsightRefetch = useRef(0);
-  const lastStatsRefetch = useRef(0);
 
   // A refetch keeps the data on screen while it runs, so a push-driven
   // refresh does not flash the cards into skeletons.
@@ -56,37 +93,40 @@ export function AnalyticsPage() {
   }, [qc]);
 
   useEffect(() => {
-    // The event stream feeds both stories: an analytics event goes into the live
-    // feed and refreshes the stats, a tracking batch refreshes the behavior
-    // insights, both throttled.
+    // The event stream feeds both stories: an analytics event goes into the
+    // live feed and refreshes the stats, a tracking batch refreshes the
+    // behavior insights. All throttled, or a burst of events would cost a
+    // render and two RPCs each.
+    let arrived: AnalyticsEvent[] = [];
+    const showArrived = throttle(() => {
+      pushRecentEvents(qc, arrived);
+      arrived = [];
+    }, FEED_BATCH_MS);
+    const readStats = throttle(refreshStats, STATS_EVERY_MS);
+    const readInsights = throttle(
+      () => void qc.invalidateQueries({ queryKey: ['tracking'] }),
+      INSIGHTS_EVERY_MS,
+    );
     const unsubscribe = eventStream.subscribe(({ payload }) => {
       if (payload.case === 'analyticsEvent') {
-        pushRecentEvent(qc, toAnalyticsEvent(payload.value));
-        // Throttled like the tracking branch — a burst of events would
-        // otherwise fire two RPCs per message.
-        const now = Date.now();
-        if (now - lastStatsRefetch.current > 2000) {
-          lastStatsRefetch.current = now;
-          refreshStats();
-        }
+        arrived.push(toAnalyticsEvent(payload.value));
+        showArrived();
+        readStats();
       } else if (payload.case === 'trackingBatch') {
         setLive(true);
         clearTimeout(liveTimer.current);
-        liveTimer.current = setTimeout(() => setLive(false), 8000);
-        const now = Date.now();
-        if (now - lastInsightRefetch.current > 3000) {
-          lastInsightRefetch.current = now;
-          void qc.invalidateQueries({ queryKey: ['tracking'] });
-        }
+        liveTimer.current = setTimeout(() => setLive(false), LIVE_MS);
+        readInsights();
       }
     });
     return () => {
       clearTimeout(liveTimer.current);
+      for (const throttled of [showArrived, readStats, readInsights]) {
+        throttled.cancel();
+      }
       unsubscribe();
     };
   }, [qc, refreshStats]);
-
-  const loadError = stats.error ?? minutely.error ?? recent.error;
 
   return (
     <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-8 pt-8 pb-12 max-md:px-4">
@@ -115,62 +155,76 @@ export function AnalyticsPage() {
         </button>
       </header>
 
-      {loadError && (
-        <p
-          role="alert"
-          className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger"
-        >
-          {errorMessage(loadError)}
-        </p>
-      )}
-
       <ErrorBoundary name="stats-cards" variant="panel">
-        <StatsCards stats={stats.data ?? null} loading={stats.isPending} />
+        <QueryState
+          query={stats}
+          skeleton={<StatsCards stats={null} loading />}
+        >
+          {(data) => <StatsCards stats={data} loading={false} />}
+        </QueryState>
       </ErrorBoundary>
 
       {/* Main column + activity rail — not a single stacked ribbon. */}
       <div className="grid grid-cols-[minmax(0,1fr)_336px] gap-6 max-[1100px]:grid-cols-1">
         <div className="flex min-w-0 flex-col gap-6">
-          <ErrorBoundary name="chart.events" variant="panel">
-            <EventChart data={stats.data?.byType ?? []} />
-          </ErrorBoundary>
-          <ErrorBoundary name="chart.minutely" variant="panel">
-            <MinutelyChart data={minutely.data ?? []} />
-          </ErrorBoundary>
-          <ErrorBoundary name="chart.funnel" variant="panel">
-            <FunnelChart
-              data={insights.data}
-              isLoading={insights.isLoading}
-              error={insights.error}
-              onRetry={() => void insights.refetch()}
-            />
-          </ErrorBoundary>
+          <QueryPanel
+            name="chart.events"
+            title={t('analytics.eventsByType')}
+            query={stats}
+            skeleton={chartSkeleton}
+            isEmpty={(data) => data.byType.length === 0}
+            empty={t('analytics.eventChartEmpty')}
+          >
+            {(data) => <EventChart data={data.byType} />}
+          </QueryPanel>
+          <QueryPanel
+            name="chart.minutely"
+            title={t('analytics.eventsPerMinute', { zone })}
+            query={minutely}
+            skeleton={chartSkeleton}
+            isEmpty={(data) => data.length === 0}
+            empty={t('analytics.minutelyEmpty')}
+          >
+            {(data) => <MinutelyChart data={data} />}
+          </QueryPanel>
+          <QueryPanel
+            name="chart.funnel"
+            title={t('behavior.funnelTitle')}
+            query={insights}
+            isEmpty={(data) => data.funnel.length === 0}
+            empty={t('behavior.funnelEmpty')}
+          >
+            {(data) => <FunnelChart rows={data.funnel} />}
+          </QueryPanel>
           <div className="grid grid-cols-2 gap-6 max-[720px]:grid-cols-1">
-            <ErrorBoundary name="table.top-pages" variant="panel">
-              <TopPagesTable
-                data={insights.data}
-                isLoading={insights.isLoading}
-                error={insights.error}
-                onRetry={() => void insights.refetch()}
-              />
-            </ErrorBoundary>
-            <ErrorBoundary name="chart.events-by-name" variant="panel">
-              <EventsByNameChart
-                data={insights.data}
-                isLoading={insights.isLoading}
-                error={insights.error}
-                onRetry={() => void insights.refetch()}
-              />
-            </ErrorBoundary>
+            <QueryPanel
+              name="table.top-pages"
+              title={t('behavior.topPages')}
+              query={insights}
+              isEmpty={(data) => data.topPages.length === 0}
+              empty={t('behavior.noPageViews')}
+            >
+              {(data) => <TopPagesTable rows={data.topPages} />}
+            </QueryPanel>
+            <QueryPanel
+              name="chart.events-by-name"
+              title={t('behavior.eventsByName')}
+              query={insights}
+              isEmpty={(data) => data.eventsByName.length === 0}
+              empty={t('behavior.noEvents')}
+            >
+              {(data) => <EventsByNameChart rows={data.eventsByName} />}
+            </QueryPanel>
           </div>
-          <ErrorBoundary name="table.daily-uniques" variant="panel">
-            <DailyUniquesTable
-              data={insights.data}
-              isLoading={insights.isLoading}
-              error={insights.error}
-              onRetry={() => void insights.refetch()}
-            />
-          </ErrorBoundary>
+          <QueryPanel
+            name="table.daily-uniques"
+            title={t('behavior.dailyUniques')}
+            query={insights}
+            isEmpty={(data) => data.dailyUniques.length === 0}
+            empty={t('behavior.noData')}
+          >
+            {(data) => <DailyUniquesTable rows={data.dailyUniques} />}
+          </QueryPanel>
         </div>
 
         <aside className="flex min-w-0 flex-col gap-6 self-start max-[1100px]:flex-row max-[720px]:flex-col">
@@ -180,9 +234,7 @@ export function AnalyticsPage() {
             </ErrorBoundary>
           </div>
           <div className="min-w-0 flex-1 max-[1100px]:min-w-0">
-            <ErrorBoundary name="live-feed" variant="panel">
-              <LiveFeed events={recent.data ?? []} />
-            </ErrorBoundary>
+            <LiveFeedPanel />
           </div>
         </aside>
       </div>

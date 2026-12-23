@@ -1,7 +1,6 @@
-import { useEffect } from 'react';
-import { Capacitor } from '@capacitor/core';
-import { App } from '@capacitor/app';
+import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router';
+import { onBackButton } from '../lib/native';
 
 /**
  * Makes Android's back gesture / button navigate the SPA instead of killing
@@ -14,31 +13,28 @@ import { useLocation, useNavigate } from 'react-router';
  * At the root route there is nothing to go back to, so the app exits — which
  * is what Android users expect there.
  *
- * No-op on the web and in the desktop shell: `isNativePlatform()` is false, so
- * nothing is registered and the browser keeps its own history behaviour.
+ * No-op on the web and in the desktop shell: nothing is registered, and the
+ * browser keeps its own history behaviour.
  */
 export function useNativeBackButton(): void {
   const navigate = useNavigate();
-  const location = useLocation();
-
+  const { pathname } = useLocation();
+  // Read when the gesture comes, so moving between routes keeps the one
+  // listener: registering is asynchronous, and a gesture in the gap between
+  // two listeners would close the app.
+  const current = useRef({ navigate, pathname });
   useEffect(() => {
-    if (!Capacitor.isNativePlatform()) return;
+    current.current = { navigate, pathname };
+  }, [navigate, pathname]);
 
-    // The listener registers asynchronously, so keep the handle to remove the
-    // right one — re-running this effect must not leave a stale listener that
-    // navigates with a captured, outdated location.
-    const handle = App.addListener('backButton', ({ canGoBack }) => {
-      const atRoot =
-        location.pathname === '/' || location.pathname === '/analytics';
-      if (canGoBack && !atRoot) {
-        void navigate(-1);
-      } else {
-        void App.exitApp();
-      }
-    });
-
-    return () => {
-      void handle.then((listener) => listener.remove());
-    };
-  }, [navigate, location.pathname]);
+  useEffect(
+    () =>
+      onBackButton(({ canGoBack, exitApp }) => {
+        const { navigate, pathname } = current.current;
+        const atRoot = pathname === '/' || pathname === '/analytics';
+        if (canGoBack && !atRoot) void navigate(-1);
+        else exitApp();
+      }),
+    [],
+  );
 }

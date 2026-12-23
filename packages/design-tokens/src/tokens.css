@@ -1,0 +1,101 @@
+/*
+ * The palette of every Tropis frontend: warm beige / clay, light by default,
+ * with a warm espresso dark variant. The console (Tailwind) and the public
+ * site (plain CSS) import this file, so a colour is changed here, once.
+ *
+ * CONTRAST. Every token used for TEXT clears WCAG AA (4.5:1) against all four
+ * grounds it can land on (background, card, surface and raised), because a
+ * de-emphasised tier that only passes on the page background becomes
+ * unreadable inside a card or a chip. The ramp is
+ * heading > body > soft > muted > faint, each step visibly distinct.
+ * `--primary` is 3.62:1 on cream and is therefore a FILL and border colour
+ * only; `--primary-soft` is the accent for text, and the ground of a solid
+ * button whose label is `--input`.
+ *
+ * The status colours carry text too (error banners, up/down labels), so they
+ * are tuned as text colours. Chart series read `--cat-*` instead, so they
+ * stay free to be picked for mutual distinctness.
+ * src/__tests__/palette.test.mjs does the arithmetic for both themes.
+ *
+ * `color-scheme` tells the browser which theme its own parts (scrollbars,
+ * form controls) belong to; without it they stay light on a dark page.
+ *
+ * Dark applies with a `.dark` class on <html>. A page that has no theme
+ * switch and follows the system instead also imports system-dark.css.
+ */
+:root {
+  color-scheme: light;
+
+  /* warm beige — the primary look */
+  --background: #f2ecdf; /* cream paper */
+  --foreground: #302b22;
+  --card: #fbf8f1; /* clean warm card */
+  --surface: #ece3d3; /* recessed panel */
+  --raised: #e5dac6;
+  --input: #fffdf8;
+  --border: #ded1bb;
+  --border-soft: #eae1d1;
+  --muted: #625949; /* warm taupe text */
+  --faint: #695e49;
+  --body: #4b4335;
+  --heading: #2b2620;
+  --edge: #ccbda2;
+  --soft: #5d5443;
+  --primary: #b5654a; /* terracotta / clay */
+  --primary-soft: #914c34;
+  --success: #47673f; /* earthy green */
+  --warning: #7a5926; /* ochre */
+  --danger: #9f4138; /* brick */
+
+  /* event-category data colours (warm, mutually distinct) */
+  --cat-pageview: #bd6a4a; /* clay */
+  --cat-click: #7e8b4f; /* olive */
+  --cat-api: #c89b3c; /* ochre */
+  --cat-error: #a8443b; /* brick */
+  --cat-purchase: #4f7d6e; /* teal */
+
+  /*
+   * Elevation: soft, warm shadows, so cards read as distinct surfaces on the
+   * beige ground instead of flat outlined boxes.
+   */
+  --shadow-card:
+    0 1px 2px rgb(74 52 30 / 0.04), 0 8px 20px -12px rgb(74 52 30 / 0.14);
+  --shadow-pop:
+    0 4px 10px rgb(74 52 30 / 0.08), 0 18px 36px -14px rgb(74 52 30 / 0.22);
+}
+
+.dark {
+  color-scheme: dark;
+
+  /* warm espresso variant */
+  --background: #201c16;
+  --foreground: #efe7d7;
+  --card: #292420;
+  --surface: #1b1712;
+  --raised: #332c24;
+  --input: #1b1712;
+  --border: #3c352a;
+  --border-soft: #2a241d;
+  --muted: #a69a84;
+  --faint: #a0947d;
+  --body: #d8cdb7;
+  --heading: #f6efe1;
+  --edge: #4a4234;
+  --soft: #b3a488;
+  --primary: #cd7d5a;
+  --primary-soft: #e0a284;
+  --success: #7ea468;
+  --warning: #d6a24e;
+  --danger: #d67d70;
+
+  --cat-pageview: #cd7d5a;
+  --cat-click: #9aa864;
+  --cat-api: #d6a94e;
+  --cat-error: #d06a5c;
+  --cat-purchase: #6fa593;
+
+  --shadow-card:
+    0 1px 2px rgb(0 0 0 / 0.28), 0 10px 24px -14px rgb(0 0 0 / 0.5);
+  --shadow-pop:
+    0 6px 14px rgb(0 0 0 / 0.35), 0 22px 44px -16px rgb(0 0 0 / 0.6);
+}

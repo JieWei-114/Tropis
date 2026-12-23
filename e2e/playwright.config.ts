@@ -1,5 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
+const baseURL = process.env.E2E_BASE_URL ?? 'http://localhost:5173';
+
 /**
  * Playwright E2E suite for the full Tropis.
  *
@@ -21,7 +23,18 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   reporter: [['html', { outputFolder: 'report', open: 'never' }], ['list']],
   use: {
-    baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:5173',
+    baseURL,
+    // Someone who answered the privacy question already, so its panel does
+    // not cover what a spec clicks. privacy.spec.ts starts without it.
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: new URL(baseURL).origin,
+          localStorage: [{ name: 'trk_consent', value: 'denied' }],
+        },
+      ],
+    },
     trace: 'on-first-retry',
   },
   // Chromium-only by default so CI stays fast. Set E2E_ALL_BROWSERS=1 to also

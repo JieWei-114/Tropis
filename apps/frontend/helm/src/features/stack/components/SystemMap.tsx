@@ -17,7 +17,7 @@ type Category =
 // strings below stay as-is because they are proper nouns.
 const CATEGORIES: { key: Category; accent: string }[] = [
   { key: 'services', accent: 'text-primary-soft' },
-  { key: 'data', accent: 'text-cat-purchase' },
+  { key: 'data', accent: 'text-body' },
   { key: 'streaming', accent: 'text-warning' },
   { key: 'observability', accent: 'text-success' },
   { key: 'security', accent: 'text-danger' },

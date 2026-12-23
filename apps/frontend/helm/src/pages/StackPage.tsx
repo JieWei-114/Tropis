@@ -2,10 +2,12 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { useStackHealth, SystemMap, TechStack } from '../features/stack';
 import { useOnboardingWorkflows } from '../features/workflows';
+import { useFormat } from '../lib/format';
 import { Seo } from '../features/seo';
 
 export function StackPage() {
   const { t } = useTranslation();
+  const format = useFormat();
   const { services, forbidden, lastChecked, checking, checkHealth } =
     useStackHealth();
   const { data: onboarding } = useOnboardingWorkflows();
@@ -32,7 +34,7 @@ export function StackPage() {
           {lastChecked && (
             <span className="text-xs text-faint">
               {t('stack.lastChecked', {
-                time: lastChecked.toLocaleTimeString(),
+                time: format.time(lastChecked),
               })}
             </span>
           )}

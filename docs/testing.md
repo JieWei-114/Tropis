@@ -34,14 +34,15 @@ Record what you checked in the PR's **test evidence**, so the reviewer knows wha
 
 Where they live:
 
-| Workspace              | Runner                  | Location                                                                                                                                           |
-| ---------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/backend`         | Jest (`ts-jest`)        | `src/**/__tests__/*.spec.ts` (modules, `transport/http/guards`, `infrastructure/*`, `config`); one exception: `src/config/grpc-reflection.spec.ts` |
-| `apps/frontend/helm`   | Vitest, jsdom           | `src/**/__tests__/*.test.ts(x)` (Testing Library, setup in `src/setupTests.ts`)                                                                    |
-| `apps/frontend/harbor` | Vitest, jsdom           | `**/__tests__/*.test.ts(x)` (`vitest.config.mts`)                                                                                                  |
-| `packages/sdk`         | `tsc --noEmit` + Vitest | `src/**/__tests__/*.test.ts`                                                                                                                       |
-| `packages/shared`      | `tsc` + `node --test`   | `src/**/__tests__/*.test.mjs` (error catalog, event envelope)                                                                                      |
-| `services/rust/keys`   | `cargo test`            | `#[cfg(test)]` modules in `src/` and `tests/` (run from the repo root, the Cargo workspace)                                                        |
+| Workspace                | Runner                  | Location                                                                                                                                           |
+| ------------------------ | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/backend`           | Jest (`ts-jest`)        | `src/**/__tests__/*.spec.ts` (modules, `transport/http/guards`, `infrastructure/*`, `config`); one exception: `src/config/grpc-reflection.spec.ts` |
+| `apps/frontend/helm`     | Vitest, jsdom           | `src/**/__tests__/*.test.ts(x)` (Testing Library, setup in `src/setupTests.ts`)                                                                    |
+| `apps/frontend/harbor`   | Vitest, jsdom           | `**/__tests__/*.test.ts(x)` (`vitest.config.mts`)                                                                                                  |
+| `packages/sdk`           | `tsc --noEmit` + Vitest | `src/**/__tests__/*.test.ts`                                                                                                                       |
+| `packages/shared`        | `tsc` + `node --test`   | `src/**/__tests__/*.test.mjs` (error catalog, event envelope)                                                                                      |
+| `packages/design-tokens` | `node --test`           | `src/**/__tests__/*.test.mjs` (contrast of every text colour, both themes)                                                                         |
+| `services/rust/keys`     | `cargo test`            | `#[cfg(test)]` modules in `src/` and `tests/` (run from the repo root, the Cargo workspace)                                                        |
 
 Rules:
 

@@ -20,7 +20,7 @@ const ThemeContext = createContext<ThemeContextValue>({
   setTheme: () => {},
 });
 
-/** --background of each theme (src/index.css), for the browser chrome. */
+/** --background of each theme (@tropis/design-tokens), for the browser chrome. */
 const THEME_COLOR = { light: '#f2ecdf', dark: '#201c16' } as const;
 
 function applyTheme(theme: Theme) {

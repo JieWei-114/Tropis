@@ -10,16 +10,29 @@
  *     where delivery uses navigator.sendBeacon with a fetch(keepalive) fallback.
  *   - Fire-and-forget: tracking must NEVER throw or break the host app.
  *   - SSR/Node safe: when `window` is undefined every method is a no-op.
+ *   - Consent first (consent.ts): until the person may be tracked, no id is
+ *     made, nothing is stored and nothing is sent; an event of that time is
+ *     dropped, not kept for later. Withdrawing deletes what was stored.
  *   - Trace context: the fetch delivery carries a `traceparent`; a beacon
  *     cannot set headers, so a beacon batch starts its trace on the server.
  */
 
 import { HEADERS, TRACKING_EVENTS } from '@tropis/shared';
 import { resolveTraceparent, type TraceparentProvider } from '../trace/index';
+import type { TrackingConsent } from './consent';
+
+export {
+  createTrackingConsent,
+  type ConsentChoice,
+  type ConsentState,
+  type TrackingConsent,
+} from './consent';
 
 export interface TrackerOptions {
   /** Full ingest URL, e.g. http://localhost:3100/api/v1/track */
   endpoint: string;
+  /** Asked before anything is stored or sent. Required: no tracker without it. */
+  consent: Pick<TrackingConsent, 'get' | 'subscribe'>;
   /** Optional bearer token supplier (ingest is public; token is optional). */
   getToken?: () => string | null;
   /**
@@ -59,8 +72,8 @@ export interface Tracker {
   identify(userId: string): void;
   /**
    * Sign-out: sends what the previous user produced, then drops the userId
-   * and starts a new anonymousId, so the next person on this browser is not
-   * tied to the previous one.
+   * and the anonymousId, so the next person on this browser is not tied to
+   * the previous one.
    */
   reset(): void;
   /**
@@ -102,10 +115,6 @@ function getAnonymousId(): string {
   } catch {
     /* storage blocked: a per-page id still works */
   }
-  return newAnonymousId();
-}
-
-function newAnonymousId(): string {
   const id = uuid();
   try {
     window.localStorage.setItem(ANON_ID_KEY, id);
@@ -113,6 +122,16 @@ function newAnonymousId(): string {
     /* storage blocked: the id lives for this page only */
   }
   return id;
+}
+
+/** Removes every id this tracker keeps on the device. */
+function forgetIds(): void {
+  try {
+    window.localStorage.removeItem(ANON_ID_KEY);
+    window.sessionStorage.removeItem(SESSION_KEY);
+  } catch {
+    /* storage blocked: nothing was stored */
+  }
 }
 
 /** Session id in sessionStorage with a 30-minute sliding expiry. */
@@ -155,6 +174,7 @@ export function createTracker(options: TrackerOptions): Tracker {
   if (typeof window === 'undefined') return NOOP_TRACKER;
 
   const {
+    consent,
     getToken,
     tenantId,
     traceparent,
@@ -165,7 +185,8 @@ export function createTracker(options: TrackerOptions): Tracker {
     ? `${options.endpoint}${options.endpoint.includes('?') ? '&' : '?'}tenant=${encodeURIComponent(tenantId)}`
     : options.endpoint;
 
-  let anonymousId = getAnonymousId();
+  /** Made with the first event, never before consent. */
+  let anonymousId: string | undefined;
   let userId: string | undefined;
   let buffer: TrackedEvent[] = [];
   let destroyed = false;
@@ -197,7 +218,9 @@ export function createTracker(options: TrackerOptions): Tracker {
     const retryOnce = () => {
       if (retried || destroyed) return;
       setTimeout(
-        () => send(events, false, true),
+        () => {
+          if (consent.get().allowed) send(events, false, true);
+        },
         RETRY_DELAY_MS + Math.random() * RETRY_DELAY_MS,
       );
     };
@@ -238,8 +261,9 @@ export function createTracker(options: TrackerOptions): Tracker {
   };
 
   const enqueue = (eventName: string, props: Record<string, unknown>): void => {
-    if (destroyed) return;
+    if (destroyed || !consent.get().allowed) return;
     try {
+      anonymousId ??= getAnonymousId();
       buffer.push({
         eventId: uuid(),
         eventName,
@@ -255,6 +279,16 @@ export function createTracker(options: TrackerOptions): Tracker {
       /* never throw */
     }
   };
+
+  // Withdrawn, or never given: an id an earlier version stored goes as well.
+  const onConsent = () => {
+    if (consent.get().allowed) return;
+    buffer = [];
+    anonymousId = undefined;
+    forgetIds();
+  };
+  onConsent();
+  const offConsent = consent.subscribe(onConsent);
 
   // ── Flush triggers ──────────────────────────────────────────────────────
   const timer = window.setInterval(() => flushBuffer(), flushIntervalMs);
@@ -280,7 +314,8 @@ export function createTracker(options: TrackerOptions): Tracker {
     reset() {
       flushBuffer();
       userId = undefined;
-      anonymousId = newAnonymousId();
+      anonymousId = undefined;
+      forgetIds();
     },
     exposeExperiment(experiment, variant) {
       enqueue(TRACKING_EVENTS.EXPERIMENT_EXPOSED.name, { experiment, variant });
@@ -291,6 +326,7 @@ export function createTracker(options: TrackerOptions): Tracker {
     destroy() {
       flushBuffer(true);
       destroyed = true;
+      offConsent();
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onPageHide);

@@ -5,7 +5,7 @@
  * On queries rather than hand-written fetches, so these calls get what every
  * other read gets: the retry rule, cancellation, deduplication, and an error
  * state the page can show. A realtime push updates the cache directly
- * (`pushRecentEvent`) or marks it stale; it never replaces the API as the
+ * (`pushRecentEvents`) or marks it stale; it never replaces the API as the
  * source of truth.
  */
 
@@ -45,14 +45,22 @@ export function useRecentEvents() {
 }
 
 /**
- * Puts a pushed event at the top of the live feed. The push carries the
- * event itself, so its eventId is the one the recent query returns: a
- * redelivered push, or one the next fetch already has, is not shown twice.
+ * Puts pushed events, oldest first, at the top of the live feed. A push
+ * carries the event itself, so its eventId is the one the recent query
+ * returns: a redelivered push, or one the next fetch already has, is not
+ * shown twice.
  */
-export function pushRecentEvent(qc: QueryClient, event: AnalyticsEvent): void {
+export function pushRecentEvents(
+  qc: QueryClient,
+  events: AnalyticsEvent[],
+): void {
   qc.setQueryData<AnalyticsEvent[]>(queryKeys.analytics.recent(), (prev) => {
     const list = prev ?? [];
-    if (list.some((e) => e.eventId === event.eventId)) return list;
-    return [event, ...list].slice(0, MAX_FEED);
+    const seen = new Set(list.map((e) => e.eventId));
+    const fresh = events.filter(
+      (e) => !seen.has(e.eventId) && seen.add(e.eventId),
+    );
+    if (fresh.length === 0) return list;
+    return [...fresh.reverse(), ...list].slice(0, MAX_FEED);
   });
 }

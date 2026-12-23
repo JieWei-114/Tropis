@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const m = vi.hoisted(() => ({
-  isNativePlatform: vi.fn(() => false),
   secure: {
     get: vi.fn(),
     set: vi.fn(),
@@ -10,18 +9,19 @@ const m = vi.hoisted(() => ({
   invoke: vi.fn(),
   listen: vi.fn(),
   appListeners: [] as Array<(e: { url: string }) => void>,
+  onBack: null as ((e: { canGoBack: boolean }) => void) | null,
+  exitApp: vi.fn(),
   getLaunchUrl: vi.fn(),
   browserOpen: vi.fn(),
   browserClose: vi.fn(),
 }));
 
-vi.mock('@capacitor/core', () => ({
-  Capacitor: { isNativePlatform: m.isNativePlatform },
-}));
 vi.mock('@capacitor/app', () => ({
   App: {
-    addListener: vi.fn((_name: string, fn: (e: { url: string }) => void) => {
-      m.appListeners.push(fn);
+    exitApp: m.exitApp,
+    addListener: vi.fn((name: string, fn: (e: unknown) => void) => {
+      if (name === 'backButton') m.onBack = fn;
+      else m.appListeners.push(fn);
       return Promise.resolve({ remove: vi.fn() });
     }),
     getLaunchUrl: m.getLaunchUrl,
@@ -40,6 +40,7 @@ vi.mock('@tauri-apps/api/event', () => ({ listen: m.listen }));
 import {
   callbackCode,
   nativeShell,
+  onBackButton,
   onOAuthCallback,
   openInSystemBrowser,
   pkceStore,
@@ -51,12 +52,14 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 beforeEach(() => {
   vi.clearAllMocks();
   m.appListeners.length = 0;
-  m.isNativePlatform.mockReturnValue(false);
   m.browserClose.mockResolvedValue(undefined);
 });
 
+const shellGlobals = window as unknown as Record<string, unknown>;
 afterEach(() => {
-  delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
+  delete shellGlobals.__TAURI_INTERNALS__;
+  delete shellGlobals.androidBridge;
+  delete shellGlobals.webkit;
 });
 
 describe('nativeShell', () => {
@@ -66,13 +69,15 @@ describe('nativeShell', () => {
   });
 
   it('detects Capacitor and Tauri from a shell origin only', () => {
-    m.isNativePlatform.mockReturnValue(true);
+    shellGlobals.webkit = { messageHandlers: { bridge: {} } };
     expect(nativeShell('capacitor://localhost')).toBe('capacitor');
+    delete shellGlobals.webkit;
+    shellGlobals.androidBridge = {};
     expect(nativeShell('https://localhost')).toBe('capacitor');
     expect(nativeShell('http://localhost:5173')).toBeNull();
 
-    m.isNativePlatform.mockReturnValue(false);
-    (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+    delete shellGlobals.androidBridge;
+    shellGlobals.__TAURI_INTERNALS__ = {};
     expect(nativeShell('tauri://localhost')).toBe('tauri');
     expect(nativeShell('http://tauri.localhost')).toBe('tauri');
     expect(nativeShell('http://localhost:5173')).toBeNull();
@@ -249,5 +254,25 @@ describe('OAuth in a native shell', () => {
     await flush();
     expect(first).toEqual(['once']);
     expect(later).toEqual([]);
+  });
+});
+
+describe('onBackButton', () => {
+  it('hears the gesture in the mobile shell only, until it is dropped', async () => {
+    const heard = vi.fn();
+    onBackButton(heard);
+    await flush();
+    expect(m.onBack).toBeNull();
+
+    shellGlobals.androidBridge = {};
+    const off = onBackButton(heard);
+    await flush();
+    m.onBack?.({ canGoBack: true });
+    expect(heard).toHaveBeenCalledWith(
+      expect.objectContaining({ canGoBack: true }),
+    );
+    off();
+    m.onBack?.({ canGoBack: true });
+    expect(heard).toHaveBeenCalledTimes(1);
   });
 });

@@ -3,33 +3,29 @@ import { useTranslation } from 'react-i18next';
 import { ANALYTICS_EVENT_TYPES, TRACKING_EVENTS } from '@tropis/shared';
 import { fireEvent, type EventType } from '../../../lib/api';
 import { tracker } from '../../../lib/tracking';
-import { eventColor } from '../eventColors';
+import { errorMessage } from '../../../lib/error';
+import { EventBadge } from './EventBadge';
 
-const EVENT_TYPES: { type: EventType; labelKey: string; color: string }[] = [
+const EVENT_TYPES: { type: EventType; labelKey: string }[] = [
   {
     type: ANALYTICS_EVENT_TYPES.PAGE_VIEW,
     labelKey: 'analytics.events.pageView',
-    color: eventColor(ANALYTICS_EVENT_TYPES.PAGE_VIEW),
   },
   {
     type: ANALYTICS_EVENT_TYPES.BUTTON_CLICK,
     labelKey: 'analytics.events.buttonClick',
-    color: eventColor(ANALYTICS_EVENT_TYPES.BUTTON_CLICK),
   },
   {
     type: ANALYTICS_EVENT_TYPES.API_CALL,
     labelKey: 'analytics.events.apiCall',
-    color: eventColor(ANALYTICS_EVENT_TYPES.API_CALL),
   },
   {
     type: ANALYTICS_EVENT_TYPES.ERROR,
     labelKey: 'analytics.events.error',
-    color: eventColor(ANALYTICS_EVENT_TYPES.ERROR),
   },
   {
     type: ANALYTICS_EVENT_TYPES.PURCHASE,
     labelKey: 'analytics.events.purchase',
-    color: eventColor(ANALYTICS_EVENT_TYPES.PURCHASE),
   },
 ];
 
@@ -42,9 +38,11 @@ export function FireEventPanel({ onEventFired }: Props) {
   const [userId, setUserId] = useState('user_demo');
   const [firing, setFiring] = useState<EventType | null>(null);
   const [lastSent, setLastSent] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
 
   const handleFire = async (type: EventType) => {
     setFiring(type);
+    setFailure(null);
     tracker.track(TRACKING_EVENTS.BUTTON_CLICK.name, {
       label: 'Fire Event',
       eventType: type,
@@ -53,8 +51,9 @@ export function FireEventPanel({ onEventFired }: Props) {
       await fireEvent(type, userId, { source: 'dashboard', ts: Date.now() });
       setLastSent(type);
       onEventFired();
-    } catch {
-      setLastSent(`failed: ${type}`);
+    } catch (err) {
+      setLastSent(null);
+      setFailure(errorMessage(err));
     } finally {
       setFiring(null);
     }
@@ -62,9 +61,9 @@ export function FireEventPanel({ onEventFired }: Props) {
 
   return (
     <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5 max-md:p-3.5">
-      <h3 className="text-sm font-semibold text-body">
+      <h2 className="text-sm font-semibold text-body">
         {t('analytics.fireEvents')}
-      </h3>
+      </h2>
 
       <div className="flex flex-col gap-1.5">
         <label className="text-xs text-muted" htmlFor="fire-event-user-id">
@@ -80,21 +79,31 @@ export function FireEventPanel({ onEventFired }: Props) {
       </div>
 
       <div className="flex flex-col gap-2">
-        {EVENT_TYPES.map(({ type, labelKey, color }) => (
+        {EVENT_TYPES.map(({ type, labelKey }) => (
           <button
             key={type}
-            className="cursor-pointer rounded-lg border bg-transparent px-3.5 py-2.5 text-left text-[13px] font-medium transition-opacity enabled:hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
-            style={{ borderColor: color, color }}
+            className="cursor-pointer rounded-lg border border-edge bg-transparent px-3.5 py-2.5 text-left transition-colors enabled:hover:bg-surface disabled:cursor-not-allowed disabled:opacity-40"
             disabled={firing !== null}
             onClick={() => {
               void handleFire(type);
             }}
           >
-            {firing === type ? t('analytics.sending') : t(labelKey)}
+            <EventBadge
+              type={type}
+              label={firing === type ? t('analytics.sending') : t(labelKey)}
+            />
           </button>
         ))}
       </div>
 
+      {failure && (
+        <p
+          role="alert"
+          className="rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger"
+        >
+          {t('analytics.sendFailed')} {failure}
+        </p>
+      )}
       {lastSent && (
         <p className="fire-status rounded-md border border-success/25 bg-success/10 px-3 py-2 text-xs text-success">
           {t('analytics.sent')} <strong>{lastSent}</strong>
