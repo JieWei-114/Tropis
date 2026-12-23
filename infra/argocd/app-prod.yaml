@@ -1,20 +1,21 @@
-# Argo CD Application — production. Watches infra/k8s/overlays/prod and keeps
-# the cluster in sync with git (prune + self-heal). CI only has to commit the
-# new image tag (kustomize edit set image) — Argo does the rollout.
+# Argo CD Application — production. Keeps the cluster in sync (prune +
+# self-heal) with infra/k8s/overlays/prod on the branch `deploy/prod`, which
+# holds one commit per release, written by deploy-prod.yml. Not `master`: a
+# merged manifest would then reach prod without a release or an approval.
+# Argo CD rolls out in the order of the sync waves (infra/k8s/base).
 # ⚠️ Replace the placeholder repo URL: https://github.com/tropis/tropis.git
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: tropis-prod
   namespace: argocd
-  finalizers:
-    - resources-finalizer.argocd.argoproj.io # cascade-delete managed resources
+  # No resources-finalizer: with it, deleting this Application deletes prod.
 spec:
   project: tropis
 
   source:
     repoURL: https://github.com/tropis/tropis.git # ← placeholder — replace
-    targetRevision: master
+    targetRevision: deploy/prod
     path: infra/k8s/overlays/prod
 
   destination:
@@ -40,6 +41,11 @@ spec:
     - group: apps
       kind: Deployment
       name: backend-worker
+      jsonPointers:
+        - /spec/replicas
+    - group: apps
+      kind: Deployment
+      name: backend-realtime
       jsonPointers:
         - /spec/replicas
     - group: apps

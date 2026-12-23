@@ -59,9 +59,9 @@ groups:
     rules:
       - alert: HighHttp5xxRate
         expr: |
-          sum by (role) (rate(tropis_http_server_requests_total{job="nestjs", status_class="5xx"}[5m]))
+          sum by (namespace, role) (rate(tropis_http_server_requests_total{job="nestjs", status_class="5xx"}[5m]))
             /
-          sum by (role) (rate(tropis_http_server_requests_total{job="nestjs"}[5m])) > 0.05
+          sum by (namespace, role) (rate(tropis_http_server_requests_total{job="nestjs"}[5m])) > 0.05
         for: 5m
         labels:
           severity: critical
@@ -73,7 +73,7 @@ groups:
       - alert: HighHttpLatencyP95
         expr: |
           histogram_quantile(0.95,
-            sum by (role, le) (rate(tropis_http_server_duration_seconds_bucket{job="nestjs"}[5m]))
+            sum by (namespace, role, le) (rate(tropis_http_server_duration_seconds_bucket{job="nestjs"}[5m]))
           ) > 1
         for: 10m
         labels:
@@ -87,9 +87,9 @@ groups:
     rules:
       - alert: HighRpcServerErrorRate
         expr: |
-          sum by (role) (rate(tropis_rpc_server_requests_total{job="nestjs", code=~"unknown|internal|unavailable|data_loss|deadline_exceeded|unimplemented"}[5m]))
+          sum by (namespace, role) (rate(tropis_rpc_server_requests_total{job="nestjs", code=~"unknown|internal|unavailable|data_loss|deadline_exceeded|unimplemented"}[5m]))
             /
-          sum by (role) (rate(tropis_rpc_server_requests_total{job="nestjs"}[5m])) > 0.05
+          sum by (namespace, role) (rate(tropis_rpc_server_requests_total{job="nestjs"}[5m])) > 0.05
         for: 5m
         labels:
           severity: critical
@@ -101,7 +101,7 @@ groups:
       - alert: HighRpcLatencyP95
         expr: |
           histogram_quantile(0.95,
-            sum by (role, le) (rate(tropis_rpc_server_duration_seconds_bucket{job="nestjs"}[5m]))
+            sum by (namespace, role, le) (rate(tropis_rpc_server_duration_seconds_bucket{job="nestjs"}[5m]))
           ) > 1
         for: 10m
         labels:
@@ -118,7 +118,7 @@ groups:
     rules:
       - alert: AuthFailureSpike
         expr: |
-          sum(rate(tropis_errors_total{job="nestjs", code=~"AUTH_INVALID_CREDENTIALS|AUTH_TOKEN_INVALID|AUTH_TOKEN_REVOKED|AUTH_LOGIN_LOCKED|AUTH_CSRF_REJECTED|OAUTH_STATE_INVALID|OAUTH_CODE_INVALID|API_KEY_UNKNOWN|API_KEY_INACTIVE|SIGNATURE_INVALID|NONCE_REUSED"}[5m])) > 1
+          sum by (namespace) (rate(tropis_errors_total{job="nestjs", code=~"AUTH_INVALID_CREDENTIALS|AUTH_TOKEN_INVALID|AUTH_TOKEN_REVOKED|AUTH_LOGIN_LOCKED|AUTH_CSRF_REJECTED|OAUTH_STATE_INVALID|OAUTH_CODE_INVALID|API_KEY_UNKNOWN|API_KEY_INACTIVE|SIGNATURE_INVALID|NONCE_REUSED"}[5m])) > 1
         for: 10m
         labels:
           severity: warning
@@ -129,9 +129,9 @@ groups:
 
       - alert: RateLimitingHigh
         expr: |
-          sum by (role) (rate(tropis_errors_total{job="nestjs", code="RATE_LIMITED"}[5m]))
+          sum by (namespace, role) (rate(tropis_errors_total{job="nestjs", code="RATE_LIMITED"}[5m]))
             /
-          clamp_min(sum by (role) (rate({__name__=~"tropis_http_server_requests_total|tropis_rpc_server_requests_total", job="nestjs"}[5m])), 1e-9) > 0.05
+          clamp_min(sum by (namespace, role) (rate({__name__=~"tropis_http_server_requests_total|tropis_rpc_server_requests_total", job="nestjs"}[5m])), 1e-9) > 0.05
         for: 10m
         labels:
           severity: warning
@@ -143,7 +143,7 @@ groups:
   - name: jobs
     rules:
       - alert: JobsDeadLettered
-        expr: sum by (queue) (increase(tropis_jobs_dead_lettered_total{job="nestjs"}[10m])) > 0
+        expr: sum by (namespace, queue) (increase(tropis_jobs_dead_lettered_total{job="nestjs"}[10m])) > 0
         for: 1m
         labels:
           severity: warning
@@ -158,8 +158,8 @@ groups:
       # port refused, which the alert of whoever made it covers.
       - alert: CapabilityUnavailable
         expr: |
-          sum by (capability, adapter) (rate(tropis_capability_calls_total{job="nestjs",outcome="unavailable"}[5m]))
-            / sum by (capability, adapter) (rate(tropis_capability_calls_total{job="nestjs"}[5m])) > 0.05
+          sum by (namespace, capability, adapter) (rate(tropis_capability_calls_total{job="nestjs",outcome="unavailable"}[5m]))
+            / sum by (namespace, capability, adapter) (rate(tropis_capability_calls_total{job="nestjs"}[5m])) > 0.05
         for: 5m
         labels:
           severity: warning
@@ -203,7 +203,7 @@ groups:
       - alert: OutboxRelayStalled
         # The `or absent(...)` keeps it firing when no relay reports at all
         # (every worker gone): then max() has no series to compare.
-        expr: (time() - max(tropis_outbox_relay_last_poll_timestamp_seconds{job="nestjs"}) > 60) or absent(tropis_outbox_relay_last_poll_timestamp_seconds{job="nestjs"})
+        expr: (time() - max by (namespace) (tropis_outbox_relay_last_poll_timestamp_seconds{job="nestjs"}) > 60) or absent(tropis_outbox_relay_last_poll_timestamp_seconds{job="nestjs"})
         for: 2m
         labels:
           severity: critical
@@ -215,7 +215,7 @@ groups:
   - name: messaging
     rules:
       - alert: ConsumerDeadLettering
-        expr: sum by (system, destination, subscription) (increase(tropis_messaging_dead_lettered_total{job="nestjs"}[10m])) > 0
+        expr: sum by (namespace, system, destination, subscription) (increase(tropis_messaging_dead_lettered_total{job="nestjs"}[10m])) > 0
         for: 1m
         labels:
           severity: warning
@@ -225,7 +225,7 @@ groups:
           description: '{{ $value }} message(s) failed every redelivery in the last 10 minutes and went to {{ $labels.destination }}-DLQ ({{ $labels.system }}). Covers Kafka too, whose DLQ the broker metrics do not show. Check the handler error logs, then inspect and redrive with `make messaging-dlq`.'
 
       - alert: ConsumerFailureRateHigh
-        expr: sum by (subscription) (rate(tropis_messaging_failed_total{job="nestjs"}[5m])) / clamp_min(sum by (subscription) (rate(tropis_messaging_processed_total{job="nestjs"}[5m]) + rate(tropis_messaging_failed_total{job="nestjs"}[5m])), 1e-9) > 0.2
+        expr: sum by (namespace, subscription) (rate(tropis_messaging_failed_total{job="nestjs"}[5m])) / clamp_min(sum by (namespace, subscription) (rate(tropis_messaging_processed_total{job="nestjs"}[5m]) + rate(tropis_messaging_failed_total{job="nestjs"}[5m])), 1e-9) > 0.2
         for: 10m
         labels:
           severity: warning

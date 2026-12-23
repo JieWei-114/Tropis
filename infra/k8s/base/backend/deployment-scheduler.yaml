@@ -9,9 +9,10 @@ metadata:
   labels:
     app: backend-scheduler
     component: backend
+  annotations:
+    argocd.argoproj.io/sync-wave: '2'
 spec:
   replicas: 1
-  revisionHistoryLimit: 10
   strategy:
     type: Recreate
   selector:
@@ -22,28 +23,11 @@ spec:
       labels:
         app: backend-scheduler
         component: backend
-      annotations:
-        prometheus.io/scrape: 'true'
-        prometheus.io/port: '9464'
-        prometheus.io/path: /metrics
     spec:
       terminationGracePeriodSeconds: 30
-      automountServiceAccountToken: false
-      securityContext:
-        runAsNonRoot: true
-        runAsUser: 1001 # matches the numeric uid baked into the backend images
-        runAsGroup: 1001
-        seccompProfile:
-          type: RuntimeDefault
       containers:
         - name: backend
           image: ghcr.io/tropis/backend-scheduler:latest # docker build --target role --build-arg ROLE=scheduler
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop:
-                - ALL
           ports:
             # Ops listener: /livez, /readyz, /metrics. No Service or ingress routes it.
             - containerPort: 9464
@@ -53,28 +37,6 @@ spec:
                 name: backend-config
             - secretRef:
                 name: backend-scheduler-secret
-          # Readiness: this role's dependency probes. Liveness: the process
-          # only, so a dependency outage never restarts the pod.
-          # The ops listener opens first, so /livez answers at once and the
-          # startup probe passes early; /readyz stays 503 ("starting") until
-          # boot finishes (connection retries can take minutes), and the
-          # process exits on its own if boot passes BOOT_TIMEOUT_MS.
-          startupProbe:
-            httpGet:
-              path: /livez
-              port: ops
-            periodSeconds: 5
-            failureThreshold: 36
-          readinessProbe:
-            httpGet:
-              path: /readyz
-              port: ops
-            periodSeconds: 10
-          livenessProbe:
-            httpGet:
-              path: /livez
-              port: ops
-            periodSeconds: 20
           # No CPU limit, memory limited: see deployment-public.yaml.
           resources:
             requests:

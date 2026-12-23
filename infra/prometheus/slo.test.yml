@@ -1,0 +1,83 @@
+# promtool test rules slo.test.yml (CI, Infra job).
+rule_files:
+  - slo.yml
+evaluation_interval: 1m
+
+tests:
+  # 100 calls a second in production and in staging. Production fails 2 % of
+  # them from the fourth hour on: 20 times what 99.9 % allows.
+  - interval: 1m
+    input_series:
+      - series: 'tropis_http_server_requests_total{job="nestjs", role="public", namespace="tropis", status_class="2xx"}'
+        values: '0+5880x420'
+      - series: 'tropis_http_server_requests_total{job="nestjs", role="public", namespace="tropis", status_class="5xx"}'
+        values: '0x240 0+120x180'
+      - series: 'tropis_http_server_requests_total{job="nestjs", role="public", namespace="tropis-staging", status_class="2xx"}'
+        values: '0+6000x420'
+      # A stream that broke is not a failed call.
+      - series: 'tropis_http_server_requests_total{job="nestjs", role="realtime", namespace="tropis-staging", status_class="5xx"}'
+        values: '0+6000x420'
+    promql_expr_test:
+      - expr: slo:burn_rate:5m{slo="api-availability"}
+        eval_time: 3h
+        exp_samples:
+          - labels: 'slo:burn_rate:5m{slo="api-availability", namespace="tropis"}'
+            value: 0
+          - labels: 'slo:burn_rate:5m{slo="api-availability", namespace="tropis-staging"}'
+            value: 0
+      - expr: round(slo:burn_rate:5m{slo="api-availability", namespace="tropis"})
+        eval_time: 5h
+        exp_samples:
+          - labels: '{slo="api-availability", namespace="tropis"}'
+            value: 20
+    alert_rule_test:
+      # Ten minutes in: real, but the hour as a whole is still fine.
+      - eval_time: 4h10m
+        alertname: ErrorBudgetBurnFast
+        exp_alerts: []
+      - eval_time: 5h10m
+        alertname: ErrorBudgetBurnFast
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              slo: api-availability
+              namespace: tropis
+            exp_annotations:
+              runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#errorbudgetburnfast'
+              summary: 'api-availability burns its error budget fast (tropis)'
+              description: 'At 20 times the rate the objective allows, the budget of 30 days is gone within days. Users notice this now.'
+
+  # One call in four fails, but there are only four an hour: nobody is woken.
+  - interval: 1m
+    input_series:
+      - series: 'tropis_rpc_server_requests_total{job="nestjs", role="public", code="internal"}'
+        values: '0+1x360'
+      - series: 'tropis_rpc_server_requests_total{job="nestjs", role="public", code="ok"}'
+        values: '0+1x360'
+    alert_rule_test:
+      - eval_time: 5h
+        alertname: ErrorBudgetBurnFast
+        exp_alerts: []
+
+  # Slow calls: 5 % above half a second, five times what 99 % allows. Too
+  # slow to wake anyone, reported within the day.
+  - interval: 5m
+    input_series:
+      - series: 'tropis_rpc_server_duration_seconds_count{job="nestjs", role="public"}'
+        values: '0+300x360'
+      - series: 'tropis_rpc_server_duration_seconds_bucket{job="nestjs", role="public", le="0.5"}'
+        values: '0+285x360'
+    alert_rule_test:
+      - eval_time: 26h
+        alertname: ErrorBudgetBurnFast
+        exp_alerts: []
+      - eval_time: 26h
+        alertname: ErrorBudgetBurnSlow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              slo: api-latency
+            exp_annotations:
+              runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#errorbudgetburnslow'
+              summary: 'api-latency will miss its objective '
+              description: 'At 5 times the rate the objective allows, the budget runs out before the 30 days do. Not urgent tonight; it needs an owner this week.'

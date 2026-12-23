@@ -1,0 +1,83 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+# What every Deployment has in common, written once: the base and
+# components/keys include it, so a Deployment added to either starts locked
+# down. A Deployment states only what is its own (user id, resources, ports,
+# drain). The rendered result is checked in CI (infra/policy).
+patches:
+  # No pod calls the Kubernetes API, so none gets a token. The rest is the
+  # `restricted` Pod Security profile, plus a read-only root filesystem.
+  - target:
+      kind: Deployment
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: any
+      spec:
+        revisionHistoryLimit: 10
+        template:
+          spec:
+            automountServiceAccountToken: false
+            securityContext:
+              runAsNonRoot: true
+              seccompProfile:
+                type: RuntimeDefault
+  # By index, because a merge would need each container's name; every
+  # Deployment here has one container.
+  - target:
+      kind: Deployment
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/securityContext
+        value:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+              - ALL
+  # The backend roles: one image layout (uid 1001) and one ops listener (9464:
+  # /livez, /readyz, /metrics).
+  # Readiness asks the role's dependencies. Liveness asks the process only, so
+  # a dependency outage never restarts a pod. The ops listener opens first, so
+  # the startup probe passes early; /readyz stays 503 ("starting") until boot
+  # finishes (connection retries can take minutes), and the process exits on
+  # its own if boot passes BOOT_TIMEOUT_MS.
+  - target:
+      kind: Deployment
+      labelSelector: component=backend
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: any
+      spec:
+        template:
+          metadata:
+            annotations:
+              prometheus.io/scrape: 'true'
+              prometheus.io/port: '9464'
+              prometheus.io/path: /metrics
+          spec:
+            securityContext:
+              runAsUser: 1001
+              runAsGroup: 1001
+            containers:
+              - name: backend
+                startupProbe:
+                  httpGet:
+                    path: /livez
+                    port: ops
+                  periodSeconds: 5
+                  failureThreshold: 36
+                readinessProbe:
+                  httpGet:
+                    path: /readyz
+                    port: ops
+                  periodSeconds: 10
+                livenessProbe:
+                  httpGet:
+                    path: /livez
+                    port: ops
+                  periodSeconds: 20

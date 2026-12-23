@@ -4,6 +4,7 @@ global:
 
 rule_files:
   - alerts.yml # resolved relative to this file (/etc/prometheus in the container)
+  - slo.yml # resolved relative to this file (/etc/prometheus in the container)
 
 alerting:
   alertmanagers:

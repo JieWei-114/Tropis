@@ -16,6 +16,7 @@ global:
 
 rule_files:
   - alerts.yml
+  - slo.yml
   - alerts-k8s.yml
 
 alerting:

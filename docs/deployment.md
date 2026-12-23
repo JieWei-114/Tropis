@@ -311,11 +311,12 @@ Cleanup: `kind delete cluster --name tropis`.
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `infra/k8s/kustomization.yaml`           | Thin wrapper: `kubectl apply -k infra/k8s` builds `overlays/dev`                                                                                                                                                                                                                                                                                       |
 | `infra/k8s/base/`                        | `tropis` Namespace (Pod Security `restricted`), NetworkPolicies, backend (one Deployment per role, `backend-svc` over public, `backend-admin-svc` over admin, `backend-internal-svc` over internal, `backend-config` generated from `backend/config.env`, PDBs), helm (Deployment, `helm-svc`, PDB), harbor (Deployment, `harbor-svc`, PDB). No Secret |
+| `infra/k8s/components/pod-defaults/`     | What every Deployment shares, written once: security context, no ServiceAccount token; for the backend roles also uid, probes and scrape annotations. Included by the base and by `components/keys`                                                                                                                                                    |
 | `infra/k8s/components/external-secrets/` | ESO `SecretStore` (Vault, Kubernetes auth) + an `ExternalSecret` per workload, and the Reloader annotations; used by staging and prod ([Secrets in production](#secrets-in-production))                                                                                                                                                                |
 | `infra/k8s/components/backup/`           | Nightly off-site backup CronJob and its `backup-s3` ExternalSecret; used by staging and prod ([Backups](#backups-and-disaster-recovery))                                                                                                                                                                                                               |
 | `infra/k8s/overlays/dev/`                | The base plus placeholder Secrets and `ALLOW_DEV_SECRETS=true`, for a dev cluster                                                                                                                                                                                                                                                                      |
 | `infra/k8s/overlays/local-kind/`         | The dev overlay pointed at the host's Compose datastores and the `:local` images, for local `kind` only                                                                                                                                                                                                                                                |
-| `infra/k8s/overlays/prod/`               | HPAs, Gateway and routes, image pins, ConfigMap overrides, replica counts, Secrets from Vault                                                                                                                                                                                                                                                          |
+| `infra/k8s/overlays/prod/`               | HPAs, quota and cost labels, Gateway and routes, image pins, ConfigMap overrides, replica counts, Secrets from Vault                                                                                                                                                                                                                                   |
 | `infra/k8s/overlays/staging/`            | Same shape as prod, scaled down, namespace `tropis-staging`, its own Vault path                                                                                                                                                                                                                                                                        |
 
 The repo ships no datastore manifests. MongoDB, PostgreSQL, Redis, ClickHouse,
@@ -333,9 +334,8 @@ Every Deployment runs as non-root with a read-only root filesystem, drops all
 capabilities, uses the `RuntimeDefault` seccomp profile, mounts no
 ServiceAccount token (no pod calls the Kubernetes API) and keeps
 `revisionHistoryLimit: 10`. The `tropis` Namespace enforces the Pod Security
-Admission `restricted` profile (`pod-security.kubernetes.io/enforce`), so the
-API server rejects a pod that drops any of these, instead of a reviewer having
-to notice. Every multi-replica Deployment spreads its pods
+Admission `restricted` profile (`pod-security.kubernetes.io/enforce`), so API server rejects a pod that drops any of these, and CI refuses the manifest
+before that (`infra/policy/`, below). Every multi-replica Deployment spreads its pods
 across zones and nodes (`topologySpreadConstraints`, `ScheduleAnyway`, so a
 small cluster still schedules). Base replicas: backend-public 2,
 backend-admin 2, backend-internal 2, backend-realtime 2, backend-worker 2, backend-scheduler 1 (strategy `Recreate`),
@@ -387,6 +387,23 @@ harbor's liveness probe renders nothing (`app/api/livez`): a liveness probe
 through SSR would restart every pod at once when renders slow down under
 load, while a slow render should only take the pod out of rotation.
 
+### What CI checks
+
+The Infra job renders every overlay and refuses a pull request when
+
+- an object does not match its schema, custom resources included
+  (kubeconform);
+- a staging or prod workload lacks a memory limit, a request, a probe or any
+  part of the security context, runs `:latest`, or a Secret is in git
+  (`infra/policy/`, conftest, with its own tests);
+- the environment does not fit its quota or its databases' connection limits
+  at full scale, or prod and staging name the same datastore
+  (`infra/k8s/check-overlays.mjs`);
+- the rollout order is broken (`.github/scripts/rollout.test.sh`).
+
+Not covered: the role images running on a cluster together. e2e runs the
+backend from source as one process.
+
 ### Overlays
 
 | Setting           | prod (`overlays/prod`)                                                                                            | staging (`overlays/staging`)                                                                                             |
@@ -401,14 +418,14 @@ load, while a slow render should only take the pod out of rotation.
 | `KEYSPACE_ENV`    | `production`                                                                                                      | `staging`                                                                                                                |
 | `SERVICE_VERSION` | the release tag (set by `deploy-prod.yml`)                                                                        | unset                                                                                                                    |
 | `CORS_ORIGIN`     | `https://app.yourdomain.com`                                                                                      | `https://staging.yourdomain.com`                                                                                         |
+| Quota             | 70 pods, 8 CPU, 16 Gi requested                                                                                   | 30 pods, 3 CPU, 6 Gi requested                                                                                           |
 | Image pins        | every image                                                                                                       | every image                                                                                                              |
 | Gateway hosts     | apex + www (harbor), `app.` (helm), `api.` (backend HTTP), `rpc.` (backend RPC), `admin-rpc.` (backend admin RPC) | `staging.` (helm), `api.staging.` (backend HTTP), `rpc.staging.` (backend RPC), `admin-rpc.staging.` (backend admin RPC) |
 
 Both set `NODE_ENV=production` and keep `LOG_LEVEL=info`: handler entries,
 state changes and decision branches log at info and on-call triage reads
 them, so a noisy line is cut at its call site rather than by raising the
-level. Production samples one trace in ten, following the caller's decision
-when there is one; an unsampled request keeps its trace id, so its logs still
+level. Production samples one trace in ten, by trace id; an unsampled request keeps its trace id, so its logs still
 join up. `KEYSPACE_ENV` differs per environment (the
 base sets `dev`) because it prefixes every cache, kv, lock, ratelimit and dedup
 key; two environments that share a Redis would otherwise read each other's
@@ -419,6 +436,19 @@ removes the base value), so `kubectl apply` never resets the HPA's choice. The
 first apply that drops the field scales such a Deployment to 1 until the HPA
 acts again; Argo CD ignores `/spec/replicas` on them
 ([GitOps with Argo CD](#gitops-with-argo-cd)).
+
+**Environments share nothing.** Production has its own MongoDB, Redis, Pulsar,
+ClickHouse and Vault path. The key prefix and the Pulsar namespace that differ
+per environment are a second line, not a reason to share: a staging job that
+fills a shared Redis under `noeviction` stops production's writes.
+
+| Where the data is | local, dev          | staging                      | prod                                |
+| ----------------- | ------------------- | ---------------------------- | ----------------------------------- |
+| Datastores        | Compose             | its own                      | its own                             |
+| Redis             | one instance        | one instance                 | two: state (AOF, replica) and cache |
+| Secrets           | placeholders in git | Vault, own path              | Vault, own path                     |
+| Data              | seeded              | seeded, never a copy of prod | real                                |
+| Alerts            | none                | channel                      | page and channel                    |
 
 Promotion runs dev (`overlays/dev`, what `kubectl apply -k infra/k8s` builds)
 → staging → prod:
@@ -613,11 +643,12 @@ policies has any effect.
 
 `infra/k8s/overlays/prod/hpa.yaml`:
 
-| HPA                  | Target         | Min–max | Metrics  |
-| -------------------- | -------------- | ------- | -------- |
-| `backend-public-hpa` | backend-public | 3–10    | CPU 70 % |
-| `backend-worker-hpa` | backend-worker | 3–10    | CPU 70 % |
-| `helm-hpa`           | helm           | 2–6     | CPU 70 % |
+| HPA                    | Target           | Min–max | Metrics  |
+| ---------------------- | ---------------- | ------- | -------- |
+| `backend-public-hpa`   | backend-public   | 3–10    | CPU 70 % |
+| `backend-worker-hpa`   | backend-worker   | 3–10    | CPU 70 % |
+| `backend-realtime-hpa` | backend-realtime | 2–10    | CPU 70 % |
+| `helm-hpa`             | helm             | 2–6     | CPU 70 % |
 
 harbor has no HPA. The HPA targets carry no `replicas` in the overlays
 ([Overlays](#overlays)). The HPAs scale on CPU only: a Node process's resident
@@ -635,6 +666,29 @@ with a single replica (staging, or an HPA at its floor) `minAvailable: 1`
 allows no eviction at all and blocks every node drain and cluster upgrade.
 The scheduler has none: a drain restarts it and the next tick enqueues again.
 
+### Capacity and cost
+
+`quota.yaml` in each overlay caps what the environment may request, and gives
+a container that names no limit a small one. `infra/k8s/check-overlays.mjs`
+adds up every workload at its HPA maximum during a rollout and compares:
+
+| At full scale        | prod                                 | staging                            |
+| -------------------- | ------------------------------------ | ---------------------------------- |
+| Pods                 | 58 of 70                             | 21 of 30                           |
+| MongoDB connections  | 46 pods × 256 = 11,776, limit 16,000 | 14 pods × 256 = 3,584, limit 4,000 |
+| Postgres connections | 46 pods × 20 = 920, limit 1,000      | 14 pods × 20 = 280, limit 400      |
+
+The pools are ceilings, opened on demand. The limits are placeholders: put
+your databases' own numbers in `DATABASE_CONNECTIONS`. Raising an HPA maximum
+past any of them fails CI; the answers are a smaller pool
+(`MONGODB_MAX_POOL_SIZE`, at least `RPC_MAX_IN_FLIGHT` on a role that serves
+RPC), a pooler such as PgBouncer, or a bigger database.
+
+Every object and pod carries `environment` and `cost-center`, so OpenCost or
+the cloud bill can say what each costs. The workers and Jobs are the ones to
+put on spot nodes: messages are redelivered and jobs retried. The API roles
+are not.
+
 ## Deploying
 
 ### Pipeline
@@ -651,12 +705,11 @@ first rollout. The `deploy` job, in the `production` environment (waits for
 a required reviewer):
 
 1. check that the run's ref is a release tag and check out its commit;
-2. resolve the eight images the release tag's CI run pushed (the seven Deployments plus keys) as the version tag to their digests and verify each one's build provenance with `gh attestation verify` (an image not built by this repository's CI fails the deploy);
-3. write the kubeconfig from the environment secret `KUBE_CONFIG`, run `kustomize edit set image` in `infra/k8s/overlays/prod` to pin all eight images by digest and `kustomize edit set configmap` to set `SERVICE_VERSION` to the tag (on the runner only, not committed);
-4. apply the `app=helm` objects first and wait for that rollout (the console's route never points at a Service with no ready pod), then `kubectl apply -k infra/k8s/overlays/prod`;
-5. wait for `kubectl rollout status`: each backend role 180 s, helm 60 s, harbor 90 s, and keys 90 s when the overlay includes `components/keys`;
-6. after every rollout succeeded, delete the objects the overlay no longer names, because `kubectl apply` does not (Argo CD prunes them itself): the `frontend` Deployment, Service, PDB, HPA and NetworkPolicy, the `backend-private` Deployment, PDB and ExternalSecret, and the `opa` Deployment, Service, PDB, NetworkPolicy and ExternalSecret. The step serves one release; drop it in the one after;
-7. if the rollout step fails, run `kubectl rollout undo` on every Deployment it waited for, wait for them to settle, and exit non-zero so the release is marked failed.
+2. write the kubeconfig from the environment secret `KUBE_CONFIG` and note the release that runs now (the annotation `tropis.dev/release` on the namespace);
+3. resolve the eight images the release tag's CI run pushed (the seven Deployments plus keys) as the version tag to their digests, verify each one's build provenance with `gh attestation verify` (an image not built by this repository's CI fails the deploy), pin them in `infra/k8s/overlays/prod` and set `SERVICE_VERSION` (on the runner only, not committed);
+4. roll out in waves (`.github/scripts/rollout.sh`), each waiting for its Deployments (180 s each) before the next: config and keys; worker; scheduler, internal, admin and realtime; public; helm and harbor; routes. Consumers go first because an older one would acknowledge and drop an event type it does not know. The order is the `argocd.argoproj.io/sync-wave` in the manifests, so Argo CD follows it too;
+5. after every rollout succeeded, delete the objects the overlay no longer names, because `kubectl apply` does not (Argo CD prunes them itself): the `frontend` Deployment, Service, PDB, HPA and NetworkPolicy, the `backend-private` Deployment, PDB and ExternalSecret, and the `opa` Deployment, Service, PDB, NetworkPolicy and ExternalSecret. The step serves one release; drop it in the one after;
+6. if a role does not come up, stop there (the roles after it still run the old release), deploy the release noted in step 2 again in the opposite order, and fail the job ([Rollback](#rollback)).
 
 Merging the release PR that release-please maintains
 ([CONTRIBUTING.md](../CONTRIBUTING.md#deploy)) creates that tag.
@@ -794,11 +847,9 @@ data. These steps are the operator's, against the target environment, before
    `user.created` / `user.updated` / `user.deleted` are still consumed:
    every consumer accepts `LEGACY_EVENT_TYPES` and needs no operator step. A
    consumer outside this repository that matches on the type adds the new
-   names before this release. On a cluster that runs an older release, roll
-   the worker role first and wait for it
-   (`kubectl -n tropis rollout status deployment/backend-worker`) before the
-   other roles: an older worker does not know the new names and
-   would acknowledge and drop them. Removing legacy acceptance is a later step,
+   names before this release. The pipeline rolls the worker role first,
+   because an older worker does not know the new names and would acknowledge
+   and drop them. Removing legacy acceptance is a later step,
    taken only once no old-named message can still arrive
    ([api-conventions.md](api-conventions.md#event-payloads)).
 
@@ -819,12 +870,12 @@ Argo CD watches the repo and syncs the cluster to git instead of CI running
 `kubectl apply`. Manifests are in `infra/argocd/`; install and UI access are in
 `infra/argocd/README.md`.
 
-| File               | What                                                                                                                                                                    |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `project.yaml`     | AppProject `tropis`: this repo only, destination namespace `tropis` only, cluster-scoped kind `Namespace` allowed                                                       |
-| `app-prod.yaml`    | Application `tropis-prod`: tracks `infra/k8s/overlays/prod` on `master`, automated sync with `prune` and `selfHeal`, `CreateNamespace=true`, `revisionHistoryLimit: 10` |
-| `app-dev.yaml`     | Optional Application `tropis-dev` for a dev cluster, tracks the base (`infra/k8s`)                                                                                      |
-| `app-staging.yaml` | Fully commented Application `tropis-staging` for `infra/k8s/overlays/staging`. Uncomment it and add `tropis-staging` to the `project.yaml` destinations before applying |
+| File               | What                                                                                                                                                                                    |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `project.yaml`     | AppProject `tropis`: this repo only, destination namespace `tropis` only, cluster-scoped kind `Namespace` allowed                                                                       |
+| `app-prod.yaml`    | Application `tropis-prod`: tracks `infra/k8s/overlays/prod` on the branch `deploy/prod`, automated sync with `prune` and `selfHeal`, `CreateNamespace=true`, `revisionHistoryLimit: 10` |
+| `app-dev.yaml`     | Optional Application `tropis-dev` for a dev cluster, tracks the base (`infra/k8s`)                                                                                                      |
+| `app-staging.yaml` | Fully commented Application `tropis-staging` for `infra/k8s/overlays/staging`. Uncomment it and add `tropis-staging` to the `project.yaml` destinations before applying                 |
 
 Replace the placeholder repo URL in every file first; a private repo also
 needs a repo credential (`argocd repo add ...` or a repo Secret). Then:
@@ -838,17 +889,22 @@ kubectl apply -f infra/argocd/app-prod.yaml
 applies them directly, while Argo syncs what is in git, where the overlay holds
 no released image. With both active, Argo's self-heal reverts every CI deploy. To hand deploys to Argo, edit `deploy-prod.yml`:
 
-1. Uncomment the "Commit image tag bump" step, which commits the digest-pinned `infra/k8s/overlays/prod/kustomization.yaml` to `master`.
-2. Remove the kubectl steps (Set up kubeconfig, Install kubectl, Apply prod overlay, Wait for rollout, Rollback on rollout failure).
-3. Change the job permission `contents: read` to `contents: write`.
+1. Create the branch `deploy/prod` once, from the tag of the release that runs now.
+2. Uncomment the step "Put the release on deploy/prod", which commits the release's tree with its images pinned to that branch.
+3. Remove the kubectl steps (Set up kubeconfig, Install kubectl, and everything after that step).
+4. Change the job permission `contents: read` to `contents: write`.
+
+Argo tracks that branch and not `master`, so a merged manifest reaches prod
+only as part of a release that was approved. `tropis-prod` has no
+`resources-finalizer`: deleting the Application leaves prod running.
 
 `app-prod.yaml` ignores `/spec/replicas` on the HPA targets (backend-public,
-backend-worker, helm) with `RespectIgnoreDifferences=true`, so self-heal
+backend-realtime, backend-worker, helm) with `RespectIgnoreDifferences=true`, so self-heal
 never scales them back against the HPA.
 
 Argo then detects the commit and rolls it out. CI needs no cluster
 credentials, drift from manual `kubectl edit` is reverted, and every deploy is
-a git commit that `git revert` undoes. The Argo UI shows per-app health, the
+a git commit on `deploy/prod` that `git revert` undoes. The Argo UI shows per-app health, the
 live-vs-git diff, the running image tag and the sync history.
 
 Keeping the manifests in the app repo keeps the whole delivery path readable
@@ -1223,7 +1279,7 @@ maintained for Grafana Enterprise Logs only since March 2026, and
 
 Before the first install, create in `monitoring` (from Vault, never from
 git): `grafana-admin` (`admin-user`, `admin-password`), `alertmanager-slack`
-(`url`), `loki-s3` (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`),
+(`url` for the channel, `page-url` for what wakes someone up), `loki-s3` (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`),
 `mongodb-exporter` (`mongodb-uri`, a user with `clusterMonitor`) and
 `redis-{state,cache}-exporter` (`password`); replace the bucket and hosts
 marked `# ← replace` in the values and in `prometheus-k8s.yml`. Then:
@@ -1281,19 +1337,29 @@ and backend-worker at 3 replicas and more under the HPAs.
 
 ### 1. Application
 
+Going back is deploying the earlier release again, so its routes, limits,
+policies and config return with its pods. The pipeline does it by itself when
+a release does not roll out. For one that rolled out and turned out bad, run
+the workflow by hand:
+
+```bash
+gh workflow run deploy-prod.yml -f version=v1.2.2   # still waits for the environment's reviewer
+```
+
+It goes in the opposite order (clients and public first, worker last), so no
+new publisher outlives the consumers that understand it. What it does not do
+is delete an object that only the newer release has.
+
+Without the pipeline, one Deployment at a time and its pods only:
+
 ```bash
 kubectl -n tropis rollout undo deploy/backend-public                  # previous ReplicaSet
 kubectl -n tropis rollout undo deploy/backend-public --to-revision=3
-kubectl -n tropis set image deploy/backend-public backend=ghcr.io/<owner>/<repo>/backend-public:v1.2.2
 ```
 
-Repeat for each role (`public`, `admin`, `internal`, `worker`,
-`scheduler`) that must move back; roles deployed from different tags must still agree on the
-contracts between them.
-
-Deployments keep 10 revisions. Under Argo CD, roll back by reverting the tag
-bump commit (`git revert`); a manual `kubectl` rollback is reverted by
-self-heal, and a UI rollback requires disabling automated sync first.
+Deployments keep 10 revisions. Under Argo CD, roll back by reverting the
+commit on `deploy/prod` (`git revert`); a manual `kubectl` rollback is reverted
+by self-heal, and a UI rollback requires disabling automated sync first.
 
 An application rollback is only safe because of the next two rules.
 
@@ -1502,7 +1568,7 @@ result written in the on-call log (the time taken is the real RTO):
 - [ ] Kubernetes ≥ 1.30 when the overlay includes `components/keys` (its `preStop` uses the kubelet `sleep` action)
 - [ ] Nodes keep time with NTP (chrony or the provider's time sync): signed requests are accepted within ±300 s of the server clock and tokens expire by it; `ClockSkewHigh` and `ClockNotSynchronised` watch it
 - [ ] Secrets in Vault at `secret/tropis` (staging `secret/tropis-staging`), synced by ESO serving `external-secrets.io/v1` with the Kubernetes-auth role bound to `vault-eso`; Stakater Reloader installed; every needed key mapped in the `ExternalSecret`; no value from `overlays/dev` or `.env.example` reused (the backend refuses them in production)
-- [ ] Prometheus in the `monitoring` namespace scraping with `infra/prometheus/prometheus-k8s.yml` (or its `nestjs` job), loading `alerts.yml` and `alerts-k8s.yml`; kube-state-metrics installed ([Production configuration](#production-configuration))
+- [ ] Prometheus in the `monitoring` namespace scraping with `infra/prometheus/prometheus-k8s.yml` (or its `nestjs` job), loading `slo.yml`, `alerts.yml` and `alerts-k8s.yml`; kube-state-metrics installed ([Production configuration](#production-configuration))
 - [ ] Envoy Gateway and the `envoy` GatewayClass installed, cert-manager with Gateway API support, and DNS pointed at the Envoy Service's address ([Gateway](#gateway))
 - [ ] cert-manager and the `letsencrypt-prod` ClusterIssuer in place
 - [ ] metrics-server installed (HPAs)
