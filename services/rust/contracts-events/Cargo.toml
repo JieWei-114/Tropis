@@ -9,7 +9,6 @@ publish = false
 [dependencies]
 prost = { workspace = true }
 pbjson = { workspace = true }
-pbjson-types = { workspace = true }
 serde = { workspace = true }
 
 [build-dependencies]

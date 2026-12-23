@@ -37,6 +37,9 @@ describe('validatedConfigModule', () => {
   // A deployment still on the old MINIO_* names boots on them for one
   // release, and the log says which to rename.
   it('reads a renamed key under its old name and warns', async () => {
+    // Required by the schema; set here so the test does not need a local .env.
+    process.env.JWT_SECRET = 'test-secret-at-least-32-characters-long';
+    process.env.API_KEYS = '{}';
     delete process.env.S3_ENDPOINT;
     process.env.MINIO_ENDPOINT = 's3.example.com';
     const { records } = captureLogs();

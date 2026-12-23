@@ -55,6 +55,12 @@ FROM node:22-alpine AS runner
 
 WORKDIR /app
 
+# The base image's package managers are not used at run time, and their
+# bundled dependencies carry advisories of their own.
+RUN rm -rf /usr/local/lib/node_modules /opt/yarn-* \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/yarn \
+    /usr/local/bin/yarnpkg /usr/local/bin/corepack
+
 ENV NODE_ENV=production \
     PORT=4000 \
     HOSTNAME=0.0.0.0 \

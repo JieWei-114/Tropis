@@ -21,9 +21,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     prost_build::Config::new()
         .file_descriptor_set_path(&descriptors)
         .compile_well_known_types()
-        // Struct and friends with protojson serde: metadata and props are
-        // JSON objects on the wire.
-        .extern_path(".google.protobuf", "::pbjson_types")
+        // Struct, Value and ListValue with protojson serde (src/wkt.rs):
+        // metadata and props are JSON objects on the wire. An event that uses
+        // another well-known type does not compile until wkt.rs has it.
+        .extern_path(".google.protobuf", "crate::wkt")
         .compile_protos(&protos, &[ROOT])?;
 
     pbjson_build::Builder::new()

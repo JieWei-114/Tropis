@@ -482,21 +482,24 @@ jobs:
           - image: helm
             file: apps/frontend/helm/Dockerfile
             deployed: true
+            # A pull request's image is scanned and never published, so without
+            # the PROD_* variables it builds against example.test. A publishing
+            # run has no such default: an empty value fails the build.
             # VITE_SITE_URL is the console's own origin (its canonical/OG
             # URLs), the same URL harbor links to as the console.
             build-args: |
-              VITE_API_BASE_URL=${{ vars.PROD_API_BASE_URL }}
-              VITE_RPC_URL=${{ vars.PROD_RPC_URL }}
-              VITE_WS_URL=${{ vars.PROD_WS_URL }}
-              VITE_SITE_URL=${{ vars.PROD_CONSOLE_URL }}
-              VITE_TENANT_ID=${{ vars.PROD_TENANT_ID }}
+              VITE_API_BASE_URL=${{ vars.PROD_API_BASE_URL || (github.event_name == 'pull_request' && 'https://api.example.test') || '' }}
+              VITE_RPC_URL=${{ vars.PROD_RPC_URL || (github.event_name == 'pull_request' && 'https://rpc.example.test') || '' }}
+              VITE_WS_URL=${{ vars.PROD_WS_URL || (github.event_name == 'pull_request' && 'wss://api.example.test') || '' }}
+              VITE_SITE_URL=${{ vars.PROD_CONSOLE_URL || (github.event_name == 'pull_request' && 'https://app.example.test') || '' }}
+              VITE_TENANT_ID=${{ vars.PROD_TENANT_ID || (github.event_name == 'pull_request' && 'example') || '' }}
           - image: harbor
             file: apps/frontend/harbor/Dockerfile
             deployed: true
             # Next.js prerenders pages with these, so they are fixed per image.
             build-args: |
-              NEXT_PUBLIC_SITE_URL=${{ vars.PROD_SITE_URL }}
-              NEXT_PUBLIC_CONSOLE_URL=${{ vars.PROD_CONSOLE_URL }}
+              NEXT_PUBLIC_SITE_URL=${{ vars.PROD_SITE_URL || (github.event_name == 'pull_request' && 'https://example.test') || '' }}
+              NEXT_PUBLIC_CONSOLE_URL=${{ vars.PROD_CONSOLE_URL || (github.event_name == 'pull_request' && 'https://app.example.test') || '' }}
           - image: opa
             file: infra/opa/Dockerfile
             deployed: true
@@ -758,6 +761,12 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+        working-directory: .
+
+      # The SDK's types come from @tropis/shared and the error catalog, which
+      # resolve from their gitignored dist/.
+      - name: Build workspace packages
+        run: pnpm -w build:packages
         working-directory: .
 
       - name: Type check

@@ -67,6 +67,12 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends libyaml-0-2 \
     && rm -rf /var/lib/apt/lists/*
 
+# The base image's package managers are not used at run time, and their
+# bundled dependencies carry advisories of their own.
+RUN rm -rf /usr/local/lib/node_modules /opt/yarn-* \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/yarn \
+    /usr/local/bin/yarnpkg /usr/local/bin/corepack
+
 # Numeric uid/gid so Kubernetes `runAsNonRoot` can verify the user.
 RUN groupadd --gid 1001 appgroup \
     && useradd --uid 1001 --gid appgroup --no-create-home --shell /usr/sbin/nologin appuser

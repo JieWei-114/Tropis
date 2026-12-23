@@ -58,6 +58,33 @@ fn tracking_batches_round_trip() {
     round_trips::<TrackingBatchReceived>("tracking.batch.received");
 }
 
+/// The hand-written Struct (src/wkt.rs) keeps the protobuf wire format too:
+/// every kind of JSON value survives the binary encoding, and the bytes are
+/// those of google/protobuf/struct.proto.
+#[test]
+fn a_struct_keeps_every_json_kind_and_the_protobuf_wire_format() {
+    use contracts_events::wkt::Struct;
+    use prost::Message;
+
+    let json = serde_json::json!({
+        "null": null, "bool": true, "int": 7, "float": -2.5, "text": "é",
+        "list": [1, [], {"deep": [null]}], "object": {}
+    });
+    let read: Struct = serde_json::from_value(json.clone()).unwrap();
+    let decoded = Struct::decode(read.encode_to_vec().as_slice()).unwrap();
+    assert_eq!(
+        normalized(&serde_json::to_value(&decoded).unwrap()),
+        normalized(&json)
+    );
+
+    // {"a": "b"}: fields(1) { key(1): "a", value(2) { string_value(3): "b" } }
+    let small: Struct = serde_json::from_value(serde_json::json!({"a": "b"})).unwrap();
+    assert_eq!(
+        small.encode_to_vec(),
+        [0x0a, 0x08, 0x0a, 0x01, b'a', 0x12, 0x03, 0x1a, 0x01, b'b']
+    );
+}
+
 #[test]
 fn unknown_fields_are_ignored_and_wrong_types_refused() {
     let read: UserDeleted =

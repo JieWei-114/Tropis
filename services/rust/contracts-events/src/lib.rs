@@ -8,6 +8,8 @@
 //! option; prost does not keep custom options, so a Rust consumer names its
 //! topic and type itself, as `EventOptions` documents.
 
+pub mod wkt;
+
 /// `tropis.events.v1`. Generated code (prost, pbjson), not held to our lints.
 #[allow(clippy::all)]
 pub mod v1 {
