@@ -45,20 +45,40 @@ the one definition the backend and helm both import) is a
 separate backend/ClickHouse contract and keeps its snake_case values — do not
 "unify" it.
 
+## Consent
+
+Nothing is stored or sent before the person agrees. `createTracker` cannot be
+made without a consent gate (`createTrackingConsent`,
+`packages/sdk/src/tracking/consent.ts`), which answers in this order:
+
+1. The browser refuses (Global Privacy Control, Do Not Track): no, and the
+   question is not asked.
+2. The person chose: their choice, kept in `localStorage` (`trk_consent`).
+3. Neither: `untilChosen`, by default `'denied'` (opt-in: the EU, the UK and
+   any region that is not known). helm uses the default.
+
+Before consent an event is dropped, not kept for later, and no id exists.
+Withdrawing drops unsent events and deletes `trk_anon_id` and `trk_session`.
+helm asks with `<PrivacyChoices />` (`features/privacy/`), which stays reachable
+at the foot of every page. This makes the numbers those of the people who
+agreed, `perf.web_vitals` included. Errors and traces are telemetry
+(`lib/telemetry.ts`), carry no id of the person, and do not pass this gate. The
+choice is not yet written to the audit log.
+
 ## Base properties (auto-captured by the tracker)
 
 Every event carries these — never duplicate them in `props`:
 
-| Field                             | Meaning                                                                                                                                                                                                                                                                                                    |
-| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `eventId`                         | UUID per event; the backend drops a repeated `eventId` (per tenant) for 24 h, so retries don't double-count                                                                                                                                                                                                |
-| `eventName`                       | Registered name from this plan (max 128 chars)                                                                                                                                                                                                                                                             |
-| `anonymousId`                     | Device id, `localStorage` (`trk_anon_id`), survives logout                                                                                                                                                                                                                                                 |
-| `userId`                          | The signed-in user's id (the token's `sub`), never an email: helm sets it on every sign-in, whatever the path (form, OAuth, a reload restoring the session), and clears it on sign-out, when the anonymous id is also replaced (`onSessionChange` in `state/zustand/authStore.ts`). Empty while signed out |
-| `sessionId`                       | `sessionStorage` (`trk_session`), 30-min sliding window                                                                                                                                                                                                                                                    |
-| `page`                            | `location.pathname` at emit time                                                                                                                                                                                                                                                                           |
-| `referrer`, `userAgent`, `screen` | Browser context (`screen` is `<width>x<height>`)                                                                                                                                                                                                                                                           |
-| `timestamp`                       | Epoch ms, client clock (stored as-is in ClickHouse)                                                                                                                                                                                                                                                        |
+| Field                             | Meaning                                                                                                                                                                                                                                                                                                   |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `eventId`                         | UUID per event; the backend drops a repeated `eventId` (per tenant) for 24 h, so retries don't double-count                                                                                                                                                                                               |
+| `eventName`                       | Registered name from this plan (max 128 chars)                                                                                                                                                                                                                                                            |
+| `anonymousId`                     | Device id, `localStorage` (`trk_anon_id`), made with the first event after consent, dropped on sign-out                                                                                                                                                                                                   |
+| `userId`                          | The signed-in user's id (the token's `sub`), never an email: helm sets it on every sign-in, whatever the path (form, OAuth, a reload restoring the session), and clears it on sign-out, when the anonymous id is also dropped (`onSessionChange` in `state/zustand/authStore.ts`). Empty while signed out |
+| `sessionId`                       | `sessionStorage` (`trk_session`), 30-min sliding window                                                                                                                                                                                                                                                   |
+| `page`                            | `location.pathname` at emit time                                                                                                                                                                                                                                                                          |
+| `referrer`, `userAgent`, `screen` | Browser context (`screen` is `<width>x<height>`)                                                                                                                                                                                                                                                          |
+| `timestamp`                       | Epoch ms, client clock (stored as-is in ClickHouse)                                                                                                                                                                                                                                                       |
 
 `tenant_id` is added server-side at ingest (`TrackingService.ingest`) from
 the request's tenant: `X-Tenant-ID`, or `?tenant=` for `navigator.sendBeacon`
@@ -79,16 +99,16 @@ deduplicated by `eventId`).
 
 All frontend call sites are in `apps/frontend/helm/src/`.
 
-| Name                 | When fired                                                                                                                           | Props                                                                                   | Owner    |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- | -------- |
-| `page.view`          | Auto on every SPA route change (`<PageTracker />` in `app/PageTracker.tsx` → `tracker.page`)                                         | `{ path: string }`                                                                      | frontend |
-| `nav.click`          | Sidebar or mobile top-bar nav link clicked (`app/App.tsx`)                                                                           | `{ to: string; label: string }`                                                         | frontend |
-| `user.login`         | Successful sign-in from the form, after the session has identified the user (`LoginForm`, both modes)                                | `{ mode: 'login' \| 'register' }`                                                       | frontend |
-| `user.register`      | Account created via the register form, before auto-login (`LoginForm`)                                                               | none                                                                                    | frontend |
-| `button.click`       | Generic UI button click (the `FireEventPanel` demo buttons)                                                                          | `{ label: string; eventType: string }`                                                  | frontend |
-| `experiment.exposed` | User exposed to an experiment variant (`tracker.exposeExperiment`)                                                                   | `{ experiment: string; variant: string }`                                               | shared   |
-| `perf.web_vitals`    | A Core Web Vitals metric settled (`reportWebVitals` in `lib/webVitals.ts`)                                                           | `{ metric: string; value: number; rating: string; id: string; navigationType: string }` | frontend |
-| `ui.error`           | An error boundary caught a render error (`reportUiError` in `lib/errorReporting.ts`); the message is not sent, it can hold user data | `{ boundary: string; route: string; errorName: string; chunkLoad: boolean }`            | frontend |
+| Name                 | When fired                                                                                                                                   | Props                                                                                   | Owner    |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | -------- |
+| `page.view`          | Auto on every SPA route change, and for the current page when consent is given (`<PageTracker />` in `app/PageTracker.tsx` → `tracker.page`) | `{ path: string }`                                                                      | frontend |
+| `nav.click`          | Sidebar or mobile top-bar nav link clicked (`app/App.tsx`)                                                                                   | `{ to: string; label: string }`                                                         | frontend |
+| `user.login`         | Successful sign-in from the form, after the session has identified the user (`LoginForm`, both modes)                                        | `{ mode: 'login' \| 'register' }`                                                       | frontend |
+| `user.register`      | Account created via the register form, before auto-login (`LoginForm`)                                                                       | none                                                                                    | frontend |
+| `button.click`       | Generic UI button click (the `FireEventPanel` demo buttons)                                                                                  | `{ label: string; eventType: string }`                                                  | frontend |
+| `experiment.exposed` | User exposed to an experiment variant (`tracker.exposeExperiment`)                                                                           | `{ experiment: string; variant: string }`                                               | shared   |
+| `perf.web_vitals`    | A Core Web Vitals metric settled (`reportWebVitals` in `lib/webVitals.ts`)                                                                   | `{ metric: string; value: number; rating: string; id: string; navigationType: string }` | frontend |
+| `ui.error`           | An error boundary caught a render error (`reportUiError` in `lib/errorReporting.ts`); the message is not sent, it can hold user data         | `{ boundary: string; route: string; errorName: string; chunkLoad: boolean }`            | frontend |
 
 `perf.web_vitals` sends `value` as `Math.round(metric.value)`
 (`lib/webVitals.ts`), so CLS, a fraction below 1, always arrives as `0`; the

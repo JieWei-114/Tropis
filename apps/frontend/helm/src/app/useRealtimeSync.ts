@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { eventStream, presence, type RealtimeEvent } from '../lib/realtime';
 import { queryClient, queryKeys } from '../state/tanstack/queryClient';
 import { usePresenceStore } from '../state/zustand/presenceStore';
@@ -15,7 +15,7 @@ export function useRealtimeSync(
   authed: boolean,
   onEvent: (e: RealtimeEvent) => void,
 ): boolean {
-  const [open, setOpen] = useState(false);
+  const open = usePresenceStore((s) => s.streamOpen);
   // The latest handler, read at delivery: a new one (a language switch
   // re-creates it) must not reopen the stream.
   const eventHandler = useRef(onEvent);
@@ -25,7 +25,7 @@ export function useRealtimeSync(
 
   useEffect(() => {
     if (!authed) return;
-    const { setOnline } = usePresenceStore.getState();
+    const { setOnline, setStreamOpen } = usePresenceStore.getState();
     const refetch = (queryKey: readonly string[]) =>
       void queryClient.invalidateQueries({ queryKey });
     const offEvents = eventStream.subscribe((e) => {
@@ -43,12 +43,12 @@ export function useRealtimeSync(
           break;
       }
       eventHandler.current(e);
-    }, setOpen);
+    }, setStreamOpen);
     const offPresence = presence.subscribe(setOnline);
     return () => {
       offEvents();
       offPresence();
-      setOpen(false);
+      setStreamOpen(false);
       setOnline(null);
     };
   }, [authed]);

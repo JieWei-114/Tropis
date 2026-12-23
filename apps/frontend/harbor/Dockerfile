@@ -21,6 +21,7 @@ COPY apps/frontend/harbor/package.json ./apps/frontend/harbor/
 COPY apps/frontend/helm/package.json ./apps/frontend/helm/
 COPY apps/backend/package.json ./apps/backend/
 COPY packages/shared/package.json ./packages/shared/
+COPY packages/design-tokens/package.json ./packages/design-tokens/
 COPY packages/contracts-errors/package.json ./packages/contracts-errors/
 COPY packages/contracts-events/package.json ./packages/contracts-events/
 COPY packages/sdk/package.json ./packages/sdk/
@@ -31,6 +32,7 @@ RUN pnpm install --frozen-lockfile --filter @tropis/harbor...
 # Copy source and build. `output: 'standalone'` (next.config.mjs) emits a
 # self-contained server under .next/standalone that traces only the deps it needs.
 COPY apps/frontend/harbor/ ./apps/frontend/harbor/
+COPY packages/design-tokens/ ./packages/design-tokens/
 
 # Next.js inlines NEXT_PUBLIC_* at build time and prerenders pages with them
 # (lib/site.ts: canonical/OG URLs and the console link), so each image is bound

@@ -87,6 +87,16 @@ export async function login(
   await page.getByRole('button', { name: 'Sign in' }).last().click();
 }
 
+/**
+ * Signs out and waits for the server's answer: a page loaded before it would
+ * find the refresh cookie still valid and sign in again.
+ */
+export async function logout(page: Page): Promise<void> {
+  const revoked = page.waitForResponse((r) => r.url().endsWith('/auth/logout'));
+  await page.getByRole('button', { name: 'Logout' }).click();
+  await revoked;
+}
+
 /** Authenticated Users page shows the "+ New User" / "Logout" actions. */
 export async function expectAuthenticated(page: Page): Promise<void> {
   await expect(page.getByRole('button', { name: '+ New User' })).toBeVisible({

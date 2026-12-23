@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { AnalyticsStats } from '../../../lib/api';
+import { useFormat } from '../../../lib/format';
 import { Card } from '@/components/ui/card';
 
 interface Props {
@@ -14,6 +15,7 @@ const VALUE = 'font-bold text-heading';
 
 export function StatsCards({ stats, loading }: Props) {
   const { t } = useTranslation();
+  const format = useFormat();
   const lastSeen = stats?.byType.reduce(
     (max, t) => Math.max(max, t.lastSeen),
     0,
@@ -24,25 +26,21 @@ export function StatsCards({ stats, loading }: Props) {
       <Card className={`${CARD} border-border`}>
         <span className={LABEL}>{t('analytics.stats.totalEvents')}</span>
         <span className={`${VALUE} text-[32px]`}>
-          {loading ? '…' : (stats?.totalEvents ?? 0).toLocaleString()}
+          {loading ? '…' : format.number(stats?.totalEvents ?? 0)}
         </span>
       </Card>
 
       <Card className={`${CARD} border-border`}>
         <span className={LABEL}>{t('analytics.stats.uniqueTypes')}</span>
         <span className={`${VALUE} text-[32px]`}>
-          {loading ? '…' : (stats?.byType.length ?? 0)}
+          {loading ? '…' : format.number(stats?.byType.length ?? 0)}
         </span>
       </Card>
 
       <Card className={`${CARD} border-border`}>
         <span className={LABEL}>{t('analytics.stats.lastEvent')}</span>
         <span className={`${VALUE} text-xl`}>
-          {loading
-            ? '…'
-            : lastSeen
-              ? new Date(lastSeen).toLocaleTimeString()
-              : '—'}
+          {loading ? '…' : lastSeen ? format.time(lastSeen) : '—'}
         </span>
       </Card>
 
@@ -60,7 +58,7 @@ export function StatsCards({ stats, loading }: Props) {
         {stats && !loading && (
           <span className="text-[11px] text-faint">
             {t('analytics.stats.cachedAt', {
-              time: new Date(stats.cachedAt).toLocaleTimeString(),
+              time: format.time(stats.cachedAt),
             })}
           </span>
         )}

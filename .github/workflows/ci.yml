@@ -178,6 +178,10 @@ jobs:
       - name: Build
         run: pnpm build
 
+      # What a first visit downloads, gzipped.
+      - name: Bundle size budget
+        run: node scripts/check-bundle-size.mjs
+
   # ── Frontend: harbor (public Next.js site) ─────────────────────────
   harbor:
     name: Frontend harbor — lint, arch, type check, test, build
@@ -632,9 +636,10 @@ jobs:
 
       # The contract packages' own tests: the event golden vectors
       # (proto/events/v1/testdata) encode to themselves, so the wire did not
-      # move; the error catalog is complete and consistent.
+      # move; the error catalog is complete and consistent; the palette is
+      # readable in both themes.
       - name: Test shared and contract packages
-        run: pnpm --filter @tropis/shared --filter @tropis/contracts-errors --filter @tropis/contracts-events test
+        run: pnpm --filter @tropis/shared --filter @tropis/contracts-errors --filter @tropis/contracts-events --filter @tropis/design-tokens test
         working-directory: .
 
   # ── Authorization policy ───────────────────────────────────────────

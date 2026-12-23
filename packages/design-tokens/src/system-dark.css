@@ -1,0 +1,43 @@
+/*
+ * The dark theme for a viewer whose system asks for it, for pages without a
+ * theme switch. A `.light` class on <html> keeps light. CSS cannot put one
+ * block under both a class and a media query, so the values stand here again;
+ * the package's test fails when they differ from `.dark` in tokens.css.
+ */
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) {
+    color-scheme: dark;
+
+    /* warm espresso variant */
+    --background: #201c16;
+    --foreground: #efe7d7;
+    --card: #292420;
+    --surface: #1b1712;
+    --raised: #332c24;
+    --input: #1b1712;
+    --border: #3c352a;
+    --border-soft: #2a241d;
+    --muted: #a69a84;
+    --faint: #a0947d;
+    --body: #d8cdb7;
+    --heading: #f6efe1;
+    --edge: #4a4234;
+    --soft: #b3a488;
+    --primary: #cd7d5a;
+    --primary-soft: #e0a284;
+    --success: #7ea468;
+    --warning: #d6a24e;
+    --danger: #d67d70;
+
+    --cat-pageview: #cd7d5a;
+    --cat-click: #9aa864;
+    --cat-api: #d6a94e;
+    --cat-error: #d06a5c;
+    --cat-purchase: #6fa593;
+
+    --shadow-card:
+      0 1px 2px rgb(0 0 0 / 0.28), 0 10px 24px -14px rgb(0 0 0 / 0.5);
+    --shadow-pop:
+      0 6px 14px rgb(0 0 0 / 0.35), 0 22px 44px -16px rgb(0 0 0 / 0.6);
+  }
+}

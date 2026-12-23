@@ -1,0 +1,17 @@
+{
+  "name": "@tropis/design-tokens",
+  "version": "0.0.1",
+  "private": true,
+  "description": "The palette and shadows every frontend shares, as CSS custom properties.",
+  "type": "module",
+  "exports": {
+    "./tokens.css": "./src/tokens.css",
+    "./system-dark.css": "./src/system-dark.css"
+  },
+  "scripts": {
+    "test": "node --test \"src/**/__tests__/*.test.mjs\""
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

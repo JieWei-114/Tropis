@@ -20,6 +20,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { ErrorBoundary } from '../features/errors';
+import { PrivacyChoices } from '../features/privacy';
 import { RouteErrorBoundary } from './RouteErrorBoundary';
 import {
   LoginForm,
@@ -118,7 +119,8 @@ function LanguageSwitcher() {
           type="button"
           className="cursor-pointer rounded-md border border-border bg-transparent px-2 py-1 text-[13px] leading-none transition-colors hover:bg-raised"
           title={t('nav.language')}
-          aria-label={t('nav.language')}
+          // The visible text comes first, so "click EN" works by voice.
+          aria-label={`${current.label} — ${t('nav.language')}`}
         >
           {current.label}
         </button>
@@ -238,6 +240,7 @@ function AppInner() {
     return (
       <main className="min-h-dvh">
         <LoginForm onLogin={login} />
+        <PrivacyChoices />
       </main>
     );
   }
@@ -278,7 +281,7 @@ function AppInner() {
     <>
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[200] focus:rounded-md focus:bg-primary focus:px-3 focus:py-1.5 focus:text-[13px] focus:text-white"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[200] focus:rounded-md focus:bg-primary-soft focus:px-3 focus:py-1.5 focus:text-[13px] focus:text-primary-foreground"
       >
         {t('nav.skipToContent')}
       </a>
@@ -379,6 +382,7 @@ function AppInner() {
               </Routes>
             </Suspense>
           </RouteErrorBoundary>
+          <PrivacyChoices />
         </main>
       </div>
 

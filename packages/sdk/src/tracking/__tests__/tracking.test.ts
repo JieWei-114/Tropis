@@ -1,5 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTracker, type TrackedEvent } from '../index';
+import {
+  createTracker as create,
+  createTrackingConsent,
+  type TrackedEvent,
+  type TrackerOptions,
+} from '../index';
+
+/** A tracker of someone who agreed; the gate has its own tests below. */
+const createTracker = (options: Omit<TrackerOptions, 'consent'>) =>
+  create({
+    ...options,
+    consent: createTrackingConsent({ untilChosen: 'granted' }),
+  });
 
 function memoryStorage(): Storage {
   const data = new Map<string, string>();
@@ -174,5 +186,140 @@ describe('tracker delivery', () => {
     tracker.flush();
     await vi.advanceTimersByTimeAsync(10_000);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('tracking consent', () => {
+  let local: Storage;
+  let session: Storage;
+  let sent: TrackedEvent[][];
+  let win: EventTarget;
+
+  function browser(signals: object = {}) {
+    local = memoryStorage();
+    session = memoryStorage();
+    sent = [];
+    win = Object.assign(new EventTarget(), {
+      localStorage: local,
+      sessionStorage: session,
+      location: { pathname: '/' },
+      setInterval: () => 0,
+      clearInterval: () => undefined,
+    });
+    vi.stubGlobal('window', win);
+    vi.stubGlobal('localStorage', local);
+    vi.stubGlobal('navigator', { userAgent: 'test', ...signals });
+    vi.stubGlobal(
+      'document',
+      Object.assign(new EventTarget(), {
+        visibilityState: 'visible',
+        referrer: '',
+      }),
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_url: string, init: { body: string }) => {
+        sent.push((JSON.parse(init.body) as { events: TrackedEvent[] }).events);
+        return Promise.resolve(new Response(null, { status: 202 }));
+      }),
+    );
+  }
+  const start = (
+    consent = createTrackingConsent(),
+    options: Partial<TrackerOptions> = {},
+  ) => ({
+    consent,
+    tracker: create({ endpoint: 'http://api/track', consent, ...options }),
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  // Reproduces the gap: loading the page wrote a permanent id and sent
+  // events before anyone was asked.
+  it('stores and sends nothing until they agree, then only what follows', () => {
+    browser();
+    const { tracker, consent } = start();
+    tracker.track('before');
+    tracker.flush();
+    expect(sent).toEqual([]);
+    expect([local.length, session.length]).toEqual([0, 0]);
+
+    consent.choose('granted');
+    tracker.track('after');
+    tracker.flush();
+    expect(sent.flat().map((e) => e.eventName)).toEqual(['after']);
+    expect(local.getItem('trk_anon_id')).toBe(sent[0][0].anonymousId);
+  });
+
+  it('forgets the ids and the unsent events when they withdraw', () => {
+    browser();
+    const { tracker, consent } = start();
+    consent.choose('granted');
+    tracker.track('unsent');
+
+    consent.choose('denied');
+    tracker.flush();
+    expect(sent).toEqual([]);
+    expect(local.getItem('trk_anon_id')).toBeNull();
+    expect(session.getItem('trk_session')).toBeNull();
+    // The choice itself stays, or they would be asked on every visit.
+    expect(createTrackingConsent().get().choice).toBe('denied');
+  });
+
+  it('does not retry a failed batch after they withdraw', async () => {
+    vi.useFakeTimers();
+    browser();
+    const failing = vi.fn(() =>
+      Promise.resolve(new Response(null, { status: 503 })),
+    );
+    vi.stubGlobal('fetch', failing);
+    const { tracker, consent } = start();
+    consent.choose('granted');
+    tracker.track('a');
+    tracker.flush();
+    await vi.advanceTimersByTimeAsync(0);
+    consent.choose('denied');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(failing).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops the id a version without the gate had stored', () => {
+    browser();
+    local.setItem('trk_anon_id', 'old');
+    start();
+    expect(local.getItem('trk_anon_id')).toBeNull();
+  });
+
+  it.each([
+    ['Global Privacy Control', { globalPrivacyControl: true }],
+    ['Do Not Track', { doNotTrack: '1' }],
+  ])('takes %s for a no, whatever was chosen here', (_name, signals) => {
+    browser(signals);
+    const { tracker, consent } = start(
+      createTrackingConsent({ untilChosen: 'granted' }),
+    );
+    consent.choose('granted');
+    tracker.track('a');
+    tracker.flush();
+    expect(consent.get()).toMatchObject({
+      allowed: false,
+      refusedByBrowser: true,
+    });
+    expect(sent).toEqual([]);
+  });
+
+  it('follows a choice made in another tab', () => {
+    browser();
+    const { consent } = start();
+    const heard = vi.fn();
+    consent.subscribe(heard);
+    local.setItem('trk_consent', 'granted');
+    win.dispatchEvent(
+      Object.assign(new Event('storage'), { key: 'trk_consent' }),
+    );
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(consent.get().allowed).toBe(true);
   });
 });

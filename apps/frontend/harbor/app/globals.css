@@ -1,122 +1,7 @@
 /*
- * Design tokens — the same warm beige / clay palette as the console
- * (apps/frontend/helm/src/index.css). Token names and hex values are copied
- * verbatim from there so both apps are provably one palette. Helm exposes them
- * to Tailwind v4 via `@theme inline`; harbor has no Tailwind, so its own
- * classes below read the custom properties directly.
- *
- * Light lives on bare `:root` (the primary look) so nothing depends only on a
- * media query. Dark is a warm espresso variant, applied either by the viewer's
- * `prefers-color-scheme` or by an explicit `.dark` class on <html> (the same
- * class strategy helm uses), with `.light` able to force light back.
+ * Colours and shadows come from @tropis/design-tokens, which layout.tsx
+ * imports first. This site has no theme switch, so it follows the system.
  */
-:root {
-  color-scheme: light;
-
-  --background: #f2ecdf;
-  --foreground: #302b22;
-  --card: #fbf8f1;
-  --surface: #ece3d3;
-  --raised: #e5dac6;
-  --input: #fffdf8;
-  --border: #ded1bb;
-  --border-soft: #eae1d1;
-  --muted: #867b65;
-  --faint: #aa9e86;
-  --body: #4b4335;
-  --heading: #2b2620;
-  --edge: #ccbda2;
-  --soft: #5d5443;
-  --primary: #b5654a;
-  --primary-soft: #9c5238;
-  --success: #5f8a54;
-  --warning: #bf8b3c;
-  --danger: #a8443b;
-
-  --shadow-card:
-    0 1px 2px rgb(74 52 30 / 0.04), 0 8px 20px -12px rgb(74 52 30 / 0.14);
-  --shadow-pop:
-    0 4px 10px rgb(74 52 30 / 0.08), 0 18px 36px -14px rgb(74 52 30 / 0.22);
-
-  /*
-   * Role aliases, not new colours: which of the two clay tokens reads on this
-   * theme's ground. On cream, --primary (#b5654a) only hits 3.6:1, so the
-   * accent role takes the darker --primary-soft; on espresso the roles swap.
-   */
-  --primary-ink: var(--primary-soft);
-  --primary-ink-hover: var(--primary);
-  --primary-contrast: var(--input);
-}
-
-/* The espresso variant, as a mixin-by-hand so light/dark stay in one place. */
-@media (prefers-color-scheme: dark) {
-  :root:not(.light) {
-    color-scheme: dark;
-
-    --background: #201c16;
-    --foreground: #efe7d7;
-    --card: #292420;
-    --surface: #1b1712;
-    --raised: #332c24;
-    --input: #1b1712;
-    --border: #3c352a;
-    --border-soft: #2a241d;
-    --muted: #9d9078;
-    --faint: #6f6551;
-    --body: #d8cdb7;
-    --heading: #f6efe1;
-    --edge: #4a4234;
-    --soft: #b3a488;
-    --primary: #cd7d5a;
-    --primary-soft: #e0a284;
-    --success: #7ea468;
-    --warning: #d6a24e;
-    --danger: #d06a5c;
-
-    --shadow-card:
-      0 1px 2px rgb(0 0 0 / 0.28), 0 10px 24px -14px rgb(0 0 0 / 0.5);
-    --shadow-pop:
-      0 6px 14px rgb(0 0 0 / 0.35), 0 22px 44px -16px rgb(0 0 0 / 0.6);
-
-    --primary-ink: var(--primary);
-    --primary-ink-hover: var(--primary-soft);
-    --primary-contrast: var(--background);
-  }
-}
-
-:root.dark {
-  color-scheme: dark;
-
-  --background: #201c16;
-  --foreground: #efe7d7;
-  --card: #292420;
-  --surface: #1b1712;
-  --raised: #332c24;
-  --input: #1b1712;
-  --border: #3c352a;
-  --border-soft: #2a241d;
-  --muted: #9d9078;
-  --faint: #6f6551;
-  --body: #d8cdb7;
-  --heading: #f6efe1;
-  --edge: #4a4234;
-  --soft: #b3a488;
-  --primary: #cd7d5a;
-  --primary-soft: #e0a284;
-  --success: #7ea468;
-  --warning: #d6a24e;
-  --danger: #d06a5c;
-
-  --shadow-card:
-    0 1px 2px rgb(0 0 0 / 0.28), 0 10px 24px -14px rgb(0 0 0 / 0.5);
-  --shadow-pop:
-    0 6px 14px rgb(0 0 0 / 0.35), 0 22px 44px -16px rgb(0 0 0 / 0.6);
-
-  --primary-ink: var(--primary);
-  --primary-ink-hover: var(--primary-soft);
-  --primary-contrast: var(--background);
-}
-
 * {
   box-sizing: border-box;
 }
@@ -151,7 +36,7 @@ body {
 }
 
 .eyebrow {
-  color: var(--primary-ink);
+  color: var(--primary-soft);
   font-size: 0.85rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -201,15 +86,15 @@ h1 {
   color: var(--heading);
 }
 .btn-primary {
-  background: var(--primary-ink);
-  border-color: var(--primary-ink);
-  color: var(--primary-contrast);
+  background: var(--primary-soft);
+  border-color: var(--primary-soft);
+  color: var(--input);
   box-shadow: var(--shadow-card);
 }
 .btn-primary:hover {
-  background: var(--primary-ink-hover);
-  border-color: var(--primary-ink-hover);
-  color: var(--primary-contrast);
+  background: color-mix(in srgb, var(--primary-soft) 85%, var(--heading));
+  border-color: color-mix(in srgb, var(--primary-soft) 85%, var(--heading));
+  color: var(--input);
   box-shadow: var(--shadow-pop);
 }
 

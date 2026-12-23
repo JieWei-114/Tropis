@@ -1,0 +1,41 @@
+import { test, expect, type Page } from '@playwright/test';
+
+// A first visit: nobody was asked yet.
+test.use({ storageState: { cookies: [], origins: [] } });
+
+const trackingIds = (page: Page) =>
+  page.evaluate(() => [
+    localStorage.getItem('trk_anon_id'),
+    sessionStorage.getItem('trk_session'),
+  ]);
+
+test('nothing is recorded before consent, nor after it is withdrawn', async ({
+  page,
+}) => {
+  const batches: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().includes('/api/v1/track')) batches.push(r.postData() ?? '');
+  });
+
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Allow' })).toBeVisible();
+  // Longer than the tracker's flush interval (5 s).
+  await page.waitForTimeout(6_000);
+  expect(batches).toEqual([]);
+  expect(await trackingIds(page)).toEqual([null, null]);
+
+  const accepted = page.waitForResponse((r) =>
+    r.url().includes('/api/v1/track'),
+  );
+  await page.getByRole('button', { name: 'Allow' }).click();
+  expect((await accepted).status()).toBe(202);
+  expect(batches.join()).toContain('page.view');
+  expect((await trackingIds(page))[0]).not.toBeNull();
+
+  await page.getByRole('button', { name: 'Privacy choices' }).click();
+  await page.getByRole('button', { name: 'Decline' }).click();
+  expect(await trackingIds(page)).toEqual([null, null]);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Register' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Allow' })).toHaveCount(0);
+});

@@ -16,6 +16,7 @@ COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY apps/frontend/helm/package.json ./apps/frontend/helm/
 COPY apps/backend/package.json ./apps/backend/
 COPY packages/shared/package.json ./packages/shared/
+COPY packages/design-tokens/package.json ./packages/design-tokens/
 COPY packages/contracts-errors/package.json ./packages/contracts-errors/
 COPY packages/contracts-events/package.json ./packages/contracts-events/
 COPY packages/sdk/package.json ./packages/sdk/
@@ -27,6 +28,7 @@ RUN pnpm install --frozen-lockfile --filter @tropis/helm...
 COPY apps/frontend/helm/ ./apps/frontend/helm/
 COPY packages/sdk/ ./packages/sdk/
 COPY packages/shared/ ./packages/shared/
+COPY packages/design-tokens/ ./packages/design-tokens/
 COPY packages/contracts-errors/ ./packages/contracts-errors/
 
 # Vite inlines these at build time, so each image is bound to the endpoints it

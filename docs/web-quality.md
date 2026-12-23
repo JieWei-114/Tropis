@@ -102,13 +102,29 @@ Rule of thumb: **needs SEO or must render without JS → harbor. Behind login �
   field data lands in ClickHouse, not just lab Lighthouse runs.
 - **Bundle size** (helm): chunking is left to Vite/Rollup's defaults — a
   hand-rolled `manualChunks` that isolates React breaks React's load order at
-  runtime. `chunkSizeWarningLimit` is set to 900 kB in `vite.config.ts`; any
-  custom split must be verified in a browser, not just a green build.
+  runtime. What a first visit downloads (the entry, its static imports and the
+  stylesheet, gzipped) has a budget in `scripts/check-bundle-size.mjs`, and CI
+  fails over it. The native plugins are loaded by the shells only
+  (`lib/native.ts`).
+- **Live updates** (helm): pushed events reach the screen in batches (250 ms),
+  only the live feed renders them, and queries poll only while the event stream
+  is closed.
+
+## Supported browsers
+
+Chrome and Edge 111, Firefox 128, Safari 16.4 (`build.target` in helm's
+`vite.config.ts`): what Tailwind 4's CSS needs.
 
 ## Accessibility (a11y)
 
 - Enforced in lint: `eslint-plugin-jsx-a11y` recommended rules are active in
   `apps/frontend/helm/eslint.config.js`.
+- Checked in the browser: `e2e/tests/accessibility.spec.ts` runs axe on every
+  page in both themes against WCAG 2.2 AA and allows no violation.
+- The palette (`packages/design-tokens`) has its own test: every text token on
+  every ground, in both themes. Chart colours are not text colours: beside a
+  label they are a dot (`EventBadge`).
+- `prefers-reduced-motion` turns animations and transitions off (`index.css`).
 - The helm app shell (`src/app/App.tsx`) ships a skip-to-content link. The only
   `aria-live` attribute is on the Suspense loading fallback (`PageFallback`,
   `role="status"` in `App.tsx`); form errors (`LoginForm`, `UserModal`) and

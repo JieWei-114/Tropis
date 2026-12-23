@@ -3,6 +3,7 @@ import {
   freshUser,
   registerAndLogin,
   login,
+  logout,
   expectAuthenticated,
   liveBadge,
 } from './helpers';
@@ -17,14 +18,14 @@ test.describe('auth', () => {
   test('existing user can sign in', async ({ page }) => {
     const user = await registerAndLogin(page);
     // Log out, then sign back in through login mode.
-    await page.getByRole('button', { name: 'Logout' }).click();
+    await logout(page);
     await login(page, user.email, user.password);
     await expectAuthenticated(page);
   });
 
   test('bad password shows an error', async ({ page }) => {
     const user = await registerAndLogin(page);
-    await page.getByRole('button', { name: 'Logout' }).click();
+    await logout(page);
     await login(page, user.email, 'definitely-wrong-password');
     await expect(page.getByTestId('login-error')).toBeVisible({
       timeout: 20_000,

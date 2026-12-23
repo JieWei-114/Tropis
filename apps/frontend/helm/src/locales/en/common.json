@@ -17,7 +17,9 @@
       "retry": "Try again",
       "reload": "Reload"
     },
-    "retry": "Retry"
+    "retry": "Retry",
+    "loadFailed": "Couldn't load this.",
+    "refreshFailed": "Couldn't refresh. This is the last data that arrived."
   },
   "nav": {
     "analytics": "Analytics",
@@ -58,7 +60,7 @@
     "title": "Analytics Dashboard",
     "eventChartEmpty": "No ClickHouse data yet — fire some events and wait ~5s",
     "eventsByType": "Events by Type — last 24h (ClickHouse)",
-    "eventsPerMinute": "Events per Minute — last hour (ClickHouse materialized view)",
+    "eventsPerMinute": "Events per Minute — last hour, {{zone}} (ClickHouse materialized view)",
     "minutelyEmpty": "No minutely data yet — fire some events and wait 1 min for the ClickHouse materialized view to populate",
     "subtitle": "End-to-end: MongoDB → Pulsar → Processor → ClickHouse → Redis Cache → gRPC → Frontend",
     "fireEvents": "Fire Events",
@@ -84,7 +86,8 @@
     },
     "liveFeed": "Live Feed",
     "waitingForEvents": "Waiting for events…",
-    "live": "live"
+    "live": "live",
+    "sendFailed": "Not sent:"
   },
   "auth": {
     "signIn": "Sign in",
@@ -213,7 +216,20 @@
     },
     "noPageViews": "No page views yet — browse around and come back.",
     "noEvents": "No events yet.",
-    "noData": "No data yet.",
-    "loadFailed": "Couldn't load this data."
+    "noData": "No data yet."
+  },
+  "privacy": {
+    "title": "May we record how you use the console?",
+    "body": "With your permission we store a random id in this browser and record the pages you open and the buttons you press, to see what works. Nothing is recorded until you allow it, and you can change your mind at any time.",
+    "browserRefuses": "Your browser asks sites not to track you (Global Privacy Control or Do Not Track), so nothing is recorded.",
+    "allow": "Allow",
+    "decline": "Decline",
+    "open": "Privacy choices",
+    "close": "Close",
+    "region": "Privacy choices",
+    "current": {
+      "granted": "You allowed this.",
+      "denied": "You declined this."
+    }
   }
 }

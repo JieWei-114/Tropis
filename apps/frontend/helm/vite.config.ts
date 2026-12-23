@@ -98,12 +98,16 @@ export default defineConfig({
     }),
   ],
   build: {
+    // The browsers the console supports, which is what Tailwind 4's CSS needs
+    // (cascade layers, @property, color-mix): a lower target would only add
+    // code for browsers that cannot show the styles.
+    target: ['chrome111', 'edge111', 'firefox128', 'safari16.4'],
     // Let Vite/Rollup decide chunking — it splits vendor code safely and
     // preserves React's load order. (A hand-rolled manualChunks that isolated
     // React broke it at runtime: "Cannot read 'createContext' of undefined".)
-    // The >500 kB warning is cosmetic; raise the threshold rather than risk a
-    // broken split. A properly tested split can be revisited later.
-    chunkSizeWarningLimit: 900,
+    // What a visitor downloads has a budget (scripts/check-bundle-size.mjs),
+    // which CI enforces; Vite's own warning looks at one chunk, uncompressed.
+    chunkSizeWarningLimit: Infinity,
     // Written next to the bundle but not named in it. The image leaves them
     // out (Dockerfile); `make symbolicate` turns a reported stack back into
     // source lines with them.

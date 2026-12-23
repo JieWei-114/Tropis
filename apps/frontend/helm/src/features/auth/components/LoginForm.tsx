@@ -130,8 +130,10 @@ export function LoginForm({ onLogin }: Props) {
   };
 
   const tabClass = (active: boolean) =>
-    `flex-1 cursor-pointer rounded-md border-none bg-transparent py-[7px] text-[13px] font-medium transition-colors ${
-      active ? 'bg-raised text-heading' : 'text-muted hover:text-body'
+    `flex-1 cursor-pointer rounded-md border-none py-[7px] text-[13px] font-medium transition-colors ${
+      active
+        ? 'bg-raised text-heading'
+        : 'bg-transparent text-muted hover:text-body'
     }`;
 
   return (
@@ -148,6 +150,7 @@ export function LoginForm({ onLogin }: Props) {
           <div className="flex rounded-lg border border-border bg-input p-[3px]">
             <button
               type="button"
+              aria-pressed={mode === 'login'}
               className={tabClass(mode === 'login')}
               onClick={() => reset('login')}
             >
@@ -155,6 +158,7 @@ export function LoginForm({ onLogin }: Props) {
             </button>
             <button
               type="button"
+              aria-pressed={mode === 'register'}
               className={tabClass(mode === 'register')}
               onClick={() => reset('register')}
             >
@@ -177,6 +181,7 @@ export function LoginForm({ onLogin }: Props) {
 
           {error && (
             <p
+              role="alert"
               className="rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger"
               data-testid="login-error"
             >

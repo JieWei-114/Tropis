@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import { SITE_NAME, SITE_DESCRIPTION, SITE_URL } from '@/lib/site';
+import '@tropis/design-tokens/tokens.css';
+import '@tropis/design-tokens/system-dark.css';
 import './globals.css';
 
 // Default SEO for every page. Individual pages override title/description via
