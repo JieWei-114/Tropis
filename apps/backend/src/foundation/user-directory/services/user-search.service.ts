@@ -59,16 +59,24 @@ export class UserSearchService implements OnModuleInit {
     }
   }
 
-  /** Full-text search over this tenant's users only (the port filters by tenant). */
+  /**
+   * Full-text search over this tenant's users only (the port filters by
+   * tenant), best match first. The index finds them, the store answers: it
+   * holds what the index does not (roles) and what changed since it was
+   * written.
+   */
   async search(query: string, size = 10): Promise<IUserResponse[]> {
-    const result = await this.searchPort.query<
-      IUserResponse & Record<string, unknown>
-    >(this.tenantCtx.tenant, USER_SEARCH_INDEX, query, {
-      fields: ['name^2', 'email'],
-      fuzzy: true,
-      size,
-    });
-    return result.hits;
+    const result = await this.searchPort.query<{ id: string }>(
+      this.tenantCtx.tenant,
+      USER_SEARCH_INDEX,
+      query,
+      {
+        fields: ['name^2', 'email'],
+        fuzzy: true,
+        size,
+      },
+    );
+    return this.inOrder(result.hits.map((hit) => hit.id));
   }
 
   /** Users closest to `userId`, in distance order. */
@@ -81,16 +89,19 @@ export class UserSearchService implements OnModuleInit {
       userId,
       limit,
     );
-    if (!similar.length) return [];
-    // One query for all of them, kept in similarity order; a user deleted
-    // since its vector was written is left out.
-    const found = await this.users.findManyByIds(
-      this.tenantCtx.tenant,
-      similar.map((s) => s.userId),
-    );
+    return this.inOrder(similar.map((s) => s.userId));
+  }
+
+  /**
+   * The live users with these ids, in this order: one query for all of them.
+   * A user deleted since a read model was written is left out.
+   */
+  private async inOrder(ids: readonly string[]): Promise<IUserResponse[]> {
+    if (!ids.length) return [];
+    const found = await this.users.findManyByIds(this.tenantCtx.tenant, ids);
     const byId = new Map(found.map((u) => [u.id, u]));
-    return similar
-      .map((s) => byId.get(s.userId))
+    return ids
+      .map((id) => byId.get(id))
       .filter((u): u is IUserResponse => Boolean(u));
   }
 

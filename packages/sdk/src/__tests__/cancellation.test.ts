@@ -18,6 +18,7 @@ function hangingFetch() {
 const api = () =>
   createApi({
     rpcBaseUrl: 'http://rpc.test',
+    adminRpcBaseUrl: 'http://admin.test',
     restBaseUrl: 'http://api.test',
   });
 
@@ -53,7 +54,9 @@ describe('request cancellation', () => {
     vi.stubGlobal('fetch', fetchMock);
     const controller = new AbortController();
 
-    const pending = api().searchUsers('ali', 10, { signal: controller.signal });
+    const pending = api().admin.searchUsers('ali', 10, {
+      signal: controller.signal,
+    });
     controller.abort();
 
     await expect(pending).rejects.toThrow();

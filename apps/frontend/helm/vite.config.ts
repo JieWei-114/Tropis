@@ -9,6 +9,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 const ENDPOINT_KEYS = [
   'VITE_API_BASE_URL',
   'VITE_RPC_URL',
+  'VITE_ADMIN_RPC_URL',
   'VITE_WS_URL',
   'VITE_SITE_URL',
   'VITE_TENANT_ID',

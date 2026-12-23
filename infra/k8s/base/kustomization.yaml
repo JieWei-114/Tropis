@@ -5,9 +5,10 @@ resources:
   - namespace.yaml
   - networkpolicy.yaml
   # One Deployment per backend role (apps/backend/src/roles/); Services only
-  # for public and private.
+  # for those with an inbound API: public, admin and internal.
   - backend/deployment-public.yaml
-  - backend/deployment-private.yaml
+  - backend/deployment-admin.yaml
+  - backend/deployment-internal.yaml
   - backend/deployment-worker.yaml
   - backend/deployment-scheduler.yaml
   - backend/service.yaml
@@ -15,11 +16,6 @@ resources:
   # and local-kind overlays add placeholder ones; staging and prod sync
   # them from Vault (components/external-secrets).
   - backend/pdb.yaml
-  # opa/ = the policy engine; its image bakes in infra/opa/*.rego, so the
-  # policies ship with the release that tested them.
-  - opa/deployment.yaml
-  - opa/service.yaml
-  - opa/pdb.yaml
   # helm, the admin console (static SPA served by nginx)
   - helm/deployment.yaml
   - helm/service.yaml

@@ -53,7 +53,6 @@ describe('WebsocketModule', () => {
               RATE_LIMIT_AUTH: 5,
               RATE_LIMIT_REFRESH: 30,
               OLAP_ADAPTER: 'disabled',
-              OPA_URL: 'http://localhost:8181',
             }),
           ],
         }),

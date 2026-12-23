@@ -1,7 +1,7 @@
-# Rules for the backend, OPA and Pulsar, loaded by the Compose Prometheus
+# Rules for the backend and Pulsar, loaded by the Compose Prometheus
 # (prometheus.yml) and by a cluster Prometheus (prometheus-k8s.yml, which also
 # loads alerts-k8s.yml). Both name the backend scrape job `nestjs` and give
-# each series a `role` (public, private, worker, scheduler; `all` locally).
+# each series a `role` (public, admin, internal, worker, scheduler; `all` locally).
 #
 # A rate or max() over series that are not scraped returns nothing, so such a
 # rule is silent exactly when the target is gone. The `absent()` rules in
@@ -29,16 +29,6 @@ groups:
           runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#backendnotscraped'
           summary: 'No backend instance is being scraped'
           description: 'Prometheus has no `nestjs` target at all: every backend pod is gone, or the scrape configuration lost them. Every other backend rule is silent while this fires.'
-
-      - alert: OpaUnavailable
-        expr: absent(up{job="opa"}) or sum(up{job="opa"}) == 0
-        for: 2m
-        labels:
-          severity: critical
-        annotations:
-          runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#opaunavailable'
-          summary: 'No OPA instance is up'
-          description: 'Every authorization check needs OPA; while none answers, the backend fails each protected call as unavailable (503). Check the opa Deployment and its /health on the diagnostic port (8282).'
 
   - name: nodejs-runtime
     rules:

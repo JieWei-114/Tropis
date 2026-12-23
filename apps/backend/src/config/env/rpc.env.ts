@@ -1,5 +1,5 @@
 import * as Joi from 'joi';
-import { connection, notCommitted, ED25519_KEYS } from './rules';
+import { connection, ED25519_KEYS } from './rules';
 
 /** The RPC listeners, and who may call them how often. */
 export const rpcEnv = {
@@ -44,26 +44,24 @@ export const rpcEnv = {
     { key: 'KV_ADAPTER', is: 'aerospike' },
   ),
 
-  // OPA
-  OPA_URL: connection(
-    Joi.string().uri(),
-    'http://localhost:8181',
-    'the OPA URL',
-  ),
-  OPA_TOKEN: notCommitted(Joi.string().optional().allow(''), 'OPA_TOKEN'),
   // Who holds the private keys (infrastructure/crypto/keys-adapter.ts):
   // `local`, this process (JWT_PRIVATE_KEY, AUTH_HMAC_KEY, API_KEY_SEAL_KEY), or
   // `native`, the keys service (services/rust/keys), which needs those three
   // itself and leaves them out of here.
   KEYS_ADAPTER: Joi.string().valid('local', 'native').default('local'),
   // Public keys access tokens may be signed with, comma-separated: what the
-  // private role verifies with. The public role adds its own key's; list the
+  // admin and internal roles verify with. The public role adds its own key's; list the
   // next key there before switching to it, and the last one after.
   // With KEYS_ADAPTER=native the public role needs it too: the private key,
   // whose public half it would add, is not in this process.
   JWT_PUBLIC_KEYS: Joi.when('SERVICE_ROLE', {
     switch: [
-      { is: 'private', then: ED25519_KEYS.required() },
+      {
+        // required(): Joi lets an unset value match any schema, and an unset
+        // role is `all`, which has its own key.
+        is: Joi.valid('admin', 'internal').required(),
+        then: ED25519_KEYS.required(),
+      },
       {
         is: Joi.valid('public', 'all'),
         then: Joi.when('KEYS_ADAPTER', {

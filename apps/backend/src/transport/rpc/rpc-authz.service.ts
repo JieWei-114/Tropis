@@ -87,6 +87,15 @@ export function callerOf(credentials: RpcCredentials): RpcCaller {
   };
 }
 
+/** The caller as the policy's subject. */
+export const subjectOf = (
+  caller: RpcCaller,
+): Pick<Principal, 'userId' | 'tenantId' | 'roles'> => ({
+  userId: caller.sub,
+  tenantId: caller.tenantId,
+  roles: caller.roles,
+});
+
 /**
  * Token verification for RPC handlers. The authentication interceptor
  * verifies the bearer token once per call through the shared TokenVerifier
@@ -127,13 +136,23 @@ export class RpcAuthzService {
     return token ? this.caller(ctx) : undefined;
   }
 
-  /** Whether the caller's roles allow the action, for handlers that branch on it. */
-  allows(
+  /**
+   * Requires a further permission from inside a handler, where what is needed
+   * depends on the request (a field that takes more than the method does).
+   */
+  assert(
     caller: RpcCaller,
     resource: string,
     action: string,
-  ): Promise<boolean> {
-    return this.authorization.allows(caller.roles, { resource, action });
+    owner?: string,
+  ): Promise<void> {
+    return this.authorization.assert({
+      subject: subjectOf(caller),
+      resource,
+      action,
+      owner,
+      transport: 'rpc',
+    });
   }
 
   /** Bounds a caller-supplied page size so one RPC cannot ask for everything. */

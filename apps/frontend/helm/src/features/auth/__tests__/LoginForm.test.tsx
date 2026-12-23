@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 
 vi.mock('../../../lib/api', () => ({
   login: vi.fn(),
-  createUser: vi.fn(),
+  signUp: vi.fn(),
   getToken: vi.fn(() => 'token-abc'),
   startOAuthSignIn: vi.fn(),
   openOAuthStart: vi.fn(),
@@ -14,7 +14,7 @@ import { LoginForm } from '../components/LoginForm';
 import * as grpcWeb from '../../../lib/api';
 
 const loginMock = grpcWeb.login as Mock;
-const createUserMock = grpcWeb.createUser as Mock;
+const signUpMock = grpcWeb.signUp as Mock;
 
 describe('LoginForm', () => {
   beforeEach(() => {
@@ -79,8 +79,8 @@ describe('LoginForm', () => {
     expect(loginMock).not.toHaveBeenCalled();
   });
 
-  it('calls createUser then login on register submit and fires onLogin', async () => {
-    createUserMock.mockResolvedValue(undefined);
+  it('signs up, then login on register submit and fires onLogin', async () => {
+    signUpMock.mockResolvedValue(undefined);
     loginMock.mockResolvedValue(undefined);
     const ui = userEvent.setup();
     const onLogin = vi.fn();
@@ -97,7 +97,7 @@ describe('LoginForm', () => {
       .find((b) => b.getAttribute('type') === 'submit');
     await ui.click(submitButton as HTMLElement);
 
-    expect(createUserMock).toHaveBeenCalledWith(
+    expect(signUpMock).toHaveBeenCalledWith(
       expect.objectContaining({
         name: 'Alice',
         email: 'alice@example.com',
@@ -112,7 +112,7 @@ describe('LoginForm', () => {
   // left the register form up, and submitting it again only answered
   // "email already exists".
   it('moves to sign-in with the email kept when login fails after registering', async () => {
-    createUserMock.mockResolvedValue(undefined);
+    signUpMock.mockResolvedValue(undefined);
     loginMock.mockRejectedValue(new Error('Service unavailable'));
     const ui = userEvent.setup();
     const onLogin = vi.fn();
@@ -134,7 +134,7 @@ describe('LoginForm', () => {
   });
 
   it('shows error when createUser fails during registration', async () => {
-    createUserMock.mockRejectedValue(new Error('Email already taken'));
+    signUpMock.mockRejectedValue(new Error('Email already taken'));
     const ui = userEvent.setup();
     render(<LoginForm onLogin={vi.fn()} />);
 

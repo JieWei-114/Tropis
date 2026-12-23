@@ -18,7 +18,7 @@ import {
 import { UserStatus } from '../constants/user.enums';
 
 /**
- * Request rules of tropis.user.v1.UserService, checked by the RPC
+ * Request rules of the user services, checked by the RPC
  * validation interceptor before a handler runs. Properties are the
  * generated field names; a proto3 zero value ('' or 0) means "not set".
  */
@@ -28,18 +28,16 @@ const NAME_PATTERN = /^[^<>\p{Cc}]+$/u;
 const NAME_MAX = 100;
 /** RFC 5321 path limit. */
 export const EMAIL_MAX = 254;
-const ID_MAX = 64;
+export const ID_MAX = 64;
 const STATUSES = Object.values(UserStatus);
-/** Page sizes are clamped by the handlers; this only rejects nonsense. */
-const PAGE_SIZE_MAX = 2_147_483_647;
-
-class UserIdRequest {
+export class UserIdRequest {
   @IsString()
   @IsNotEmpty()
   @MaxLength(ID_MAX)
   id!: string;
 }
 
+/** A sign-up, or an admin adding a user: the same fields and rules. */
 export class CreateUserRpcDto {
   @IsString()
   @IsNotEmpty()
@@ -73,30 +71,7 @@ export class CreateUserRpcDto {
   idempotencyKey!: string;
 }
 
-export class FindAllRpcDto {
-  @IsInt()
-  @Min(0)
-  @Max(1_000_000)
-  page!: number;
-
-  @IsInt()
-  @Min(0)
-  @Max(PAGE_SIZE_MAX)
-  limit!: number;
-
-  @IsInt()
-  @Min(0)
-  @Max(PAGE_SIZE_MAX)
-  pageSize!: number;
-
-  @IsString()
-  @MaxLength(512)
-  pageToken!: string;
-}
-
 export class FindByIdRpcDto extends UserIdRequest {}
-
-export class DeleteUserRpcDto extends UserIdRequest {}
 
 export class UpdateUserRpcDto extends UserIdRequest {
   @ProtoOptional()
@@ -164,39 +139,6 @@ export class ReplaceUserRpcDto extends UserIdRequest {
   @IsString()
   @MaxLength(PASSWORD_MAX_LENGTH)
   currentPassword!: string;
-}
-
-export class SearchUsersRpcDto {
-  @IsString()
-  @MaxLength(200)
-  query!: string;
-
-  @IsInt()
-  @Min(0)
-  @Max(PAGE_SIZE_MAX)
-  size!: number;
-
-  @IsInt()
-  @Min(0)
-  @Max(PAGE_SIZE_MAX)
-  pageSize!: number;
-}
-
-export class FindSimilarRpcDto {
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(ID_MAX)
-  userId!: string;
-
-  @IsInt()
-  @Min(0)
-  @Max(PAGE_SIZE_MAX)
-  limit!: number;
-
-  @IsInt()
-  @Min(0)
-  @Max(PAGE_SIZE_MAX)
-  pageSize!: number;
 }
 
 export class GetUserByEmailRpcDto {

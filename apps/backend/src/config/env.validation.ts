@@ -1,9 +1,12 @@
 import * as Joi from 'joi';
+import { adminEnv } from './env/admin.env';
+import { apiKeysEnv } from './env/api-keys.env';
 import { backgroundEnv } from './env/background.env';
 import { domainEnv } from './env/domain.env';
 import { edgeEnv } from './env/edge.env';
 import { integrationEnv } from './env/integration.env';
 import { internalEnv } from './env/internal.env';
+import { messagingEnv } from './env/messaging.env';
 import { objectsEnv } from './env/objects.env';
 import { processEnv } from './env/process.env';
 import { redisEnv } from './env/redis.env';
@@ -12,7 +15,13 @@ import { signInEnv } from './env/sign-in.env';
 
 export { LOCAL_ENVS } from './env/rules';
 
-export const ROLES = ['public', 'private', 'worker', 'scheduler'] as const;
+export const ROLES = [
+  'public',
+  'admin',
+  'internal',
+  'worker',
+  'scheduler',
+] as const;
 export type Role = (typeof ROLES)[number];
 
 /**
@@ -27,12 +36,23 @@ const ROLE_ENV: Record<Role, Joi.SchemaMap> = {
     ...redisEnv,
     ...domainEnv,
     ...rpcEnv,
-    ...integrationEnv,
+    ...messagingEnv,
     ...edgeEnv,
     ...signInEnv,
+    ...apiKeysEnv,
     ...objectsEnv,
   },
-  private: {
+  admin: {
+    ...processEnv,
+    ...redisEnv,
+    ...domainEnv,
+    ...rpcEnv,
+    ...messagingEnv,
+    ...integrationEnv,
+    ...adminEnv,
+    ...apiKeysEnv,
+  },
+  internal: {
     ...processEnv,
     ...redisEnv,
     ...domainEnv,
@@ -43,6 +63,7 @@ const ROLE_ENV: Record<Role, Joi.SchemaMap> = {
     ...processEnv,
     ...redisEnv,
     ...domainEnv,
+    ...messagingEnv,
     ...integrationEnv,
     ...backgroundEnv,
   },
@@ -67,7 +88,6 @@ const SECRET_KEYS = [
   'REDIS_CACHE_PASSWORD',
   'MONGODB_URI',
   'CLICKHOUSE_PASSWORD',
-  'OPA_TOKEN',
   'JWT_PRIVATE_KEY',
   'AUTH_HMAC_KEY',
   'AUTH_HMAC_KEY_PREVIOUS',

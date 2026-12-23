@@ -9,5 +9,8 @@ import { rpcSurface } from '../shared/rpc.surface';
 void bootstrapRole(AllModule, {
   flush: flushTracing,
   create: createHttpApp,
-  surfaces: [httpSurface, rpcSurface({ public: true, internal: true })],
+  surfaces: [
+    httpSurface,
+    rpcSurface({ public: true, admin: true, internal: true }),
+  ],
 });

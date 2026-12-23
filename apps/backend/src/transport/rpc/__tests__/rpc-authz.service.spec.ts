@@ -5,6 +5,11 @@ import {
   rpcClientAddress,
 } from '../rpc-authz.service';
 import type { PolicyPort } from '../../../infrastructure/policy/policy.port';
+import {
+  DENIED,
+  policyMock,
+  type PolicyMock,
+} from '../../../infrastructure/policy/__tests__/policy-doubles';
 import { AuthorizationService } from '../../http/authz/authorization.service';
 import {
   bearer,
@@ -26,7 +31,7 @@ import { TOKEN_REVOKED_KEY } from '../../../foundation/auth/constants/auth.const
 
 describe('RpcAuthzService', () => {
   let authz: RpcAuthzService;
-  let opa: { allow: jest.Mock };
+  let policy: PolicyMock;
   let t: TestVerifier;
 
   const build = (
@@ -36,12 +41,15 @@ describe('RpcAuthzService', () => {
     t = testTokenVerifier(status, roles);
     authz = new RpcAuthzService(
       t.verifier,
-      new AuthorizationService(opa as unknown as PolicyPort),
+      new AuthorizationService(
+        policy as unknown as PolicyPort,
+        { record: jest.fn() } as never,
+      ),
     );
   };
 
   beforeEach(() => {
-    opa = { allow: jest.fn().mockResolvedValue(true) };
+    policy = policyMock();
     build();
   });
 
@@ -116,20 +124,20 @@ describe('RpcAuthzService', () => {
     });
   });
 
-  it('asks the policy whether the caller may act, for handlers that branch on it', async () => {
+  it('requires a further permission from inside a handler', async () => {
     build(UserStatus.ACTIVE, [UserRole.VIEWER]);
-    opa.allow.mockResolvedValue(false);
+    policy.decide.mockResolvedValue(DENIED);
     const ctx = await rpcTestContext(
       authz,
-      bearer(signAccessToken({ roles: ['viewer'] })),
+      bearer(signAccessToken({ sub: 'u1', roles: ['viewer'] })),
     );
     await expect(
-      authz.allows(authz.caller(ctx), 'user', 'delete'),
-    ).resolves.toBe(false);
-    expect(opa.allow).toHaveBeenCalledWith({
-      roles: ['viewer'],
-      resource: 'user',
-      action: 'delete',
+      authz.assert(authz.caller(ctx), 'account', 'set_status', 'u1'),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(policy.decide).toHaveBeenCalledWith({
+      subject: { id: 'u1', tenant: TEST_TENANT, roles: ['viewer'] },
+      action: 'set_status',
+      resource: { type: 'account', owner: 'u1' },
     });
   });
 

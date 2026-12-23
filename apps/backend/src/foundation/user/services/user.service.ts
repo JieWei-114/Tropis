@@ -3,11 +3,6 @@ import {
   CREDENTIAL_ATTEMPTS,
   type CredentialAttempts,
 } from '../../../kernel/auth/credential-attempts.port';
-import {
-  decodeOffsetPageToken,
-  encodeOffsetPageToken,
-  resolvePageSize,
-} from '@tropis/shared';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { AppError } from '../../../kernel/errors';
 import { isValidObjectId } from '../../../kernel/utils/object-id';
@@ -25,11 +20,7 @@ import { CreateUserDto } from '../dto/create-user.dto';
 import { UpdateUserDto } from '../dto/update-user.dto';
 import { ReplaceUserDto } from '../dto/replace-user.dto';
 import { USER_ERROR_CODES } from '../constants/user.constants';
-import {
-  IUserResponse,
-  IUserAccount,
-  type UserRolesPage,
-} from '../interfaces/user.interface';
+import { IUserResponse, IUserAccount } from '../interfaces/user.interface';
 import { CreateUserCommand } from '../commands/create-user.command';
 import { UpdateUserCommand } from '../commands/update-user.command';
 import { DeleteUserCommand } from '../commands/delete-user.command';
@@ -37,8 +28,6 @@ import { UpdateRolesCommand } from '../commands/update-roles.command';
 import { GetUserQuery } from '../queries/get-user.query';
 import {
   ListUsersPageQuery,
-  ListUsersQuery,
-  type PagedUsers,
   type UsersKeysetPage,
 } from '../queries/list-users.query';
 import type { KeysetPosition } from '@tropis/shared';
@@ -64,23 +53,6 @@ export interface UpdateActor {
 /** Rejects a malformed user id as not found, before it reaches a query. */
 function assertUserId(id: string): void {
   if (!isValidObjectId(id)) throw new AppError(USER_ERROR_CODES.NOT_FOUND);
-}
-
-function assertPage(page: number, limit: number): void {
-  const violations: { field: string; description: string }[] = [];
-  if (!Number.isInteger(page) || page < 1) {
-    violations.push({
-      field: 'page',
-      description: 'page must be a positive integer',
-    });
-  }
-  if (!Number.isInteger(limit) || limit < 1) {
-    violations.push({
-      field: 'limit',
-      description: 'limit must be a positive integer',
-    });
-  }
-  if (violations.length) throw AppError.validation(violations);
 }
 
 @Injectable()
@@ -158,14 +130,6 @@ export class UserService implements MemberDirectory {
   }
 
   // ── Read ───────────────────────────────────────────────────────────
-  /** A page of live users; `offset`, when given, overrides the page's own. */
-  async findAll(page = 1, limit = 20, offset?: number): Promise<PagedUsers> {
-    assertPage(page, limit);
-    return this.queryBus.execute<ListUsersQuery, PagedUsers>(
-      new ListUsersQuery(page, limit, offset),
-    );
-  }
-
   /**
    * A keyset page of live users, newest first, continuing after `position`
    * (an AIP-158 page token's). A position whose key is not a user id is
@@ -175,7 +139,6 @@ export class UserService implements MemberDirectory {
     limit: number,
     position?: KeysetPosition,
   ): Promise<UsersKeysetPage> {
-    assertPage(1, limit);
     if (position && !isValidObjectId(position.after)) {
       throw AppError.validation([
         { field: 'page_token', description: 'page_token is not valid' },
@@ -325,32 +288,6 @@ export class UserService implements MemberDirectory {
   }
 
   // ── Roles ──────────────────────────────────────────────────────────
-  /** Current roles for every user, keyed by id — powers the Users page column. */
-  async listRoles(pageSize?: number, pageToken = ''): Promise<UserRolesPage> {
-    const limit = resolvePageSize(pageSize);
-    const offset = decodeOffsetPageToken(pageToken);
-    if (offset === undefined) {
-      throw AppError.validation([
-        { field: 'pageToken', description: 'pageToken is not valid' },
-      ]);
-    }
-    const { data, total } = await this.userRepo.findRolesPage(
-      this.tenantCtx.tenant,
-      offset,
-      limit,
-    );
-    const next = offset + data.length;
-    return {
-      items: data.map((u) => ({
-        userId: u._id.toString(),
-        roles: u.roles ?? [],
-      })),
-      nextPageToken:
-        data.length > 0 && next < total ? encodeOffsetPageToken(next) : '',
-      totalSize: total,
-    };
-  }
-
   /**
    * Replaces a user's roles (UpdateRolesCommand: outbox event, token
    * version bump, last-admin guard). Callers must check `manage_roles`.

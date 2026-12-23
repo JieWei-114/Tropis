@@ -35,9 +35,8 @@ export const USER_PROVIDER_INDEX: IndexSpec = {
 };
 
 /**
- * A tenant's live users in _id order, either direction: findAll (newest
- * first), findRolesPage (oldest first) and their counts, without a
- * blocking sort.
+ * A tenant's live users in _id order, newest first: findPage and its count,
+ * without a blocking sort.
  */
 export const USER_LIST_INDEX: IndexSpec = {
   name: 'users_tenant_live_by_id',

@@ -5,6 +5,8 @@ packages/sdk/src/gen/
 apps/backend/src/gen
 packages/contracts-events/src/gen/
 docs/api/
+# Compiled from policy/authz.rego (make policy); CI compiles it again and diffs.
+apps/backend/src/infrastructure/policy/adapters/opa-wasm/authz.wasm.ts
 
 # Build output.
 **/dist/

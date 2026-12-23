@@ -37,14 +37,6 @@ silent meanwhile.
 **Fix**: bring the Deployments back (a failed rollout: `kubectl rollout undo`),
 or restore the annotations or scrape job that was changed.
 
-### OpaUnavailable
-
-**Means**: no OPA answers; every protected call fails with 503.
-**Check**: `kubectl -n tropis get pods -l app=opa`, its `/health` on 8282, its
-logs (a policy bundle that does not compile stops it).
-**Fix**: roll back the OPA image or policy change; OPA is stateless, so a
-restart is safe.
-
 ## Node.js runtime
 
 ### HighEventLoopLag
@@ -80,7 +72,7 @@ dependency: see its own alert.
 
 **Means**: requests are slow at p95.
 **Check**: Tempo for slow traces of the worst route: which span holds the
-time (a datastore, OPA, an outbound call).
+time (a datastore, an outbound call).
 **Fix**: the slow dependency first; MongoDB slow queries
 (`db.currentOp()`, the profiler), pool exhaustion
 (`MONGODB_WAIT_QUEUE_TIMEOUT_MS` errors in the logs).
@@ -121,6 +113,11 @@ records, `error.code`) and from which clients.
 limit: raise the `RATE_LIMIT_*` value in the ConfigMap and roll out.
 
 ## Jobs, outbox and messaging
+
+The `make` commands below act as an `operator` through `OpsAdminService`, so
+run them from a network `admin-rpc.` admits, with the environment's
+`OPERATOR_EMAIL`, `OPERATOR_PASSWORD`, `TENANT_ID`, `RPC_URL`, `ADMIN_RPC_URL`
+and `HEALTH_URL` set ([development.md](development.md#dead-work)).
 
 ### JobsDeadLettered
 

@@ -27,5 +27,7 @@ is devtools' own copy; the backend seeder keeps its own minimal variant in
   WebSocket, MongoDB), never TypeScript imports into an app's `src/`, so an
   app can change its internals without breaking a tool. `@tropis/sdk` is
   allowed because it is a published client.
-- Sharing config by reading files (`outbox-status` and `outbox-dead` read
-  `apps/backend/.env`) is fine; sharing code is not.
+- A tool that changes something goes through the admin RPC tier, as an
+  operator (`operatorSdk()`), so the policy decides and the audit log says who
+  did it. Reading a store directly is fine.
+- Sharing config by reading files (`outbox-status` reads `apps/backend/.env`) is fine; sharing code is not.

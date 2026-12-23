@@ -1,5 +1,5 @@
-# Only the role people sign in through calls it (and must send
-# KEYS_SERVICE_TOKEN); Prometheus scrapes
+# Called by the role people sign in through and by the one that issues partner
+# API keys (both must send KEYS_SERVICE_TOKEN); Prometheus scrapes
 # its ops port from the monitoring namespace. Outbound: DNS
 # (allow-dns-egress) and the OTel collector (OTLP/HTTP) when
 # OTEL_EXPORTER_OTLP_* is set.
@@ -24,6 +24,9 @@ spec:
         - podSelector:
             matchLabels:
               app: backend-public
+        - podSelector:
+            matchLabels:
+              app: backend-admin
       ports:
         - protocol: TCP
           port: 50052

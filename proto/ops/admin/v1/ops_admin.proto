@@ -1,0 +1,149 @@
+syntax = "proto3";
+
+package tropis.ops.admin.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// ── Running the platform ─────────────────────────────────────────────────────
+// What failed for good and waits for someone to decide, in the three places
+// work can end up: the outbox (an event that could not be published), the job
+// queues and the message topics. They hold every tenant's work, so all but
+// GetStack need the `operator` role. Served on the admin listener only.
+//
+// Lists never carry the payload: it holds people's data, and deciding whether
+// to redrive needs only what the work was and why it failed.
+service OpsAdminService {
+  // Events that spent their publish attempts, oldest first. Each blocks the
+  // later events of its aggregate.
+  rpc ListDeadOutbox (ListDeadOutboxRequest) returns (ListDeadOutboxResponse);
+  // Puts them back in line with a fresh attempt budget, once the cause is fixed.
+  rpc RedriveOutbox (RedriveOutboxRequest) returns (RedriveOutboxResponse);
+  // Gives them up, so the aggregate's later events flow. They are never published.
+  rpc SkipOutbox (SkipOutboxRequest) returns (SkipOutboxResponse);
+
+  // Jobs that spent their attempts, oldest first.
+  rpc ListDeadJobs (ListDeadJobsRequest) returns (ListDeadJobsResponse);
+  // Runs one again with a fresh attempt budget.
+  rpc RedriveJob (RedriveJobRequest) returns (RedriveJobResponse);
+
+  // Messages a subscription could not handle, oldest first.
+  rpc ListDeadMessages (ListDeadMessagesRequest) returns (ListDeadMessagesResponse);
+  // Publishes the oldest again. Every subscription of the topic receives them;
+  // the ones that had handled an event recognise its id and skip it.
+  rpc RedriveMessages (RedriveMessagesRequest) returns (RedriveMessagesResponse);
+
+  // Each capability of the answering process: the adapter in use and whether it
+  // is up. Any admin may ask.
+  rpc GetStack (GetStackRequest) returns (Stack);
+}
+
+message ListDeadOutboxRequest {
+  int32 page_size = 1; // maximum returned; 0: the server default
+}
+
+message ListDeadOutboxResponse {
+  repeated DeadOutboxEvent events = 1;
+  int32 total_size = 2;
+}
+
+message DeadOutboxEvent {
+  string id = 1;
+  string aggregate_id = 2;
+  string tenant_id = 3;
+  string event_type = 4;
+  string topic = 5;
+  int32 attempts = 6;
+  string last_error = 7;
+  google.protobuf.Timestamp create_time = 8;
+}
+
+message RedriveOutboxRequest {
+  // One event, or every dead one of an aggregate.
+  oneof target {
+    string id = 1;
+    string aggregate_id = 2;
+  }
+}
+
+message RedriveOutboxResponse {
+  int32 count = 1; // 0: nothing dead matched
+}
+
+message SkipOutboxRequest {
+  oneof target {
+    string id = 1;
+    string aggregate_id = 2;
+  }
+}
+
+message SkipOutboxResponse {
+  int32 count = 1;
+}
+
+message ListDeadJobsRequest {
+  int32 page_size = 1;
+}
+
+message ListDeadJobsResponse {
+  repeated DeadJob jobs = 1;
+}
+
+message DeadJob {
+  string id = 1;
+  string queue = 2;
+  string name = 3;
+  string fail_reason = 4;
+  google.protobuf.Timestamp fail_time = 5;
+}
+
+message RedriveJobRequest {
+  string id = 1; // DeadJob.id
+}
+
+message RedriveJobResponse {
+  string queue = 1;
+  string job_id = 2; // the job that runs now
+}
+
+message ListDeadMessagesRequest {
+  string topic = 1;
+  string subscription = 2;
+  int32 page_size = 3;
+}
+
+message ListDeadMessagesResponse {
+  repeated DeadMessage messages = 1;
+}
+
+message DeadMessage {
+  string event_id = 1;
+  string event_type = 2;
+  string tenant_id = 3;
+  string reason = 4; // poison (can never be handled) | exhausted (spent its redeliveries)
+  string error = 5;
+}
+
+message RedriveMessagesRequest {
+  string topic = 1;
+  string subscription = 2;
+  int32 count = 3; // how many, oldest first; 0: one
+}
+
+message RedriveMessagesResponse {
+  int32 count = 1;
+}
+
+message GetStackRequest {}
+
+message Stack {
+  string role = 1;   // the process that answered; it reports what it loads
+  string status = 2; // ok | error (a dependency the role cannot serve without is down)
+  repeated StackCapability capabilities = 3;
+}
+
+message StackCapability {
+  string name = 1;    // documents, cache, messaging…
+  string adapter = 2; // the technology behind it
+  string status = 3;  // up | down | disabled
+  bool required = 4;  // the role cannot serve without it
+}

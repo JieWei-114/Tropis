@@ -44,7 +44,7 @@ test.describe('users CRUD', () => {
       modal.getByRole('heading', { name: 'Edit user' }),
     ).toBeVisible();
     await modal.getByTestId('user-name').fill(newName);
-    // PUT is a full replacement, so re-send every field. Age must be re-filled
+    // The form sends every field. Age must be re-filled
     // explicitly: the form rejects the 0 the server returns for an unset age.
     await modal.getByTestId('user-age').fill(String(subject.age));
     await modal.getByRole('button', { name: 'Save (PUT)' }).click();

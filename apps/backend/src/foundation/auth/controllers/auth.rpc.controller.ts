@@ -4,7 +4,7 @@ import { Throttle } from '@nestjs/throttler';
 import { Audited } from '../../../common/audit/audited.decorator';
 import { Authorize } from '../../../transport/http/authz/authorize.decorator';
 import { Public } from '../../../transport/http/decorators/public.decorator';
-import { USER_RESOURCE } from '../../user/constants/user.constants';
+import { ACCOUNT_RESOURCE } from '../../user/constants/user.constants';
 import { TenantContext } from '../../../kernel/tenant/tenant.context';
 import { AuthService as AuthDomainService } from '../services/auth.service';
 import { AppError } from '../../../kernel/errors';
@@ -62,8 +62,7 @@ export class AuthRpcController implements ServiceImpl<typeof AuthService> {
     return { accessToken };
   }
 
-  // `read` on `user` is every role's, so this is "any verified caller".
-  @Authorize(USER_RESOURCE, 'read')
+  @Authorize(ACCOUNT_RESOURCE, 'read', 'caller')
   getCurrentUser(
     _req: EmptyRequest,
     ctx: HandlerContext,

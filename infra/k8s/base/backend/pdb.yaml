@@ -19,13 +19,24 @@ spec:
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
-  name: backend-private
+  name: backend-admin
   namespace: tropis
 spec:
   maxUnavailable: 1
   selector:
     matchLabels:
-      app: backend-private
+      app: backend-admin
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: backend-internal
+  namespace: tropis
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: backend-internal
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget

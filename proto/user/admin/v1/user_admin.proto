@@ -1,0 +1,124 @@
+syntax = "proto3";
+
+package tropis.user.admin.v1;
+
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+
+// ── Users of the caller's tenant, for its admins ─────────────────────────────
+// Served on the admin listener only. An operator's account (the platform role)
+// can be read but not changed here, or a tenant's admin could take it over by
+// resetting its password.
+service UserAdminService {
+  // Newest first (AIP-158 paging).
+  rpc ListUsers (ListUsersRequest) returns (ListUsersResponse);
+  rpc GetUser (GetUserRequest) returns (User);
+  // Full-text search over name and email, best match first.
+  rpc SearchUsers (SearchUsersRequest) returns (SearchUsersResponse);
+  // The users closest to one, by profile embedding.
+  rpc ListSimilarUsers (ListSimilarUsersRequest) returns (ListSimilarUsersResponse);
+  // Adds a user, whatever the tenant's self sign-up setting.
+  rpc CreateUser (CreateUserRequest) returns (User);
+  // Writes the fields update_mask lists (AIP-134).
+  rpc UpdateUser (UpdateUserRequest) returns (User);
+  rpc DeleteUser (DeleteUserRequest) returns (DeleteUserResponse);
+  // Replaces the user's roles and ends their sessions. The last admin of a
+  // tenant cannot be demoted.
+  rpc SetUserRoles (SetUserRolesRequest) returns (User);
+  // The follow-up workflow every new user gets: counts, and the latest runs.
+  rpc ListOnboarding (ListOnboardingRequest) returns (ListOnboardingResponse);
+}
+
+message User {
+  string id = 1;
+  string name = 2;
+  string email = 3;
+  int32 age = 4;     // 0: not set
+  string status = 5; // active | inactive (cannot sign in)
+  int32 login_count = 6;
+  repeated string roles = 7; // admin | editor | viewer | member | operator
+  google.protobuf.Timestamp create_time = 8;
+  google.protobuf.Timestamp update_time = 9;
+}
+
+message ListUsersRequest {
+  int32 page_size = 1;   // 0: the server default
+  string page_token = 2; // next_page_token of the previous response
+}
+
+message ListUsersResponse {
+  repeated User users = 1;
+  string next_page_token = 2; // empty on the last page
+  int32 total_size = 3;       // across all pages
+}
+
+message GetUserRequest {
+  string id = 1;
+}
+
+message SearchUsersRequest {
+  string query = 1;
+  int32 page_size = 2; // maximum returned; 0: the server default
+}
+
+message SearchUsersResponse {
+  repeated User users = 1;
+}
+
+message ListSimilarUsersRequest {
+  string user_id = 1;
+  int32 page_size = 2; // maximum returned; 0: the server default
+}
+
+message ListSimilarUsersResponse {
+  repeated User users = 1;
+}
+
+message CreateUserRequest {
+  string name = 1;
+  string email = 2;
+  string password = 3;
+  int32 age = 4;
+  string idempotency_key = 5; // optional: a repeat with the same key gets the user the first made
+}
+
+message UpdateUserRequest {
+  string id = 1;
+  string name = 2;
+  string email = 3;
+  string password = 4;
+  int32 age = 5;
+  string status = 6;
+  string current_password = 7; // the caller's own, needed to change their own password or email here
+  // Paths among name, email, password, age, status. Required: what is not
+  // listed is not touched, so an empty field is never mistaken for a change.
+  google.protobuf.FieldMask update_mask = 8;
+}
+
+message DeleteUserRequest {
+  string id = 1;
+}
+
+message DeleteUserResponse {}
+
+message SetUserRolesRequest {
+  string id = 1;
+  repeated string roles = 2; // admin | editor | viewer | member; at least one
+}
+
+message ListOnboardingRequest {}
+
+message ListOnboardingResponse {
+  bool available = 1; // false: the workflow engine is off or unreachable
+  int32 running = 2;
+  int32 completed = 3;
+  repeated OnboardingRun runs = 4;
+}
+
+message OnboardingRun {
+  string workflow_id = 1;
+  string user_id = 2;
+  string status = 3;
+  google.protobuf.Timestamp start_time = 4; // unset: unknown
+  google.protobuf.Timestamp close_time = 5; // unset: still running
+}

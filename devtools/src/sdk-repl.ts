@@ -2,7 +2,7 @@
  * SDK REPL — a Node REPL with the @tropis/sdk `createApi` facade preloaded and
  * already logged in, so you can poke the real backend interactively:
  *
- *   > await api.fetchUsers()
+ *   > await api.admin.listUsers()
  *   > await api.fireEvent('button_click', 'me', { from: 'repl' })
  *
  * Transport note: the SDK's connect-web Connect transport needs a WHATWG
@@ -16,7 +16,8 @@
  * in-memory shim is installed before the SDK is imported.
  *
  * Login: admin@example.com / Password123! (the `make seed` admin) — override
- * with SDK_EMAIL / SDK_PASSWORD, or endpoints with RPC_URL / REST_URL.
+ * with SDK_EMAIL / SDK_PASSWORD, or endpoints with RPC_URL /
+ * ADMIN_RPC_URL / REST_URL.
  *
  * Run: `make sdk-repl`  (→ pnpm --filter @tropis/devtools sdk-repl — uses tsx,
  * not ts-node, because the SDK is an ESM TypeScript workspace package).
@@ -39,6 +40,7 @@ import * as repl from 'node:repl';
 import { createApi, getToken } from '@tropis/sdk';
 
 const RPC_URL = process.env.RPC_URL ?? 'http://localhost:50051';
+const ADMIN_RPC_URL = process.env.ADMIN_RPC_URL ?? 'http://localhost:50071';
 const REST_URL = process.env.REST_URL ?? 'http://localhost:3100';
 const EMAIL = process.env.SDK_EMAIL ?? 'admin@example.com';
 const PASSWORD = process.env.SDK_PASSWORD ?? 'Password123!';
@@ -46,6 +48,7 @@ const PASSWORD = process.env.SDK_PASSWORD ?? 'Password123!';
 async function main(): Promise<void> {
   const api = createApi({
     rpcBaseUrl: RPC_URL,
+    adminRpcBaseUrl: ADMIN_RPC_URL,
     restBaseUrl: REST_URL,
     getToken,
     tenantId: process.env.TENANT_ID ?? 'dev',
@@ -62,13 +65,15 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const methods = Object.keys(api).filter(
-    (k) => typeof (api as unknown as Record<string, unknown>)[k] === 'function',
-  );
+  const functionsOf = (o: object) =>
+    Object.entries(o)
+      .filter(([, v]) => typeof v === 'function')
+      .map(([k]) => k);
   console.log(
     `\n✓ Logged in. In scope: \`api\` (the SDK facade) and \`token\` (the JWT).` +
-      `\n  Methods: ${methods.join(', ')}` +
-      `\n  Example: await api.fetchUsers()\n`,
+      `\n  Methods: ${functionsOf(api).join(', ')}` +
+      `\n  Admin:   ${functionsOf(api.admin).join(', ')}` +
+      `\n  Example: await api.admin.listUsers()\n`,
   );
 
   const r = repl.start({ prompt: 'sdk> ' });

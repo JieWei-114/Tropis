@@ -40,7 +40,7 @@ const TECHS: Tech[] = [
     url: 'http://localhost:3100/api/docs',
     health: 'backend',
   },
-  { name: 'Signing', category: 'services', kind: 'Rust gRPC service (:50052)' },
+  { name: 'Keys', category: 'services', kind: 'Rust gRPC service (:50052)' },
   {
     name: 'PostgreSQL',
     category: 'data',
@@ -156,7 +156,12 @@ const TECHS: Tech[] = [
     kind: 'secrets manager',
     url: 'http://localhost:8200',
   },
-  { name: 'OPA', category: 'security', kind: 'policy engine', health: 'opa' },
+  {
+    name: 'OPA',
+    category: 'security',
+    kind: 'policy engine (Wasm, in the backend)',
+    health: 'opa',
+  },
   { name: 'Argo CD', category: 'delivery', kind: 'GitOps continuous delivery' },
   {
     name: 'Mailpit',
@@ -183,7 +188,8 @@ function statusOf(
   services: ServiceState[],
 ): ServiceState['status'] | null {
   if (!t.health) return null;
-  return services.find((s) => s.name === t.health)?.status ?? 'down';
+  const status = services.find((s) => s.name === t.health)?.status;
+  return !status || status === 'unknown' ? null : status;
 }
 
 function Row({

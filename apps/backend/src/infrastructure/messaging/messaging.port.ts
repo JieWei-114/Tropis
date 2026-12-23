@@ -163,6 +163,16 @@ export type MessageHandler = (
   signal: AbortSignal,
 ) => Promise<void> | void;
 
+/** A message a subscription gave up on; never its body, which holds people's data. */
+export interface DeadMessage {
+  eventId: string;
+  eventType: string;
+  tenantId: string;
+  /** Why it was dead-lettered: `poison` or `exhausted`. */
+  reason: string;
+  error: string;
+}
+
 export interface MessagingPort {
   /**
    * Publish a payload to a topic. Objects are JSON-serialized; Buffers are
@@ -186,6 +196,28 @@ export interface MessagingPort {
     handler: MessageHandler,
     opts?: SubscribeOptions,
   ): Promise<MessageSubscription>;
+
+  /**
+   * Operator action: up to `limit` messages kept on the dead-letter topic
+   * for `subscription`, oldest first. They stay there.
+   */
+  deadMessages(
+    topic: string,
+    subscription: string,
+    limit: number,
+  ): Promise<DeadMessage[]>;
+
+  /**
+   * Operator action: publishes the oldest `count` of them to the topic again,
+   * as they were first sent, and drops each from the dead letters once it is
+   * published. A crash in between sends one twice, never loses one; consumers
+   * dedup on the event id. Returns how many were sent.
+   */
+  redriveDeadMessages(
+    topic: string,
+    subscription: string,
+    count: number,
+  ): Promise<number>;
 
   /** Closes all producers/consumers created through this port. */
   close(): Promise<void>;
@@ -234,8 +266,8 @@ export const deadLetterTopic = (topic: string): string => `${topic}-DLQ`;
 /**
  * The subscription that holds a subscription's dead-lettered messages on
  * deadLetterTopic(topic). It exists from the first subscribe, so nothing
- * dead-lettered before an operator looks is lost; the devtools
- * `messaging-dlq` tool reads and redrives it.
+ * dead-lettered before an operator looks is lost; deadMessages() and
+ * redriveDeadMessages() read it.
  */
 export const deadLetterSubscription = (subscription: string): string =>
   `${subscription}-DLQ`;

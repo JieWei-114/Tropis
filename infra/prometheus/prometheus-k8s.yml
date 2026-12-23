@@ -8,8 +8,8 @@
 # directory mounted at /etc/prometheus, or copy the scrape jobs into an
 # existing Prometheus. alerts-k8s.yml needs kube-state-metrics (any
 # Service named kube-state-metrics) and the kubelet's cAdvisor metrics, both
-# scraped below. With kube-prometheus-stack, keep only the `nestjs` and `opa`
-# jobs (as additionalScrapeConfigs) and load both rule files.
+# scraped below. With kube-prometheus-stack, keep only the `nestjs`
+# job (as additionalScrapeConfigs) and load both rule files.
 global:
   scrape_interval: 15s
   evaluation_interval: 15s
@@ -51,24 +51,6 @@ scrape_configs:
       - source_labels: [__meta_kubernetes_pod_label_app]
         regex: backend-(.+)
         target_label: role
-      - source_labels: [__meta_kubernetes_namespace]
-        target_label: namespace
-      - source_labels: [__meta_kubernetes_pod_name]
-        target_label: pod
-
-  # OPA's diagnostic listener (8282: /health and /metrics only).
-  - job_name: opa
-    kubernetes_sd_configs:
-      - role: pod
-        namespaces:
-          names: [tropis, tropis-staging]
-    relabel_configs:
-      - source_labels: [__meta_kubernetes_pod_label_app]
-        regex: opa
-        action: keep
-      - source_labels: [__meta_kubernetes_pod_container_port_name]
-        regex: diag
-        action: keep
       - source_labels: [__meta_kubernetes_namespace]
         target_label: namespace
       - source_labels: [__meta_kubernetes_pod_name]

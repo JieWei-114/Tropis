@@ -13,9 +13,20 @@ export enum UserStatus {
   INACTIVE = 'inactive',
 }
 
+/** Who may do what is policy/authz.rego. */
 export enum UserRole {
+  /** Runs the platform across tenants. Granted by a script only (make promote-operator). */
+  OPERATOR = 'operator',
   ADMIN = 'admin',
   EDITOR = 'editor',
   VIEWER = 'viewer',
   MEMBER = 'member',
 }
+
+/** The roles a tenant's admin may give: those that end at the tenant. */
+export const TENANT_ROLES: readonly UserRole[] = [
+  UserRole.ADMIN,
+  UserRole.EDITOR,
+  UserRole.VIEWER,
+  UserRole.MEMBER,
+];

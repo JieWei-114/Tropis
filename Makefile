@@ -32,7 +32,7 @@ COMPOSE_ONESHOTS := mongo-rs-reconfig|vault-init
 COMPOSE_WAIT_TIMEOUT ?= 300
 
 .DEFAULT_GOAL := help
-.PHONY: help install dev up up-core up-all up-graph up-kafka up-stream up-keys up-obs up-tools down logs test test-int test-e2e load-test lint build seed promote-admin tenant-create api-key-create migrate migrate-mongo proto backup restore rust-build rust-test android desktop pulsar-tail pulsar-send auth-keys ws-listen outbox-status outbox-dead outbox-redrive outbox-skip jobs-dlq jobs-dlq-replay messaging-dlq messaging-dlq-redrive sdk-repl wf-demo k8s k8s-ui
+.PHONY: help install dev up up-core up-all up-graph up-kafka up-stream up-keys up-obs up-tools down logs test test-int test-e2e load-test lint build seed promote-admin promote-operator policy tenant-create api-key-create migrate migrate-mongo proto backup restore rust-build rust-test android desktop pulsar-tail pulsar-send auth-keys ws-listen outbox-status outbox-dead outbox-redrive outbox-skip jobs-dlq jobs-dlq-replay messaging-dlq messaging-dlq-redrive sdk-repl wf-demo k8s k8s-ui
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -46,7 +46,7 @@ install: ## Install dependencies, build the workspace packages + create local .e
 dev: ## Run backend (every role in one process) + frontend in watch mode
 	pnpm dev
 
-up-core: ## Start only the core tier (mongodb, redis, pulsar, opa, mailpit); the backend does not boot on it alone yet
+up-core: ## Start only the core tier (mongodb, redis, pulsar, mailpit); the backend does not boot on it alone yet
 	$(COMPOSE) up -d
 
 up: ## Start core + every capability the backend needs today (relational, search, olap, objects, workflow, secrets, kv-scale)
@@ -129,16 +129,20 @@ lint: ## Lint all packages
 build: ## Build all packages
 	pnpm -r build
 
-seed: ## Seed dev data via the running backend (registers tenant dev with self sign-up, admin@example.com as admin, 20 demo users, 50 analytics events)
+seed: ## Seed dev data via the running backend (registers tenant dev with self sign-up, admin@example.com as admin, operator@example.com as operator, 20 demo users, 50 analytics events)
 	pnpm --filter @tropis/backend seed
 
 promote-admin: ## Grant the admin role to a user: make promote-admin EMAIL=<email> [TENANT_ID=dev] (runs against the DB)
 	@test -n "$(EMAIL)" || { echo "Usage: make promote-admin EMAIL=<email> [TENANT_ID=dev]"; exit 1; }
-	EMAIL=$(EMAIL) pnpm --filter @tropis/backend promote-admin $(EMAIL) $(or $(TENANT_ID),dev)
+	pnpm --filter @tropis/backend promote admin "$(EMAIL)" "$(or $(TENANT_ID),dev)"
 
-tenant-create: ## Register or update a tenant: make tenant-create ID=<tenant> NAME=<name> [SELF_SIGNUP=true] [STATUS=active|suspended] (runs against the DB)
+promote-operator: ## Grant the platform operator role (every tenant, dead work): make promote-operator EMAIL=<email> [TENANT_ID=dev] (runs against the DB)
+	@test -n "$(EMAIL)" || { echo "Usage: make promote-operator EMAIL=<email> [TENANT_ID=dev]"; exit 1; }
+	pnpm --filter @tropis/backend promote operator "$(EMAIL)" "$(or $(TENANT_ID),dev)"
+
+tenant-create: ## Register or update a tenant: make tenant-create ID=<tenant> NAME=<name> [SELF_SIGNUP=true] [STATUS=active|suspended] (admin RPC, as an operator; BOOTSTRAP=true writes the first one to the DB)
 	@test -n "$(ID)" || { echo "Usage: make tenant-create ID=<tenant> NAME=<name> [SELF_SIGNUP=true] [STATUS=active|suspended]"; exit 1; }
-	pnpm --filter @tropis/backend tenant-create "$(ID)" "$(or $(NAME),$(ID))" "$(or $(SELF_SIGNUP),false)" "$(or $(STATUS),active)"
+	BOOTSTRAP=$(BOOTSTRAP) pnpm --filter @tropis/backend tenant-create "$(ID)" "$(or $(NAME),$(ID))" "$(or $(SELF_SIGNUP),false)" "$(or $(STATUS),active)"
 
 # ── Dev tools (devtools/ — CLI tools; map in docs/development.md#dev-tools) ──────────────
 
@@ -165,7 +169,7 @@ ws-listen: ## Print every Socket.io /ws event live (TOKEN=<jwt> optional; defaul
 outbox-status: ## Outbox snapshot: counts by status + oldest pending/failed rows (needs MongoDB: make up)
 	pnpm --filter @tropis/devtools outbox-status
 
-outbox-dead: ## List DEAD outbox rows (each blocks its aggregate until redriven or skipped)
+outbox-dead: ## List DEAD outbox rows (each blocks its aggregate until redriven or skipped; this and the next six need `make dev` and `make seed`)
 	pnpm --filter @tropis/devtools outbox-dead list
 
 outbox-redrive: ## Put DEAD outbox rows back to pending: make outbox-redrive ID=<row id> | AGGREGATE=<id>
@@ -215,6 +219,9 @@ k8s-ui: ## Headlamp — browser/desktop UI for the kind cluster (auto-installs v
 
 proto: ## Regenerate the protobuf + Connect types (buf generate → packages/sdk/src/gen and apps/backend/src/gen)
 	packages/sdk/node_modules/.bin/buf generate
+
+policy: ## Test the authorization rules (apps/backend/policy) and compile them to the Wasm the backend embeds (needs Docker)
+	apps/backend/policy/build.sh
 
 rust-build: ## Build the Rust services (Cargo workspace at the repo root)
 	@command -v cargo >/dev/null 2>&1 || { echo "cargo not found — install the Rust toolchain via https://rustup.rs (then: . \$$HOME/.cargo/env)"; exit 1; }

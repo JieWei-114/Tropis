@@ -4,46 +4,16 @@ import {
   isNativeCallbackUrl,
   nativeOAuthRedirectList,
 } from '../cors.constants';
-import { DEV_SECRETS } from '../dev-secrets.constants';
 import { DURATION_PATTERN, durationSeconds } from '../duration';
 import {
   connection,
-  notCommitted,
   KEY_32_BYTES,
   TENANT_ID_PATTERN,
+  whereHeld,
 } from './rules';
-
-/**
- * A secret this process needs while it holds the keys itself: with
- * KEYS_ADAPTER=native the keys service does.
- */
-function whereHeld(
-  schema: Joi.StringSchema,
-  key: keyof typeof DEV_SECRETS,
-): Joi.AlternativesSchema {
-  return Joi.when('KEYS_ADAPTER', {
-    is: 'native',
-    then: schema.allow('').optional(),
-    otherwise: notCommitted(schema.required(), key),
-  });
-}
 
 /** Signing people in: the keys that issue sessions, and the OAuth providers. */
 export const signInEnv = {
-  KEYS_SERVICE_URL: connection(
-    Joi.string().uri(),
-    'http://localhost:50052',
-    'the keys service URL',
-    { key: 'KEYS_ADAPTER', is: 'native' },
-  ),
-  // Sent to the keys service. Whoever holds it can open a session as anyone,
-  // so it is its own secret, for the role people sign in through only.
-  KEYS_SERVICE_TOKEN: Joi.when('KEYS_ADAPTER', {
-    is: 'native',
-    then: notCommitted(Joi.string().min(32).required(), 'KEYS_SERVICE_TOKEN'),
-    otherwise: Joi.string().allow('').optional(),
-  }),
-
   // Auth. The keys that issue sessions, required only where people sign in
   // and with no default, so every environment states its own:
   // JWT_PRIVATE_KEY signs access tokens (Ed25519, 32 random bytes,
@@ -67,11 +37,6 @@ export const signInEnv = {
   // The key before the last rotation; set it for REFRESH_TOKEN_TTL_SECONDS.
   AUTH_HMAC_KEY_PREVIOUS: Joi.string().min(32).allow('').optional(),
 
-  // Encrypts the partner API key secrets the registry stores
-  // (foundation/api-keys; docs/api-conventions.md, request signing).
-  API_KEY_SEAL_KEY: whereHeld(KEY_32_BYTES, 'API_KEY_SEAL_KEY'),
-  // The key before the last rotation: opens secrets sealed with it.
-  API_KEY_SEAL_KEY_PREVIOUS: KEY_32_BYTES.allow('').optional(),
   OAUTH_TENANT_ID: Joi.string().pattern(TENANT_ID_PATTERN).allow('').optional(),
   // Custom-scheme URLs an OAuth sign-in may return a native shell to
   // (comma-separated, exact match; empty disables native OAuth).

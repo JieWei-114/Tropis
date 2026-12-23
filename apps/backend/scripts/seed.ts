@@ -2,9 +2,10 @@
  * Dev data seeder — exercises the REAL running backend over RPC (Connect).
  *
  * Registers the tenant (TENANT_ID, default `dev`) with self sign-up on,
- * signs up the admin account and grants it admin (both directly in the
- * database, the one step the API cannot do), then as that admin creates 20
- * demo users (UserService/Create) and ~50 analytics events of mixed types
+ * signs up an admin and an operator (UserService/SignUp) and grants them
+ * their roles directly in the database, the one step the API cannot do; then
+ * as that admin creates 20 demo users (UserAdminService/CreateUser) and ~50
+ * analytics events of mixed types
  * (AnalyticsService/CreateEvent).
  *
  * Requires the backend to be running (`make up && make dev`); it checks
@@ -13,23 +14,26 @@
  *
  * Run: `make seed`  (→ pnpm --filter @tropis/backend seed)
  *
- * Idempotent-ish: user Create calls pass an idempotency_key, so re-running
+ * Idempotent-ish: the calls that make users pass an idempotency_key, so re-running
  * the seeder does not duplicate users (duplicate-email errors are also
  * tolerated and reported as "skipped").
  */
 import { AnalyticsService } from '../src/gen/analytics/v1/analytics_pb';
+import { UserAdminService } from '../src/gen/user/admin/v1/user_admin_pb';
 import { UserService } from '../src/gen/user/v1/user_pb';
 import {
   RPC_URL,
   TENANT_ID,
+  adminRpcClient,
   bearer,
   checkHealth,
   loginForToken,
   rpcClient,
 } from './lib/rpc';
-import { grantAdmin, registerTenant, withDb } from './lib/db';
+import { grantRole, registerTenant, withDb } from './lib/db';
 
 const ADMIN = { name: 'Admin', email: 'admin@example.com', age: 35 };
+const OPERATOR = { name: 'Operator', email: 'operator@example.com', age: 40 };
 
 const PASSWORD = process.env.SEED_PASSWORD ?? 'Password123!';
 
@@ -46,6 +50,7 @@ async function main(): Promise<void> {
   console.log(`✓ Backend healthy — seeding via RPC at ${RPC_URL}\n`);
 
   const users = rpcClient(UserService);
+  const usersAdmin = adminRpcClient(UserAdminService);
   const analytics = rpcClient(AnalyticsService);
 
   // ── Tenant + admin ────────────────────────────────────────────────
@@ -56,22 +61,29 @@ async function main(): Promise<void> {
 
   const created: { id: string; email: string }[] = [];
   let skipped = 0;
-  try {
-    const res = await users.create({
-      ...ADMIN,
-      password: PASSWORD,
-      idempotencyKey: `seed-${ADMIN.email}`,
-    });
-    created.push(res);
-    console.log(`  + user ${res.email} (${res.id})`);
-  } catch (err) {
-    skipped++;
-    const msg = err instanceof Error ? err.message : String(err);
-    console.log(`  ~ skipped ${ADMIN.email}: ${msg.split('\n')[0]}`);
-  }
-  const granted = await withDb(() => grantAdmin(TENANT_ID, ADMIN.email));
-  if (granted === 'missing') {
-    throw new Error(`${ADMIN.email} could not be created in ${TENANT_ID}`);
+  for (const [account, role] of [
+    [ADMIN, 'admin'],
+    [OPERATOR, 'operator'],
+  ] as const) {
+    try {
+      const res = await users.signUp({
+        ...account,
+        password: PASSWORD,
+        idempotencyKey: `seed-${account.email}`,
+      });
+      created.push(res);
+      console.log(`  + ${role} ${res.email} (${res.id})`);
+    } catch (err) {
+      skipped++;
+      const msg = err instanceof Error ? err.message : String(err);
+      console.log(`  ~ skipped ${account.email}: ${msg.split('\n')[0]}`);
+    }
+    const granted = await withDb(() =>
+      grantRole(TENANT_ID, account.email, role),
+    );
+    if (granted === 'missing') {
+      throw new Error(`${account.email} could not be created in ${TENANT_ID}`);
+    }
   }
 
   // Everything below runs as the admin: creating users for others and
@@ -89,7 +101,7 @@ async function main(): Promise<void> {
 
   for (const u of toCreate) {
     try {
-      const res = await users.create(
+      const res = await usersAdmin.createUser(
         {
           ...u,
           password: PASSWORD,
@@ -143,7 +155,7 @@ async function main(): Promise<void> {
   );
 
   console.log(
-    `Done. Log in to tenant ${TENANT_ID} with ${ADMIN.email} / ${PASSWORD} (admin).`,
+    `Done. Log in to tenant ${TENANT_ID} with ${ADMIN.email} / ${PASSWORD} (admin), or ${OPERATOR.email} (operator, same password).`,
   );
 }
 

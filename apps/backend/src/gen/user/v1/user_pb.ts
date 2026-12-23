@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file user/v1/user.proto.
  */
 export const file_user_v1_user: GenFile = /*@__PURE__*/
-  fileDesc("ChJ1c2VyL3YxL3VzZXIucHJvdG8SDnRyb3Bpcy51c2VyLnYxIg4KDEVtcHR5UmVxdWVzdCJoChFDcmVhdGVVc2VyUmVxdWVzdBIMCgRuYW1lGAEgASgJEg0KBWVtYWlsGAIgASgJEhAKCHBhc3N3b3JkGAMgASgJEgsKA2FnZRgEIAEoBRIXCg9pZGVtcG90ZW5jeV9rZXkYBSABKAkiXAoORmluZEFsbFJlcXVlc3QSEAoEcGFnZRgBIAEoBUICGAESEQoFbGltaXQYAiABKAVCAhgBEhEKCXBhZ2Vfc2l6ZRgDIAEoBRISCgpwYWdlX3Rva2VuGAQgASgJIh0KD0ZpbmRCeUlkUmVxdWVzdBIKCgJpZBgBIAEoCSK2AQoRVXBkYXRlVXNlclJlcXVlc3QSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRINCgVlbWFpbBgDIAEoCRIQCghwYXNzd29yZBgEIAEoCRILCgNhZ2UYBSABKAUSDgoGc3RhdHVzGAYgASgJEhgKEGN1cnJlbnRfcGFzc3dvcmQYByABKAkSLwoLdXBkYXRlX21hc2sYCCABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrIoYBChJSZXBsYWNlVXNlclJlcXVlc3QSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRINCgVlbWFpbBgDIAEoCRIOCgZzdGF0dXMYBCABKAkSEAoIcGFzc3dvcmQYBSABKAkSCwoDYWdlGAYgASgFEhgKEGN1cnJlbnRfcGFzc3dvcmQYByABKAkiHwoRRGVsZXRlVXNlclJlcXVlc3QSCgoCaWQYASABKAkiIQoORGVsZXRlUmVzcG9uc2USDwoHc3VjY2VzcxgBIAEoCCLJAQoMVXNlclJlc3BvbnNlEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDQoFZW1haWwYAyABKAkSCwoDYWdlGAQgASgFEg4KBnN0YXR1cxgFIAEoCRITCgtsb2dpbl9jb3VudBgGIAEoBRIuCgpjcmVhdGVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJIChJTZWFyY2hVc2Vyc1JlcXVlc3QSDQoFcXVlcnkYASABKAkSEAoEc2l6ZRgCIAEoBUICGAESEQoJcGFnZV9zaXplGAMgASgFIksKEkZpbmRTaW1pbGFyUmVxdWVzdBIPCgd1c2VyX2lkGAEgASgJEhEKBWxpbWl0GAIgASgFQgIYARIRCglwYWdlX3NpemUYAyABKAUiugEKDVVzZXJzUmVzcG9uc2USKwoFdXNlcnMYASADKAsyHC50cm9waXMudXNlci52MS5Vc2VyUmVzcG9uc2USEQoFdG90YWwYAiABKAVCAhgBEhAKBHBhZ2UYAyABKAVCAhgBEhEKBWxpbWl0GAQgASgFQgIYARIXCgt0b3RhbF9wYWdlcxgFIAEoBUICGAESFwoPbmV4dF9wYWdlX3Rva2VuGAYgASgJEhIKCnRvdGFsX3NpemUYByABKAUy3gUKC1VzZXJTZXJ2aWNlEkkKBkNyZWF0ZRIhLnRyb3Bpcy51c2VyLnYxLkNyZWF0ZVVzZXJSZXF1ZXN0GhwudHJvcGlzLnVzZXIudjEuVXNlclJlc3BvbnNlEkgKB0ZpbmRBbGwSHi50cm9waXMudXNlci52MS5GaW5kQWxsUmVxdWVzdBodLnRyb3Bpcy51c2VyLnYxLlVzZXJzUmVzcG9uc2USYQoIRmluZEJ5SWQSHy50cm9waXMudXNlci52MS5GaW5kQnlJZFJlcXVlc3QaHC50cm9waXMudXNlci52MS5Vc2VyUmVzcG9uc2UiFoLT5JMCEBIOL3YxL3VzZXJzL3tpZH0SUwoFR2V0TWUSHC50cm9waXMudXNlci52MS5FbXB0eVJlcXVlc3QaHC50cm9waXMudXNlci52MS5Vc2VyUmVzcG9uc2UiDoLT5JMCCBIGL3YxL21lEkkKBlVwZGF0ZRIhLnRyb3Bpcy51c2VyLnYxLlVwZGF0ZVVzZXJSZXF1ZXN0GhwudHJvcGlzLnVzZXIudjEuVXNlclJlc3BvbnNlEksKB1JlcGxhY2USIi50cm9waXMudXNlci52MS5SZXBsYWNlVXNlclJlcXVlc3QaHC50cm9waXMudXNlci52MS5Vc2VyUmVzcG9uc2USSwoGRGVsZXRlEiEudHJvcGlzLnVzZXIudjEuRGVsZXRlVXNlclJlcXVlc3QaHi50cm9waXMudXNlci52MS5EZWxldGVSZXNwb25zZRJLCgZTZWFyY2gSIi50cm9waXMudXNlci52MS5TZWFyY2hVc2Vyc1JlcXVlc3QaHS50cm9waXMudXNlci52MS5Vc2Vyc1Jlc3BvbnNlElAKC0ZpbmRTaW1pbGFyEiIudHJvcGlzLnVzZXIudjEuRmluZFNpbWlsYXJSZXF1ZXN0Gh0udHJvcGlzLnVzZXIudjEuVXNlcnNSZXNwb25zZWIGcHJvdG8z", [file_google_api_annotations, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
+  fileDesc("ChJ1c2VyL3YxL3VzZXIucHJvdG8SDnRyb3Bpcy51c2VyLnYxIg4KDEVtcHR5UmVxdWVzdCJkCg1TaWduVXBSZXF1ZXN0EgwKBG5hbWUYASABKAkSDQoFZW1haWwYAiABKAkSEAoIcGFzc3dvcmQYAyABKAkSCwoDYWdlGAQgASgFEhcKD2lkZW1wb3RlbmN5X2tleRgFIAEoCSJoChFDcmVhdGVVc2VyUmVxdWVzdBIMCgRuYW1lGAEgASgJEg0KBWVtYWlsGAIgASgJEhAKCHBhc3N3b3JkGAMgASgJEgsKA2FnZRgEIAEoBRIXCg9pZGVtcG90ZW5jeV9rZXkYBSABKAkiXAoORmluZEFsbFJlcXVlc3QSEAoEcGFnZRgBIAEoBUICGAESEQoFbGltaXQYAiABKAVCAhgBEhEKCXBhZ2Vfc2l6ZRgDIAEoBRISCgpwYWdlX3Rva2VuGAQgASgJIh0KD0ZpbmRCeUlkUmVxdWVzdBIKCgJpZBgBIAEoCSK2AQoRVXBkYXRlVXNlclJlcXVlc3QSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRINCgVlbWFpbBgDIAEoCRIQCghwYXNzd29yZBgEIAEoCRILCgNhZ2UYBSABKAUSDgoGc3RhdHVzGAYgASgJEhgKEGN1cnJlbnRfcGFzc3dvcmQYByABKAkSLwoLdXBkYXRlX21hc2sYCCABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrIoYBChJSZXBsYWNlVXNlclJlcXVlc3QSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRINCgVlbWFpbBgDIAEoCRIOCgZzdGF0dXMYBCABKAkSEAoIcGFzc3dvcmQYBSABKAkSCwoDYWdlGAYgASgFEhgKEGN1cnJlbnRfcGFzc3dvcmQYByABKAkiHwoRRGVsZXRlVXNlclJlcXVlc3QSCgoCaWQYASABKAkiIQoORGVsZXRlUmVzcG9uc2USDwoHc3VjY2VzcxgBIAEoCCLYAQoMVXNlclJlc3BvbnNlEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDQoFZW1haWwYAyABKAkSCwoDYWdlGAQgASgFEg4KBnN0YXR1cxgFIAEoCRITCgtsb2dpbl9jb3VudBgGIAEoBRIuCgpjcmVhdGVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBINCgVyb2xlcxgJIAMoCSJIChJTZWFyY2hVc2Vyc1JlcXVlc3QSDQoFcXVlcnkYASABKAkSEAoEc2l6ZRgCIAEoBUICGAESEQoJcGFnZV9zaXplGAMgASgFIksKEkZpbmRTaW1pbGFyUmVxdWVzdBIPCgd1c2VyX2lkGAEgASgJEhEKBWxpbWl0GAIgASgFQgIYARIRCglwYWdlX3NpemUYAyABKAUiugEKDVVzZXJzUmVzcG9uc2USKwoFdXNlcnMYASADKAsyHC50cm9waXMudXNlci52MS5Vc2VyUmVzcG9uc2USEQoFdG90YWwYAiABKAVCAhgBEhAKBHBhZ2UYAyABKAVCAhgBEhEKBWxpbWl0GAQgASgFQgIYARIXCgt0b3RhbF9wYWdlcxgFIAEoBUICGAESFwoPbmV4dF9wYWdlX3Rva2VuGAYgASgJEhIKCnRvdGFsX3NpemUYByABKAUyvgYKC1VzZXJTZXJ2aWNlEkUKBlNpZ25VcBIdLnRyb3Bpcy51c2VyLnYxLlNpZ25VcFJlcXVlc3QaHC50cm9waXMudXNlci52MS5Vc2VyUmVzcG9uc2USTgoGQ3JlYXRlEiEudHJvcGlzLnVzZXIudjEuQ3JlYXRlVXNlclJlcXVlc3QaHC50cm9waXMudXNlci52MS5Vc2VyUmVzcG9uc2UiA4gCARJNCgdGaW5kQWxsEh4udHJvcGlzLnVzZXIudjEuRmluZEFsbFJlcXVlc3QaHS50cm9waXMudXNlci52MS5Vc2Vyc1Jlc3BvbnNlIgOIAgESYQoIRmluZEJ5SWQSHy50cm9waXMudXNlci52MS5GaW5kQnlJZFJlcXVlc3QaHC50cm9waXMudXNlci52MS5Vc2VyUmVzcG9uc2UiFoLT5JMCEBIOL3YxL3VzZXJzL3tpZH0SUwoFR2V0TWUSHC50cm9waXMudXNlci52MS5FbXB0eVJlcXVlc3QaHC50cm9waXMudXNlci52MS5Vc2VyUmVzcG9uc2UiDoLT5JMCCBIGL3YxL21lEkkKBlVwZGF0ZRIhLnRyb3Bpcy51c2VyLnYxLlVwZGF0ZVVzZXJSZXF1ZXN0GhwudHJvcGlzLnVzZXIudjEuVXNlclJlc3BvbnNlEksKB1JlcGxhY2USIi50cm9waXMudXNlci52MS5SZXBsYWNlVXNlclJlcXVlc3QaHC50cm9waXMudXNlci52MS5Vc2VyUmVzcG9uc2USUAoGRGVsZXRlEiEudHJvcGlzLnVzZXIudjEuRGVsZXRlVXNlclJlcXVlc3QaHi50cm9waXMudXNlci52MS5EZWxldGVSZXNwb25zZSIDiAIBElAKBlNlYXJjaBIiLnRyb3Bpcy51c2VyLnYxLlNlYXJjaFVzZXJzUmVxdWVzdBodLnRyb3Bpcy51c2VyLnYxLlVzZXJzUmVzcG9uc2UiA4gCARJVCgtGaW5kU2ltaWxhchIiLnRyb3Bpcy51c2VyLnYxLkZpbmRTaW1pbGFyUmVxdWVzdBodLnRyb3Bpcy51c2VyLnYxLlVzZXJzUmVzcG9uc2UiA4gCAWIGcHJvdG8z", [file_google_api_annotations, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message tropis.user.v1.EmptyRequest
@@ -27,6 +27,47 @@ export type EmptyRequest = Message<"tropis.user.v1.EmptyRequest"> & {
  */
 export const EmptyRequestSchema: GenMessage<EmptyRequest> = /*@__PURE__*/
   messageDesc(file_user_v1_user, 0);
+
+/**
+ * @generated from message tropis.user.v1.SignUpRequest
+ */
+export type SignUpRequest = Message<"tropis.user.v1.SignUpRequest"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string email = 2;
+   */
+  email: string;
+
+  /**
+   * @generated from field: string password = 3;
+   */
+  password: string;
+
+  /**
+   * 0 means not set
+   *
+   * @generated from field: int32 age = 4;
+   */
+  age: number;
+
+  /**
+   * optional: a repeat with the same key gets the account the first made
+   *
+   * @generated from field: string idempotency_key = 5;
+   */
+  idempotencyKey: string;
+};
+
+/**
+ * Describes the message tropis.user.v1.SignUpRequest.
+ * Use `create(SignUpRequestSchema)` to create a new message.
+ */
+export const SignUpRequestSchema: GenMessage<SignUpRequest> = /*@__PURE__*/
+  messageDesc(file_user_v1_user, 1);
 
 /**
  * @generated from message tropis.user.v1.CreateUserRequest
@@ -67,7 +108,7 @@ export type CreateUserRequest = Message<"tropis.user.v1.CreateUserRequest"> & {
  * Use `create(CreateUserRequestSchema)` to create a new message.
  */
 export const CreateUserRequestSchema: GenMessage<CreateUserRequest> = /*@__PURE__*/
-  messageDesc(file_user_v1_user, 1);
+  messageDesc(file_user_v1_user, 2);
 
 /**
  * Pagination follows AIP-158: send page_size and the next_page_token of the
@@ -113,7 +154,7 @@ export type FindAllRequest = Message<"tropis.user.v1.FindAllRequest"> & {
  * Use `create(FindAllRequestSchema)` to create a new message.
  */
 export const FindAllRequestSchema: GenMessage<FindAllRequest> = /*@__PURE__*/
-  messageDesc(file_user_v1_user, 2);
+  messageDesc(file_user_v1_user, 3);
 
 /**
  * @generated from message tropis.user.v1.FindByIdRequest
@@ -130,7 +171,7 @@ export type FindByIdRequest = Message<"tropis.user.v1.FindByIdRequest"> & {
  * Use `create(FindByIdRequestSchema)` to create a new message.
  */
 export const FindByIdRequestSchema: GenMessage<FindByIdRequest> = /*@__PURE__*/
-  messageDesc(file_user_v1_user, 3);
+  messageDesc(file_user_v1_user, 4);
 
 /**
  * id = target user id; the caller is identified by the Authorization header.
@@ -194,7 +235,7 @@ export type UpdateUserRequest = Message<"tropis.user.v1.UpdateUserRequest"> & {
  * Use `create(UpdateUserRequestSchema)` to create a new message.
  */
 export const UpdateUserRequestSchema: GenMessage<UpdateUserRequest> = /*@__PURE__*/
-  messageDesc(file_user_v1_user, 4);
+  messageDesc(file_user_v1_user, 5);
 
 /**
  * @generated from message tropis.user.v1.ReplaceUserRequest
@@ -243,7 +284,7 @@ export type ReplaceUserRequest = Message<"tropis.user.v1.ReplaceUserRequest"> & 
  * Use `create(ReplaceUserRequestSchema)` to create a new message.
  */
 export const ReplaceUserRequestSchema: GenMessage<ReplaceUserRequest> = /*@__PURE__*/
-  messageDesc(file_user_v1_user, 5);
+  messageDesc(file_user_v1_user, 6);
 
 /**
  * @generated from message tropis.user.v1.DeleteUserRequest
@@ -260,7 +301,7 @@ export type DeleteUserRequest = Message<"tropis.user.v1.DeleteUserRequest"> & {
  * Use `create(DeleteUserRequestSchema)` to create a new message.
  */
 export const DeleteUserRequestSchema: GenMessage<DeleteUserRequest> = /*@__PURE__*/
-  messageDesc(file_user_v1_user, 6);
+  messageDesc(file_user_v1_user, 7);
 
 /**
  * @generated from message tropis.user.v1.DeleteResponse
@@ -277,7 +318,7 @@ export type DeleteResponse = Message<"tropis.user.v1.DeleteResponse"> & {
  * Use `create(DeleteResponseSchema)` to create a new message.
  */
 export const DeleteResponseSchema: GenMessage<DeleteResponse> = /*@__PURE__*/
-  messageDesc(file_user_v1_user, 7);
+  messageDesc(file_user_v1_user, 8);
 
 /**
  * @generated from message tropis.user.v1.UserResponse
@@ -322,6 +363,11 @@ export type UserResponse = Message<"tropis.user.v1.UserResponse"> & {
    * @generated from field: google.protobuf.Timestamp updated_at = 8;
    */
   updatedAt?: Timestamp;
+
+  /**
+   * @generated from field: repeated string roles = 9;
+   */
+  roles: string[];
 };
 
 /**
@@ -329,7 +375,7 @@ export type UserResponse = Message<"tropis.user.v1.UserResponse"> & {
  * Use `create(UserResponseSchema)` to create a new message.
  */
 export const UserResponseSchema: GenMessage<UserResponse> = /*@__PURE__*/
-  messageDesc(file_user_v1_user, 8);
+  messageDesc(file_user_v1_user, 9);
 
 /**
  * @generated from message tropis.user.v1.SearchUsersRequest
@@ -361,7 +407,7 @@ export type SearchUsersRequest = Message<"tropis.user.v1.SearchUsersRequest"> & 
  * Use `create(SearchUsersRequestSchema)` to create a new message.
  */
 export const SearchUsersRequestSchema: GenMessage<SearchUsersRequest> = /*@__PURE__*/
-  messageDesc(file_user_v1_user, 9);
+  messageDesc(file_user_v1_user, 10);
 
 /**
  * @generated from message tropis.user.v1.FindSimilarRequest
@@ -393,7 +439,7 @@ export type FindSimilarRequest = Message<"tropis.user.v1.FindSimilarRequest"> & 
  * Use `create(FindSimilarRequestSchema)` to create a new message.
  */
 export const FindSimilarRequestSchema: GenMessage<FindSimilarRequest> = /*@__PURE__*/
-  messageDesc(file_user_v1_user, 10);
+  messageDesc(file_user_v1_user, 11);
 
 /**
  * total, page, limit and total_pages are deprecated in favour of
@@ -453,16 +499,36 @@ export type UsersResponse = Message<"tropis.user.v1.UsersResponse"> & {
  * Use `create(UsersResponseSchema)` to create a new message.
  */
 export const UsersResponseSchema: GenMessage<UsersResponse> = /*@__PURE__*/
-  messageDesc(file_user_v1_user, 11);
+  messageDesc(file_user_v1_user, 12);
 
 /**
  * ── User ──────────────────────────────────────────────────────────────────────
+ * The caller's own account. Every method that names a user accepts only the
+ * caller's own id; other people's records are tropis.user.admin.v1
+ * (proto/user/admin/v1), on the admin listener.
+ *
+ * The deprecated methods moved there. They keep their definition, since a
+ * published contract is add-only, and are no longer served (UNIMPLEMENTED).
  *
  * @generated from service tropis.user.v1.UserService
  */
 export const UserService: GenService<{
   /**
+   * Creates an account for whoever calls, without a token. The tenant must
+   * accept self sign-up.
+   *
+   * @generated from rpc tropis.user.v1.UserService.SignUp
+   */
+  signUp: {
+    methodKind: "unary";
+    input: typeof SignUpRequestSchema;
+    output: typeof UserResponseSchema;
+  },
+  /**
+   * Use SignUp, or UserAdminService.CreateUser to add someone else.
+   *
    * @generated from rpc tropis.user.v1.UserService.Create
+   * @deprecated
    */
   create: {
     methodKind: "unary";
@@ -470,7 +536,10 @@ export const UserService: GenService<{
     output: typeof UserResponseSchema;
   },
   /**
+   * Use UserAdminService.ListUsers.
+   *
    * @generated from rpc tropis.user.v1.UserService.FindAll
+   * @deprecated
    */
   findAll: {
     methodKind: "unary";
@@ -499,6 +568,8 @@ export const UserService: GenService<{
     output: typeof UserResponseSchema;
   },
   /**
+   * Everything but status, which only an admin sets.
+   *
    * @generated from rpc tropis.user.v1.UserService.Update
    */
   update: {
@@ -507,6 +578,8 @@ export const UserService: GenService<{
     output: typeof UserResponseSchema;
   },
   /**
+   * As Update; status must be the one the account has.
+   *
    * @generated from rpc tropis.user.v1.UserService.Replace
    */
   replace: {
@@ -515,7 +588,10 @@ export const UserService: GenService<{
     output: typeof UserResponseSchema;
   },
   /**
+   * Use UserAdminService.DeleteUser.
+   *
    * @generated from rpc tropis.user.v1.UserService.Delete
+   * @deprecated
    */
   delete: {
     methodKind: "unary";
@@ -523,7 +599,10 @@ export const UserService: GenService<{
     output: typeof DeleteResponseSchema;
   },
   /**
+   * Use UserAdminService.SearchUsers.
+   *
    * @generated from rpc tropis.user.v1.UserService.Search
+   * @deprecated
    */
   search: {
     methodKind: "unary";
@@ -531,7 +610,10 @@ export const UserService: GenService<{
     output: typeof UsersResponseSchema;
   },
   /**
+   * Use UserAdminService.ListSimilarUsers.
+   *
    * @generated from rpc tropis.user.v1.UserService.FindSimilar
+   * @deprecated
    */
   findSimilar: {
     methodKind: "unary";

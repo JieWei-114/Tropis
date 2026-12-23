@@ -19,6 +19,30 @@ export class TenantRepository {
     return rows.map((r) => String(r._id));
   }
 
+  /** Tenants by id, from `offset`: the registry is small and read by operators. */
+  page(offset: number, limit: number): Promise<TenantDocument[]> {
+    return this.model.find().sort({ _id: 1 }).skip(offset).limit(limit).exec();
+  }
+
+  /** Null when the id is taken (the _id index decides, so a race has one winner). */
+  async insert(tenant: Tenant): Promise<TenantDocument | null> {
+    try {
+      return await this.model.create(tenant);
+    } catch (err) {
+      if ((err as { code?: number }).code === 11000) return null;
+      throw err;
+    }
+  }
+
+  update(
+    id: string,
+    fields: Partial<Omit<Tenant, '_id'>>,
+  ): Promise<TenantDocument | null> {
+    return this.model
+      .findByIdAndUpdate(id, { $set: fields }, { returnDocument: 'after' })
+      .exec();
+  }
+
   upsert(tenant: Tenant): Promise<TenantDocument> {
     const { _id, ...fields } = tenant;
     return this.model

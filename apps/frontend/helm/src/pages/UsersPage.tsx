@@ -33,12 +33,7 @@ export function UsersPage() {
   const [avatarUser, setAvatarUser] = useState<User | null>(null);
   const [actionError, setActionError] = useState('');
   const onboarding = useOnboardingWorkflows();
-  const {
-    rolesByUser,
-    setRoles,
-    isAdmin,
-    isLoading: rolesLoading,
-  } = useUserRoles();
+  const { setRoles, isAdmin } = useUserRoles();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -166,8 +161,10 @@ export function UsersPage() {
           <h2 className="text-xl font-bold text-heading">{t('users.title')}</h2>
           <p className="mt-[3px] text-xs text-muted">
             gRPC{' '}
-            <span className="font-mono text-primary-soft">UserService</span> ·
-            MongoDB · Redis cache · Elasticsearch · pgvector · MinIO
+            <span className="font-mono text-primary-soft">
+              UserAdminService
+            </span>{' '}
+            · MongoDB · Redis cache · Elasticsearch · pgvector · MinIO
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -235,9 +232,7 @@ export function UsersPage() {
           users={displayUsers}
           avatarUrls={avatarUrls}
           onboardingByUser={onboarding.byUser}
-          rolesByUser={rolesByUser}
           canManageRoles={isAdmin}
-          rolesLoading={rolesLoading}
           roleUpdating={setRoles.isPending}
           onChangeRole={(u, role) => {
             setRoles.mutate(

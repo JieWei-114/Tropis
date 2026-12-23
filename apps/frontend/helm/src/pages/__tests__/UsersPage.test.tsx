@@ -12,6 +12,7 @@ const alice = {
   age: 28,
   status: 'active' as const,
   loginCount: 5,
+  roles: ['member'],
 };
 
 const replace = vi.fn();
@@ -38,10 +39,8 @@ vi.mock('../../features/workflows', () => ({
 vi.mock('../../features/users/useUserRoles', () => ({
   ROLES: ['admin', 'editor', 'viewer', 'member'],
   useUserRoles: () => ({
-    rolesByUser: {},
     setRoles: idle,
     isAdmin: false,
-    isLoading: false,
   }),
 }));
 

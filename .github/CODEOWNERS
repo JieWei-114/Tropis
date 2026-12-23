@@ -22,7 +22,7 @@
 /packages/shared/src/events/    @JieWei-114
 
 # Security-sensitive: who may do what, secrets, and what reaches production.
-/infra/opa/                     @JieWei-114
+/apps/backend/policy/           @JieWei-114
 /infra/vault/                   @JieWei-114
 /infra/k8s/components/external-secrets/ @JieWei-114
 /infra/k8s/overlays/prod/       @JieWei-114

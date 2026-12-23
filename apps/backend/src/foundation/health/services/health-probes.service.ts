@@ -35,7 +35,7 @@ import {
   requiredProbes,
   type ProbeKey,
   type ProbeScope,
-} from '../health.probes';
+} from '../constants/health.probes';
 
 interface Indicator {
   isHealthy(key?: string): Promise<HealthIndicatorResult>;

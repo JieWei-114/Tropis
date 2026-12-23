@@ -154,6 +154,8 @@ describeWithDocker('Outbox (conformance)')('Outbox (conformance)', () => {
         });
       },
       subscribe: jest.fn(),
+      deadMessages: jest.fn(),
+      redriveDeadMessages: jest.fn(),
       close: jest.fn().mockResolvedValue(undefined),
     });
 
@@ -316,6 +318,8 @@ describeWithDocker('Outbox (conformance)')('Outbox (conformance)', () => {
             return Promise.resolve();
           },
           subscribe: jest.fn(),
+          deadMessages: jest.fn(),
+          redriveDeadMessages: jest.fn(),
           close: jest.fn(),
         },
         lock(),

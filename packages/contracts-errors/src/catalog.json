@@ -196,6 +196,13 @@
       "publicMessage": "The tenant is not registered.",
       "domain": "tenancy"
     },
+    "TENANT_ALREADY_EXISTS": {
+      "httpStatus": 409,
+      "rpcCode": "AlreadyExists",
+      "retryable": false,
+      "publicMessage": "A tenant with this id already exists.",
+      "domain": "tenancy"
+    },
     "TENANT_INACTIVE": {
       "httpStatus": 403,
       "rpcCode": "PermissionDenied",

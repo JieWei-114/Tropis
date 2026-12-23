@@ -37,11 +37,14 @@ import { AuditLogService } from '../../../common/audit/audit-log.service';
 import { AUDIT_OUTCOME } from '../../../common/audit/audit.constants';
 import { UserService } from '../../../foundation/user/services/user.service';
 import { UserRpcController } from '../../../foundation/user/controllers/user.rpc.controller';
+import { OnboardingService } from '../../../foundation/onboarding/services/onboarding.service';
+import { UserAdminRpcController } from '../../../foundation/user/controllers/user-admin.rpc.controller';
 import { UserInternalRpcController } from '../../../foundation/user/controllers/user-internal.rpc.controller';
 import { AuthRpcController } from '../../../foundation/auth/controllers/auth.rpc.controller';
 import { HealthRpcController } from '../../../foundation/health/controllers/health.rpc.controller';
 import { UserStatus } from '../../../foundation/user/constants/user.enums';
 import { UserService as UserServiceDesc } from '../../../gen/user/v1/user_pb';
+import { UserAdminService } from '../../../gen/user/admin/v1/user_admin_pb';
 import { UserInternalService } from '../../../gen/user/internal/v1/user_internal_pb';
 import { AuthService } from '../../../gen/auth/v1/auth_pb';
 import { HealthService } from '../../../gen/health/v1/health_pb';
@@ -55,6 +58,11 @@ import {
   BadRequestSchema,
   ErrorInfoSchema,
 } from '../../../gen/google/rpc/error_details_pb';
+import {
+  ALLOWED,
+  DENIED,
+  policyMock,
+} from '../../../infrastructure/policy/__tests__/policy-doubles';
 
 const SERVICE_TOKEN = 'internal-secret';
 const ALLOWED_ORIGIN = 'http://localhost:5173';
@@ -84,7 +92,7 @@ describe('RpcServer (live listeners)', () => {
   let ports: Required<RpcServerAddresses>;
   let tenantCtx: TenantContext;
   const userService = {
-    findAll: jest.fn(),
+    findPage: jest.fn(),
     create: jest.fn(),
     signUp: jest.fn(),
     update: jest.fn(),
@@ -92,7 +100,7 @@ describe('RpcServer (live listeners)', () => {
     findAccountByEmail: jest.fn(),
   };
   const auditLog = { record: jest.fn() };
-  const opa = { allow: jest.fn() };
+  const policy = policyMock();
   const lockout = { assertRpcLoginAllowed: jest.fn() };
   const authDomain = { loginAccessOnly: jest.fn() };
   let verifier: ReturnType<typeof testTokenVerifier>;
@@ -131,13 +139,15 @@ describe('RpcServer (live listeners)', () => {
         AuthorizationService,
         TenantContext,
         UserRpcController,
+        UserAdminRpcController,
         UserInternalRpcController,
         AuthRpcController,
         HealthRpcController,
         { provide: UserService, useValue: userService },
         { provide: UserSearchService, useValue: {} },
+        { provide: OnboardingService, useValue: {} },
         { provide: AuditLogService, useValue: auditLog },
-        { provide: POLICY, useValue: opa },
+        { provide: POLICY, useValue: policy },
         { provide: LoginLockoutService, useValue: lockout },
         { provide: AuthDomainService, useValue: authDomain },
         { provide: TOKEN_VERIFIER, useValue: verifier.verifier },
@@ -158,6 +168,7 @@ describe('RpcServer (live listeners)', () => {
     tenantCtx = moduleRef.get(TenantContext);
     ports = (await server.start({
       publicPort: 0,
+      adminPort: 0,
       internalPort: 0,
       host: '127.0.0.1',
       reflection,
@@ -178,7 +189,7 @@ describe('RpcServer (live listeners)', () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
-    opa.allow.mockResolvedValue(true);
+    policy.decide.mockResolvedValue(ALLOWED);
     lockout.assertRpcLoginAllowed.mockResolvedValue(undefined);
   });
 
@@ -199,20 +210,14 @@ describe('RpcServer (live listeners)', () => {
     });
 
     it('answers gRPC over h2c with the token, tenant and correlation id bound', async () => {
-      userService.findAll.mockImplementation(() =>
-        Promise.resolve({
-          data: [{ ...mockUser, name: tenantCtx.tenantId }],
-          total: 1,
-          page: 1,
-          limit: 20,
-          totalPages: 1,
-        }),
+      userService.findById.mockImplementation(() =>
+        Promise.resolve({ ...mockUser, name: tenantCtx.tenantId }),
       );
       let requestId: string | null = null;
       const res = await createClient(
         UserServiceDesc,
         grpc(ports.publicPort),
-      ).findAll(
+      ).getMe(
         {},
         {
           headers: {
@@ -224,11 +229,14 @@ describe('RpcServer (live listeners)', () => {
         },
       );
 
-      expect(res.users[0].name).toBe('acme');
+      expect(res.name).toBe('acme');
       // The correlation id is the trace id; a caller's x-request-id is never adopted.
       expect(requestId).toBe(TRACE_ID);
-      expect(opa.allow).toHaveBeenCalledWith(
-        expect.objectContaining({ resource: 'user', action: 'list' }),
+      expect(policy.decide).toHaveBeenCalledWith(
+        expect.objectContaining({
+          resource: { type: 'account', owner: 'user-1' },
+          action: 'read',
+        }),
       );
     });
 
@@ -269,7 +277,7 @@ describe('RpcServer (live listeners)', () => {
 
     it('rejects an X-Tenant-ID that contradicts the token', async () => {
       const err = await expectCode(
-        createClient(UserServiceDesc, connect(ports.publicPort)).findAll(
+        createClient(UserServiceDesc, connect(ports.publicPort)).getMe(
           {},
           {
             headers: {
@@ -283,7 +291,7 @@ describe('RpcServer (live listeners)', () => {
       expect(err.findDetails(ErrorInfoSchema)[0]?.reason).toBe(
         'TENANT_MISMATCH',
       );
-      expect(userService.findAll).not.toHaveBeenCalled();
+      expect(userService.findById).not.toHaveBeenCalled();
     });
 
     it('rejects a revoked token over the wire', async () => {
@@ -291,7 +299,7 @@ describe('RpcServer (live listeners)', () => {
         ttlSeconds: 60,
       });
       const err = await expectCode(
-        createClient(UserServiceDesc, connect(ports.publicPort)).findAll(
+        createClient(UserServiceDesc, connect(ports.publicPort)).getMe(
           {},
           {
             headers: {
@@ -308,11 +316,11 @@ describe('RpcServer (live listeners)', () => {
 
     it('rejects a protected call without a token', async () => {
       const err = await expectCode(
-        createClient(UserServiceDesc, connect(ports.publicPort)).findAll({}),
+        createClient(UserServiceDesc, connect(ports.publicPort)).getMe({}),
         Code.Unauthenticated,
       );
       expect(err.rawMessage).toBe('Missing authorization token');
-      expect(userService.findAll).not.toHaveBeenCalled();
+      expect(userService.findById).not.toHaveBeenCalled();
     });
 
     it('maps a domain HttpException to its status code and audits the failure', async () => {
@@ -324,7 +332,7 @@ describe('RpcServer (live listeners)', () => {
       );
 
       const err = await expectCode(
-        createClient(UserServiceDesc, grpc(ports.publicPort)).create(
+        createClient(UserServiceDesc, grpc(ports.publicPort)).signUp(
           { name: 'A', email: 'a@example.com', password: 'password1' },
           { headers: { traceparent: traceparent(), 'x-tenant-id': 'acme' } },
         ),
@@ -338,10 +346,10 @@ describe('RpcServer (live listeners)', () => {
       );
       expect(err.metadata.get('trace-id')).toBe(TRACE_ID);
       expect(auditLog.record).toHaveBeenCalledWith({
-        action: 'user.create',
+        action: 'user.sign_up',
         actorUserId: '',
         tenantId: 'acme',
-        resource: 'UserRpcController.create',
+        resource: 'UserRpcController.signUp',
         transport: 'rpc',
         traceId: TRACE_ID,
         outcome: AUDIT_OUTCOME.ERROR,
@@ -378,11 +386,11 @@ describe('RpcServer (live listeners)', () => {
       expect(auditLog.record).not.toHaveBeenCalled();
     });
 
-    // Reproduces the mail relay: Create took a comma-separated address list
+    // Reproduces the mail relay: sign-up took a comma-separated address list
     // and markup in the name, because RPC requests never met a validator.
     it('rejects an invalid request with VALIDATION_FAILED and field violations', async () => {
       const err = await expectCode(
-        createClient(UserServiceDesc, connect(ports.publicPort)).create(
+        createClient(UserServiceDesc, connect(ports.publicPort)).signUp(
           {
             name: '<b>Eve</b>',
             email: 'a@example.com, b@example.com',
@@ -405,7 +413,7 @@ describe('RpcServer (live listeners)', () => {
 
     it('reports violations under the proto field names', async () => {
       const err = await expectCode(
-        createClient(UserServiceDesc, connect(ports.publicPort)).findAll(
+        createClient(UserAdminService, connect(ports.adminPort)).listUsers(
           { pageToken: 'x'.repeat(600) },
           {
             headers: {
@@ -421,9 +429,9 @@ describe('RpcServer (live listeners)', () => {
     });
 
     it('maps an unexpected error to INTERNAL', async () => {
-      userService.findAll.mockRejectedValue(new Error('mongo down'));
+      userService.findById.mockRejectedValue(new Error('mongo down'));
       const err = await expectCode(
-        createClient(UserServiceDesc, connect(ports.publicPort)).findAll(
+        createClient(UserServiceDesc, connect(ports.publicPort)).getMe(
           {},
           { headers: { authorization: `Bearer ${token({})}` } },
         ),
@@ -431,6 +439,60 @@ describe('RpcServer (live listeners)', () => {
       );
       // Internal details are logged, never sent.
       expect(err.rawMessage).toBe('An internal error occurred.');
+    });
+
+    it('serves the admin tier on the admin listener only', async () => {
+      userService.findPage.mockResolvedValue({
+        data: [mockUser],
+        total: 1,
+        next: null,
+      });
+      const headers = { authorization: `Bearer ${token({})}` };
+      const list = (port: number) =>
+        createClient(UserAdminService, connect(port)).listUsers(
+          {},
+          { headers },
+        );
+
+      await expect(list(ports.adminPort)).resolves.toMatchObject({
+        totalSize: 1,
+      });
+      await expectCode(list(ports.publicPort), Code.Unimplemented);
+      await expectCode(list(ports.internalPort), Code.Unimplemented);
+      await expectCode(
+        createClient(UserServiceDesc, connect(ports.adminPort)).getMe(
+          {},
+          { headers },
+        ),
+        Code.Unimplemented,
+      );
+      expect(userService.findPage).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks for a token and the policy on the admin listener', async () => {
+      const client = createClient(UserAdminService, connect(ports.adminPort));
+      await expectCode(client.listUsers({}), Code.Unauthenticated);
+      policy.decide.mockResolvedValue(DENIED);
+      await expectCode(
+        client.listUsers(
+          {},
+          { headers: { authorization: `Bearer ${token({})}` } },
+        ),
+        Code.PermissionDenied,
+      );
+      expect(userService.findPage).not.toHaveBeenCalled();
+    });
+
+    // Reproduces A-001: any signed-in user could list, search and delete the
+    // users of a tenant through the public API.
+    it('answers UNIMPLEMENTED for the methods retired from the public API', async () => {
+      const client = createClient(UserServiceDesc, connect(ports.publicPort));
+      const headers = { authorization: `Bearer ${token({})}` };
+      await expectCode(client.findAll({}, { headers }), Code.Unimplemented);
+      await expectCode(
+        client.delete({ id: 'user-2' }, { headers }),
+        Code.Unimplemented,
+      );
     });
 
     it('keeps the internal tier off the public listener', async () => {
@@ -514,7 +576,7 @@ describe('RpcServer (live listeners)', () => {
       );
     });
 
-    it.each(['publicPort', 'internalPort'] as const)(
+    it.each(['publicPort', 'adminPort', 'internalPort'] as const)(
       'serves both health services on the %s',
       async (which) => {
         const port = ports[which];
@@ -748,23 +810,17 @@ describe('RpcServer (live listeners)', () => {
     });
 
     it('counts an authenticated caller per user across addresses', async () => {
-      userService.findAll.mockResolvedValue({
-        data: [],
-        total: 0,
-        page: 1,
-        limit: 20,
-        totalPages: 0,
-      });
+      userService.findById.mockResolvedValue(mockUser);
       const client = createClient(UserServiceDesc, connect(ports.publicPort));
       const bearer = `Bearer ${token({ tenantId: 'acme' })}`;
       for (const hop of ['198.51.100.1', '198.51.100.2', '198.51.100.3']) {
-        await client.findAll(
+        await client.getMe(
           {},
           { headers: { authorization: bearer, 'x-forwarded-for': hop } },
         );
       }
       await expectCode(
-        client.findAll(
+        client.getMe(
           {},
           {
             headers: {
@@ -781,22 +837,16 @@ describe('RpcServer (live listeners)', () => {
     // replaying a revoked or stolen token cost the token's store reads
     // (revocation, member, tenant) on every call, even once over its limit.
     it('refuses a client over its address limit before verifying its token', async () => {
-      userService.findAll.mockResolvedValue({
-        data: [],
-        total: 0,
-        page: 1,
-        limit: 20,
-        totalPages: 0,
-      });
+      userService.findById.mockResolvedValue(mockUser);
       const client = createClient(UserServiceDesc, connect(ports.publicPort));
       const headers = {
         authorization: `Bearer ${token({ tenantId: 'acme' })}`,
         'x-forwarded-for': '198.51.100.7',
       };
-      for (let i = 0; i < 3; i++) await client.findAll({}, { headers });
+      for (let i = 0; i < 3; i++) await client.getMe({}, { headers });
       const reads = verifier.members.findMember.mock.calls.length;
 
-      await expectCode(client.findAll({}, { headers }), Code.ResourceExhausted);
+      await expectCode(client.getMe({}, { headers }), Code.ResourceExhausted);
 
       expect(verifier.members.findMember).toHaveBeenCalledTimes(reads);
     });
@@ -821,7 +871,7 @@ describe('RpcServer (live listeners)', () => {
 
     it('refuses a request message larger than 1 MiB', async () => {
       await expectCode(
-        createClient(UserServiceDesc, connect(ports.publicPort)).create({
+        createClient(UserServiceDesc, connect(ports.publicPort)).signUp({
           name: 'x'.repeat(1024 * 1024 + 1),
           email: 'big@example.com',
           password: 'Password1!',

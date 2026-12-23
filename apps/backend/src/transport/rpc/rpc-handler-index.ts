@@ -38,7 +38,7 @@ type MethodTable = Record<string, (...args: unknown[]) => unknown>;
  * server (rpc-server.service.ts) builds its interceptor chain from it.
  *
  * Building it is where the startup checks run: a served contract method with
- * no handler, a public handler declaring neither @Authorize nor @Public (or
+ * no handler (unless deprecated), a public handler declaring neither @Authorize nor @Public (or
  * both), a request with fields but no @RpcValidate, a service implemented
  * twice or an unknown tier stop the boot.
  */
@@ -98,20 +98,25 @@ export class RpcHandlerIndex {
   private indexHandlers(s: RegisteredService): void {
     const table = s.instance as MethodTable;
     const owner = s.instance.constructor;
-    const internalOnly = !s.tiers.includes('public');
+    const internalOnly = s.tiers.every((tier) => tier === 'internal');
     const throttlerNames = namedThrottlerNames(this.config);
     // Every method of a served contract has a handler: a missing one would
     // start fine and answer UNIMPLEMENTED to its first caller. `implements
     // ServiceImpl<...>` catches it at compile time only where it is written.
+    // A deprecated method may go without: that is how one is retired from an
+    // add-only contract, and UNIMPLEMENTED is then the intended answer.
+    const served = s.service.methods.filter(
+      (m) => typeof table[m.localName] === 'function',
+    );
     const missing = s.service.methods
-      .filter((m) => typeof table[m.localName] !== 'function')
+      .filter((m) => !served.includes(m) && !m.deprecated)
       .map((m) => m.localName);
     if (missing.length > 0) {
       throw new Error(
         `${s.className} serves ${s.service.typeName} but has no handler for ${missing.join(', ')}`,
       );
     }
-    for (const method of s.service.methods) {
+    for (const method of served) {
       const fn = table[method.localName];
       const where = `${s.className}.${method.localName}`;
       this.access.set(method, this.accessOf(where, fn, owner, internalOnly));
@@ -142,7 +147,7 @@ export class RpcHandlerIndex {
   }
 
   /**
-   * A handler's access. A method of a publicly served service must declare
+   * A handler's access. A method users or admins can reach must declare
    * exactly one of @Authorize or @Public: an omission would otherwise leave
    * it open to any caller, since the primary API is RPC. An internal-only
    * service's caller is proven by its service token instead.
@@ -165,7 +170,7 @@ export class RpcHandlerIndex {
     if (isPublic) return PUBLIC_ACCESS;
     if (internalOnly) return SERVICE_ACCESS;
     throw new Error(
-      `${where}: declares neither @Authorize nor @Public; every public RPC states who may call it`,
+      `${where}: declares neither @Authorize nor @Public; every public and admin RPC states who may call it`,
     );
   }
 }
@@ -177,7 +182,8 @@ function namedThrottlerNames(config: ConfigService): string[] {
 
 /**
  * The implementation object Connect calls, with each method bound to the Nest
- * instance (indexHandlers has refused a service with a missing one). The
+ * instance (indexHandlers has refused a service missing one that is not
+ * deprecated). The
  * signatures were checked where it matters, on the class itself
  * (`implements ServiceImpl<typeof Service>`), which the service descriptor
  * here no longer carries.

@@ -192,6 +192,7 @@
     },
     "builtWith": "Built with",
     "statusUnknown": "unknown",
+    "adminOnly": "Live status is shown to admins only.",
     "temporalNote": "{{running}} running · {{completed}} done"
   },
   "behavior": {

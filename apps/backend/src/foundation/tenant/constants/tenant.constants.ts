@@ -9,3 +9,6 @@ export const TENANT_RECORD_CACHE = defineKey({
 });
 
 export const TENANT_RECORD_CACHE_TTL_SECONDS = 60;
+
+/** Authorization resource of the tenant registry (policy/authz.rego). */
+export const TENANT_RESOURCE = 'tenant';

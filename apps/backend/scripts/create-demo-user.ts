@@ -3,7 +3,7 @@
  *
  * Used by scripts/temporal-demo.sh, which needs the workflow id to poll
  * Temporal and the email to count follow-up mails in Mailpit. It goes through
- * the real UserService/Create so the whole pipeline runs — outbox -> Pulsar ->
+ * the real UserService/SignUp so the whole pipeline runs — outbox -> Pulsar ->
  * UserProcessor -> userOnboardingWorkflow — which is the point of the demo.
  *
  * The workflow id is the engine-side id: the processor's `onboarding-<userId>`
@@ -25,7 +25,7 @@ async function main(): Promise<void> {
   const stamp = Date.now();
   const email = `wfdemo-${stamp}@example.com`;
 
-  const user = await users.create({
+  const user = await users.signUp({
     name: `Workflow Demo ${stamp}`,
     email,
     password: PASSWORD,

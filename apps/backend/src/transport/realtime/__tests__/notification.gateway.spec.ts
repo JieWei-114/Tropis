@@ -122,8 +122,14 @@ describe('NotificationGateway', () => {
         await gateway.handleConnection(socket as never);
 
         expect(deps.authorization.allows).toHaveBeenCalledWith(
-          expect.any(Array),
-          { resource: 'realtime', action: 'subscribe' },
+          expect.objectContaining({
+            subject: expect.objectContaining({
+              userId: 'user-123',
+              tenantId: ACME,
+            }) as unknown,
+            resource: 'realtime',
+            action: 'subscribe',
+          }),
         );
         expect(socket.disconnect).toHaveBeenCalled();
         expect(socket.join).not.toHaveBeenCalled();

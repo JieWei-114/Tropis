@@ -18,6 +18,7 @@ import { TrackingService } from '../../../gen/tracking/v1/tracking_pb';
 import { HealthService } from '../../../gen/health/v1/health_pb';
 import { AnalyticsService } from '../../../gen/analytics/v1/analytics_pb';
 import { UserInternalService } from '../../../gen/user/internal/v1/user_internal_pb';
+import { policyMock } from '../../../infrastructure/policy/__tests__/policy-doubles';
 
 class InsightsDto {}
 
@@ -91,7 +92,7 @@ async function startWith(
       AuthorizationService,
       handler,
       { provide: AuditLogService, useValue: { record: jest.fn() } },
-      { provide: POLICY, useValue: { allow: jest.fn() } },
+      { provide: POLICY, useValue: policyMock() },
       { provide: TOKEN_VERIFIER, useValue: { verify: jest.fn() } },
       { provide: RATE_LIMIT, useValue: { hit: jest.fn() } },
       {

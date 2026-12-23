@@ -10,6 +10,8 @@
 interface Env {
   /** Backend RPC endpoint (Connect protocol, public listener). */
   VITE_RPC_URL: string;
+  /** Admin RPC endpoint (users, onboarding, the stack). */
+  VITE_ADMIN_RPC_URL: string;
   /** Socket.io gateway URL. */
   VITE_WS_URL: string;
   /** REST API base URL. */
@@ -22,6 +24,7 @@ interface Env {
 
 const DEFAULTS: Env = {
   VITE_RPC_URL: 'http://localhost:50051',
+  VITE_ADMIN_RPC_URL: 'http://localhost:50071',
   VITE_WS_URL: 'http://localhost:3100',
   VITE_API_BASE_URL: 'http://localhost:3100',
   VITE_SITE_URL: 'http://localhost:5173',
@@ -39,6 +42,7 @@ function readVar(key: keyof Env): string {
 
 export const env: Env = {
   VITE_RPC_URL: readVar('VITE_RPC_URL'),
+  VITE_ADMIN_RPC_URL: readVar('VITE_ADMIN_RPC_URL'),
   VITE_WS_URL: readVar('VITE_WS_URL'),
   VITE_API_BASE_URL: readVar('VITE_API_BASE_URL'),
   VITE_SITE_URL: readVar('VITE_SITE_URL'),

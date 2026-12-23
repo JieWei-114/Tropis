@@ -2,7 +2,7 @@
  * Secret values committed to this repository as development placeholders:
  * `apps/backend/.env.example`, `infra/k8s/overlays/dev/secret.yaml`,
  * `infra/k8s/overlays/local-kind/secret.yaml`, `infra/vault/init.sh` and the
- * Compose defaults (OPA, the keys service). Anyone who can read the
+ * Compose defaults (the keys service). Anyone who can read the
  * repository knows them, so a JWT signed with one is a forged admin token. With NODE_ENV=production the
  * backend refuses to start on any of them unless the deployment declares
  * itself a throwaway dev cluster with ALLOW_DEV_SECRETS=true (only the dev
@@ -12,7 +12,6 @@
 export const DEV_SECRETS = {
   JWT_PRIVATE_KEY: ['YUyULvhdpgh0OL6iZsLemUTk_aY9TTkRN8fvCJPaoJ0'],
   AUTH_HMAC_KEY: ['dev-only-auth-hmac-key-change-me-32chars'],
-  OPA_TOKEN: ['tropis-dev-opa-token'],
   SERVICE_TOKEN: ['dev-only-service-token-change-me-32chars'],
   KEYS_SERVICE_TOKEN: ['dev-only-keys-service-token-change-me'],
   LOG_HASH_KEY: ['dev-only-log-hash-key-change-me-32chars'],

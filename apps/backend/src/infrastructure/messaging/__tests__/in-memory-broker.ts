@@ -3,6 +3,7 @@ import {
   deadLetterSubscription,
   deadLetterTopic,
   DEFAULT_REDELIVERY,
+  type DeadMessage,
   type MessagingAdapter,
   type MessageHandler,
   type MessageSubscription,
@@ -10,7 +11,11 @@ import {
   type RedeliveryOptions,
   type SubscribeOptions,
 } from '../messaging.port';
-import { consumeEnveloped, publishEnveloped } from '../messaging.envelope';
+import {
+  consumeEnveloped,
+  decodeIncoming,
+  publishEnveloped,
+} from '../messaging.envelope';
 import { deliver } from '../messaging.delivery';
 import {
   DEFAULT_CONSUMER_CONCURRENCY,
@@ -143,6 +148,49 @@ export class InMemoryBroker implements MessagingAdapter {
     });
   }
 
+  deadMessages(
+    topic: string,
+    subscription: string,
+    limit: number,
+  ): Promise<DeadMessage[]> {
+    return Promise.resolve(
+      this.deadLetters(topic, subscription)
+        .slice(0, limit)
+        .map(({ data, properties }) => {
+          const { envelope } = decodeIncoming(data, properties);
+          return {
+            eventId: envelope.id,
+            eventType: envelope.type,
+            tenantId: envelope.tenantid ?? '',
+            reason: properties['x-dlq-reason'],
+            error: properties['x-dlq-error'],
+          };
+        }),
+    );
+  }
+
+  redriveDeadMessages(
+    topic: string,
+    subscription: string,
+    count: number,
+  ): Promise<number> {
+    const redriven = this.deadLetters(topic, subscription).splice(0, count);
+    for (const { properties, ...rest } of redriven) {
+      const original = { ...properties };
+      delete original['x-dlq-reason'];
+      delete original['x-dlq-error'];
+      this.route(topic, { ...rest, properties: original });
+    }
+    return Promise.resolve(redriven.length);
+  }
+
+  private deadLetters(topic: string, subscription: string): Delivery[] {
+    return this.subscriptionOf(
+      deadLetterTopic(topic),
+      deadLetterSubscription(subscription),
+    ).backlog;
+  }
+
   async close(): Promise<void> {
     const members = [...this.members];
     this.members.clear();
@@ -200,7 +248,15 @@ export class InMemoryBroker implements MessagingAdapter {
         fields: { 'messaging.destination.name': topic },
       });
       if (outcome.kind === 'dead-letter') {
-        this.route(deadLetterTopic(topic), delivery);
+        const { error, reason } = outcome;
+        this.route(deadLetterTopic(topic), {
+          ...delivery,
+          properties: {
+            ...delivery.properties,
+            'x-dlq-reason': reason,
+            'x-dlq-error': error instanceof Error ? error.message : 'unknown',
+          },
+        });
       } else if (outcome.kind === 'closed') {
         // Left unsettled: like a broker, hand it to whoever is still open.
         this.deliver(topic, subscription, sub, delivery);

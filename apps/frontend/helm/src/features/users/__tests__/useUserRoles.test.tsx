@@ -6,7 +6,6 @@ import { ApiRequestError } from '@tropis/sdk';
 
 vi.mock('../../../lib/api', () => ({
   getToken: vi.fn(() => null),
-  getUserRoles: vi.fn(),
   setUserRoles: vi.fn(),
   fetchCurrentUser: vi.fn(),
   // The auth store (who is signed in) subscribes to token changes.
@@ -31,11 +30,6 @@ describe('useUserRoles', () => {
   // Reproduces the gap: `isAdmin` came from the roles signed into the token,
   // so a demoted admin kept the admin controls until it expired.
   it('asks the server whether the signed-in user is an admin', async () => {
-    (api.getUserRoles as Mock).mockResolvedValue({
-      items: [],
-      nextPageToken: '',
-      totalSize: 0,
-    });
     (api.fetchCurrentUser as Mock).mockResolvedValue({
       userId: 'u1',
       email: 'a@b.test',
@@ -52,59 +46,7 @@ describe('useUserRoles', () => {
     expect(result.current.isAdmin).toBe(false);
   });
 
-  it('reads every page of the roles listing into one map', async () => {
-    (api.getUserRoles as Mock)
-      .mockReset()
-      .mockResolvedValueOnce({
-        items: [{ userId: 'u1', roles: ['admin'] }],
-        nextPageToken: 'next',
-        totalSize: 2,
-      })
-      .mockResolvedValueOnce({
-        items: [{ userId: 'u2', roles: ['viewer'] }],
-        nextPageToken: '',
-        totalSize: 2,
-      });
-    const { result } = renderHook(() => useUserRoles(), { wrapper });
-    await waitFor(() =>
-      expect(result.current.rolesByUser).toEqual({
-        u1: ['admin'],
-        u2: ['viewer'],
-      }),
-    );
-    // Every page carries the query's signal, so leaving cancels the walk.
-    const signal = { signal: expect.any(AbortSignal) as AbortSignal };
-    expect(api.getUserRoles).toHaveBeenNthCalledWith(
-      1,
-      { pageSize: 100, pageToken: '' },
-      signal,
-    );
-    expect(api.getUserRoles).toHaveBeenNthCalledWith(
-      2,
-      { pageSize: 100, pageToken: 'next' },
-      signal,
-    );
-  });
-
-  it('stops when the server repeats a page token', async () => {
-    (api.getUserRoles as Mock).mockReset().mockResolvedValue({
-      items: [{ userId: 'u1', roles: ['admin'] }],
-      nextPageToken: 'same',
-      totalSize: 9,
-    });
-    const { result } = renderHook(() => useUserRoles(), { wrapper });
-    await waitFor(() =>
-      expect(result.current.rolesByUser).toEqual({ u1: ['admin'] }),
-    );
-    expect(api.getUserRoles).toHaveBeenCalledTimes(2);
-  });
-
   it('surfaces the problem title of a rejected role change', async () => {
-    (api.getUserRoles as Mock).mockResolvedValue({
-      items: [],
-      nextPageToken: '',
-      totalSize: 0,
-    });
     (api.setUserRoles as Mock).mockRejectedValue(
       new ApiRequestError(409, {
         type: 'https://errors.tropis.dev/user-last-admin',

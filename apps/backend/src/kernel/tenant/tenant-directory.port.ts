@@ -33,6 +33,15 @@ export interface TenantDirectory {
   find(id: TenantId): Promise<TenantRecord | null>;
   /** Creates the tenant or replaces its name, status and self sign-up flag. */
   register(input: RegisterTenantInput): Promise<TenantRecord>;
+  /** Registers a new tenant; TENANT_ALREADY_EXISTS when the id is taken. */
+  create(input: RegisterTenantInput): Promise<TenantRecord>;
+  /** Writes the given fields; TENANT_NOT_FOUND when it is not registered. */
+  update(
+    id: TenantId,
+    patch: Partial<Omit<TenantRecord, 'id'>>,
+  ): Promise<TenantRecord>;
+  /** Tenants in id order, for an operator to look through. */
+  list(offset: number, limit: number): Promise<TenantRecord[]>;
   /** Every registered tenant, for work that runs once per tenant. */
   listIds(): Promise<TenantId[]>;
 }

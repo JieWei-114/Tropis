@@ -1,5 +1,5 @@
 # One Dockerfile, one image per role: build a role with `--target <role>`
-# (public, private, worker, scheduler). Every role image carries only its own
+# (public, admin, internal, worker, scheduler). Every role image carries only its own
 # bundle (dist/<role>/, see esbuild.config.mjs) on the same production
 # node_modules. The default target is `public`.
 #

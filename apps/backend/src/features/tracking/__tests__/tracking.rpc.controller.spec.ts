@@ -14,12 +14,17 @@ import {
   signAccessToken,
   testTokenVerifier,
 } from '../../../foundation/auth/__tests__/token-fixtures';
+import {
+  DENIED,
+  policyMock,
+  type PolicyMock,
+} from '../../../infrastructure/policy/__tests__/policy-doubles';
 
 describe('TrackingRpcController', () => {
   let controller: RpcCalls<TrackingRpcController>;
   let authz: RpcAuthzService;
   let trackingService: { getInsights: jest.Mock };
-  let opa: { allow: jest.Mock };
+  let policy: PolicyMock;
 
   beforeEach(() => {
     trackingService = {
@@ -42,9 +47,10 @@ describe('TrackingRpcController', () => {
         funnel: [{ step: 'page.view', users: 2 }],
       }),
     };
-    opa = { allow: jest.fn().mockResolvedValue(true) };
+    policy = policyMock();
     const authorization = new AuthorizationService(
-      opa as unknown as PolicyPort,
+      policy as unknown as PolicyPort,
+      { record: jest.fn() } as never,
     );
     authz = new RpcAuthzService(testTokenVerifier().verifier, authorization);
     controller = withAuthorization(
@@ -61,7 +67,7 @@ describe('TrackingRpcController', () => {
       controller.getInsights({ days: 7 } as never, await rpcTestContext(authz)),
     ).rejects.toMatchObject({ code: Code.Unauthenticated });
 
-    opa.allow.mockResolvedValue(false);
+    policy.decide.mockResolvedValue(DENIED);
     const token = signAccessToken({ sub: 'u1' });
     await expect(
       controller.getInsights(
@@ -69,8 +75,11 @@ describe('TrackingRpcController', () => {
         await rpcTestContext(authz, bearer(token)),
       ),
     ).rejects.toMatchObject({ code: Code.PermissionDenied });
-    expect(opa.allow).toHaveBeenCalledWith(
-      expect.objectContaining({ resource: 'analytics', action: 'read' }),
+    expect(policy.decide).toHaveBeenCalledWith(
+      expect.objectContaining({
+        resource: { type: 'analytics' },
+        action: 'read',
+      }),
     );
     expect(trackingService.getInsights).not.toHaveBeenCalled();
   });

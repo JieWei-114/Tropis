@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { AppError } from '../../../kernel/errors';
 import { toTenantId, type TenantId } from '../../../kernel/keyspace';
 import { parseTenantId } from '../../../kernel/tenant/tenant.context';
 import type {
@@ -55,6 +56,35 @@ export class TenantDirectoryService implements TenantDirectory {
     return (await this.repo.listIds()).map(parseTenantId);
   }
 
+  async list(offset: number, limit: number): Promise<TenantRecord[]> {
+    return (await this.repo.page(offset, limit)).map(toRecord);
+  }
+
+  async create(input: RegisterTenantInput): Promise<TenantRecord> {
+    const id = parseTenantId(input.id);
+    const doc = await this.repo.insert({
+      _id: id,
+      name: input.name,
+      status: input.status ?? 'active',
+      selfSignup: input.selfSignup ?? false,
+    });
+    if (!doc) throw new AppError('TENANT_ALREADY_EXISTS');
+    // It may be cached as not registered.
+    await this.forget(id);
+    return toRecord(doc);
+  }
+
+  async update(
+    tenantId: TenantId,
+    patch: Partial<Omit<TenantRecord, 'id'>>,
+  ): Promise<TenantRecord> {
+    const id = parseTenantId(tenantId);
+    const doc = await this.repo.update(id, patch);
+    if (!doc) throw new AppError('TENANT_NOT_FOUND');
+    await this.forget(id);
+    return toRecord(doc);
+  }
+
   async register(input: RegisterTenantInput): Promise<TenantRecord> {
     const id = parseTenantId(input.id);
     const doc = await this.repo.upsert({
@@ -63,9 +93,14 @@ export class TenantDirectoryService implements TenantDirectory {
       status: input.status ?? 'active',
       selfSignup: input.selfSignup ?? false,
     });
+    await this.forget(id);
+    return toRecord(doc);
+  }
+
+  /** Best effort: a cache that cannot be reached expires the entry itself. */
+  private async forget(id: TenantId): Promise<void> {
     await this.cache
       .del(TENANT_RECORD_CACHE.forTenant(id))
       .catch(() => undefined);
-    return toRecord(doc);
   }
 }

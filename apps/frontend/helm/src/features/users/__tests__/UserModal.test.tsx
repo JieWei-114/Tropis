@@ -11,6 +11,7 @@ const alice = {
   age: 28,
   status: 'active' as const,
   loginCount: 5,
+  roles: ['member'],
 };
 
 describe('UserModal', () => {

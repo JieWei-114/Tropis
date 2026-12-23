@@ -6,7 +6,7 @@ import {
 } from './constants/onboarding.constants';
 import { OnboardingService } from './services/onboarding.service';
 
-/** The onboarding follow-up: starting it (worker) and reading it (public). */
+/** The onboarding follow-up: starting it (worker) and reading it (admin). */
 @Module({
   imports: [
     WorkflowModule.forFeature({

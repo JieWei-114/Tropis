@@ -154,7 +154,7 @@ describe('KEYS_ADAPTER', () => {
     ).toBeInstanceOf(NativeKeysAdapter);
   });
 
-  // The private role verifies tokens and has no token for the keys service.
+  // The internal role verifies tokens and has no token for the keys service.
   it('native: verifying tokens needs only the public keys', () => {
     const [provider] = TokenKeysModule.forRoot().providers as unknown as [
       { useFactory: (c: ConfigService) => unknown },

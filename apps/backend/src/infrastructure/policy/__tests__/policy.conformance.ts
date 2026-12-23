@@ -1,25 +1,28 @@
 import type { ConformanceTarget } from '../../capability/__tests__/conformance-helpers';
-import type { PolicyPort } from '../policy.port';
+import type { PolicyInput, PolicyPort } from '../policy.port';
 
 export interface PolicyConformanceTargets {
   /** A port over an engine loaded with the repository's authz policy. */
   live: ConformanceTarget<PolicyPort>;
-  /** A port whose engine cannot be reached. */
-  unreachable: ConformanceTarget<PolicyPort>;
-  /**
-   * For an engine that authenticates its callers: ports that present a
-   * wrong credential, and no credential at all.
-   */
-  credentials?: {
-    wrong: ConformanceTarget<PolicyPort>;
-    missing: ConformanceTarget<PolicyPort>;
-  };
+  /** A port whose engine cannot answer. */
+  broken: ConformanceTarget<PolicyPort>;
 }
+
+const ask = (
+  roles: string[],
+  type: string,
+  action: string,
+  owner?: string,
+): PolicyInput => ({
+  subject: { id: 'u1', tenant: 'acme', roles },
+  action,
+  resource: { type, ...(owner && { owner }) },
+});
 
 /**
  * Behaviour every PolicyPort adapter must share: decisions follow the
- * loaded policy (infra/opa/authz.rego), anything the policy does not grant
- * is denied, and an engine that cannot answer rejects with
+ * policy (policy/authz.rego) and say why, anything the policy does not
+ * grant is denied, and an engine that cannot answer rejects with
  * SERVICE_UNAVAILABLE (retryable) instead of reporting a denial.
  */
 export function describePolicyPort(
@@ -27,7 +30,7 @@ export function describePolicyPort(
   targets: PolicyConformanceTargets,
 ): void {
   describe(`PolicyPort conformance: ${adapter}`, () => {
-    describe('with a reachable engine', () => {
+    describe('with an engine that answers', () => {
       let policy: PolicyPort;
 
       beforeAll(async () => {
@@ -42,51 +45,59 @@ export function describePolicyPort(
         expect((await policy.health()).status).toBe('up');
       });
 
-      it('allows what a role is granted', async () => {
-        await expect(
-          policy.allow({ roles: ['viewer'], resource: 'user', action: 'read' }),
-        ).resolves.toBe(true);
-        await expect(
-          policy.allow({
-            roles: ['admin'],
-            resource: 'user',
-            action: 'delete',
-          }),
-        ).resolves.toBe(true);
-      });
-
-      it('allows when any one of several roles grants the action', async () => {
-        await expect(
-          policy.allow({
-            roles: ['viewer', 'admin'],
-            resource: 'user',
-            action: 'delete',
-          }),
-        ).resolves.toBe(true);
+      it.each([
+        ['what a role is granted', ask(['admin'], 'user', 'delete')],
+        ['any one of several roles', ask(['viewer', 'admin'], 'user', 'list')],
+        ['the own record', ask(['member'], 'account', 'update', 'u1')],
+      ])('allows %s', async (_label, input) => {
+        await expect(policy.decide(input)).resolves.toEqual({
+          allow: true,
+          reason: 'allowed',
+        });
       });
 
       it.each([
-        ['an action the role lacks', ['viewer'], 'user', 'delete'],
-        ['no roles', [], 'user', 'read'],
-        ['an unknown role', ['root'], 'user', 'read'],
-        ['an unknown resource', ['admin'], 'no-such-resource', 'read'],
-        ['an unknown action', ['admin'], 'user', 'no-such-action'],
-      ])('denies %s', async (_label, roles, resource, action) => {
-        await expect(policy.allow({ roles, resource, action })).resolves.toBe(
-          false,
+        ['an action the role lacks', ask(['viewer'], 'user', 'delete')],
+        ['no roles', ask([], 'user', 'read')],
+        ['an unknown role', ask(['root'], 'user', 'read')],
+        ['an unknown resource', ask(['admin'], 'no-such-resource', 'read')],
+        ['an unknown action', ask(['admin'], 'user', 'no-such-action')],
+      ])('denies %s', async (_label, input) => {
+        await expect(policy.decide(input)).resolves.toEqual({
+          allow: false,
+          reason: 'no_role_grants_it',
+        });
+      });
+
+      it("denies another user's record, and one with no owner named", async () => {
+        for (const owner of ['u2', undefined]) {
+          await expect(
+            policy.decide(ask(['member'], 'account', 'update', owner)),
+          ).resolves.toEqual({ allow: false, reason: 'not_the_owner' });
+        }
+      });
+
+      it('answers concurrent questions independently', async () => {
+        const answers = await Promise.all(
+          Array.from({ length: 50 }, (_, i) =>
+            policy.decide(ask([i % 2 ? 'admin' : 'viewer'], 'user', 'delete')),
+          ),
+        );
+        expect(answers.map((a) => a.allow)).toEqual(
+          Array.from({ length: 50 }, (_, i) => i % 2 === 1),
         );
       });
     });
 
-    describe('with an unreachable engine', () => {
+    describe('with an engine that cannot answer', () => {
       let policy: PolicyPort;
 
       beforeAll(async () => {
-        policy = await targets.unreachable.make();
+        policy = await targets.broken.make();
       });
 
       afterAll(async () => {
-        await targets.unreachable.teardown?.(policy);
+        await targets.broken.teardown?.(policy);
       });
 
       it('reports down', async () => {
@@ -95,50 +106,7 @@ export function describePolicyPort(
 
       it('rejects with SERVICE_UNAVAILABLE instead of denying', async () => {
         await expect(
-          policy.allow({ roles: ['admin'], resource: 'user', action: 'read' }),
-        ).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
-      });
-    });
-
-    const credentials = targets.credentials;
-    if (!credentials) return;
-
-    describe('with a wrong credential', () => {
-      let policy: PolicyPort;
-
-      beforeAll(async () => {
-        policy = await credentials.wrong.make();
-      });
-
-      afterAll(async () => {
-        await credentials.wrong.teardown?.(policy);
-      });
-
-      it('reports down', async () => {
-        expect((await policy.health()).status).toBe('down');
-      });
-
-      it('rejects with SERVICE_UNAVAILABLE instead of denying', async () => {
-        await expect(
-          policy.allow({ roles: ['admin'], resource: 'user', action: 'read' }),
-        ).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
-      });
-    });
-
-    describe('without a credential', () => {
-      let policy: PolicyPort;
-
-      beforeAll(async () => {
-        policy = await credentials.missing.make();
-      });
-
-      afterAll(async () => {
-        await credentials.missing.teardown?.(policy);
-      });
-
-      it('rejects with SERVICE_UNAVAILABLE instead of deciding', async () => {
-        await expect(
-          policy.allow({ roles: ['admin'], resource: 'user', action: 'read' }),
+          policy.decide(ask(['admin'], 'user', 'read')),
         ).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
       });
     });

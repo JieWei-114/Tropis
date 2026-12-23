@@ -31,9 +31,17 @@ function setup() {
 }
 
 describe('UserSearchService', () => {
-  it("queries the current tenant's documents only", async () => {
-    const { service, search } = setup();
-    search.query.mockResolvedValue({ hits: [{ id: ADA }], total: 1 });
+  // The index has no roles and lags the store, so the store answers.
+  it("queries the current tenant's documents only, and answers from the store in hit order", async () => {
+    const { service, search, users } = setup();
+    search.query.mockResolvedValue({
+      hits: [{ id: 'b' }, { id: 'gone' }, { id: ADA }],
+      total: 3,
+    });
+    users.findManyByIds.mockResolvedValue([
+      { id: ADA, roles: ['admin'] },
+      { id: 'b', roles: ['member'] },
+    ]);
 
     const hits = await service.search('ali', 5);
 
@@ -42,7 +50,15 @@ describe('UserSearchService', () => {
       fuzzy: true,
       size: 5,
     });
-    expect(hits).toHaveLength(1);
+    expect(users.findManyByIds).toHaveBeenCalledWith(TENANT, [
+      'b',
+      'gone',
+      ADA,
+    ]);
+    expect(hits).toEqual([
+      { id: 'b', roles: ['member'] },
+      { id: ADA, roles: ['admin'] },
+    ]);
   });
 
   it('returns neighbours in similarity order, loaded in one call, leaving out users deleted since', async () => {

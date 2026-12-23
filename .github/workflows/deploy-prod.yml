@@ -106,18 +106,12 @@ jobs:
       #     git push origin master
 
       # ── Fallback: direct kubectl deploy (non-GitOps path) ──────────────
-      # The policy goes first and is serving before any backend pod that may
-      # ask it for a new permission (a backend ahead of its policy is refused,
-      # e.g. every WebSocket handshake on realtime/subscribe). A grant is only
-      # ever added ahead of the code that needs it, so the old backend keeps
-      # working against the new policy, and a rollback in any order is safe.
-      # helm goes with it, so the console's route never points at a Service
-      # with no ready pod (the release that renamed `frontend` to `helm`
-      # created it from nothing).
-      - name: Apply the policy (OPA) and the console (helm) first
+      # The console goes first, so its route never points at a Service with no
+      # ready pod (the release that renamed `frontend` to `helm` created it
+      # from nothing).
+      - name: Apply the console (helm) first
         run: |
-          kubectl kustomize infra/k8s/overlays/prod | kubectl apply -l 'app in (opa,helm)' -f -
-          kubectl rollout status deployment/opa  -n tropis --timeout=60s
+          kubectl kustomize infra/k8s/overlays/prod | kubectl apply -l app=helm -f -
           kubectl rollout status deployment/helm -n tropis --timeout=60s
 
       - name: Apply prod overlay
@@ -131,22 +125,26 @@ jobs:
           done
           kubectl rollout status deployment/helm     -n tropis --timeout=60s
           kubectl rollout status deployment/harbor   -n tropis --timeout=90s
-          kubectl rollout status deployment/opa      -n tropis --timeout=60s
           # Only when the overlay includes components/keys.
           if kubectl get deployment/keys -n tropis >/dev/null 2>&1; then
             kubectl rollout status deployment/keys -n tropis --timeout=90s
           fi
 
       # One release only: the console's objects were renamed `frontend` →
-      # `helm`, and kubectl apply never deletes what the overlay no longer
-      # names (Argo CD prunes them itself). Runs after every rollout
+      # `helm`, the private role became `internal`, and the policy moved from
+      # the OPA service into the backend; kubectl apply never deletes what the
+      # overlay no longer names (Argo CD prunes them itself). Runs after every rollout
       # succeeded, so a failed release keeps the old ones; drop this step in
       # the release after.
-      - name: Remove the console objects renamed to helm
+      - name: Remove the objects this release renamed or retired
         run: |
           kubectl -n tropis delete --ignore-not-found \
             deployment/frontend service/frontend-svc poddisruptionbudget/frontend \
-            horizontalpodautoscaler/frontend-hpa networkpolicy/allow-frontend-from-ingress
+            horizontalpodautoscaler/frontend-hpa networkpolicy/allow-frontend-from-ingress \
+            deployment/backend-private poddisruptionbudget/backend-private \
+            externalsecret/backend-private-secret \
+            deployment/opa service/opa-svc poddisruptionbudget/opa \
+            networkpolicy/allow-opa-from-backend externalsecret/opa-secret
 
       # If the rollout fails, revert every deployment to the previous
       # revision and fail the job so the broken tag is flagged.
@@ -160,7 +158,7 @@ jobs:
         run: |
           echo "Rollout failed — rolling back to the previous revisions"
           mapfile -t roles < <(jq -r '.roles | keys_unsorted[]' apps/backend/roles.json)
-          deployments=("${roles[@]/#/backend-}" helm harbor opa)
+          deployments=("${roles[@]/#/backend-}" helm harbor)
           if kubectl get deployment/keys -n tropis >/dev/null 2>&1; then
             deployments+=(keys)
           fi

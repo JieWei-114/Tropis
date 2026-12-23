@@ -277,197 +277,32 @@ describe('rest client auth endpoints', () => {
   });
 });
 
-describe('rest client roles and workflows', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  it('reads and writes roles with the bearer token, refreshing on 401', async () => {
-    let token = 'old';
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(new Response(null, { status: 401 }))
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            items: [{ userId: 'u1', roles: ['admin'] }],
-            nextPageToken: '',
-            totalSize: 1,
-          }),
-          { status: 200 },
-        ),
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ id: 'u1', roles: ['viewer'] }), {
-          status: 200,
-        }),
-      );
-    vi.stubGlobal('fetch', fetchMock);
-    const client = createRestClient({
-      baseUrl: 'http://api.test',
-      getToken: () => token,
-      refresh: async () => (token = 'new'),
-    });
-
-    expect(await client.getUserRoles()).toEqual({
-      items: [{ userId: 'u1', roles: ['admin'] }],
-      nextPageToken: '',
-      totalSize: 1,
-    });
-    expect(await client.setUserRoles('u1', ['viewer'])).toEqual({
-      id: 'u1',
-      roles: ['viewer'],
-    });
-
-    const calls = fetchMock.mock.calls as Array<[string, RequestInit]>;
-    expect(
-      calls.map(([, i]) => (i.headers as Record<string, string>).Authorization),
-    ).toEqual(['Bearer old', 'Bearer new', 'Bearer new']);
-    expect(calls[0]![0]).toBe('http://api.test/api/users/roles');
-    expect(calls[2]![0]).toBe('http://api.test/api/users/u1/roles');
-    expect(calls[2]![1].method).toBe('PATCH');
-    expect(JSON.parse(calls[2]![1].body as string)).toEqual({
-      roles: ['viewer'],
-    });
-  });
-
-  it('sends the page size and token only when set', async () => {
-    const page = { items: [], nextPageToken: '', totalSize: 0 };
-    const fetchMock = vi
-      .fn()
-      .mockImplementation(
-        async () => new Response(JSON.stringify(page), { status: 200 }),
-      );
-    vi.stubGlobal('fetch', fetchMock);
-    const client = createRestClient({ baseUrl: 'http://api.test' });
-
-    await client.getUserRoles({ pageSize: 50, pageToken: 'tok/+=' });
-    await client.getUserRoles({ pageSize: 10 });
-    await client.getUserRoles({ pageToken: '' });
-
-    expect(fetchMock.mock.calls.map((c) => c[0])).toEqual([
-      'http://api.test/api/users/roles?pageSize=50&pageToken=tok%2F%2B%3D',
-      'http://api.test/api/users/roles?pageSize=10',
-      'http://api.test/api/users/roles',
-    ]);
-  });
-
-  it('surfaces a role change rejection as the problem it is', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(
-        problemResponse(409, {
-          type: 'https://errors.tropis.dev/user-last-admin',
-          title: 'The last admin of a tenant cannot be removed.',
-          status: 409,
-          code: 'USER_LAST_ADMIN',
-          retryable: false,
-        }),
-      ),
-    );
-    const err = await createRestClient({ baseUrl: 'http://api.test' })
-      .setUserRoles('u1', ['viewer'])
-      .catch((e) => e);
-    expect(parseApiError(err)).toMatchObject({
-      code: 'USER_LAST_ADMIN',
-      message: 'The last admin of a tenant cannot be removed.',
-    });
-  });
-
-  it('lists onboarding workflows', async () => {
-    const body = {
-      available: true,
-      summary: { running: 1, completed: 0 },
-      items: [
-        {
-          workflowId: 'onboarding-u1',
-          userId: 'u1',
-          status: 'RUNNING',
-          startTime: '2026-10-02T08:00:00.000Z',
-          closeTime: null,
-        },
-      ],
-    };
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValue(new Response(JSON.stringify(body), { status: 200 }));
-    vi.stubGlobal('fetch', fetchMock);
-    expect(
-      await createRestClient({
-        baseUrl: 'http://api.test',
-      }).listOnboardingWorkflows(),
-    ).toEqual(body);
-    expect(fetchMock.mock.calls[0][0]).toBe(
-      'http://api.test/api/workflows/onboarding',
-    );
-  });
-});
-
 describe('rest client health', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it('reads the capability report of a healthy server', async () => {
+  it('says whether the server can take traffic', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            status: 'ok',
-            info: {},
-            error: {},
-            details: {
-              cache: { status: 'up', adapter: 'redis' },
-              graph: { status: 'up', adapter: 'disabled', disabled: true },
-              search: { status: 'down', adapter: 'elasticsearch' },
-            },
-            degraded: ['search'],
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ status: 'ok' }), { status: 200 }),
+        )
+        .mockResolvedValueOnce(
+          problemResponse(503, {
+            type: 'https://errors.tropis.dev/health-check-failed',
+            title: 'One or more dependencies are unavailable.',
+            status: 503,
+            code: 'HEALTH_CHECK_FAILED',
+            retryable: true,
           }),
-          { status: 200 },
         ),
-      ),
     );
-    expect(
-      await createRestClient({ baseUrl: 'http://api.test' }).getHealth(),
-    ).toEqual({
-      status: 'ok',
-      checks: [
-        { name: 'cache', status: 'up', adapter: 'redis' },
-        { name: 'graph', status: 'up', adapter: 'disabled', disabled: true },
-        { name: 'search', status: 'down', adapter: 'elasticsearch' },
-      ],
-      degraded: ['search'],
-    });
-  });
-
-  it('reads checks[] from the problem of a failing server', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(
-        problemResponse(503, {
-          type: 'https://errors.tropis.dev/health-check-failed',
-          title: 'One or more dependencies are unavailable.',
-          status: 503,
-          code: 'HEALTH_CHECK_FAILED',
-          retryable: true,
-          checks: [
-            { name: 'documents', status: 'down' },
-            { name: 'cache', status: 'up' },
-          ],
-        }),
-      ),
-    );
-    expect(
-      await createRestClient({ baseUrl: 'http://api.test' }).getHealth(),
-    ).toEqual({
-      status: 'error',
-      checks: [
-        { name: 'documents', status: 'down' },
-        { name: 'cache', status: 'up' },
-      ],
-      degraded: [],
-    });
+    const rest = createRestClient({ baseUrl: 'http://api.test' });
+    expect(await rest.getHealth()).toEqual({ status: 'ok' });
+    expect(await rest.getHealth()).toEqual({ status: 'error' });
   });
 
   it('throws on a body that is no health report', async () => {

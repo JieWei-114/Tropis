@@ -7,9 +7,20 @@ import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 
 // ── User ──────────────────────────────────────────────────────────────────────
+// The caller's own account. Every method that names a user accepts only the
+// caller's own id; other people's records are tropis.user.admin.v1
+// (proto/user/admin/v1), on the admin listener.
+//
+// The deprecated methods moved there. They keep their definition, since a
+// published contract is add-only, and are no longer served (UNIMPLEMENTED).
 service UserService {
-  rpc Create      (CreateUserRequest)   returns (UserResponse);
-  rpc FindAll     (FindAllRequest)      returns (UsersResponse);
+  // Creates an account for whoever calls, without a token. The tenant must
+  // accept self sign-up.
+  rpc SignUp      (SignUpRequest)       returns (UserResponse);
+  // Use SignUp, or UserAdminService.CreateUser to add someone else.
+  rpc Create      (CreateUserRequest)   returns (UserResponse) { option deprecated = true; }
+  // Use UserAdminService.ListUsers.
+  rpc FindAll     (FindAllRequest)      returns (UsersResponse) { option deprecated = true; }
   // The google.api.http annotation is the method's REST mapping for partners
   // (D-06, docs/api-conventions.md#rest-mapping-for-partners): the gateway
   // transcodes it to this RPC, and CI generates the OpenAPI from it. Only
@@ -20,14 +31,27 @@ service UserService {
   rpc GetMe       (EmptyRequest)        returns (UserResponse) {
     option (google.api.http) = { get: "/v1/me" };
   }
+  // Everything but status, which only an admin sets.
   rpc Update      (UpdateUserRequest)   returns (UserResponse);
+  // As Update; status must be the one the account has.
   rpc Replace     (ReplaceUserRequest)  returns (UserResponse);
-  rpc Delete      (DeleteUserRequest)   returns (DeleteResponse);
-  rpc Search      (SearchUsersRequest)  returns (UsersResponse);
-  rpc FindSimilar (FindSimilarRequest)  returns (UsersResponse);
+  // Use UserAdminService.DeleteUser.
+  rpc Delete      (DeleteUserRequest)   returns (DeleteResponse) { option deprecated = true; }
+  // Use UserAdminService.SearchUsers.
+  rpc Search      (SearchUsersRequest)  returns (UsersResponse) { option deprecated = true; }
+  // Use UserAdminService.ListSimilarUsers.
+  rpc FindSimilar (FindSimilarRequest)  returns (UsersResponse) { option deprecated = true; }
 }
 
 message EmptyRequest {}
+
+message SignUpRequest {
+  string name            = 1;
+  string email           = 2;
+  string password        = 3;
+  int32  age             = 4; // 0 means not set
+  string idempotency_key = 5; // optional: a repeat with the same key gets the account the first made
+}
 
 message CreateUserRequest {
   string name            = 1;
@@ -97,6 +121,7 @@ message UserResponse {
   int32  login_count = 6;
   google.protobuf.Timestamp created_at = 7;
   google.protobuf.Timestamp updated_at = 8;
+  repeated string roles = 9;
 }
 
 message SearchUsersRequest {

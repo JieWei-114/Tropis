@@ -45,6 +45,22 @@ export interface JobCounts {
   failed: number;
 }
 
+/** A job that spent its attempts and waits for an operator. */
+export interface DeadJob {
+  id: string;
+  /** The queue it failed on. */
+  queue: string;
+  name: string;
+  failReason: string;
+  failedAt: Date;
+}
+
+/** The job a dead one runs as again. */
+export interface RedrivenJob {
+  queue: string;
+  id: string | undefined;
+}
+
 export interface JobsPort extends HealthCheckable {
   /** Adds a job; the queue's registered defaults apply under `options`. */
   enqueue<T>(
@@ -54,6 +70,13 @@ export interface JobsPort extends HealthCheckable {
     options?: EnqueueOptions,
   ): Promise<EnqueuedJob>;
   counts(queue: string): Promise<JobCounts>;
+  /** Dead-lettered jobs of every queue, oldest first. */
+  deadJobs(limit: number): Promise<DeadJob[]>;
+  /**
+   * Runs a dead-lettered job again with a fresh attempt budget and drops it
+   * from the dead letters; null when there is none with this id.
+   */
+  redriveDeadJob(id: string): Promise<RedrivenJob | null>;
 }
 
 /** What a handler receives for one attempt of a job. */

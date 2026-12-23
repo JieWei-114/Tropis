@@ -6,7 +6,7 @@ import "google/protobuf/timestamp.proto";
 
 // ── Partner API keys (docs/api-conventions.md, "Request signing") ────────────
 // The keys of the caller's own tenant. Every method needs the admin role.
-// Administration, so it is not in the browser SDK (buf.gen.yaml).
+// Served on the admin listener only.
 service ApiKeyAdminService {
   // Every key of the tenant, newest first. Never a secret.
   rpc ListApiKeys (ListApiKeysRequest) returns (ListApiKeysResponse);

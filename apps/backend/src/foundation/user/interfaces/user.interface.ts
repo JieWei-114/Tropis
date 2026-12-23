@@ -19,10 +19,3 @@ export interface IUserAccount extends IUserResponse {
   /** Bumped on a password, email, role or status change; older tokens stop working. */
   tokenVersion: number;
 }
-
-export interface UserRolesPage {
-  items: { userId: string; roles: string[] }[];
-  /** Empty on the last page. */
-  nextPageToken: string;
-  totalSize: number;
-}

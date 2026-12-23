@@ -273,6 +273,7 @@ jobs:
         env:
           VITE_API_BASE_URL: http://localhost:3100
           VITE_RPC_URL: http://localhost:50051
+          VITE_ADMIN_RPC_URL: http://localhost:50071
           VITE_WS_URL: http://localhost:3100
           VITE_SITE_URL: http://localhost:5173
           VITE_TENANT_ID: dev
@@ -457,7 +458,7 @@ jobs:
           sbom-path: ${{ env.IMAGE }}-sbom.spdx.json
           push-to-registry: true
 
-  # Builds the console (helm), harbor, OPA and keys images and scans each
+  # Builds the console (helm), harbor and keys images and scans each
   # with Trivy; publishes them for deploy-prod.yml the same way as the
   # backend roles above (keys runs only in an overlay that includes
   # infra/k8s/components/keys, but its image is published either way). The helm and harbor
@@ -468,7 +469,7 @@ jobs:
     name: Docker — ${{ matrix.image }} build, scan, publish
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: [frontend, harbor, rust, policy]
+    needs: [frontend, harbor, rust]
     permissions:
       contents: read
       packages: write # push to GHCR
@@ -493,6 +494,7 @@ jobs:
             build-args: |
               VITE_API_BASE_URL=${{ vars.PROD_API_BASE_URL || ((vars.DEPLOY_ENABLED != 'true' || github.event_name == 'pull_request') && 'https://api.example.test') || '' }}
               VITE_RPC_URL=${{ vars.PROD_RPC_URL || ((vars.DEPLOY_ENABLED != 'true' || github.event_name == 'pull_request') && 'https://rpc.example.test') || '' }}
+              VITE_ADMIN_RPC_URL=${{ vars.PROD_ADMIN_RPC_URL || ((vars.DEPLOY_ENABLED != 'true' || github.event_name == 'pull_request') && 'https://admin-rpc.example.test') || '' }}
               VITE_WS_URL=${{ vars.PROD_WS_URL || ((vars.DEPLOY_ENABLED != 'true' || github.event_name == 'pull_request') && 'wss://api.example.test') || '' }}
               VITE_SITE_URL=${{ vars.PROD_CONSOLE_URL || ((vars.DEPLOY_ENABLED != 'true' || github.event_name == 'pull_request') && 'https://app.example.test') || '' }}
               VITE_TENANT_ID=${{ vars.PROD_TENANT_ID || ((vars.DEPLOY_ENABLED != 'true' || github.event_name == 'pull_request') && 'example') || '' }}
@@ -503,9 +505,6 @@ jobs:
             build-args: |
               NEXT_PUBLIC_SITE_URL=${{ vars.PROD_SITE_URL || ((vars.DEPLOY_ENABLED != 'true' || github.event_name == 'pull_request') && 'https://example.test') || '' }}
               NEXT_PUBLIC_CONSOLE_URL=${{ vars.PROD_CONSOLE_URL || ((vars.DEPLOY_ENABLED != 'true' || github.event_name == 'pull_request') && 'https://app.example.test') || '' }}
-          - image: opa
-            file: infra/opa/Dockerfile
-            deployed: true
           - image: keys
             file: services/rust/keys/Dockerfile
             deployed: true
@@ -636,22 +635,25 @@ jobs:
         working-directory: .
 
   # ── Authorization policy ───────────────────────────────────────────
-  # The OPA policies decide every authorization and OPA's own API access, so
-  # their tests run on every change, on the OPA version the shipped image uses
-  # (the FROM line of infra/opa/Dockerfile, the one source of that version).
+  # The Rego policy decides every authorization, so its tests run on every
+  # change, on the OPA version policy/Dockerfile pins. The backend evaluates
+  # the WebAssembly module compiled from it; compiling again must give the
+  # committed module, or the rules that ship are not the rules reviewed.
   policy:
-    name: Policy — OPA check and test
+    name: Policy — OPA check, test, compiled module
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - name: Check and test the policies
+      - name: Check, test and compile the policy
+        run: apps/backend/policy/build.sh
+
+      - name: The committed module is the compiled policy
         run: |
-          opa_image=$(sed -n 's/^FROM //p' infra/opa/Dockerfile)
-          docker run --rm -v "$PWD/infra/opa:/policies:ro" "$opa_image" check --strict /policies
-          docker run --rm -v "$PWD/infra/opa:/policies:ro" "$opa_image" test -v /policies
+          git diff --exit-code -- apps/backend/src/infrastructure/policy ||
+            { echo "::error::run \`make policy\` and commit the result"; exit 1; }
 
   # ── Infrastructure manifests ───────────────────────────────────────
   # Renders every Kustomize entry point, validates the Prometheus rules and

@@ -1,4 +1,4 @@
-/** What the policy (infra/opa/authz.rego) calls this resource. */
+/** What the policy (policy/authz.rego) calls this resource. */
 export const API_KEY_RESOURCE = 'api_key';
 
 /** Keys one tenant may hold, revoked ones included, so the list stays one page. */

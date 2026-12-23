@@ -10,14 +10,6 @@ import { USER_REQUIRED_INDEXES } from '../constants/user.indexes';
 import { User, UserDocument } from '../schemas/user.schema';
 import type { KeysetPosition } from '@tropis/shared';
 
-export interface PageResult<T> {
-  data: T[];
-  total: number;
-  page: number;
-  limit: number;
-  totalPages: number;
-}
-
 /** One keyset page and where the next one continues (null on the last). */
 export interface KeysetPageResult<T> {
   data: T[];
@@ -218,60 +210,7 @@ export class UserRepository
   }
 
   /**
-   * Offset page, newest first; sorting keeps skip/limit pages disjoint.
-   * `skip` defaults to the page's offset; an AIP-158 page token carries its
-   * own. The total is counted only when this page cannot tell it: a page
-   * that came back short is the last one, so the total is `skip` plus its
-   * size, and the count query is skipped.
-   */
-  async findAll(
-    tenantId: TenantId,
-    page: number,
-    limit: number,
-    skip = (page - 1) * limit,
-  ): Promise<PageResult<UserDocument>> {
-    const data = await this.find(tenantId, LIVE)
-      .sort({ _id: -1 })
-      .skip(skip)
-      .limit(limit)
-      .exec();
-    const total = await this.totalAround(tenantId, skip, limit, data.length);
-    return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
-  }
-
-  /** Roles only, by _id ascending, so offset pages stay disjoint. */
-  async findRolesPage(
-    tenantId: TenantId,
-    offset: number,
-    limit: number,
-  ): Promise<{ data: Pick<UserDocument, '_id' | 'roles'>[]; total: number }> {
-    const data = await this.find(tenantId, LIVE)
-      .select({ roles: 1 })
-      .sort({ _id: 1 })
-      .skip(offset)
-      .limit(limit)
-      .exec();
-    const total = await this.totalAround(tenantId, offset, limit, data.length);
-    return { data, total };
-  }
-
-  /**
-   * The live total, given an offset page of `size` rows: known without a
-   * query when the page is short (and not past the end), counted otherwise.
-   */
-  private async totalAround(
-    tenantId: TenantId,
-    skip: number,
-    limit: number,
-    size: number,
-  ): Promise<number> {
-    if (size < limit && (size > 0 || skip === 0)) return skip + size;
-    return this.countDocuments(tenantId, LIVE).exec();
-  }
-
-  /**
-   * Keyset page by _id, newest first (the order of findAll, so a client
-   * switching from offset pages sees the same order): the rows after
+   * Keyset page by _id, newest first: the rows after
    * `position.after`, read through USER_LIST_INDEX without skipping, so a
    * deep page costs what the first does and inserts or deletes between
    * calls neither repeat nor skip a row. One row past the limit says

@@ -14,7 +14,7 @@ import type { AddressInfo } from 'net';
 import { register } from 'prom-client';
 import { createLogger } from '../../kernel/observability/logger';
 import { serviceInfo } from '../../kernel/observability/service-info';
-import { requiredProbes } from './health.probes';
+import { requiredProbes } from './constants/health.probes';
 import {
   HealthProbesService,
   withoutMessages,

@@ -62,11 +62,12 @@ const READ_ACTIONS = new Set(['read', 'list']);
 /** A listener starts only for the tiers given a port (the role decides). */
 export interface RpcServerOptions {
   publicPort?: number;
+  adminPort?: number;
   internalPort?: number;
   host?: string;
-  /** Serve grpc.reflection on both listeners (config/grpc-reflection.ts). */
+  /** Serve grpc.reflection on every listener (config/grpc-reflection.ts). */
   reflection: boolean;
-  /** Browser origins allowed to call the public listener. */
+  /** Browser origins allowed to call the public and admin listeners. */
   corsOrigins: readonly string[];
   /** Unary calls each listener runs at once before shedding (RPC_MAX_IN_FLIGHT). */
   maxInFlight: number;
@@ -78,25 +79,27 @@ export interface RpcServerOptions {
 
 export interface RpcServerAddresses {
   publicPort?: number;
+  adminPort?: number;
   internalPort?: number;
 }
 
 /**
  * Serves every @RpcService provider over Connect, gRPC and gRPC-Web.
  *
- * Two listeners, one per tier: public services (and health) on the public
- * port, `internal` services (and health) on the internal port only, so which
- * tier an RPC belongs to is decided by which port routes it. Each call passes
+ * One listener per tier: public services on the public port, `admin` services
+ * on the admin port only and `internal` ones on the internal port only (health
+ * on each), so which tier an RPC belongs to is decided by which port routes
+ * it, and the network decides who reaches that port. Each call passes
  * through, outermost first: RED metrics, trace and correlation id, the
  * access log, error mapping, admission control (in-flight cap and server
  * deadline), the service identity (internal tier only), authentication, rate
- * limiting (public tier only), tenant scope, audit, authorization (@Authorize
+ * limiting (public and admin tiers), tenant scope, audit, authorization (@Authorize
  * / @Public), input validation (@RpcValidate), then the handler.
  *
  * The handlers and their rules come from RpcHandlerIndex
  * (rpc-handler-index.ts), whose build runs the startup checks: a served
- * contract method with no handler, a public handler declaring neither
- * @Authorize nor @Public, a request with fields and no @RpcValidate. Startup
+ * contract method with no handler, a public or admin handler declaring
+ * neither @Authorize nor @Public, a request with fields and no @RpcValidate. Startup
  * also fails when the internal listener would open with no service caller
  * configured.
  */
@@ -161,9 +164,9 @@ export class RpcServer implements BeforeApplicationShutdown {
       ...identity,
       // Per address before the token is verified, per user after
       // (ratelimit.interceptor.ts).
-      ...(tier === 'public' ? [this.rateLimiter(exempt, 'ip')] : []),
+      ...(tier !== 'internal' ? [this.rateLimiter(exempt, 'ip')] : []),
       authenticationInterceptor(this.authz),
-      ...(tier === 'public' ? [this.rateLimiter(exempt, 'user')] : []),
+      ...(tier !== 'internal' ? [this.rateLimiter(exempt, 'user')] : []),
       tenantInterceptor(),
       auditInterceptor(this.auditLog, (m) => auditTargets.get(m)),
       authorizationInterceptor(this.authorization, (m) => access.get(m)),
@@ -193,7 +196,7 @@ export class RpcServer implements BeforeApplicationShutdown {
                 () => this.serviceCallers(),
                 new Set(
                   own
-                    .filter((s) => !s.tiers.includes('public'))
+                    .filter((s) => s.tiers.every((t) => t === 'internal'))
                     .map((s) => s.service.typeName),
                 ),
               ),
@@ -213,12 +216,15 @@ export class RpcServer implements BeforeApplicationShutdown {
 
     const host = options.host ?? '0.0.0.0';
     const addresses: RpcServerAddresses = {};
-    if (options.publicPort !== undefined) {
+    // Both are called from browsers: the apps, and the console.
+    for (const tier of ['public', 'admin'] as const) {
+      const port = options[`${tier}Port`];
+      if (port === undefined) continue;
       const listener = new RpcListener(
-        withCors(options.corsOrigins, handlerFor('public')),
+        withCors(options.corsOrigins, handlerFor(tier)),
       );
       this.listeners.push(listener);
-      addresses.publicPort = await listener.listen(options.publicPort, host);
+      addresses[`${tier}Port`] = await listener.listen(port, host);
     }
     if (options.internalPort !== undefined) {
       const callers = this.serviceCallers();
@@ -270,7 +276,7 @@ export class RpcServer implements BeforeApplicationShutdown {
   }
 
   /**
-   * The public tier's rate limiter: `default` on every method but health and
+   * The public and admin tiers' rate limiter: `default` on every method but health and
    * reflection, plus the named throttlers a handler selects with @Throttle,
    * with the limits HTTP uses (transport/http/guards/throttle-limits.ts).
    */
