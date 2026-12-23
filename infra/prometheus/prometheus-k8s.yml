@@ -74,15 +74,15 @@ scrape_configs:
       - source_labels: [__meta_kubernetes_pod_name]
         target_label: pod
 
-  # The signing service's ops port (components/signing), when deployed.
-  - job_name: signing
+  # The keys service's ops port (components/keys), when deployed.
+  - job_name: keys
     kubernetes_sd_configs:
       - role: pod
         namespaces:
           names: [tropis, tropis-staging]
     relabel_configs:
       - source_labels: [__meta_kubernetes_pod_label_app]
-        regex: signing
+        regex: keys
         action: keep
       - source_labels: [__meta_kubernetes_pod_container_port_name]
         regex: ops

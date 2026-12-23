@@ -1,31 +1,21 @@
 import { getToken } from './api';
 
 /**
- * Claims of the signed-in user, read from the access token's payload.
+ * The signed-in user's id, read from the access token's `sub`.
  *
  * Reading a JWT in the browser only decodes it: the signature is not checked,
- * so these values decide what the UI shows, never what the user may do. The
- * server verifies the token and reads the roles fresh on every call. A token
- * that does not decode reads as no claims.
+ * so the id decides what the UI shows ("is this my own account?"), never what
+ * the user may do. A token that does not decode reads as nobody.
  */
-interface SessionClaims {
-  /** The user id (`sub`). */
-  userId: string | null;
-  roles: string[];
-}
-
-export function sessionClaims(): SessionClaims {
+export function sessionUserId(): string | null {
   const token = getToken();
-  if (!token) return { userId: null, roles: [] };
+  if (!token) return null;
   try {
     const payload = token.split('.')[1];
     const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'));
-    const claims = JSON.parse(json) as { sub?: unknown; roles?: unknown };
-    return {
-      userId: typeof claims.sub === 'string' ? claims.sub : null,
-      roles: Array.isArray(claims.roles) ? (claims.roles as string[]) : [],
-    };
+    const { sub } = JSON.parse(json) as { sub?: unknown };
+    return typeof sub === 'string' ? sub : null;
   } catch {
-    return { userId: null, roles: [] };
+    return null;
   }
 }

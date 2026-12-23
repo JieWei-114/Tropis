@@ -1,9 +1,15 @@
 import { DEV_SECRETS } from '../dev-secrets.constants';
-import { envValidationSchema } from '../env.validation';
+import {
+  envSchemaFor,
+  envValidationSchema,
+  needlessSecrets,
+} from '../env.validation';
 
 const base = {
   NODE_ENV: 'development',
-  JWT_SECRET: 'x'.repeat(32),
+  JWT_PRIVATE_KEY: 'x'.repeat(43),
+  AUTH_HMAC_KEY: 'x'.repeat(32),
+  API_KEY_SEAL_KEY: 'x'.repeat(43),
   LOG_HASH_KEY: 'k'.repeat(32),
 };
 
@@ -56,59 +62,62 @@ describe('env validation', () => {
     });
   });
 
-  describe('SERVICE_TOKEN with SIGNING_ADAPTER=native', () => {
+  describe('KEYS_ADAPTER', () => {
     const check = (env: Record<string, string>) =>
-      envValidationSchema.validate({ ...base, ...env }).error?.message;
+      envSchemaFor(env.SERVICE_ROLE).validate({
+        NODE_ENV: 'development',
+        KEYS_ADAPTER: 'native',
+        ...env,
+      }).error?.message;
+    const PUBLIC = { JWT_PUBLIC_KEYS: 'x'.repeat(43) };
 
-    it('is optional for the in-process adapter', () => {
-      expect(check({})).toBeUndefined();
-      expect(check({ SIGNING_ADAPTER: 'inprocess' })).toBeUndefined();
-    });
-
-    it('is required, at least 32 characters, for the native service', () => {
-      expect(check({ SIGNING_ADAPTER: 'native' })).toMatch(
-        /SERVICE_TOKEN is required/,
-      );
+    it('native: the sign-in role needs its token and the public keys, no private key', () => {
       expect(
-        check({ SIGNING_ADAPTER: 'native', SERVICE_TOKEN: 'short' }),
-      ).toMatch(/at least 32/);
-      expect(
-        check({ SIGNING_ADAPTER: 'native', SERVICE_TOKEN: 't'.repeat(32) }),
+        check({ ...PUBLIC, KEYS_SERVICE_TOKEN: 't'.repeat(32) }),
       ).toBeUndefined();
+      expect(check({ ...PUBLIC })).toMatch(/"KEYS_SERVICE_TOKEN" is required/);
+      expect(check({ ...PUBLIC, KEYS_SERVICE_TOKEN: 'short' })).toMatch(
+        /at least 32/,
+      );
+      expect(check({ KEYS_SERVICE_TOKEN: 't'.repeat(32) })).toMatch(
+        /"JWT_PUBLIC_KEYS" is required/,
+      );
+    });
+
+    // Whoever holds it can open a session as anyone.
+    it('native: asks no other role for the token', () => {
+      expect(check({ ...PUBLIC, SERVICE_ROLE: 'private' })).toBeUndefined();
+      expect(check({ SERVICE_ROLE: 'worker' })).toBeUndefined();
     });
   });
 
-  describe('API_KEYS', () => {
-    const check = (value: string) =>
-      envValidationSchema.validate({ ...base, API_KEYS: value }).error;
-
-    it('accepts tenant-bound keys', () => {
-      expect(check('{"svc":{"secret":"s","tenantId":"acme"}}')).toBeUndefined();
-      expect(check('{}')).toBeUndefined();
+  it.each([
+    ['15m', true],
+    ['7d', true],
+    ['8d', false],
+    ['15', false],
+    ['soon', false],
+  ])('JWT_EXPIRES_IN=%s accepted: %s', (value, accepted) => {
+    const { error } = envValidationSchema.validate({
+      ...base,
+      JWT_EXPIRES_IN: value,
     });
-
-    it.each([
-      'not-json',
-      '{"svc":"bare-secret"}',
-      '{"svc":{"secret":"s"}}',
-      '{"svc":{"secret":"s","tenantId":"bad tenant"}}',
-    ])('rejects %s', (value) => {
-      expect(check(value)).toBeDefined();
-    });
+    expect(error === undefined).toBe(accepted);
   });
+
   describe('committed development secrets', () => {
     const validate = (env: Record<string, string>) =>
-      envValidationSchema.validate(env, { abortEarly: false }).error;
+      envSchemaFor(env.SERVICE_ROLE).validate(env, { abortEarly: false }).error;
 
-    it.each(DEV_SECRETS.JWT_SECRET)(
-      'refuses JWT_SECRET %s in production',
+    it.each(DEV_SECRETS.JWT_PRIVATE_KEY)(
+      'refuses JWT_PRIVATE_KEY %s in production',
       (secret) => {
         const error = validate({
           ...PRODUCTION_CONNECTIONS,
           NODE_ENV: 'production',
-          JWT_SECRET: secret,
+          JWT_PRIVATE_KEY: secret,
         });
-        expect(error?.message).toContain('JWT_SECRET');
+        expect(error?.message).toContain('JWT_PRIVATE_KEY');
         expect(error?.message).toContain('committed to the repository');
       },
     );
@@ -126,35 +135,33 @@ describe('env validation', () => {
       },
     );
 
+    // Least privilege: only a role that signs people in needs, and must
+    // have, the keys that issue sessions.
+    it.each([
+      ['public', {}, /JWT_PRIVATE_KEY.*AUTH_HMAC_KEY.*API_KEY_SEAL_KEY/s],
+      ['all', {}, /JWT_PRIVATE_KEY.*AUTH_HMAC_KEY.*API_KEY_SEAL_KEY/s],
+      ['private', {}, /"JWT_PUBLIC_KEYS" is required/],
+      ['private', { JWT_PUBLIC_KEYS: 'x'.repeat(43) }, null],
+      ['worker', {}, null],
+      ['scheduler', {}, null],
+    ])('asks the %s role with %j for its own keys', (role, keys, missing) => {
+      const error = validate({
+        NODE_ENV: 'development',
+        SERVICE_ROLE: role,
+        ...keys,
+      } as Record<string, string>);
+      if (missing) expect(error?.message).toMatch(missing);
+      else expect(error).toBeUndefined();
+    });
+
     it('refuses a committed SERVICE_TOKEN in production', () => {
       const error = validate({
         ...base,
         ...PRODUCTION_CONNECTIONS,
         NODE_ENV: 'production',
-        SIGNING_ADAPTER: 'native',
         SERVICE_TOKEN: DEV_SECRETS.SERVICE_TOKEN[0],
       });
       expect(error?.message).toContain('SERVICE_TOKEN');
-    });
-
-    it('refuses an API key with a committed secret in production', () => {
-      const error = validate({
-        ...base,
-        ...PRODUCTION_CONNECTIONS,
-        NODE_ENV: 'production',
-        API_KEYS: JSON.stringify({
-          svc: { secret: DEV_SECRETS.API_KEYS[0], tenantId: 'acme' },
-        }),
-      });
-      expect(error?.message).toContain('API_KEYS');
-      expect(
-        validate({
-          ...base,
-          ...PRODUCTION_CONNECTIONS,
-          NODE_ENV: 'production',
-          API_KEYS: '{"svc":{"secret":"a-real-secret","tenantId":"acme"}}',
-        }),
-      ).toBeUndefined();
     });
 
     it('accepts them outside production', () => {
@@ -162,7 +169,9 @@ describe('env validation', () => {
         expect(
           validate({
             NODE_ENV,
-            JWT_SECRET: DEV_SECRETS.JWT_SECRET[0],
+            JWT_PRIVATE_KEY: DEV_SECRETS.JWT_PRIVATE_KEY[0],
+            AUTH_HMAC_KEY: DEV_SECRETS.AUTH_HMAC_KEY[0],
+            API_KEY_SEAL_KEY: DEV_SECRETS.API_KEY_SEAL_KEY[0],
             OPA_TOKEN: DEV_SECRETS.OPA_TOKEN[0],
           }),
         ).toBeUndefined();
@@ -175,7 +184,9 @@ describe('env validation', () => {
           ...PRODUCTION_CONNECTIONS,
           NODE_ENV: 'production',
           ALLOW_DEV_SECRETS: 'true',
-          JWT_SECRET: DEV_SECRETS.JWT_SECRET[0],
+          JWT_PRIVATE_KEY: DEV_SECRETS.JWT_PRIVATE_KEY[0],
+          AUTH_HMAC_KEY: DEV_SECRETS.AUTH_HMAC_KEY[0],
+          API_KEY_SEAL_KEY: DEV_SECRETS.API_KEY_SEAL_KEY[0],
           OPA_TOKEN: DEV_SECRETS.OPA_TOKEN[0],
         }),
       ).toBeUndefined();
@@ -197,7 +208,10 @@ describe('env validation', () => {
 
     it('requires NODE_ENV instead of assuming development', () => {
       // Arrange
-      const env = { JWT_SECRET: 'x'.repeat(32) };
+      const env = {
+        JWT_PRIVATE_KEY: 'x'.repeat(43),
+        AUTH_HMAC_KEY: 'x'.repeat(32),
+      };
 
       // Act
       const { error } = validate(env);
@@ -270,6 +284,9 @@ describe('env validation', () => {
 
   describe('SERVICE_CALLER_TOKENS', () => {
     const TOKEN = 'b'.repeat(32);
+    const methods = [
+      'tropis.user.internal.v1.UserInternalService/GetUserByEmail',
+    ];
     const validate = (callers: unknown, NODE_ENV = 'production') =>
       envValidationSchema.validate({
         ...base,
@@ -279,8 +296,9 @@ describe('env validation', () => {
       }).error;
 
     it.each([
-      { billing: { token: TOKEN, tenants: ['acme', 'globex'] } },
-      { reports: { token: TOKEN, tenants: '*' } },
+      { billing: { token: TOKEN, tenants: ['acme', 'globex'], methods } },
+      { reports: { token: TOKEN, tenants: '*', methods } },
+      { reports: { token: TOKEN, tenants: '*', methods: ['a.b.v1.C/*'] } },
     ])('accepts callers with their tenants: %j', (callers) => {
       expect(validate(callers)).toBeUndefined();
     });
@@ -297,12 +315,15 @@ describe('env validation', () => {
     });
 
     it.each([
-      { billing: { token: TOKEN, tenants: [] } },
-      { billing: { token: TOKEN, tenants: ['acme', 'acme'] } },
-      { billing: { token: TOKEN, tenants: ['not a tenant'] } },
-      { billing: { token: TOKEN, tenants: 'acme' } },
-      { billing: { token: 'short', tenants: ['acme'] } },
-      { billing: { token: TOKEN } },
+      { billing: { token: TOKEN, tenants: [], methods } },
+      { billing: { token: TOKEN, tenants: ['acme', 'acme'], methods } },
+      { billing: { token: TOKEN, tenants: ['not a tenant'], methods } },
+      { billing: { token: TOKEN, tenants: 'acme', methods } },
+      { billing: { token: 'short', tenants: ['acme'], methods } },
+      { billing: { token: TOKEN, methods } },
+      { billing: { token: TOKEN, tenants: ['acme'] } },
+      { billing: { token: TOKEN, tenants: ['acme'], methods: ['*'] } },
+      { billing: { token: TOKEN, tenants: ['acme'], methods: ['GetUser'] } },
     ])('refuses a malformed entry: %j', (callers) => {
       expect(validate(callers)?.message).toContain(
         'SERVICE_CALLER_TOKENS must be a JSON object',
@@ -312,8 +333,8 @@ describe('env validation', () => {
     it('refuses two callers with the same token', () => {
       expect(
         validate({
-          billing: { token: TOKEN, tenants: ['acme'] },
-          reports: { token: TOKEN, tenants: ['acme'] },
+          billing: { token: TOKEN, tenants: ['acme'], methods },
+          reports: { token: TOKEN, tenants: ['acme'], methods },
         })?.message,
       ).toContain('the same token');
     });
@@ -423,5 +444,38 @@ describe('env validation', () => {
         'OTEL_EXPORTER_OTLP_TRACES_ENDPOINT',
       );
     });
+  });
+
+  describe('envSchemaFor', () => {
+    // Reproduces the gap: every role was refused without every other role's
+    // connections, so each had to be handed all of them.
+    it('boots the scheduler in production on Redis and its own keys alone', () => {
+      const { error, value } = envSchemaFor('scheduler').validate({
+        NODE_ENV: 'production',
+        SERVICE_ROLE: 'scheduler',
+        KEYSPACE_ENV: 'prod',
+        REDIS_HOST: 'redis',
+        LOG_HASH_KEY: 'k'.repeat(32),
+      }) as { error?: Error; value: Record<string, unknown> };
+      expect(error).toBeUndefined();
+      expect(value).not.toHaveProperty('SMTP_PORT');
+    });
+
+    it('refuses a role that does not exist', () => {
+      const env = { ...base, SERVICE_ROLE: 'shceduler' };
+      expect(
+        envSchemaFor(env.SERVICE_ROLE).validate(env).error?.message,
+      ).toContain('SERVICE_ROLE');
+    });
+  });
+
+  it('names the credentials a role was given and does not use', () => {
+    const env = { MONGODB_URI: 'm', SMTP_PASS: 'p', JWT_PRIVATE_KEY: '' };
+    expect(needlessSecrets('scheduler', env)).toEqual([
+      'MONGODB_URI',
+      'SMTP_PASS',
+    ]);
+    expect(needlessSecrets('worker', env)).toEqual([]);
+    expect(needlessSecrets('all', env)).toEqual([]);
   });
 });

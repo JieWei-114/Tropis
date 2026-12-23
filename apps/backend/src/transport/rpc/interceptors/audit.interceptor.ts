@@ -7,6 +7,7 @@ import type { IAuditEntry } from '../../../common/audit/audit.interface';
 import { currentTenant } from '../../../kernel/tenant/tenant.context';
 import { RPC_CREDENTIALS } from '../rpc-authz.service';
 import { errorMessage } from '../rpc-errors';
+import { RPC_SERVICE_CALLER } from './service-identity.interceptor';
 
 /** What the audit trail needs to know about the handler behind a method. */
 export interface RpcAuditTarget {
@@ -20,7 +21,9 @@ export interface RpcAuditTarget {
  * Writes an audit entry for every call whose handler is marked
  * @Audited('action'), with outcome success or error. The actor and tenant
  * come from the verified token only: an unverifiable token yields an empty
- * actor rather than letting a forged `sub` be attributed. Recording is
+ * actor rather than letting a forged `sub` be attributed. A call on the
+ * internal tier also names the calling service, so the entry says who did it
+ * and for whom. Recording is
  * fire-and-forget inside AuditLogService, so audit failures never affect the
  * call.
  */
@@ -36,6 +39,7 @@ export function auditInterceptor(
     const base: Omit<IAuditEntry, 'outcome' | 'timestamp' | 'error'> = {
       action: target.action,
       actorUserId: principal?.userId ?? '',
+      caller: req.contextValues.get(RPC_SERVICE_CALLER),
       tenantId: principal?.tenantId ?? currentTenant(),
       resource: target.resource,
       transport: 'rpc',

@@ -36,6 +36,11 @@ import {
   User,
   UserSchema,
 } from '../../src/foundation/user/schemas/user.schema';
+import {
+  CREDENTIALS_COLLECTION,
+  CREDENTIALS_PROVIDER_INDEX,
+} from '../../src/foundation/identity/constants/credentials.indexes';
+import { dropUserCredentialFields } from '../../scripts/lib/user-credentials';
 import { describeWithDocker } from '../support/docker';
 
 jest.setTimeout(240_000);
@@ -147,6 +152,116 @@ describeWithDocker('Mongo migrations (integration)')(
           .collection(MIGRATIONS_COLLECTION)
           .countDocuments({ _id: '0001-user-indexes' as never }),
       ).toBe(0);
+    });
+
+    describe('credentials leaving users (0006, then the contract step)', () => {
+      const seed = () =>
+        db()
+          .collection(USER_COLLECTION)
+          .insertMany([
+            {
+              tenantId: 'acme',
+              email: 'pw@x',
+              passwordHash: 'h1',
+              deletedAt: null,
+            },
+            {
+              tenantId: 'acme',
+              email: 'oauth@x',
+              passwordHash: '',
+              provider: 'github',
+              providerId: 'gh-1',
+              deletedAt: null,
+            },
+            {
+              tenantId: 'acme',
+              email: 'gone@x',
+              passwordHash: 'h3',
+              deletedAt: new Date(0),
+            },
+            { tenantId: 'acme', email: 'anonymized@x', deletedAt: new Date(0) },
+          ]);
+      const credentials = () =>
+        db()
+          .collection(CREDENTIALS_COLLECTION)
+          .find()
+          .sort({ _id: 1 })
+          .toArray();
+      const users = () => db().collection(USER_COLLECTION).find().toArray();
+
+      it('copies every way to sign in, under the same id, and removes nothing', async () => {
+        const { insertedIds: id } = await seed();
+        const before = await users();
+        await runMongoMigrations(db());
+
+        expect(await credentials()).toEqual([
+          { _id: id[0], tenantId: 'acme', passwordHash: 'h1', deletedAt: null },
+          // No empty hash: this account has no password.
+          {
+            _id: id[1],
+            tenantId: 'acme',
+            provider: 'github',
+            providerId: 'gh-1',
+            deletedAt: null,
+          },
+          {
+            _id: id[2],
+            tenantId: 'acme',
+            passwordHash: 'h3',
+            deletedAt: new Date(0),
+          },
+        ]);
+        expect(await users()).toEqual(before);
+        expect(await indexNames(CREDENTIALS_COLLECTION)).toContain(
+          CREDENTIALS_PROVIDER_INDEX.name,
+        );
+      });
+
+      it('never puts an old hash back over a changed password', async () => {
+        const { insertedIds: id } = await seed();
+        await runMongoMigrations(db());
+        await db()
+          .collection(CREDENTIALS_COLLECTION)
+          .updateOne({ _id: id[0] }, { $set: { passwordHash: 'changed' } });
+        await db().collection(MIGRATIONS_COLLECTION).deleteMany({});
+        await runMongoMigrations(db());
+        expect((await credentials())[0].passwordHash).toBe('changed');
+      });
+
+      it('drops the old fields only when confirmed, copying late sign-ups first', async () => {
+        await seed();
+        await runMongoMigrations(db());
+        await db().collection(USER_COLLECTION).insertOne({
+          tenantId: 'acme',
+          email: 'late@x',
+          passwordHash: 'h5',
+          deletedAt: null,
+        });
+
+        await expect(
+          dropUserCredentialFields(db(), { confirm: false }),
+        ).resolves.toEqual({ kind: 'dry-run', users: 4, uncopied: 1 });
+        expect((await users()).filter((u) => 'passwordHash' in u)).toHaveLength(
+          4,
+        );
+
+        await expect(
+          dropUserCredentialFields(db(), { confirm: true }),
+        ).resolves.toEqual({ kind: 'dropped', users: 4, uncopied: 1 });
+        for (const user of await users()) {
+          expect(user).not.toHaveProperty('passwordHash');
+          expect(user).not.toHaveProperty('provider');
+        }
+        expect((await credentials()).map((c) => c.passwordHash)).toEqual([
+          'h1',
+          undefined,
+          'h3',
+          'h5',
+        ]);
+        await expect(
+          dropUserCredentialFields(db(), { confirm: true }),
+        ).resolves.toEqual({ kind: 'dropped', users: 0, uncopied: 0 });
+      });
     });
 
     it('stops on an index of the same name but another shape', async () => {

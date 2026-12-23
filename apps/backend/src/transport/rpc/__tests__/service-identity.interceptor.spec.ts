@@ -11,9 +11,16 @@ const GUARDED = 'tropis.user.internal.v1.UserInternalService';
 const BILLING = 'b'.repeat(32);
 const REPORTS = 'r'.repeat(32);
 
-const request = (service: string, headers: Record<string, string> = {}) =>
+const LOOKUP = 'GetUserByEmail';
+
+const request = (
+  service: string,
+  headers: Record<string, string> = {},
+  method = LOOKUP,
+) =>
   ({
     service: { typeName: service },
+    method: { name: method },
     header: new Headers(headers),
     contextValues: createContextValues(),
   }) as unknown as UnaryRequest;
@@ -26,8 +33,18 @@ describe('serviceIdentityInterceptor', () => {
 
   beforeEach(() => {
     callers = [
-      { name: 'billing', token: BILLING, tenants: ['acme'] },
-      { name: 'reports', token: REPORTS, tenants: '*' },
+      {
+        name: 'billing',
+        token: BILLING,
+        tenants: ['acme'],
+        methods: [`${GUARDED}/${LOOKUP}`],
+      },
+      {
+        name: 'reports',
+        token: REPORTS,
+        tenants: '*',
+        methods: [`${GUARDED}/*`],
+      },
     ];
     next.mockClear();
   });
@@ -58,6 +75,22 @@ describe('serviceIdentityInterceptor', () => {
     expect(next).not.toHaveBeenCalled();
   });
 
+  // Reproduces the gap: a token proved who called, and any caller could then
+  // call every internal method.
+  it("refuses a method outside the caller's list, under the caller's name", async () => {
+    const req = request(GUARDED, { 'x-service-token': BILLING }, 'DeleteUser');
+    await expect(run(req)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(next).not.toHaveBeenCalled();
+    expect(req.contextValues.get(RPC_SERVICE_CALLER)).toBe('billing');
+  });
+
+  it('takes `<service>/*` as every method of that service', async () => {
+    const headers = { 'x-service-token': REPORTS };
+    await expect(run(request(GUARDED, headers, 'DeleteUser'))).resolves.toBe(
+      'handled',
+    );
+  });
+
   it('disables the guarded services when no caller is configured', async () => {
     callers = [];
     await expect(
@@ -78,26 +111,43 @@ describe('serviceCallers', () => {
     expect(
       serviceCallers(
         JSON.stringify({
-          billing: { token: BILLING, tenants: ['acme'] },
-          reports: { token: REPORTS, tenants: '*' },
+          billing: { token: BILLING, tenants: ['acme'], methods: ['a.B/C'] },
+          reports: { token: REPORTS, tenants: '*', methods: ['a.B/*'] },
         }),
         'shared-token',
       ),
     ).toEqual([
-      { name: 'billing', token: BILLING, tenants: ['acme'] },
-      { name: 'reports', token: REPORTS, tenants: '*' },
+      {
+        name: 'billing',
+        token: BILLING,
+        tenants: ['acme'],
+        methods: ['a.B/C'],
+      },
+      { name: 'reports', token: REPORTS, tenants: '*', methods: ['a.B/*'] },
     ]);
   });
 
-  it('marks the legacy "<caller>": "<token>" form as unbound, any tenant', () => {
+  it('marks the legacy "<caller>": "<token>" form as unbound, any tenant and method', () => {
     expect(serviceCallers(JSON.stringify({ billing: BILLING }), '')).toEqual([
-      { name: 'billing', token: BILLING, tenants: '*', unbound: true },
+      {
+        name: 'billing',
+        token: BILLING,
+        tenants: '*',
+        methods: '*',
+        unbound: true,
+      },
     ]);
   });
 
   it('falls back to SERVICE_TOKEN as the unbound caller "shared" while the map is empty', () => {
     expect(serviceCallers('', REPORTS)).toEqual([
-      { name: 'shared', token: REPORTS, tenants: '*', unbound: true },
+      {
+        name: 'shared',
+        token: REPORTS,
+        tenants: '*',
+        methods: '*',
+        unbound: true,
+      },
     ]);
     expect(serviceCallers(undefined, '')).toEqual([]);
   });

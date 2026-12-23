@@ -3,7 +3,7 @@
  * WebSocket, SDK, helm, the Rust services) is one of these entries. Modelled
  * on Google AIP-193. The entries live in catalog.json, the one source every
  * language reads: TypeScript here, Rust in a test of each service's codes
- * (services/rust/signing/src/error.rs).
+ * (services/rust/keys/src/error.rs).
  *
  * Rules for entries:
  * - `code` is UPPER_SNAKE, stable, and never reused for a different meaning.

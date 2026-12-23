@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { CacheModule } from '../../infrastructure/cache/cache.module';
 import { MessagingModule } from '../../infrastructure/messaging/messaging.module';
+import { IdentityModule } from '../identity/identity.module';
 import { NotificationModule } from '../notification/notification.module';
 import { UserProcessor } from './processors/user.processor';
 import { UserProjectionService } from './services/user-projection.service';
@@ -21,6 +22,7 @@ import { UserDirectoryModule } from '../user-directory/user-directory.module';
 @Module({
   imports: [
     UserModule,
+    IdentityModule,
     UserDirectoryModule,
     OnboardingModule,
     NotificationModule,

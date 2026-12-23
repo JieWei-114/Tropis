@@ -49,6 +49,8 @@ export const queryClient = new QueryClient({
  * Invalidating ['users'] will bust ALL user queries (list + individual).
  */
 export const queryKeys = {
+  /** Who is signed in; dropped with the cache when that changes. */
+  me: () => ['me'] as const,
   users: {
     all: () => ['users'] as const,
     list: () => ['users', 'list'] as const,

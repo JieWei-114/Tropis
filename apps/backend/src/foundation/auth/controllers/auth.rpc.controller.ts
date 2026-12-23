@@ -69,6 +69,10 @@ export class AuthRpcController implements ServiceImpl<typeof AuthService> {
     ctx: HandlerContext,
   ): MessageInitShape<typeof CurrentUserResponseSchema> {
     const caller = this.authz.caller(ctx);
-    return { userId: caller.sub, email: caller.email };
+    return {
+      userId: caller.sub,
+      email: caller.email,
+      roles: [...caller.roles],
+    };
   }
 }

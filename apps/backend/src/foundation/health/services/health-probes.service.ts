@@ -23,7 +23,7 @@ import { RateLimitHealthIndicator } from '../../../infrastructure/ratelimit/rate
 import { RelationalHealthIndicator } from '../../../infrastructure/relational/relational.health';
 import { SearchHealthIndicator } from '../../../infrastructure/search/search.health';
 import { SecretsHealthIndicator } from '../../../infrastructure/secrets/secrets.health';
-import { SigningHealthIndicator } from '../../../infrastructure/signing/signing.health';
+import { KeysHealthIndicator } from '../../../infrastructure/crypto/keys.health';
 import { VectorHealthIndicator } from '../../../infrastructure/vector/vector.health';
 import { WorkflowHealthIndicator } from '../../../infrastructure/workflow/workflow.health';
 import { serviceInfo } from '../../../kernel/observability/service-info';
@@ -62,7 +62,7 @@ const INDICATORS: Record<ProbeKey, Type<Indicator>> = {
   secrets: SecretsHealthIndicator,
   policy: PolicyHealthIndicator,
   mail: MailHealthIndicator,
-  signing: SigningHealthIndicator,
+  keys: KeysHealthIndicator,
 };
 
 type ProbeResult = HealthIndicatorResult[string];

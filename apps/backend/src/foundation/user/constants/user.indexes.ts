@@ -22,9 +22,10 @@ export const USER_EMAIL_INDEX: IndexSpec = {
 };
 
 /**
- * One live account per provider identity in a tenant: findByProvider on
- * OAuth login, and the race of two concurrent first sign-ins with the same
- * provider account (without it, both create a user).
+ * One live account per provider identity, from when `users` held it. It is
+ * in `credentials` now (foundation/identity); migration 0001 still builds
+ * this one, because it proves the identities unique before 0006 copies them,
+ * and the contract step (scripts/drop-user-credential-fields.ts) drops it.
  */
 export const USER_PROVIDER_INDEX: IndexSpec = {
   name: 'users_tenant_provider_live_unique',
@@ -75,7 +76,6 @@ export const USER_DELETED_INDEX: IndexSpec = {
 
 export const USER_INDEXES: readonly IndexSpec[] = [
   USER_EMAIL_INDEX,
-  USER_PROVIDER_INDEX,
   USER_LIST_INDEX,
   USER_IDEMPOTENCY_INDEX,
 ];
@@ -83,6 +83,5 @@ export const USER_INDEXES: readonly IndexSpec[] = [
 /** Without these the store accepts duplicates, so boot fails when one is missing. */
 export const USER_REQUIRED_INDEXES: readonly IndexSpec[] = [
   USER_EMAIL_INDEX,
-  USER_PROVIDER_INDEX,
   USER_IDEMPOTENCY_INDEX,
 ];

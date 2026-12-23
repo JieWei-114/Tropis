@@ -52,7 +52,7 @@ spec:
             - configMapRef:
                 name: backend-config
             - secretRef:
-                name: backend-secret
+                name: backend-scheduler-secret
           # Readiness: this role's dependency probes. Liveness: the process
           # only, so a dependency outage never restarts the pod.
           # The ops listener opens first, so /livez answers at once and the

@@ -1,6 +1,7 @@
 # foundation/
 
-The modules every product needs: identity and sessions (`auth/`), users
+The modules every product needs: what accounts sign in with (`identity/`),
+signing in and sessions (`auth/`), partner API keys (`api-keys/`), users
 (`user/`, with its read models in `user-directory/`), onboarding, tenants,
 notifications, health. Formerly `modules/`.
 

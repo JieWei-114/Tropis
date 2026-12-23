@@ -22,7 +22,7 @@ import {
   logout as apiLogout,
 } from '../../lib/api';
 import { clearRuntimeCaches } from '../../lib/caches';
-import { sessionClaims } from '../../lib/session';
+import { sessionUserId } from '../../lib/session';
 import { tracker } from '../../lib/tracking';
 import { queryClient } from '../tanstack/queryClient';
 
@@ -37,14 +37,12 @@ interface AuthState {
    */
   unreachable: boolean;
   /**
-   * Who is signed in and with which roles, read from the access token each
-   * time it changes. Kept here rather than decoded on demand: the SDK drops
+   * Who is signed in, read from the access token each time it changes. Kept here rather than decoded on demand: the SDK drops
    * an expired token (getToken() is null after ~15 min idle), but the person
    * at the screen is still the same, and "is this my own account?" must not
-   * flip with it. UI only: the server reads both fresh on every call.
+   * flip with it. Their roles are server data (useMyRoles).
    */
   userId: string | null;
-  roles: string[];
 
   // ── Actions ────────────────────────────────────────
   login: (token: string) => void;
@@ -60,7 +58,6 @@ export const useAuthStore = create<AuthState>()(
       restoring: true,
       unreachable: false,
       userId: null,
-      roles: [],
 
       login: (token) => {
         setToken(token);
@@ -138,14 +135,8 @@ let signedInAs: string | null = null;
  * A refresh for the same user changes neither.
  */
 function onSessionChange(token: string | null): void {
-  const { userId, roles } = token
-    ? sessionClaims()
-    : { userId: null, roles: [] };
-  useAuthStore.setState(
-    { authed: !!token, userId, roles },
-    false,
-    'auth/tokenChange',
-  );
+  const userId = token ? sessionUserId() : null;
+  useAuthStore.setState({ authed: !!token, userId }, false, 'auth/tokenChange');
   if (userId === signedInAs) return;
   if (signedInAs !== null) {
     queryClient.clear();

@@ -77,7 +77,7 @@ needs the pnpm workspace or the shared `proto/` directory.
 | helm              | `apps/frontend/helm/Dockerfile`                                      | `nginx:alpine` serving helm (the console)                 | 8080              | uid 101 (`nginx`), set by Kubernetes | yes             |
 | harbor            | `apps/frontend/harbor/Dockerfile`                                    | `node:22-alpine`, Next.js standalone server               | 4000              | uid 1001 (`nextjs`)                  | yes             |
 | opa               | `infra/opa/Dockerfile`                                               | `openpolicyagent/opa`, policies baked in                  | 8181, 8282        | uid 1000                             | yes             |
-| signing           | `services/rust/signing/Dockerfile`                                   | `gcr.io/distroless/cc-debian12:nonroot`, Rust gRPC binary | 50052, 9464       | uid 65532 (`nonroot`)                | yes             |
+| keys              | `services/rust/keys/Dockerfile`                                      | `gcr.io/distroless/cc-debian12:nonroot`, Rust gRPC binary | 50052, 9464       | uid 65532 (`nonroot`)                | yes             |
 
 The backend's roles and their ports are listed once, in `apps/backend/roles.json`: the bundler, the architecture rules, the CI image matrix, the deploy's rollout and rollback and the image pins all read it, so adding or renaming a role is that file plus its `src/roles/<name>/` directory.
 
@@ -87,7 +87,7 @@ for r in public private worker scheduler; do
 done
 docker build -f apps/frontend/helm/Dockerfile    -t tropis/helm:local .
 docker build -f apps/frontend/harbor/Dockerfile  -t tropis/harbor:local .
-docker build -f services/rust/signing/Dockerfile      -t tropis/signing:local .
+docker build -f services/rust/keys/Dockerfile         -t tropis/keys:local .
 ```
 
 ### Backend
@@ -207,12 +207,12 @@ for r in public private worker scheduler; do
 done
 ```
 
-The signing service runs under the Compose `signing` profile locally. In a
-cluster it is the optional `infra/k8s/components/signing` component (two
-replicas, `signing-svc:50052`, a PDB and a NetworkPolicy admitting only the
-backend roles and Prometheus); an overlay that lists it in `components:` also
-sets `SIGNING_ADAPTER=native` and `SIGNING_SERVICE_URL` for the backend, and
-both sides read `API_KEYS` and `SERVICE_TOKEN` from `backend-secret`. CI
+The keys service runs under the Compose `keys` profile locally. In a cluster
+it is the optional `infra/k8s/components/keys` component (two replicas,
+`keys-svc:50052`, a PDB and a NetworkPolicy admitting only backend-public and
+Prometheus); an overlay that lists it in `components:` also sets
+`KEYS_ADAPTER=native` and `KEYS_SERVICE_URL` for the backend. `JWT_PUBLIC_KEYS`
+must list the public half of its `JWT_PRIVATE_KEY`. CI
 builds, scans and publishes its image with the others, and `deploy-prod.yml`
 pins it by digest.
 
@@ -283,7 +283,7 @@ capabilities as `make up`.
 
 `backend-config` is generated with a content-hash suffix, so applying a config
 change rolls the backend pods by itself. The overlay's Secret holds the dev
-values (`JWT_SECRET`, `OPA_TOKEN`, the Compose Postgres password), public like
+values (`JWT_PRIVATE_KEY`, `OPA_TOKEN`, the Compose Postgres password), public like
 the dev overlay's, so it sets `ALLOW_DEV_SECRETS=true`
 ([Secrets in production](#secrets-in-production)).
 
@@ -306,11 +306,11 @@ Cleanup: `kind delete cluster --name tropis`.
 | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `infra/k8s/kustomization.yaml`           | Thin wrapper: `kubectl apply -k infra/k8s` builds `overlays/dev`                                                                                                                                                                                                                                                           |
 | `infra/k8s/base/`                        | `tropis` Namespace (Pod Security `restricted`), NetworkPolicies, backend (one Deployment per role, `backend-svc` over public, `backend-internal-svc` over private, `backend-config` generated from `backend/config.env`, PDBs), OPA, helm (Deployment, `helm-svc`, PDB), harbor (Deployment, `harbor-svc`, PDB). No Secret |
-| `infra/k8s/components/external-secrets/` | ESO `SecretStore` (Vault, Kubernetes auth) + `ExternalSecret` for `backend-secret`, and the Reloader annotations; used by staging and prod ([Secrets in production](#secrets-in-production))                                                                                                                               |
+| `infra/k8s/components/external-secrets/` | ESO `SecretStore` (Vault, Kubernetes auth) + an `ExternalSecret` per workload, and the Reloader annotations; used by staging and prod ([Secrets in production](#secrets-in-production))                                                                                                                                    |
 | `infra/k8s/components/backup/`           | Nightly off-site backup CronJob and its `backup-s3` ExternalSecret; used by staging and prod ([Backups](#backups-and-disaster-recovery))                                                                                                                                                                                   |
-| `infra/k8s/overlays/dev/`                | The base plus a placeholder `backend-secret` and `ALLOW_DEV_SECRETS=true`, for a dev cluster                                                                                                                                                                                                                               |
+| `infra/k8s/overlays/dev/`                | The base plus placeholder Secrets and `ALLOW_DEV_SECRETS=true`, for a dev cluster                                                                                                                                                                                                                                          |
 | `infra/k8s/overlays/local-kind/`         | The dev overlay pointed at the host's Compose datastores and the `:local` images, for local `kind` only                                                                                                                                                                                                                    |
-| `infra/k8s/overlays/prod/`               | HPAs, Gateway and routes, image pins, ConfigMap overrides, replica counts, `backend-secret` from Vault                                                                                                                                                                                                                     |
+| `infra/k8s/overlays/prod/`               | HPAs, Gateway and routes, image pins, ConfigMap overrides, replica counts, Secrets from Vault                                                                                                                                                                                                                              |
 | `infra/k8s/overlays/staging/`            | Same shape as prod, scaled down, namespace `tropis-staging`, its own Vault path                                                                                                                                                                                                                                            |
 
 The repo ships no datastore manifests. MongoDB, PostgreSQL, Redis, ClickHouse,
@@ -323,7 +323,7 @@ ships with the release. `infra/opa/Dockerfile` bakes the policies
 (`authz.rego`, `system_authz.rego`) into `ghcr.io/tropis/opa`, built and
 Trivy-scanned in CI and pinned per release like the backend images; the base
 runs it as the `opa` Deployment behind `opa-svc:8181` (two replicas, a PDB,
-non-root, read-only root filesystem), with `OPA_TOKEN` from `backend-secret`
+non-root, read-only root filesystem), with `OPA_TOKEN` from `opa-secret`
 and token authentication on. Only backend pods reach it (`allow-opa-from-backend`),
 and it opens no outbound connection. Shipping the policies in the image means a
 release always runs the policies its CI tested.
@@ -397,7 +397,7 @@ serves all three probes.
 | Requests          | base                                                                            | backend public and worker 50m/128Mi, helm 25m/32Mi                             |
 | `LOG_LEVEL`       | `info`                                                                          | `info`                                                                         |
 | Trace sampling    | `parentbased_traceidratio`, 0.1                                                 | every trace (SDK default)                                                      |
-| `backend-secret`  | ESO from Vault `secret/tropis`                                                  | ESO from Vault `secret/tropis-staging`                                         |
+| Secrets           | ESO from Vault `secret/tropis`                                                  | ESO from Vault `secret/tropis-staging`                                         |
 | `KEYSPACE_ENV`    | `production`                                                                    | `staging`                                                                      |
 | `SERVICE_VERSION` | the release tag (set by `deploy-prod.yml`)                                      | unset                                                                          |
 | `CORS_ORIGIN`     | `https://app.yourdomain.com`                                                    | `https://staging.yourdomain.com`                                               |
@@ -660,7 +660,7 @@ a required reviewer):
 2. resolve the eight images the release tag's CI run pushed (the seven Deployments plus signing) as the version tag to their digests and verify each one's build provenance with `gh attestation verify` (an image not built by this repository's CI fails the deploy);
 3. write the kubeconfig from the environment secret `KUBE_CONFIG`, run `kustomize edit set image` in `infra/k8s/overlays/prod` to pin all eight images by digest and `kustomize edit set configmap` to set `SERVICE_VERSION` to the tag (on the runner only, not committed);
 4. apply the `app in (opa,helm)` objects first and wait for both rollouts (the policy serves before any backend asks it for a new permission; the console's route never points at a Service with no ready pod), then `kubectl apply -k infra/k8s/overlays/prod`;
-5. wait for `kubectl rollout status`: each backend role 180 s, helm 60 s, harbor 90 s, OPA 60 s, and signing 90 s when the overlay includes `components/signing`;
+5. wait for `kubectl rollout status`: each backend role 180 s, helm 60 s, harbor 90 s, OPA 60 s, and keys 90 s when the overlay includes `components/keys`;
 6. once, in the release that renamed the console's objects from `frontend` to `helm`: delete the old `frontend` Deployment, `frontend-svc`, its PDB, HPA and NetworkPolicy after every rollout succeeded (Argo CD prunes them itself). A new GHCR package `helm` replaces `frontend`; with private packages, the `ghcr-pull` token reads it like the others. Drop the step in the release after;
 7. if the rollout step fails, run `kubectl rollout undo` on every Deployment it waited for, wait for them to settle, and exit non-zero so the release is marked failed.
 
@@ -743,15 +743,12 @@ data. These steps are the operator's, against the target environment, before
      );'
    ```
 
-5. **`API_KEYS` in object form.** Each key must name its tenant:
-   `{"<keyId>": {"secret": "...", "tenantId": "<tenant>"}}`. A map of bare
-   secrets fails config validation and the backend exits at startup. Convert
-   one, binding every key to one tenant, and write it back to the Secret or
-   Vault:
-
-   ```bash
-   echo "$API_KEYS" | jq -c --arg t <tenant> 'map_values(if type == "string" then {secret: ., tenantId: $t} else . end)'
-   ```
+5. **Per-role Secrets and `API_KEY_SEAL_KEY`.** Write `API_KEY_SEAL_KEY` (and
+   an empty `API_KEY_SEAL_KEY_PREVIOUS`) to Vault before applying the overlay,
+   or `session-keys-secret` does not sync and backend-public does not start.
+   A cluster that ran with the single `backend-secret` deletes it once every
+   Deployment runs on its own. Partner keys from the former `API_KEYS`
+   variable are not carried over: issue each partner a new one.
 
 6. **`key_shared` subscriptions.** `user-processor-sub` and
    `membership-graph-sub` on `user-events` are `key_shared`, and Pulsar refuses
@@ -849,12 +846,32 @@ the Argo Applications at it, and have CI commit the tag bump there.
 The base carries no Secret. `infra/k8s/overlays/dev/secret.yaml` (and the
 local-kind overlay on top of it) holds placeholder values for a dev cluster;
 they are committed to git, so anyone who reads the repository could sign a
-JWT with that `JWT_SECRET`. Staging and prod never include them: they sync
-`backend-secret` from Vault through the `components/external-secrets`
-component, so a production apply cannot reset the Secret to a placeholder.
+JWT with that `JWT_PRIVATE_KEY`. Staging and prod never include them: they sync
+the same Secrets from Vault through the `components/external-secrets`
+component, so a production apply cannot reset one to a placeholder.
+
+Each workload has its own Secret with the keys it uses and no other, so a
+compromised pod gives away one role's credentials, not all of them:
+
+| Secret                     | Read by                                                              |
+| -------------------------- | -------------------------------------------------------------------- |
+| `backend-public-secret`    | backend-public                                                       |
+| `session-keys-secret`      | backend-public, or the keys service in its place (`components/keys`) |
+| `backend-private-secret`   | backend-private                                                      |
+| `backend-worker-secret`    | backend-worker                                                       |
+| `backend-scheduler-secret` | backend-scheduler                                                    |
+| `opa-secret`               | OPA                                                                  |
+| `backup-stores-secret`     | the backup CronJob, with `backup-s3`                                 |
+
+`ROLE_ENV` (`apps/backend/src/config/env.validation.ts`) says which keys a role
+is configured with, and the role validates only those at startup. Two unit
+tests keep it true: `role-keys.spec.ts` compares it with the code each role
+imports, `role-secrets.spec.ts` with these Secrets. A role that is handed a
+credential it does not use logs `config.needless-secrets` at startup. All
+Secrets select from one Vault path, so a shared value is rotated in one place.
 
 As a second fence, a backend with `NODE_ENV=production` refuses to start when
-`JWT_SECRET` or `OPA_TOKEN` is one of the values committed to the repository
+a secret (`JWT_PRIVATE_KEY`, `API_KEY_SEAL_KEY`, `OPA_TOKEN`, ...) is one of the values committed to the repository
 (`apps/backend/src/config/dev-secrets.constants.ts`; a unit test fails when a
 file commits a value missing from that list), or when `MONGODB_URI` carries no
 credentials ([MongoDB authentication](#mongodb-authentication)). Only the dev and local-kind
@@ -870,33 +887,37 @@ anywhere else.
 - `SecretStore` `vault-backend`: Vault at
   `https://vault.vault.svc.cluster.local:8200`, KV v2 mount `secret`,
   Kubernetes auth with role `tropis-eso` (staging: `tropis-staging-eso`);
-- `ExternalSecret` `backend-secret` (`external-secrets.io/v1`): materializes
-  the `backend-secret` the backend Deployments read via `envFrom` and OPA reads
-  for `OPA_TOKEN`, from Vault path `secret/tropis` (staging:
-  `secret/tropis-staging`, written once in `overlays/staging/vault-path.yaml`
-  and copied into every key by a kustomize `replacements`, so a key added
-  later reads staging's path too), refreshed every hour;
-- a `secret.reloader.stakater.com/reload: backend-secret` annotation on the
-  four backend Deployments and OPA: environment variables are read only when a
-  container starts, so without it a rotated secret would reach the pods only at
-  the next deploy. Stakater Reloader restarts them (rolling, within their
-  PDBs) when ESO rewrites the Secret.
+- one `ExternalSecret` (`external-secrets.io/v1`) for each Secret above, from
+  Vault path `secret/tropis` (staging: `secret/tropis-staging`, written once in
+  `overlays/staging/vault-path.yaml` and copied into every key by a kustomize
+  `replacements`, so a key added later reads staging's path too), refreshed
+  every hour;
+- a `reloader.stakater.com/auto` annotation on the backend Deployments, OPA and
+  the keys service: environment variables are read only when a container
+  starts, so without it a rotated secret would reach the pods only at the next
+  deploy. Stakater Reloader restarts the Deployments that read the Secret
+  (rolling, within their PDBs) when ESO rewrites it.
 
 The keys are listed one by one, so only these reach the pods' environment:
 
-| Key                                                                                     | Empty value means                                                                                                                                                                                                                   |
-| --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `JWT_SECRET`                                                                            | never empty: at least 32 characters, or the backend refuses to start                                                                                                                                                                |
-| `MONGODB_URI`                                                                           | never empty: production refuses a URI without credentials                                                                                                                                                                           |
-| `REDIS_PASSWORD`, `REDIS_STATE_PASSWORD`, `REDIS_CACHE_PASSWORD`, `CLICKHOUSE_PASSWORD` | no password (an empty per-role Redis password means `REDIS_PASSWORD`)                                                                                                                                                               |
-| `POSTGRES_PASSWORD`                                                                     | no password; the backup CronJob reads it too                                                                                                                                                                                        |
-| `API_KEYS`                                                                              | never empty: `{}` turns the signed tier off; an empty string fails validation                                                                                                                                                       |
-| `SERVICE_TOKEN`                                                                         | backend-private refuses to start unless `SERVICE_CALLER_TOKENS` names callers; in production it needs them anyway                                                                                                                   |
-| `SERVICE_CALLER_TOKENS`                                                                 | one token and tenant list per internal caller (`{"<caller>": {"token": "...", "tenants": ["<tenant>"]}}`, [api-conventions.md](api-conventions.md)); empty: `SERVICE_TOKEN` is the single caller `shared`, which production refuses |
-| `LOG_HASH_KEY`                                                                          | never empty in production: the key of the email hashes in logs (at least 32 characters). A new key changes every hash from then on, so a search spans one key                                                                       |
-| `OPA_TOKEN`                                                                             | no bearer token: a token-protected OPA refuses every authorization check                                                                                                                                                            |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`  | that OAuth provider stays unconfigured                                                                                                                                                                                              |
-| `SMTP_USER`, `SMTP_PASS`                                                                | unauthenticated SMTP                                                                                                                                                                                                                |
+| Key                                                                                     | Empty value means                                                                                                                                                                                                                                                            |
+| --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `JWT_PRIVATE_KEY`                                                                       | never empty in the public role: signs access tokens (`make auth-keys` prints a set)                                                                                                                                                                                          |
+| `JWT_PUBLIC_KEYS`                                                                       | never empty in the private role: what it verifies tokens with; the public role adds its own key's                                                                                                                                                                            |
+| `AUTH_HMAC_KEY`                                                                         | never empty in the public role: protects refresh tokens and the OAuth state (at least 32 characters)                                                                                                                                                                         |
+| `AUTH_HMAC_KEY_PREVIOUS`                                                                | no rotation in progress                                                                                                                                                                                                                                                      |
+| `KEYS_SERVICE_TOKEN`                                                                    | the keys service is not used; with `KEYS_ADAPTER=native`, at least 32 characters. Whoever holds it can open a session as anyone                                                                                                                                              |
+| `MONGODB_URI`                                                                           | never empty: production refuses a URI without credentials                                                                                                                                                                                                                    |
+| `REDIS_PASSWORD`, `REDIS_STATE_PASSWORD`, `REDIS_CACHE_PASSWORD`, `CLICKHOUSE_PASSWORD` | no password (an empty per-role Redis password means `REDIS_PASSWORD`)                                                                                                                                                                                                        |
+| `POSTGRES_PASSWORD`                                                                     | no password; the backup CronJob reads it too                                                                                                                                                                                                                                 |
+| `API_KEY_SEAL_KEY`                                                                      | never empty in the public role: encrypts partner API key secrets in the registry (32 bytes, base64url)                                                                                                                                                                       |
+| `API_KEY_SEAL_KEY_PREVIOUS`                                                             | no rotation in progress                                                                                                                                                                                                                                                      |
+| `SERVICE_TOKEN`                                                                         | backend-private refuses to start unless `SERVICE_CALLER_TOKENS` names callers; in production it needs them anyway                                                                                                                                                            |
+| `SERVICE_CALLER_TOKENS`                                                                 | one token, tenant list and method list per internal caller (`{"<caller>": {"token": "...", "tenants": ["<tenant>"], "methods": ["<service>/*"]}}`, [api-conventions.md](api-conventions.md)); empty: `SERVICE_TOKEN` is the single caller `shared`, which production refuses |
+| `LOG_HASH_KEY`                                                                          | never empty in production: the key of the email hashes in logs (at least 32 characters). A new key changes every hash from then on, so a search spans one key                                                                                                                |
+| `OPA_TOKEN`                                                                             | no bearer token: a token-protected OPA refuses every authorization check                                                                                                                                                                                                     |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`  | that OAuth provider stays unconfigured                                                                                                                                                                                                                                       |
+| `SMTP_USER`, `SMTP_PASS`                                                                | unauthenticated SMTP                                                                                                                                                                                                                                                         |
 
 Every mapped property must exist at the Vault path, empty or not: one missing
 property fails the whole sync and leaves the previous Secret in place (on the
@@ -913,14 +934,14 @@ default instead of falling back to it.
    helm repo add stakater https://stakater.github.io/stakater-charts
    helm upgrade --install reloader stakater/reloader --version 2.2.21 -n reloader --create-namespace
    ```
-2. Write every key in the table to Vault: `vault kv put secret/tropis JWT_SECRET=... API_KEYS='{...}' ...` (staging: `secret/tropis-staging`).
+2. Write every key in the table to Vault: `vault kv put secret/tropis JWT_PRIVATE_KEY=... API_KEY_SEAL_KEY=... ...` (staging: `secret/tropis-staging`).
 3. Enable Kubernetes auth and bind the role to the `vault-eso` account, with the read-only `tropis-app` policy (`infra/vault/policy.hcl` shows the commands; staging gets its own policy for `secret/data/tropis-staging` and role `tropis-staging-eso`).
 4. Set the Vault address in `components/external-secrets/external-secret.yaml`; a Vault certificate from a private CA goes in the `SecretStore`'s `caProvider`.
-5. Apply the overlay, then verify: `kubectl -n tropis get externalsecret backend-secret` reports `SecretSynced`.
+5. Apply the overlay, then verify: `kubectl -n tropis get externalsecret` reports `SecretSynced` for each.
 
 ### MongoDB authentication
 
-`MONGODB_URI` is in `backend-secret`, not the ConfigMap, because it carries the
+`MONGODB_URI` is in the Secrets, not the ConfigMap, because it carries the
 credentials: `mongodb://<user>:<password>@<host>,<host>,<host>/tropis?replicaSet=<set>`
 (a password with `@`, `:` or `/` is percent-encoded), or a passwordless
 mechanism (`authMechanism=MONGODB-X509`, `MONGODB-AWS` or `MONGODB-OIDC`). With
@@ -940,7 +961,7 @@ Turning authentication on for a Mongo that runs without it, with no downtime:
    environment's path) and let ESO sync it; Reloader restarts the backend
    Deployments on the new Secret, which keep working against the open Mongo.
    Check every pod restarted (`kubectl -n tropis get pods`) and that the
-   backup job reads the same Secret.
+   backup job's Secret (`backup-stores-secret`) has it too.
 3. Turn authentication on: a replica set needs `security.keyFile` (or x.509)
    for its members as well as `security.authorization: enabled`, set member by
    member, secondaries first, then step the primary down
@@ -953,13 +974,14 @@ Rolling back: step 3 is undone by turning authorization off again; the URI
 with credentials keeps working against an open Mongo.
 
 Enabling Elasticsearch or MinIO adds their credentials (`ELASTICSEARCH_PASSWORD`,
-`S3_ACCESS_KEY`, `S3_SECRET_KEY`) to both `overlays/dev/secret.yaml` and
-the `ExternalSecret` `data` list.
+`S3_ACCESS_KEY`, `S3_SECRET_KEY`) to the Secrets of the roles that use them, in
+both `overlays/dev/secret.yaml` and `components/external-secrets` (search:
+public and worker; objects: public).
 
 ### Vault from the backend itself
 
 In production the static secrets reach the backend one way only: External
-Secrets Operator writes them into `backend-secret`, and the pods read them from
+Secrets Operator writes them into each role's Secret, and the pods read them from
 the environment (`SECRETS_ADAPTER=env`, the default). The backend reads Vault
 itself only with `SECRETS_ADAPTER=vault` and `VAULT_ADDR`, and then
 `VaultSecretsAdapter` (`infrastructure/secrets/adapters/vault/`) handles token
@@ -993,26 +1015,44 @@ loses every secret.
 
 ### Rotation
 
-**`JWT_SECRET`**: one key signs both access and refresh tokens, and the one
-token verifier (`foundation/auth/services/token-verifier.service.ts`) checks every
-REST, RPC and WebSocket token against it, so rotation is a hard cut that
-invalidates every session. Rotate during low
-traffic and announce it:
+**`JWT_PRIVATE_KEY`** signs access tokens; everything else verifies them with
+`JWT_PUBLIC_KEYS`. A token names its key (`kid`, the key's fingerprint), so two
+keys can be valid at once and a rotation signs nobody out. Take the new pair
+from `make auth-keys`, then, one rollout each:
+
+1. **Announce**: add the new public key to `JWT_PUBLIC_KEYS`, next to the old
+   one. Wait 5 minutes after the rollout (the JWKS cache lifetime), for
+   verifiers outside the cluster.
+2. **Switch**: replace `JWT_PRIVATE_KEY`. New tokens carry the new key.
+3. **Retire**: once `JWT_EXPIRES_IN` has passed, remove the old public key.
+
+A leaked private key skips to a single rollout with only the new pair: every
+access token stops at once and clients refresh.
+
+**`AUTH_HMAC_KEY`** protects refresh tokens and the OAuth state. Move the
+current value to `AUTH_HMAC_KEY_PREVIOUS` and set a new one in the same
+rollout; tokens made with either are accepted. Empty the previous one after the
+refresh token lifetime (7 days). Changing it without the previous value signs
+everyone out.
 
 ```bash
-vault kv patch secret/tropis JWT_SECRET=<new, at least 32 chars>
-kubectl -n tropis annotate externalsecret backend-secret force-sync=$(date +%s) --overwrite
+vault kv patch secret/tropis JWT_PUBLIC_KEYS=<old>,<new>
+kubectl -n tropis annotate externalsecret --all force-sync=$(date +%s) --overwrite
 kubectl -n tropis rollout restart deployment -l component=backend
+kubectl -n tropis rollout restart deployment keys   # with components/keys
 ```
 
 `kv patch` changes one field; `kv put` replaces the whole secret. Env vars are
 read at pod start, so the restart is required after ESO updates the Secret.
 
-**`API_KEYS`** is a JSON map `{ "<keyId>": { "secret": "<secret>", "tenantId": "<tenant>" } }`
-(`apps/backend/src/transport/http/guards/api-key.service.ts`), so rotation needs no
-downtime: add a new keyId next to the old one, move callers to it (they send it
-in `X-Api-Key`), and remove the old keyId once its traffic is zero. The value
-is cached per process, so restart the backend after each change.
+**`API_KEY_SEAL_KEY`** encrypts the partner API key secrets in the registry.
+Move the current value to `API_KEY_SEAL_KEY_PREVIOUS` and set a new one in the
+same rollout: new secrets are sealed with the new key, existing ones open with
+either. A record is not re-sealed, so keep the previous value until every key
+issued before the rotation was rotated or revoked; dropping it earlier answers
+those partners `API_KEY_UNKNOWN`. If it leaks together with a copy of the
+database, rotate every partner key. Rotating one partner's key needs no rollout
+([api-conventions.md](api-conventions.md#api-keys)).
 
 **Vault**:
 
@@ -1024,33 +1064,33 @@ is cached per process, so restart the backend after each change.
 
 Local defaults are for development only. Before production:
 
-| Item            | Local                                           | Production                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| --------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `NODE_ENV`      | `development`                                   | `production`: disables Swagger (`/api/docs`) and switches Pino from pretty to JSON logs; Bull Board is never served by a deployed role                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `JWT_SECRET`    | dev value in `.env.example`                     | Random 64+ chars from Vault; validation requires at least 32                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `CORS_ORIGIN`   | `http://localhost:5173`                         | Comma-separated web origins; the first is used for OAuth redirects. Native origins are always appended ([Native origins and CORS](#native-origins-and-cors))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| MongoDB         | Single-node replica set                         | 3-node replica set or Atlas ([Production MongoDB](#production-mongodb))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Redis           | No password                                     | `REDIS_PASSWORD` set; the client has no TLS option, so keep Redis on a private network                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| PostgreSQL      | `POSTGRES_SSL=false`                            | `POSTGRES_SSL=true`. The driver then uses TLS and always verifies the server certificate, against `POSTGRES_SSL_CA` (PEM) when set or the system roots otherwise. Leave `TYPEORM_SYNC` unset (it defaults to `false`); migrations own the schema                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| Object storage  | MinIO (`pgsty/minio`, `S3_USE_SSL=false`)       | A managed S3 service (AWS S3, Cloudflare R2, GCS in S3 mode) through the same S3-protocol adapter (`OBJECTS_ADAPTER=s3`, `S3_ENDPOINT` set to the provider, `S3_USE_SSL=true`). No MinIO server runs in production: MinIO publishes no official images, so the `pgsty/minio` build serves local development and tests only                                                                                                                                                                                                                                                                                                                                                                       |
-| SMTP            | Mailpit                                         | A real provider via `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| OPA             | Token auth, dev token `tropis-dev-opa-token`    | In Kubernetes the `opa` Deployment (`ghcr.io/tropis/opa`, policies baked in) runs with `--authentication=token --authorization=basic`, the policies in `infra/opa/` (including the system policy `system_authz.rego`) and `OPA_TOKEN` in its environment; the backend's `OPA_TOKEN` (Secret) holds the same random value. The system policy admits only that token, plus unauthenticated `GET /health` and `GET /metrics`, which the pod serves on its diagnostic port 8282 (`--diagnostic-addr`, nothing else is served there) for the probes and the Prometheus scrape; an OPA started without `OPA_TOKEN` answers nothing else. Keep OPA in-cluster or as a sidecar, unreachable from outside |
-| Vault           | Dev mode                                        | Production mode, HA, auto-unseal                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| gRPC reflection | Auto-enabled outside production                 | Off unless `GRPC_REFLECTION=true`; leave it unset (reflection exposes the full schema)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| Logs            | Pino pretty-print                               | JSON to stdout; the OTel collector agents (a DaemonSet) ship them to Loki ([Observability in Kubernetes](#observability-in-kubernetes))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Traces          | Jaeger via the OTel collector                   | OTLP to the collector gateway (`otel-gateway.monitoring`), which forwards to Tempo; prod samples one in ten (`OTEL_TRACES_SAMPLER_ARG`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Metrics, alerts | Prometheus on `infra/prometheus/prometheus.yml` | Prometheus and Alertmanager in `monitoring`, on `infra/prometheus/prometheus-k8s.yml` and both rule files (installed by `infra/k8s/monitoring/install.sh`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Item                                                  | Local                                           | Production                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ----------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `NODE_ENV`                                            | `development`                                   | `production`: disables Swagger (`/api/docs`) and switches Pino from pretty to JSON logs; Bull Board is never served by a deployed role                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEYS`, `AUTH_HMAC_KEY` | dev values in `.env.example`                    | A set per environment from `make auth-keys`, in Vault                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `CORS_ORIGIN`                                         | `http://localhost:5173`                         | Comma-separated web origins; the first is used for OAuth redirects. Native origins are always appended ([Native origins and CORS](#native-origins-and-cors))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| MongoDB                                               | Single-node replica set                         | 3-node replica set or Atlas ([Production MongoDB](#production-mongodb))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Redis                                                 | No password                                     | `REDIS_PASSWORD` set; the client has no TLS option, so keep Redis on a private network                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| PostgreSQL                                            | `POSTGRES_SSL=false`                            | `POSTGRES_SSL=true`. The driver then uses TLS and always verifies the server certificate, against `POSTGRES_SSL_CA` (PEM) when set or the system roots otherwise. Leave `TYPEORM_SYNC` unset (it defaults to `false`); migrations own the schema                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Object storage                                        | MinIO (`pgsty/minio`, `S3_USE_SSL=false`)       | A managed S3 service (AWS S3, Cloudflare R2, GCS in S3 mode) through the same S3-protocol adapter (`OBJECTS_ADAPTER=s3`, `S3_ENDPOINT` set to the provider, `S3_USE_SSL=true`). No MinIO server runs in production: MinIO publishes no official images, so the `pgsty/minio` build serves local development and tests only                                                                                                                                                                                                                                                                                                                                                                       |
+| SMTP                                                  | Mailpit                                         | A real provider via `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| OPA                                                   | Token auth, dev token `tropis-dev-opa-token`    | In Kubernetes the `opa` Deployment (`ghcr.io/tropis/opa`, policies baked in) runs with `--authentication=token --authorization=basic`, the policies in `infra/opa/` (including the system policy `system_authz.rego`) and `OPA_TOKEN` in its environment; the backend's `OPA_TOKEN` (Secret) holds the same random value. The system policy admits only that token, plus unauthenticated `GET /health` and `GET /metrics`, which the pod serves on its diagnostic port 8282 (`--diagnostic-addr`, nothing else is served there) for the probes and the Prometheus scrape; an OPA started without `OPA_TOKEN` answers nothing else. Keep OPA in-cluster or as a sidecar, unreachable from outside |
+| Vault                                                 | Dev mode                                        | Production mode, HA, auto-unseal                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| gRPC reflection                                       | Auto-enabled outside production                 | Off unless `GRPC_REFLECTION=true`; leave it unset (reflection exposes the full schema)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Logs                                                  | Pino pretty-print                               | JSON to stdout; the OTel collector agents (a DaemonSet) ship them to Loki ([Observability in Kubernetes](#observability-in-kubernetes))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Traces                                                | Jaeger via the OTel collector                   | OTLP to the collector gateway (`otel-gateway.monitoring`), which forwards to Tempo; prod samples one in ten (`OTEL_TRACES_SAMPLER_ARG`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Metrics, alerts                                       | Prometheus on `infra/prometheus/prometheus.yml` | Prometheus and Alertmanager in `monitoring`, on `infra/prometheus/prometheus-k8s.yml` and both rule files (installed by `infra/k8s/monitoring/install.sh`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 The base ConfigMap (`backend-config`, generated from `infra/k8s/base/backend/config.env` with a content-hash name, so `kubectl rollout undo` also returns the previous config) sets `PORT`,
 `RPC_PUBLIC_PORT`, `RPC_INTERNAL_PORT`, `OPS_PORT`, `NODE_ENV`, `LOG_LEVEL`,
 `CORS_ORIGIN`, `REDIS_HOST`/`REDIS_PORT`, `CLICKHOUSE_*`,
 `PULSAR_SERVICE_URL`, `TEMPORAL_ADDRESS`/`TEMPORAL_NAMESPACE`, `OPA_URL`,
 `SMTP_HOST`/`SMTP_PORT` and `OTEL_*`, pointing at placeholder in-cluster names
-(`redis-svc`, `opa-svc`, `smtp-svc`, ...; `MONGODB_URI` is in `backend-secret`,
+(`redis-svc`, `opa-svc`, `smtp-svc`, ...; `MONGODB_URI` is in the Secrets,
 [MongoDB authentication](#mongodb-authentication)). It also selects every
 adapter explicitly: `MESSAGING_ADAPTER=pulsar`, the Redis-backed ports on `redis`,
 `OLAP_ADAPTER=clickhouse`, `WORKFLOW_ADAPTER=temporal`, `MAIL_ADAPTER=smtp`,
-`STREAM_ENGINE=node`, `SIGNING_ADAPTER=inprocess`, `SECRETS_ADAPTER=env`, and
+`STREAM_ENGINE=node`, `KEYS_ADAPTER=local`, `SECRETS_ADAPTER=env`, and
 `VECTOR_ADAPTER`, `SEARCH_ADAPTER`, `OBJECTS_ADAPTER` and `GRAPH_ADAPTER` on
 `disabled`, so a deployment runs exactly the capabilities it names and enables
 the others on purpose. Any
@@ -1065,7 +1105,7 @@ when `SECRETS_ADAPTER=vault`, `VAULT_ADDR`. A required dependency of a role
 (`READINESS_PROBES`) that is unreachable keeps its pods unready; any other is
 reported as `degraded`. `infra/k8s/overlays/local-kind/config.env` shows the
 shape against the Compose datastores. It has no MinIO credentials or bucket,
-no Aerospike or `API_KEYS`; its `OPA_TOKEN` and `SERVICE_TOKEN` are the committed dev values. `SERVICE_VERSION` (the release
+no Aerospike; its `OPA_TOKEN` and `SERVICE_TOKEN` are the committed dev values. `SERVICE_VERSION` (the release
 tag, reported in logs, traces and metrics) is set by `deploy-prod.yml`, and
 `KEYSPACE_ENV` per overlay ([Overlays](#overlays)).
 Which managed services can replace each component is in
@@ -1261,6 +1301,22 @@ migration, because migrations only ever create. Nothing reads the store, so
 no backup is needed for the application; the nightly backups already hold
 it for their 14 days.
 
+### Dropping the old credential fields
+
+Password hashes and provider identities moved from `users` to `credentials`.
+Migration 0006 copies them and removes nothing, so the release before it still
+finds its own. The two releases must not serve sign-ups or password changes at
+the same time: each would write where the other does not look. For that one
+release, scale `backend-public` to 0, run the migration, then roll out.
+
+Once no older pod is left, and a rollback past that release is no longer
+wanted, remove the old copies: until then a dump of `users` still holds hashes.
+
+```bash
+MONGODB_URI='<uri>' pnpm --filter @tropis/backend contract:drop-user-credential-fields            # report
+MONGODB_URI='<uri>' pnpm --filter @tropis/backend contract:drop-user-credential-fields --confirm  # remove
+```
+
 ## Data retention
 
 How long each store keeps data, and what deletes it. A change to a period is
@@ -1406,8 +1462,8 @@ result written in the on-call log (the time taken is the real RTO):
 - [ ] Every tenant registered and active in the tenant directory, including `PROD_TENANT_ID` and `OAUTH_TENANT_ID` ([Before a rollout](#before-a-rollout))
 - [ ] PostgreSQL and MongoDB migrations applied to the target databases before the rollout ([Before a rollout](#before-a-rollout))
 - [ ] The environment's Pulsar namespace created (`PULSAR_NAMESPACE`)
-- [ ] `SERVICE_CALLER_TOKENS` set, each caller with its tenants: in production backend-private does not start on the shared `SERVICE_TOKEN` alone. Write it to Vault before the release that brings this check, or backend-private stops at boot
-- [ ] `API_KEYS` in the object form `{"<keyId>": {"secret": ..., "tenantId": ...}}`
+- [ ] `SERVICE_CALLER_TOKENS` set, each caller with its tenants and methods: in production backend-private does not start on the shared `SERVICE_TOKEN` alone. Write it to Vault before the release that brings this check, or backend-private stops at boot
+- [ ] `API_KEY_SEAL_KEY` in Vault (`make auth-keys` prints one); partner keys issued per tenant ([API keys](api-conventions.md#api-keys))
 - [ ] Release tags run CI and then `deploy-prod.yml`: `RELEASE_PLEASE_TOKEN` set to a PAT or App token, or tags pushed by hand ([Pipeline](#pipeline))
 - [ ] Datastores provisioned (managed or self-hosted) and every endpoint set in the ConfigMap
 - [ ] Kubernetes ≥ 1.30 (OPA's `preStop` uses the kubelet `sleep` action)

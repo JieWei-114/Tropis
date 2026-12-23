@@ -2,7 +2,7 @@
 //! backend's TypeScript (buf generate) and the Flink job's Java (Maven) are
 //! generated from, plus their protojson serde (pbjson).
 //!
-//! prost-build shells out to `protoc`, like the signing service's build.
+//! prost-build shells out to `protoc`, like the keys service's build.
 
 use std::path::PathBuf;
 

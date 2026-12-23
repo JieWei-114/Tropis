@@ -104,4 +104,4 @@ export const CLIENT_HEADER = 'x-tropis-client';
 export const OAUTH_STATE_COOKIE = 'tropis_oauth_state';
 
 /** How long a sign-in may take between the redirect and the callback. */
-export const OAUTH_STATE_TTL_SECONDS = 600;
+export const SIGN_IN_STATE_TTL_SECONDS = 600;

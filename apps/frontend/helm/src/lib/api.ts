@@ -78,6 +78,7 @@ export const restoreSession = api.restoreSession;
 export const startOAuthSignIn = api.startOAuthSignIn;
 export const completeOAuthSignIn = api.completeOAuthSignIn;
 export const logout = api.logout;
+export const fetchCurrentUser = api.fetchCurrentUser;
 
 // Users
 export const listUsers = api.listUsers;

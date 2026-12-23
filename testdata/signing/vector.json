@@ -1,5 +1,5 @@
 {
-  "comment": "The request-signing test vector (docs/api-conventions.md#request-signing-server-to-server-rest). Read by every implementation's tests: the backend guard and adapters, the SDK signer and the Rust signing service. Changing the scheme changes expectedSignature here, once.",
+  "comment": "The request-signing test vector (docs/api-conventions.md#request-signing-server-to-server-rest). Read by every implementation's tests: the backend guard and adapters, the SDK signer and the Rust keys service. Changing the scheme changes expectedSignature here, once.",
   "method": "POST",
   "path": "/api/v1/track/secure",
   "timestamp": 1700000000,

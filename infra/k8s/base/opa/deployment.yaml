@@ -62,7 +62,7 @@ spec:
             - name: OPA_TOKEN
               valueFrom:
                 secretKeyRef:
-                  name: backend-secret
+                  name: opa-secret
                   key: OPA_TOKEN
           # OPA has no dependencies (the policies are in the image), so one
           # endpoint serves both: /health answers once the policies are

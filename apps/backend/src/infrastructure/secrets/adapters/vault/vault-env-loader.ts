@@ -51,7 +51,7 @@ async function login(
 /**
  * Copies the Vault KV secrets at VAULT_SECRET_PATH into `env` for every key
  * the environment does not already set. Runs before the config schema is
- * validated, so Vault can supply any declared key (JWT_SECRET, API_KEYS,
+ * validated, so Vault can supply any declared key (JWT_PRIVATE_KEY, API_KEY_SEAL_KEY,
  * datastore credentials); the environment still overrides Vault, and Vault
  * overrides the schema defaults. Development and test only, and only with
  * SECRETS_ADAPTER=vault (the default is `env`): an unreachable Vault, or

@@ -50,6 +50,10 @@ const DRIVER_PACKAGES =
     'socket.io',
     '@socket.io/redis-adapter',
     '@socket.io/redis-emitter',
+    // Cryptography: business code uses the ports in infrastructure/crypto.
+    'bcrypt',
+    '@node-rs/argon2',
+    'jose',
   ].join('|') +
   ')(/|$)';
 
@@ -451,6 +455,29 @@ module.exports = {
     // reach given the traffic it serves (inbound), whether it runs
     // background work and whether it triggers crons.
     ...Object.entries(ROLES).map(([name, role]) => roleLimits(name, role)),
+    {
+      name: 'token-issuer-only-where-people-sign-in',
+      severity: 'error',
+      comment:
+        'Issuing sessions needs the private signing key. A role that only checks ' +
+        'tokens loads token-verifier.module.ts, which holds public keys.',
+      from: { path: '^src/roles/(?!public/|all/|shared/)[^/]+/' },
+      to: {
+        path: '^src/infrastructure/crypto/token-signer\\.module\\.ts$',
+        reachable: true,
+      },
+    },
+    {
+      name: 'passwords-only-in-identity',
+      comment:
+        'foundation/identity alone hashes and checks passwords; other units ask ' +
+        'CredentialsService and never hold a hash.',
+      severity: 'error',
+      from: { path: BUSINESS, pathNot: '^src/foundation/identity/' },
+      to: {
+        path: '^src/infrastructure/crypto/(password-hasher\\.port|crypto\\.module)\\.ts$',
+      },
+    },
     {
       name: 'crons-only-in-schedules',
       severity: 'error',

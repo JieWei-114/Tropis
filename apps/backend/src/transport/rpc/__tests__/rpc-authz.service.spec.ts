@@ -14,6 +14,7 @@ import {
 import {
   TEST_TENANT,
   signAccessToken,
+  UNTRUSTED_JWT_KEY,
   testTokenVerifier,
   type TestVerifier,
 } from '../../../foundation/auth/__tests__/token-fixtures';
@@ -65,7 +66,7 @@ describe('RpcAuthzService', () => {
   });
 
   it('rejects a token that does not verify', async () => {
-    const forged = signAccessToken({}, {}, 'other-secret-other-secret-other');
+    const forged = signAccessToken({}, {}, UNTRUSTED_JWT_KEY);
     const ctx = await rpcTestContext(authz, bearer(forged));
     expect(() => authz.caller(ctx)).toThrow(
       expect.objectContaining({ code: Code.Unauthenticated }) as Error,

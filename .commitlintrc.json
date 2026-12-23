@@ -48,7 +48,7 @@
         "rpc",
         "search",
         "secrets",
-        "signing",
+        "keys",
         "vector",
         "workflow",
         "helm",

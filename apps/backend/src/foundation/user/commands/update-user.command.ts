@@ -1,17 +1,16 @@
 import { ICommand, CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { Inject } from '@nestjs/common';
-import * as bcrypt from 'bcrypt';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   DOCUMENTS,
   type DocumentsPort,
 } from '../../../infrastructure/documents/documents.port';
+import { CredentialsService } from '../../identity/services/credentials.service';
 import { UserRepository } from '../repositories/user.repository';
 import { UserTransformer } from '../transformers/user.transformer';
 import { IUserResponse } from '../interfaces/user.interface';
 import { AppError } from '../../../kernel/errors';
 import {
-  PASSWORD_MIN_LENGTH,
   USER_ERROR_CODES,
   USER_EVENTS,
   USER_PROFILE_CACHE,
@@ -26,8 +25,6 @@ import {
 import { UserRole, UserStatus } from '../constants/user.enums';
 import type { UserDocument } from '../schemas/user.schema';
 import { TenantContext } from '../../../kernel/tenant/tenant.context';
-
-const BCRYPT_SALT = 12;
 
 export class UpdateUserCommand implements ICommand {
   constructor(
@@ -54,29 +51,14 @@ export class UpdateUserHandler implements ICommandHandler<
     @Inject(CACHE) private readonly cache: CachePort,
     @Inject(DOCUMENTS) private readonly documents: DocumentsPort,
     private readonly tenantCtx: TenantContext,
+    private readonly credentials: CredentialsService,
   ) {}
 
   async execute(cmd: UpdateUserCommand): Promise<IUserResponse> {
-    const updateData: Record<string, unknown> = { ...cmd.patch };
-
-    if (cmd.patch.password) {
-      // Same floor as create: the gRPC path builds this DTO by hand, so
-      // class-validator never runs and a 1-char password would otherwise be
-      // hashed and stored, locking the account out of REST login.
-      if (cmd.patch.password.length < PASSWORD_MIN_LENGTH) {
-        throw AppError.validation([
-          {
-            field: 'password',
-            description: `Password must be at least ${PASSWORD_MIN_LENGTH} characters`,
-          },
-        ]);
-      }
-      updateData.passwordHash = await bcrypt.hash(
-        cmd.patch.password,
-        BCRYPT_SALT,
-      );
-      delete updateData.password;
-    }
+    const { password, ...profile } = cmd.patch;
+    const newPassword = password
+      ? await this.credentials.prepare(password)
+      : undefined;
 
     const tenant = this.tenantCtx.tenant;
     let user: UserDocument | null = null;
@@ -101,10 +83,13 @@ export class UpdateUserHandler implements ICommandHandler<
         });
       }
 
-      user = await this.userRepo.update(tenant, cmd.id, updateData, tx, {
-        endSessions: !!cmd.patch.password || emailChanges || statusChanges,
+      user = await this.userRepo.update(tenant, cmd.id, profile, tx, {
+        endSessions: !!newPassword || emailChanges || statusChanges,
       });
       if (!user) throw new AppError(USER_ERROR_CODES.NOT_FOUND);
+      if (newPassword) {
+        await this.credentials.setPassword(tenant, cmd.id, newPassword, tx);
+      }
 
       // Outbox carries the FULL current fields (not just the patch) so the
       // downstream consumer can do a complete re-index / vector upsert.

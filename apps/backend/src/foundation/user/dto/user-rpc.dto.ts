@@ -14,7 +14,7 @@ import { ProtoOptional } from '../../../transport/rpc/rpc-validate.decorator';
 import {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
-} from '../constants/user.constants';
+} from '../../identity/constants/password.constants';
 import { UserStatus } from '../constants/user.enums';
 
 /**

@@ -1,46 +1,67 @@
-import { randomUUID } from 'crypto';
-import type { ConfigService } from '@nestjs/config';
-import * as jwt from 'jsonwebtoken';
+import { createPublicKey, randomUUID, sign, verify } from 'crypto';
+import {
+  privateKeyFrom,
+  publicKeyOf,
+  publicTokenKey,
+} from '../../../infrastructure/crypto/adapters/local/ed25519-keys';
+import {
+  LocalTokenKeys,
+  LocalTokenSigner,
+} from '../../../infrastructure/crypto/adapters/local/local-tokens.adapter';
+import { LocalKeyedHmac } from '../../../infrastructure/crypto/adapters/local/local-keyed-hmac.adapter';
 import { AppError } from '../../../kernel/errors';
 import type { Principal } from '../../../kernel/auth/token-verifier.port';
 import type { TenantId } from '../../../kernel/keyspace';
 import { InMemoryKvAdapter } from '../../../infrastructure/kv/__tests__/in-memory-kv.adapter';
 import type { TenantRecord } from '../../../kernel/tenant/tenant-directory.port';
 import { UserRole, UserStatus } from '../../user/constants/user.enums';
-import type { MemberAccess } from '../../user/services/user.service';
+import type { MemberAccess } from '../../../kernel/auth/member-directory.port';
 import {
   TokenVerifierService,
   type MemberLookup,
   type TenantLookup,
 } from '../services/token-verifier.service';
 
-export const TEST_JWT_SECRET = 'test-secret-at-least-32-characters-long';
+/** The key tests sign with (RFC 8037's example), and one nothing trusts. */
+export const TEST_JWT_KEY = 'nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A';
+export const UNTRUSTED_JWT_KEY = Buffer.alloc(32, 7).toString('base64url');
 export const TEST_TENANT = 'acme';
 
-export const testConfig = (secret = TEST_JWT_SECRET) =>
-  ({
-    getOrThrow: () => secret,
-    get: (_key: string, fallback?: unknown) => fallback,
-  }) as unknown as ConfigService;
+export const testTokenSigner = () => new LocalTokenSigner(TEST_JWT_KEY);
+export const testTokenKeys = () =>
+  new LocalTokenKeys([publicKeyOf(privateKeyFrom(TEST_JWT_KEY))]);
+export const testKeyedHmac = () =>
+  new LocalKeyedHmac('test-auth-hmac-key-at-least-32-characters');
 
-/** An access token shaped like AuthService issues, with overridable claims. */
+const encode = (value: object) =>
+  Buffer.from(JSON.stringify(value)).toString('base64url');
+
+/**
+ * An access token shaped like AuthService issues, with overridable claims.
+ * Built by hand rather than by the adapter: synchronous, and able to be
+ * wrong in ways the adapter refuses to be.
+ */
 export function signAccessToken(
   claims: Record<string, unknown> = {},
-  options: jwt.SignOptions = { expiresIn: '15m' },
-  secret = TEST_JWT_SECRET,
+  options: { expiresIn?: number } = {},
+  key = TEST_JWT_KEY,
 ): string {
-  return jwt.sign(
-    {
-      sub: 'user-1',
-      email: 'alice@example.com',
-      roles: ['admin'],
-      tenantId: TEST_TENANT,
-      jti: randomUUID(),
-      ...claims,
-    },
-    secret,
-    options,
-  );
+  const now = Math.floor(Date.now() / 1000);
+  const privateKey = privateKeyFrom(key);
+  // The trusted kid even when another key signs: a forger would claim it.
+  const { kid } = publicTokenKey(publicKeyOf(privateKeyFrom(TEST_JWT_KEY)));
+  const body = `${encode({ alg: 'EdDSA', typ: 'at+jwt', kid })}.${encode({
+    sub: 'user-1',
+    email: 'alice@example.com',
+    tenantId: TEST_TENANT,
+    jti: randomUUID(),
+    iss: 'tropis',
+    iat: now,
+    exp: now + (options.expiresIn ?? 900),
+    ...claims,
+  })}`;
+  const signature = sign(null, Buffer.from(body), privateKey);
+  return `${body}.${signature.toString('base64url')}`;
 }
 
 export interface TestVerifier {
@@ -76,7 +97,7 @@ export function testTokenVerifier(
   const members = { findMember: jest.fn().mockResolvedValue(member) };
   const tenants = { find: jest.fn().mockResolvedValue(tenant) };
   const verifier = new TokenVerifierService(
-    testConfig(),
+    testTokenKeys(),
     kv,
     members as unknown as MemberLookup,
     tenants as unknown as TenantLookup,
@@ -86,7 +107,7 @@ export function testTokenVerifier(
 
 /**
  * Credentials as the RPC authentication interceptor would record them for a
- * token signed with TEST_JWT_SECRET, resolved synchronously (signature and
+ * token signed with TEST_JWT_KEY, resolved synchronously (signature and
  * expiry only) for controller unit tests.
  */
 export function credentialsFor(token?: string): {
@@ -96,7 +117,17 @@ export function credentialsFor(token?: string): {
 } {
   if (!token) return {};
   try {
-    const c = jwt.verify(token, TEST_JWT_SECRET) as {
+    const [head, payload, signature] = token.split('.');
+    const genuine = verify(
+      null,
+      Buffer.from(`${head}.${payload}`),
+      createPublicKey(privateKeyFrom(TEST_JWT_KEY)),
+      Buffer.from(signature, 'base64url'),
+    );
+    if (!genuine) throw new Error('forged');
+    const c = JSON.parse(
+      Buffer.from(payload, 'base64url').toString('utf8'),
+    ) as {
       sub?: string;
       email?: string;
       roles?: string[];
@@ -104,6 +135,7 @@ export function credentialsFor(token?: string): {
       jti?: string;
       exp?: number;
     };
+    if (!(Number(c.exp) * 1000 > Date.now())) throw new Error('expired');
     return {
       token,
       principal: {

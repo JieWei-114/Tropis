@@ -1,6 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { Strategy, VerifyCallback } from 'passport-oauth2';
+import {
+  KEYED_HMAC,
+  type KeyedHmacPort,
+} from '../../../infrastructure/crypto/keyed-hmac.port';
 import { ConfigService } from '@nestjs/config';
 import type { Request } from 'express';
 import { OAuthUserProfile } from '../interfaces/oauth-profile.interface';
@@ -19,7 +23,7 @@ interface FailingStrategy {
 export class GithubStrategy extends PassportStrategy(Strategy, 'github') {
   private readonly configured: boolean;
 
-  constructor(config: ConfigService) {
+  constructor(config: ConfigService, @Inject(KEYED_HMAC) hmac: KeyedHmacPort) {
     const clientID = config.getOrThrow<string>('GITHUB_CLIENT_ID');
     const clientSecret = config.getOrThrow<string>('GITHUB_CLIENT_SECRET');
 
@@ -31,7 +35,7 @@ export class GithubStrategy extends PassportStrategy(Strategy, 'github') {
       callbackURL: config.getOrThrow<string>('GITHUB_CALLBACK_URL'),
       scope: ['user:email'],
       store: new SignedOAuthStateStore(
-        config.getOrThrow<string>('JWT_SECRET'),
+        hmac,
         Date.now,
         nativeOAuthRedirectList(config.get<string>('NATIVE_OAUTH_REDIRECTS')),
       ) as unknown as StateStore,

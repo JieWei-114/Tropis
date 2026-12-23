@@ -32,7 +32,7 @@ COMPOSE_ONESHOTS := mongo-rs-reconfig|vault-init
 COMPOSE_WAIT_TIMEOUT ?= 300
 
 .DEFAULT_GOAL := help
-.PHONY: help install dev up up-core up-all up-graph up-kafka up-stream up-signing up-obs up-tools down logs test test-int test-e2e load-test lint build seed promote-admin tenant-create migrate migrate-mongo proto backup restore rust-build rust-test android desktop pulsar-tail pulsar-send ws-listen outbox-status outbox-dead outbox-redrive outbox-skip jobs-dlq jobs-dlq-replay messaging-dlq messaging-dlq-redrive sdk-repl wf-demo k8s k8s-ui
+.PHONY: help install dev up up-core up-all up-graph up-kafka up-stream up-keys up-obs up-tools down logs test test-int test-e2e load-test lint build seed promote-admin tenant-create api-key-create migrate migrate-mongo proto backup restore rust-build rust-test android desktop pulsar-tail pulsar-send auth-keys ws-listen outbox-status outbox-dead outbox-redrive outbox-skip jobs-dlq jobs-dlq-replay messaging-dlq messaging-dlq-redrive sdk-repl wf-demo k8s k8s-ui
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -52,7 +52,7 @@ up-core: ## Start only the core tier (mongodb, redis, pulsar, opa, mailpit); the
 up: ## Start core + every capability the backend needs today (relational, search, olap, objects, workflow, secrets, kv-scale)
 	$(COMPOSE) $(BACKEND_PROFILES) up -d
 
-up-all: ## Start every profile: all capabilities + stream + signing + observability + tools (needs ~8GB+ Docker memory)
+up-all: ## Start every profile: all capabilities + stream + keys + observability + tools (needs ~8GB+ Docker memory)
 	$(COMPOSE) $(ALL_PROFILES) up -d
 
 up-graph: ## Start core + Neo4j (graph profile; Browser at http://localhost:7474, Bolt on 7687)
@@ -64,8 +64,8 @@ up-kafka: ## Start core + single-node Kafka in KRaft mode (kafka profile, localh
 up-stream: ## Start core + Flink jobmanager/taskmanager (stream profile; jobs live in services/flink)
 	$(COMPOSE) --profile stream up -d
 
-up-signing: ## Build and start core + the Rust signing service (signing profile, :50052)
-	$(COMPOSE) --profile signing up -d --build
+up-keys: ## Build and start core + the Rust keys service (keys profile, :50052)
+	$(COMPOSE) --profile keys up -d --build
 
 up-obs: ## Start core + observability profile (otel-collector, jaeger, prometheus, alertmanager, grafana)
 	$(COMPOSE) --profile observability up -d
@@ -151,6 +151,13 @@ pulsar-send: ## Publish a message: make pulsar-send TOPIC=<name> MSG='{"hello":"
 	@test -n "$(TOPIC)" && test -n "$(MSG)" || { echo "Usage: make pulsar-send TOPIC=<topic> MSG='<json>'"; exit 1; }
 	@docker inspect -f '{{.State.Running}}' tropis_pulsar 2>/dev/null | grep -q true || { echo "Pulsar container (tropis_pulsar) is not running — start core infra first: make up"; exit 1; }
 	docker exec tropis_pulsar bin/pulsar-client produce -m '$(MSG)' "$(TOPIC)"
+
+api-key-create: ## Issue a partner API key: make api-key-create NAME=<partner> [SCOPES=tracking:write] [DAYS=<n>] (prints its secret once; needs `make dev` and `make seed`)
+	@test -n "$(NAME)" || { echo "Usage: make api-key-create NAME=<partner> [SCOPES=tracking:write] [DAYS=<n>]"; exit 1; }
+	@pnpm --silent --filter @tropis/backend api-key-create "$(NAME)" "$(or $(SCOPES),tracking:write)" "$(or $(DAYS),0)"
+
+auth-keys: ## Print a new set of private keys (JWT_PRIVATE_KEY, JWT_PUBLIC_KEYS, AUTH_HMAC_KEY, API_KEY_SEAL_KEY)
+	@pnpm --silent --filter @tropis/devtools auth-keys
 
 ws-listen: ## Print every Socket.io /ws event live (TOKEN=<jwt> optional; defaults to logging in as the seeded admin admin@example.com)
 	TOKEN=$(TOKEN) pnpm --filter @tropis/devtools ws-listen

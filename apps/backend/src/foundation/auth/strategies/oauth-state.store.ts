@@ -1,10 +1,11 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
+import { randomBytes, timingSafeEqual } from 'crypto';
 import type { Request, Response } from 'express';
+import type { KeyedHmacPort } from '../../../infrastructure/crypto/keyed-hmac.port';
 import { AppError } from '../../../kernel/errors';
 import { readCookie } from '../cookies/refresh-cookie';
 import {
   OAUTH_STATE_COOKIE,
-  OAUTH_STATE_TTL_SECONDS,
+  SIGN_IN_STATE_TTL_SECONDS,
 } from '../constants/auth.constants';
 
 const COOKIE_PATH = '/api/auth';
@@ -70,7 +71,7 @@ function sameText(a: string, b: string): boolean {
  */
 export class SignedOAuthStateStore {
   constructor(
-    private readonly secret: string,
+    private readonly hmac: KeyedHmacPort,
     private readonly now: () => number = Date.now,
     private readonly nativeRedirects: readonly string[] = [],
   ) {}
@@ -107,41 +108,50 @@ export class SignedOAuthStateStore {
       return;
     }
     const nonce = randomBytes(16).toString('base64url');
-    const exp = Math.floor(this.now() / 1000) + OAUTH_STATE_TTL_SECONDS;
+    const exp = Math.floor(this.now() / 1000) + SIGN_IN_STATE_TTL_SECONDS;
     const payload =
       typeof redirect === 'string'
         ? `${nonce}.${exp}.${challenge}.${Buffer.from(redirect).toString('base64url')}`
         : `${nonce}.${exp}.${challenge}`;
-    setCookie(req, nonce, OAUTH_STATE_TTL_SECONDS);
-    callback(null, `${payload}.${this.sign(payload)}`);
+    setCookie(req, nonce, SIGN_IN_STATE_TTL_SECONDS);
+    this.hmac.tag('oauth-state', payload).then(
+      (tag) => callback(null, `${payload}.${tag}`),
+      (err: Error) => callback(err),
+    );
   }
 
   verify(req: Request, state: unknown, callback: VerifyCallback): void {
     const cookie = readCookie(req, OAUTH_STATE_COOKIE);
     setCookie(req, '', 0);
-    const verified = this.verifiedState(state, cookie);
-    if (verified) {
-      (req as ChallengeRequest)[CHALLENGE] = verified.challenge;
-      if (verified.redirect) {
-        (req as ChallengeRequest)[REDIRECT] = verified.redirect;
-      }
-      callback(null, true);
-      return;
-    }
-    callback(new AppError('OAUTH_STATE_INVALID'));
+    this.verifiedState(state, cookie).then(
+      (verified) => {
+        if (!verified) {
+          callback(new AppError('OAUTH_STATE_INVALID'));
+          return;
+        }
+        (req as ChallengeRequest)[CHALLENGE] = verified.challenge;
+        if (verified.redirect) {
+          (req as ChallengeRequest)[REDIRECT] = verified.redirect;
+        }
+        callback(null, true);
+      },
+      (err: Error) => callback(err),
+    );
   }
 
-  private verifiedState(
+  private async verifiedState(
     state: unknown,
     cookie: string | undefined,
-  ): { challenge: string; redirect?: string } | undefined {
+  ): Promise<{ challenge: string; redirect?: string } | undefined> {
     if (typeof state !== 'string' || !cookie) return undefined;
     const parts = state.split('.');
     if (parts.length !== 4 && parts.length !== 5) return undefined;
     if (parts.some((p) => !p)) return undefined;
     const sig = parts.pop()!;
     const [nonce, exp, challenge, encodedRedirect] = parts;
-    if (!sameText(sig, this.sign(parts.join('.')))) return undefined;
+    if (!(await this.hmac.verify('oauth-state', parts.join('.'), sig))) {
+      return undefined;
+    }
     if (!(Number(exp) * 1000 > this.now())) return undefined;
     if (!CHALLENGE_PATTERN.test(challenge)) return undefined;
     if (!sameText(nonce, cookie)) return undefined;
@@ -149,11 +159,5 @@ export class SignedOAuthStateStore {
     const redirect = Buffer.from(encodedRedirect, 'base64url').toString('utf8');
     if (!this.nativeRedirects.includes(redirect)) return undefined;
     return { challenge, redirect };
-  }
-
-  private sign(payload: string): string {
-    return createHmac('sha256', this.secret)
-      .update(`oauth-state\n${payload}`)
-      .digest('base64url');
   }
 }

@@ -28,7 +28,7 @@ vi.mock('../../lib/api', () => ({
 vi.mock('../../lib/caches', () => ({ clearRuntimeCaches: vi.fn() }));
 vi.mock('../../lib/tracking', () => ({ tracker }));
 vi.mock('../../lib/session', () => ({
-  sessionClaims: () => ({ userId: subOf(state.token), roles: [] }),
+  sessionUserId: () => subOf(state.token),
 }));
 
 import { NetworkError } from '@tropis/sdk';

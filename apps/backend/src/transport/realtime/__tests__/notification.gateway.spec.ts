@@ -246,6 +246,7 @@ describe('NotificationGateway', () => {
     t.members.findMember.mockResolvedValue({
       status: UserStatus.ACTIVE,
       roles: [UserRole.MEMBER],
+      tokenVersion: 0,
     });
     await gateway.revalidateConnections();
 

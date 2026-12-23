@@ -25,19 +25,19 @@ describe('loadVaultSecretsIntoEnv', () => {
       SECRETS_ADAPTER: 'vault',
       VAULT_ADDR: 'http://vault:8200',
       VAULT_TOKEN: 'root',
-      API_KEYS: '{"from":"env"}',
+      API_KEY_SEAL_KEY: '{"from":"env"}',
       EMPTY: '',
     };
     const vault = fakeVault({
-      JWT_SECRET: 'from-vault',
-      API_KEYS: '{"from":"vault"}',
+      JWT_PRIVATE_KEY: 'from-vault',
+      API_KEY_SEAL_KEY: '{"from":"vault"}',
       EMPTY: 'filled',
     });
 
     await expect(loadVaultSecretsIntoEnv(env, vault.factory)).resolves.toBe(2);
 
-    expect(env.JWT_SECRET).toBe('from-vault');
-    expect(env.API_KEYS).toBe('{"from":"env"}');
+    expect(env.JWT_PRIVATE_KEY).toBe('from-vault');
+    expect(env.API_KEY_SEAL_KEY).toBe('{"from":"env"}');
     expect(env.EMPTY).toBe('filled');
     expect(vault.reads).toEqual(['secret/data/tropis']);
   });
@@ -50,7 +50,7 @@ describe('loadVaultSecretsIntoEnv', () => {
       VAULT_SECRET_ID: 's',
       VAULT_SECRET_PATH: 'secret/data/other',
     };
-    const vault = fakeVault({ JWT_SECRET: 'x' });
+    const vault = fakeVault({ JWT_PRIVATE_KEY: 'x' });
 
     await loadVaultSecretsIntoEnv(env, vault.factory);
 
@@ -62,7 +62,7 @@ describe('loadVaultSecretsIntoEnv', () => {
   });
 
   it('does nothing by default, without VAULT_ADDR or with SECRETS_ADAPTER=env', async () => {
-    const vault = fakeVault({ JWT_SECRET: 'x' });
+    const vault = fakeVault({ JWT_PRIVATE_KEY: 'x' });
     await expect(
       loadVaultSecretsIntoEnv(
         { VAULT_ADDR: 'http://v', VAULT_TOKEN: 't' },
@@ -82,7 +82,7 @@ describe('loadVaultSecretsIntoEnv', () => {
   });
 
   it('refuses to boot in production when the vault adapter has no VAULT_ADDR', async () => {
-    const vault = fakeVault({ JWT_SECRET: 'x' });
+    const vault = fakeVault({ JWT_PRIVATE_KEY: 'x' });
     await expect(
       loadVaultSecretsIntoEnv(
         { NODE_ENV: 'production', SECRETS_ADAPTER: 'vault' },
@@ -108,14 +108,14 @@ describe('loadVaultSecretsIntoEnv', () => {
       write: () => Promise.reject(new Error('ECONNREFUSED')),
     });
     await expect(loadVaultSecretsIntoEnv(env, factory)).resolves.toBe(0);
-    expect(env.JWT_SECRET).toBeUndefined();
+    expect(env.JWT_PRIVATE_KEY).toBeUndefined();
   });
 
   // Reproduces the gap: production had two paths for every static secret,
   // ESO and this KV merge, and the merge needed an AppRole secret-id nothing
   // in the cluster provides.
   it('never reads Vault KV in production: static secrets come from ESO', async () => {
-    const vault = fakeVault({ JWT_SECRET: 'from-vault' });
+    const vault = fakeVault({ JWT_PRIVATE_KEY: 'from-vault' });
     const env: NodeJS.ProcessEnv = {
       NODE_ENV: 'production',
       SECRETS_ADAPTER: 'vault',
@@ -124,6 +124,6 @@ describe('loadVaultSecretsIntoEnv', () => {
     };
     await expect(loadVaultSecretsIntoEnv(env, vault.factory)).resolves.toBe(0);
     expect(vault.calls).toEqual([]);
-    expect(env.JWT_SECRET).toBeUndefined();
+    expect(env.JWT_PRIVATE_KEY).toBeUndefined();
   });
 });

@@ -5,6 +5,7 @@ import {
   DOCUMENTS,
   type DocumentsPort,
 } from '../../../infrastructure/documents/documents.port';
+import { CredentialsService } from '../../identity/services/credentials.service';
 import { UserRepository } from '../repositories/user.repository';
 import {
   USER_ERROR_CODES,
@@ -37,6 +38,7 @@ export class DeleteUserHandler implements ICommandHandler<
     @Inject(CACHE) private readonly cache: CachePort,
     @Inject(DOCUMENTS) private readonly documents: DocumentsPort,
     private readonly tenantCtx: TenantContext,
+    private readonly credentials: CredentialsService,
   ) {}
 
   async execute(cmd: DeleteUserCommand): Promise<string> {
@@ -56,6 +58,7 @@ export class DeleteUserHandler implements ICommandHandler<
       }
       user = await this.userRepo.delete(tenant, cmd.id, tx);
       if (!user) throw new AppError(USER_ERROR_CODES.NOT_FOUND);
+      await this.credentials.markDeleted(tenant, cmd.id, tx);
 
       await this.outboxService.write(
         {

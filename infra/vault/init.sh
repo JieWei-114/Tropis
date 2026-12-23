@@ -23,7 +23,8 @@ vault secrets enable -path=secret kv-v2 2>/dev/null || true
 vault kv put secret/tropis \
   PORT="3100" RPC_PUBLIC_PORT="50051" NODE_ENV="development" \
   CORS_ORIGIN="http://localhost:5173" LOG_LEVEL="info" \
-  JWT_SECRET="dev-jwt-secret-change-in-production" JWT_EXPIRES_IN="15m" \
+  JWT_PRIVATE_KEY="YUyULvhdpgh0OL6iZsLemUTk_aY9TTkRN8fvCJPaoJ0" JWT_PUBLIC_KEYS="3XiUZ-fWtvsgK0hsMwD7jHf8kNvu0ZhER-hsDcLTVfQ" \
+  AUTH_HMAC_KEY="dev-only-auth-hmac-key-change-me-32chars" AUTH_HMAC_KEY_PREVIOUS="" JWT_EXPIRES_IN="15m" \
   MONGODB_URI="mongodb://mongodb:27017/tropis" \
   REDIS_HOST="redis" REDIS_PORT="6379" REDIS_PASSWORD="" REDIS_STATE_PASSWORD="" REDIS_CACHE_PASSWORD="" \
   CLICKHOUSE_HOST="http://clickhouse:8123" CLICKHOUSE_USER="default" \
@@ -40,7 +41,7 @@ vault kv put secret/tropis \
   S3_ACCESS_KEY="minioadmin" S3_SECRET_KEY="minioadmin123" S3_BUCKET="app-uploads" \
   SMTP_HOST="mailpit" SMTP_PORT="1025" SMTP_FROM="noreply@tropis.local" \
   SMTP_USER="" SMTP_PASS="" \
-  API_KEYS="{}" SERVICE_CALLER_TOKENS="" LOG_HASH_KEY="dev-only-log-hash-key-change-me-32chars" SERVICE_TOKEN="dev-only-service-token-change-me-32chars" OPA_TOKEN="tropis-dev-opa-token" \
+  API_KEY_SEAL_KEY="NkfwXy2uB1mQ0Zr8sV5tKc3LhJpDeGiAoTnWqYx4R7E" API_KEY_SEAL_KEY_PREVIOUS="" SERVICE_CALLER_TOKENS="" LOG_HASH_KEY="dev-only-log-hash-key-change-me-32chars" SERVICE_TOKEN="dev-only-service-token-change-me-32chars" KEYS_SERVICE_TOKEN="dev-only-keys-service-token-change-me" OPA_TOKEN="tropis-dev-opa-token" \
   GOOGLE_CLIENT_ID="" GOOGLE_CLIENT_SECRET="" \
   GITHUB_CLIENT_ID="" GITHUB_CLIENT_SECRET=""
 
@@ -54,7 +55,8 @@ vault kv put secret/tropis/db \
   ELASTICSEARCH_NODE="http://elasticsearch:9200"
 
 vault kv put secret/tropis/auth \
-  JWT_SECRET="dev-jwt-secret-change-in-production" JWT_EXPIRES_IN="15m"
+  JWT_PRIVATE_KEY="YUyULvhdpgh0OL6iZsLemUTk_aY9TTkRN8fvCJPaoJ0" JWT_PUBLIC_KEYS="3XiUZ-fWtvsgK0hsMwD7jHf8kNvu0ZhER-hsDcLTVfQ" \
+  AUTH_HMAC_KEY="dev-only-auth-hmac-key-change-me-32chars" AUTH_HMAC_KEY_PREVIOUS="" JWT_EXPIRES_IN="15m"
 
 vault kv put secret/tropis/messaging \
   PULSAR_SERVICE_URL="pulsar://pulsar:6650" REDIS_HOST="redis" REDIS_PORT="6379"

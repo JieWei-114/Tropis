@@ -89,7 +89,7 @@ describe('RpcServer (live listeners)', () => {
     signUp: jest.fn(),
     update: jest.fn(),
     findById: jest.fn(),
-    findByEmailWithPassword: jest.fn(),
+    findAccountByEmail: jest.fn(),
   };
   const auditLog = { record: jest.fn() };
   const opa = { allow: jest.fn() };
@@ -444,11 +444,11 @@ describe('RpcServer (live listeners)', () => {
         ),
         Code.Unimplemented,
       );
-      expect(userService.findByEmailWithPassword).not.toHaveBeenCalled();
+      expect(userService.findAccountByEmail).not.toHaveBeenCalled();
     });
 
     it('serves the internal tier on the internal listener with a service identity', async () => {
-      userService.findByEmailWithPassword.mockResolvedValue({
+      userService.findAccountByEmail.mockResolvedValue({
         ...mockUser,
         passwordHash: 'hash',
       });
@@ -464,7 +464,7 @@ describe('RpcServer (live listeners)', () => {
         },
       );
       expect(res.loginCount).toBe(2);
-      expect(userService.findByEmailWithPassword).toHaveBeenCalledWith(
+      expect(userService.findAccountByEmail).toHaveBeenCalledWith(
         'acme',
         'alice@example.com',
       );
@@ -501,7 +501,7 @@ describe('RpcServer (live listeners)', () => {
         Code.InvalidArgument,
       );
       expect(err.findDetails(BadRequestSchema)).not.toEqual([]);
-      expect(userService.findByEmailWithPassword).not.toHaveBeenCalled();
+      expect(userService.findAccountByEmail).not.toHaveBeenCalled();
     });
 
     it('keeps public services off the internal listener', async () => {
@@ -832,41 +832,81 @@ describe('RpcServer (live listeners)', () => {
     });
   });
 
-  describe('internal callers held to their tenants', () => {
+  describe('internal callers held to their tenants and methods', () => {
     const BILLING = 'b'.repeat(32);
     const REPORTS = 'r'.repeat(32);
+    const MAILER = 'm'.repeat(32);
+    const LOOKUP = 'tropis.user.internal.v1.UserInternalService/GetUserByEmail';
     beforeEach(() =>
       start(false, {
         SERVICE_CALLER_TOKENS: JSON.stringify({
-          billing: { token: BILLING, tenants: ['acme'] },
-          reports: { token: REPORTS, tenants: '*' },
+          billing: { token: BILLING, tenants: ['acme'], methods: [LOOKUP] },
+          reports: { token: REPORTS, tenants: '*', methods: [LOOKUP] },
+          mailer: { token: MAILER, tenants: ['acme'], methods: ['a.B/C'] },
         }),
       }),
     );
-    const lookUp = (token: string, tenant: string) =>
+    const lookUp = (token: string, tenant: string, user?: string) =>
       createClient(
         UserInternalService,
         grpc(ports.internalPort),
       ).getUserByEmail(
         { email: 'alice@example.com' },
-        { headers: { 'x-service-token': token, 'x-tenant-id': tenant } },
+        {
+          headers: {
+            'x-service-token': token,
+            'x-tenant-id': tenant,
+            ...(user && { authorization: `Bearer ${user}` }),
+          },
+        },
       );
 
     // Reproduces the gap: the caller picked the tenant with X-Tenant-ID, so
     // one leaked service token read the users of every tenant.
     it("refuses a tenant outside the caller's list before the handler runs", async () => {
       await expectCode(lookUp(BILLING, 'globex'), Code.PermissionDenied);
-      expect(userService.findByEmailWithPassword).not.toHaveBeenCalled();
+      expect(userService.findAccountByEmail).not.toHaveBeenCalled();
+    });
+
+    it("refuses a method outside the caller's list", async () => {
+      await expectCode(lookUp(MAILER, 'acme'), Code.PermissionDenied);
+      expect(userService.findAccountByEmail).not.toHaveBeenCalled();
+    });
+
+    it('audits the calling service and the user it forwards a token of', async () => {
+      userService.findAccountByEmail.mockResolvedValue(mockUser);
+      await lookUp(BILLING, 'acme');
+      await lookUp(BILLING, 'acme', token({ tenantId: 'acme', sub: 'u-7' }));
+      const entries = auditLog.record.mock.calls.map(
+        ([e]: [{ caller: string; actorUserId: string }]) => [
+          e.caller,
+          e.actorUserId,
+        ],
+      );
+      expect(entries).toEqual([
+        ['billing', ''],
+        ['billing', 'u-7'],
+      ]);
+    });
+
+    // Reproduces the gap: a forwarded token that did not verify was ignored,
+    // and the call ran as the service alone.
+    it('refuses a forwarded user token that does not verify', async () => {
+      await expectCode(
+        lookUp(BILLING, 'acme', 'not-a-token'),
+        Code.Unauthenticated,
+      );
+      expect(userService.findAccountByEmail).not.toHaveBeenCalled();
     });
 
     it('serves the caller\'s own tenant, and any tenant to a "*" caller', async () => {
-      userService.findByEmailWithPassword.mockResolvedValue({
+      userService.findAccountByEmail.mockResolvedValue({
         ...mockUser,
         passwordHash: 'hash',
       });
       await lookUp(BILLING, 'acme');
       await lookUp(REPORTS, 'globex');
-      expect(userService.findByEmailWithPassword.mock.calls).toEqual([
+      expect(userService.findAccountByEmail.mock.calls).toEqual([
         ['acme', 'alice@example.com'],
         ['globex', 'alice@example.com'],
       ]);
@@ -878,7 +918,7 @@ describe('RpcServer (live listeners)', () => {
 
     it('refuses to open with only the shared SERVICE_TOKEN, which no tenant list holds', async () => {
       await expect(start(false, { NODE_ENV: 'production' })).rejects.toThrow(
-        /SERVICE_CALLER_TOKENS with each caller's tenants/,
+        /SERVICE_CALLER_TOKENS with each caller's tenants and methods/,
       );
     });
 

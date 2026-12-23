@@ -12,11 +12,17 @@ import {
   DEDUP,
   type DedupPort,
 } from '../../../infrastructure/dedup/dedup.port';
+import { Reflector } from '@nestjs/core';
 import {
-  SIGNING,
-  type SigningPort,
-} from '../../../infrastructure/signing/signing.port';
-import { ApiKeyService } from './api-key.service';
+  API_KEY_DIRECTORY,
+  apiKeyStatus,
+  type ApiKeyDirectory,
+  type ApiKeyScope,
+} from '../../../kernel/auth/api-key-directory.port';
+import {
+  REQUEST_SIGNATURES,
+  type RequestSignaturesPort,
+} from '../../../infrastructure/crypto/request-signatures.port';
 import {
   TENANT_DIRECTORY,
   assertTenantActive,
@@ -31,15 +37,16 @@ import {
 import {
   NONCE_TTL_SECONDS,
   SIGNATURE_MAX_SKEW_SECONDS,
+  REQUIRED_SCOPE_KEY,
   SIGNATURE_NONCE_KEY,
 } from './signature.constants';
 
-// The canonical-string builder lives with the signing capability; re-exported
-// here because the SDK and native-service test vectors cite this file.
+// The canonical-string builder lives with the crypto capability; re-exported
+// here because the SDK and keys-service test vectors cite this file.
 export {
   buildCanonicalString,
   computeSignature,
-} from '../../../infrastructure/signing/signing.canonical';
+} from '../../../infrastructure/crypto/signature.canonical';
 
 /**
  * Validates HMAC-signed server-to-server requests (docs/api-conventions.md).
@@ -50,12 +57,14 @@ export {
  *   2. timestamp within ±300 s                → SIGNATURE_EXPIRED
  *   3. key id known                           → API_KEY_UNKNOWN
  *   4. constant-time signature compare        → SIGNATURE_INVALID
- *      (signing port: in-process or native service)
- *   5. a tenant hint, if sent, names the key's
+ *      (where the seal key is: this process or the keys service)
+ *   5. key neither revoked nor expired        → API_KEY_INACTIVE
+ *   6. key holds the route's scope (403)      → FORBIDDEN
+ *   7. a tenant hint, if sent, names the key's
  *      tenant (403)                           → TENANT_MISMATCH
- *   6. the key's tenant is registered and
+ *   8. the key's tenant is registered and
  *      active (404 / 403)                     → TENANT_NOT_FOUND / TENANT_INACTIVE
- *   7. nonce never seen (dedup claim, 300 s)  → NONCE_REUSED
+ *   9. nonce never seen (dedup claim, 300 s)  → NONCE_REUSED
  *
  * The request then runs in the tenant the API key is bound to; an unsigned
  * header can never choose it.
@@ -67,11 +76,13 @@ export {
 @Injectable()
 export class SignatureGuard implements CanActivate {
   constructor(
-    private readonly apiKeys: ApiKeyService,
-    @Inject(SIGNING) private readonly signing: SigningPort,
+    @Inject(API_KEY_DIRECTORY) private readonly keys: ApiKeyDirectory,
+    @Inject(REQUEST_SIGNATURES)
+    private readonly signatures: RequestSignaturesPort,
     @Inject(DEDUP) private readonly dedup: DedupPort,
     @Inject(TENANT_DIRECTORY)
     private readonly tenants: Pick<TenantDirectory, 'find'>,
+    private readonly reflector: Reflector,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -105,16 +116,14 @@ export class SignatureGuard implements CanActivate {
       );
     }
 
-    // 3. Key lookup
-    const key = this.apiKeys.getKey(keyId);
+    // 3 and 4. Key lookup and signature, over the raw bytes. Verified
+    //    BEFORE the nonce is consumed, so a bad-signature request can't burn
+    //    a legitimate nonce (which would fail the real caller's retry).
+    const key = await this.keys.find(keyId);
     if (!key) {
       throw this.unauthorized(ERROR_CODES.API_KEY_UNKNOWN, 'Unknown API key');
     }
-
-    // 4. Signature — recompute over the raw bytes and compare constant-time.
-    //    Verified BEFORE the nonce is consumed, so a bad-signature request can't
-    //    burn a legitimate nonce (which would fail the real caller's retry).
-    const valid = await this.signing.verify(
+    await this.signatures.verify(
       {
         method: request.method,
         path: request.originalUrl ?? request.url,
@@ -124,27 +133,44 @@ export class SignatureGuard implements CanActivate {
         keyId,
       },
       signature,
-      key.secret,
+      key,
     );
-    if (!valid) {
+    const { tenantId } = key;
+
+    // 5. Only the holder of the secret learns that the key was stopped; it
+    //    says what to fix, where "unknown" would send them looking for a typo.
+    const status = apiKeyStatus(key);
+    if (status !== 'active') {
       throw this.unauthorized(
-        ERROR_CODES.SIGNATURE_INVALID,
-        'Signature verification failed',
+        ERROR_CODES.API_KEY_INACTIVE,
+        `The API key is ${status}`,
       );
     }
 
-    // 5. Tenant — the key's, never the unsigned hint's.
+    // 6. Scope. A signed route without one is a mistake in the code, and
+    //    answers nobody.
+    const scope = this.reflector.getAllAndOverride<ApiKeyScope | undefined>(
+      REQUIRED_SCOPE_KEY,
+      [context.getHandler(), context.getClass()],
+    );
+    if (!scope || !key.scopes.includes(scope)) {
+      throw new AppError('FORBIDDEN', {
+        detail: `The API key lacks the scope ${scope}`,
+      });
+    }
+
+    // 7. Tenant — the key's, never the unsigned hint's.
     const hint = this.tenantHint(request);
-    if (hint !== undefined && hint !== key.tenantId) {
+    if (hint !== undefined && hint !== tenantId) {
       throw new AppError('TENANT_MISMATCH', {
         detail: 'The API key is bound to a different tenant',
       });
     }
 
-    // 6. Tenant status — a suspended tenant's keys stop working.
-    assertTenantActive(await this.findTenant(key.tenantId));
+    // 8. Tenant status — a suspended tenant's keys stop working.
+    assertTenantActive(await this.findTenant(tenantId));
 
-    // 7. Nonce dedup — atomic claim, only after the signature is proven
+    // 9. Nonce dedup — atomic claim, only after the signature is proven
     //    valid. A second VALID request with the same nonce inside the window
     //    fails (replay protection); invalid requests never reach here.
     const fresh = await this.dedup.claim(
@@ -155,7 +181,8 @@ export class SignatureGuard implements CanActivate {
       throw this.unauthorized(ERROR_CODES.NONCE_REUSED, 'Nonce already used');
     }
 
-    request.tenantId = key.tenantId;
+    void this.keys.recordUse(key);
+    request.tenantId = tenantId;
     request.tenantError = undefined;
     return true;
   }

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'crypto';
 import { ExecutionContext } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { AppError } from '../../../../kernel/errors/app-error';
 import { ERROR_CODES } from '@tropis/contracts-errors';
 import {
@@ -9,10 +10,11 @@ import {
   buildCanonicalString,
   computeSignature,
 } from '../signature.guard';
-import { ApiKeyService } from '../api-key.service';
-import { ConfigService } from '@nestjs/config';
 import { InMemoryDedupAdapter } from '../../../../infrastructure/dedup/__tests__/in-memory-dedup.adapter';
-import { InprocessSigningAdapter } from '../../../../infrastructure/signing/adapters/inprocess/inprocess-signing.adapter';
+import { LocalRequestSignatures } from '../../../../infrastructure/crypto/adapters/local/local-request-signatures.adapter';
+import type { ApiKeyRecord } from '../../../../kernel/auth/api-key-directory.port';
+import { toTenantId } from '../../../../kernel/keyspace';
+import { RequireSignature } from '../../decorators/require-signature.decorator';
 import { SIGNATURE_NONCE_KEY } from '../signature.constants';
 
 /**
@@ -37,7 +39,14 @@ const SHARED = JSON.parse(
 };
 const VECTOR = { ...SHARED, timestamp: String(SHARED.timestamp) };
 
-const KEY_TENANT = 'acme';
+const KEY_TENANT = toTenantId('acme');
+const SEAL_KEY = Buffer.alloc(32, 2).toString('base64url');
+
+class Routes {
+  @RequireSignature('tracking:write')
+  signed() {}
+  unscoped() {}
+}
 
 type MockRequest = Record<string, unknown> & {
   tenantId?: string;
@@ -52,6 +61,7 @@ function mockContext(
     url?: string;
   },
   request: MockRequest = {},
+  route: keyof Routes = 'signed',
 ): ExecutionContext {
   Object.assign(request, {
     method: overrides.method ?? VECTOR.method,
@@ -63,10 +73,13 @@ function mockContext(
   });
   return {
     switchToHttp: () => ({ getRequest: () => request }),
-    getHandler: () => undefined,
-    getClass: () => undefined,
+    getHandler: () => Routes.prototype[route],
+    getClass: () => Routes,
   } as unknown as ExecutionContext;
 }
+
+/** What the registry issued to the partner of this test. */
+let partnerSecret: string;
 
 function signedHeaders(
   overrides: Partial<Record<string, string>> = {},
@@ -86,7 +99,7 @@ function signedHeaders(
     'x-timestamp': timestamp,
     'x-nonce': nonce,
     'x-signature':
-      overrides['x-signature'] ?? computeSignature(VECTOR.secret, canonical),
+      overrides['x-signature'] ?? computeSignature(partnerSecret, canonical),
   };
 }
 
@@ -94,8 +107,25 @@ describe('SignatureGuard', () => {
   let guard: SignatureGuard;
   let dedup: InMemoryDedupAdapter;
   let tenants: { find: jest.Mock };
+  let key: ApiKeyRecord;
+  let directory: { find: jest.Mock; recordUse: jest.Mock };
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    const signatures = new LocalRequestSignatures(SEAL_KEY);
+    const issued = await signatures.issueSecret(KEY_TENANT, VECTOR.keyId);
+    partnerSecret = issued.secret;
+    key = {
+      id: VECTOR.keyId,
+      tenantId: KEY_TENANT,
+      scopes: ['tracking:write'],
+      sealedSecret: issued.sealedSecret,
+    };
+    directory = {
+      find: jest.fn((id: string) =>
+        Promise.resolve(id === key.id ? key : null),
+      ),
+      recordUse: jest.fn().mockResolvedValue(undefined),
+    };
     dedup = new InMemoryDedupAdapter();
     tenants = {
       find: jest.fn().mockResolvedValue({
@@ -105,20 +135,12 @@ describe('SignatureGuard', () => {
         selfSignup: false,
       }),
     };
-    const config = {
-      getOrThrow: jest.fn((key: string) =>
-        key === 'API_KEYS'
-          ? JSON.stringify({
-              [VECTOR.keyId]: { secret: VECTOR.secret, tenantId: KEY_TENANT },
-            })
-          : undefined,
-      ),
-    } as unknown as ConfigService;
     guard = new SignatureGuard(
-      new ApiKeyService(config),
-      new InprocessSigningAdapter(),
+      directory,
+      signatures,
       dedup,
       tenants,
+      new Reflector(),
     );
   });
 
@@ -228,21 +250,33 @@ describe('SignatureGuard', () => {
     expect(claim).not.toHaveBeenCalled();
   });
 
-  it('ignores an API_KEYS entry that is not bound to a tenant', async () => {
-    const config = {
-      getOrThrow: jest.fn((key: string) =>
-        key === 'API_KEYS'
-          ? JSON.stringify({ [VECTOR.keyId]: VECTOR.secret })
-          : undefined,
-      ),
-    } as unknown as ConfigService;
-    guard = new SignatureGuard(
-      new ApiKeyService(config),
-      new InprocessSigningAdapter(),
-      dedup,
-      tenants,
+  it.each([
+    ['revoked', { revokedAt: new Date() }],
+    ['expired', { expiresAt: new Date(Date.now() - 1000) }],
+  ])('tells the holder of a %s key so, and nobody else', async (_, stopped) => {
+    Object.assign(key, stopped);
+    await expectCode(signedHeaders(), ERROR_CODES.API_KEY_INACTIVE);
+    await expectCode(
+      signedHeaders({ 'x-signature': 'f'.repeat(64) }),
+      ERROR_CODES.SIGNATURE_INVALID,
     );
-    await expectCode(signedHeaders(), ERROR_CODES.API_KEY_UNKNOWN);
+    expect(directory.recordUse).not.toHaveBeenCalled();
+  });
+
+  it("refuses a key without the route's scope, and any key on a route that names none", async () => {
+    const headers = signedHeaders();
+    await expect(
+      guard.canActivate(mockContext({ headers }, {}, 'unscoped')),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    key.scopes = [];
+    await expect(
+      guard.canActivate(mockContext({ headers })),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+
+  it('records the use of a key once its request is accepted', async () => {
+    await guard.canActivate(mockContext({ headers: signedHeaders() }));
+    expect(directory.recordUse).toHaveBeenCalledWith(key);
   });
 
   // Reproduces the gap: the key of a suspended tenant kept working.

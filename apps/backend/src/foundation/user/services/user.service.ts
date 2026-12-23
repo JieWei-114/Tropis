@@ -3,7 +3,6 @@ import {
   CREDENTIAL_ATTEMPTS,
   type CredentialAttempts,
 } from '../../../kernel/auth/credential-attempts.port';
-import * as bcrypt from 'bcrypt';
 import {
   decodeOffsetPageToken,
   encodeOffsetPageToken,
@@ -11,30 +10,27 @@ import {
 } from '@tropis/shared';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { AppError } from '../../../kernel/errors';
-import { createLogger } from '../../../kernel/observability/logger';
 import { isValidObjectId } from '../../../kernel/utils/object-id';
 import type { TenantId } from '../../../kernel/keyspace';
-import { KV, type KvPort } from '../../../infrastructure/kv/kv.port';
 import { UserRole, UserStatus } from '../constants/user.enums';
+import type {
+  MemberAccess,
+  MemberDirectory,
+  ProviderSignup,
+} from '../../../kernel/auth/member-directory.port';
+import { CredentialsService } from '../../identity/services/credentials.service';
 import { UserRepository } from '../repositories/user.repository';
 import { UserTransformer } from '../transformers/user.transformer';
 import { CreateUserDto } from '../dto/create-user.dto';
 import { UpdateUserDto } from '../dto/update-user.dto';
 import { ReplaceUserDto } from '../dto/replace-user.dto';
-import {
-  ACCOUNT_SUSPENDED_KEY,
-  SUSPENDED_TTL_SECONDS,
-  USER_ERROR_CODES,
-} from '../constants/user.constants';
+import { USER_ERROR_CODES } from '../constants/user.constants';
 import {
   IUserResponse,
-  IUserWithPassword,
+  IUserAccount,
   type UserRolesPage,
 } from '../interfaces/user.interface';
-import {
-  CreateUserCommand,
-  type ProviderIdentity,
-} from '../commands/create-user.command';
+import { CreateUserCommand } from '../commands/create-user.command';
 import { UpdateUserCommand } from '../commands/update-user.command';
 import { DeleteUserCommand } from '../commands/delete-user.command';
 import { UpdateRolesCommand } from '../commands/update-roles.command';
@@ -48,13 +44,6 @@ import {
 import type { KeysetPosition } from '@tropis/shared';
 import { TenantContext } from '../../../kernel/tenant/tenant.context';
 import { SignupPolicyService } from './signup-policy.service';
-
-/** What the token verifier needs of a member: its live status, roles and token version. */
-export interface MemberAccess {
-  status: UserStatus;
-  roles: UserRole[];
-  tokenVersion: number;
-}
 
 /** Where to reach a user, and whether they are active (UserService.findRecipient). */
 export interface UserRecipient {
@@ -70,12 +59,6 @@ export interface UpdateActor {
   currentPassword?: string;
   /** The caller's client address, for the login lockout. */
   ip?: string;
-}
-
-/** Profile of an account created on first sign-in with an OAuth provider. */
-export interface ProviderSignup extends ProviderIdentity {
-  name: string;
-  email: string;
 }
 
 /** Rejects a malformed user id as not found, before it reaches a query. */
@@ -101,16 +84,14 @@ function assertPage(page: number, limit: number): void {
 }
 
 @Injectable()
-export class UserService {
-  private readonly logger = createLogger('user');
-
+export class UserService implements MemberDirectory {
   constructor(
     private readonly commandBus: CommandBus,
     private readonly queryBus: QueryBus,
     private readonly userRepo: UserRepository,
-    @Inject(KV) private readonly kv: KvPort,
     private readonly tenantCtx: TenantContext,
     private readonly signupPolicy: SignupPolicyService,
+    private readonly credentials: CredentialsService,
     // Absent in the worker role, which loads UserModule without AuthModule
     // and never runs a self-change.
     @Optional()
@@ -138,7 +119,7 @@ export class UserService {
     tenantId: TenantId,
     profile: ProviderSignup,
     clientIp: string,
-  ): Promise<IUserWithPassword> {
+  ): Promise<IUserAccount> {
     return this.tenantCtx.run(tenantId, async () => {
       await this.signupPolicy.assertAllowed(tenantId, clientIp);
       const created: IUserResponse = await this.commandBus.execute(
@@ -153,7 +134,7 @@ export class UserService {
       );
       const user = await this.userRepo.findById(tenantId, created.id);
       if (!user) throw new AppError(USER_ERROR_CODES.NOT_FOUND);
-      return UserTransformer.toWithPassword(user);
+      return UserTransformer.toAccount(user);
     });
   }
 
@@ -210,25 +191,23 @@ export class UserService {
     return this.queryBus.execute(new GetUserQuery(id));
   }
 
-  /**
-   * Used only by the AuthService refresh flow, which knows the tenant from the
-   * refresh token (the refresh call itself carries no access token).
-   */
-  async findByIdForAuth(
+  /** For a session that names its account; bypasses the profile cache. */
+  async findAccountById(
     tenantId: TenantId,
     id: string,
-  ): Promise<IUserWithPassword | null> {
+  ): Promise<IUserAccount | null> {
+    if (!isValidObjectId(id)) return null;
     const user = await this.userRepo.findById(tenantId, id);
-    return user ? UserTransformer.toWithPassword(user) : null;
+    return user ? UserTransformer.toAccount(user) : null;
   }
 
-  /** Includes passwordHash; for AuthService only, never cached. */
-  async findByEmailWithPassword(
+  /** For sign-in and trusted lookups; bypasses the profile cache. */
+  async findAccountByEmail(
     tenantId: TenantId,
     email: string,
-  ): Promise<IUserWithPassword | null> {
-    const user = await this.userRepo.findByEmailWithPassword(tenantId, email);
-    return user ? UserTransformer.toWithPassword(user) : null;
+  ): Promise<IUserAccount | null> {
+    const user = await this.userRepo.findByEmail(tenantId, email);
+    return user ? UserTransformer.toAccount(user) : null;
   }
 
   /**
@@ -298,13 +277,9 @@ export class UserService {
   ): Promise<IUserResponse> {
     assertUserId(id);
     if (actor?.userId === id) await this.assertCurrentPassword(id, dto, actor);
-    const response: IUserResponse = await this.commandBus.execute(
+    return this.commandBus.execute(
       new UpdateUserCommand(id, dto as UpdateUserCommand['patch']),
     );
-
-    await this.syncSuspensionMarker(id, response.status);
-
-    return response;
   }
 
   /**
@@ -317,18 +292,16 @@ export class UserService {
     dto: UpdateUserDto | ReplaceUserDto,
     actor: UpdateActor,
   ): Promise<void> {
-    const user = await this.userRepo.findByIdWithPassword(
-      this.tenantCtx.tenant,
-      id,
-    );
+    const tenant = this.tenantCtx.tenant;
+    const user = await this.userRepo.findById(tenant, id);
     if (!user) throw new AppError(USER_ERROR_CODES.NOT_FOUND);
     const changesEmail =
       dto.email !== undefined && dto.email.toLowerCase() !== user.email;
     if (!dto.password && !changesEmail) return;
-    if (!user.passwordHash) return;
+    if (!(await this.credentials.hasPassword(tenant, id))) return;
     await this.verifyCurrentPassword(
+      id,
       user.email,
-      user.passwordHash,
       actor.currentPassword ?? '',
       actor.ip ?? 'unknown',
     );
@@ -336,44 +309,18 @@ export class UserService {
 
   /** The one place a self-change checks the current password. */
   private async verifyCurrentPassword(
+    id: string,
     email: string,
-    passwordHash: string,
     given: string,
     ip: string,
   ): Promise<void> {
     const tenant = this.tenantCtx.tenant;
     await this.attempts?.assertAllowed(tenant, email, ip);
-    const matches = !!given && (await bcrypt.compare(given, passwordHash));
+    const matches =
+      !!given && (await this.credentials.verifyPassword(tenant, id, given));
     if (!matches) {
       await this.attempts?.recordFailure(tenant, email, ip);
       throw new AppError('AUTH_CURRENT_PASSWORD_REQUIRED');
-    }
-  }
-
-  /**
-   * Keeps the account-suspended marker in step with the record, so a
-   * suspension takes effect on tokens that were issued before it. Non-fatal:
-   * a store failure must not fail the update, but it is logged because it
-   * means the suspension is not enforced until the token expires.
-   */
-  private async syncSuspensionMarker(
-    id: string,
-    status: UserStatus,
-  ): Promise<void> {
-    const key = ACCOUNT_SUSPENDED_KEY.forTenant(this.tenantCtx.tenant, id);
-    try {
-      if (status === UserStatus.ACTIVE) {
-        await this.kv.del(key);
-      } else {
-        await this.kv.set(key, status, { ttlSeconds: SUSPENDED_TTL_SECONDS });
-      }
-    } catch (err) {
-      this.logger.warn(
-        'suspension-marker-sync-failed',
-        'Suspension marker sync failed',
-        { 'user.id': id },
-        err,
-      );
     }
   }
 
@@ -417,19 +364,5 @@ export class UserService {
   async delete(id: string): Promise<void> {
     assertUserId(id);
     await this.commandBus.execute(new DeleteUserCommand(id));
-  }
-
-  /** A user by provider identity, with its password hash, for the OAuth sign-in. */
-  async findByProvider(
-    tenantId: TenantId,
-    provider: string,
-    providerId: string,
-  ): Promise<IUserWithPassword | null> {
-    const user = await this.userRepo.findByProvider(
-      tenantId,
-      provider,
-      providerId,
-    );
-    return user ? UserTransformer.toWithPassword(user) : null;
   }
 }

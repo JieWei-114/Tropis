@@ -24,6 +24,7 @@ export class AuditLogService {
       timestamp: entry.timestamp.getTime(),
       action: entry.action,
       actor_user_id: entry.actorUserId,
+      caller: entry.caller ?? '',
       resource: entry.resource,
       transport: entry.transport,
       outcome: entry.outcome,

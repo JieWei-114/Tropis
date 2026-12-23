@@ -34,6 +34,14 @@ test_only_admin_creates_users if {
   not authz.allow with input as {"roles": ["viewer"], "resource": "user", "action": "create"}
 }
 
+# A partner key acts for the whole tenant, so only its admins handle them.
+test_only_admin_handles_api_keys if {
+  every action in ["list", "create", "rotate", "revoke"] {
+    authz.allow with input as {"roles": ["admin"], "resource": "api_key", "action": action}
+    not authz.allow with input as {"roles": ["editor", "viewer", "member"], "resource": "api_key", "action": action}
+  }
+}
+
 # Every role may hold a realtime connection (the WebSocket handshake asks
 # for realtime/subscribe); a token with no known role may not.
 test_every_role_subscribes_to_realtime if {

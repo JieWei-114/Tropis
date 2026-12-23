@@ -13,3 +13,6 @@ export const SIGNATURE_NONCE_KEY = defineKey({
   name: 'nonce',
   version: 'v1',
 });
+
+/** Metadata of @RequireSignature: the scope the route needs. */
+export const REQUIRED_SCOPE_KEY = 'signature:scope';

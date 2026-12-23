@@ -1,6 +1,11 @@
 import type { DynamicModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { envValidationSchema } from '../../config/env.validation';
+import {
+  envKeysOf,
+  envSchemaFor,
+  LOCAL_ENVS,
+  needlessSecrets,
+} from '../../config/env.validation';
 import { createLogger } from '../../kernel/observability/logger';
 import { secretsLoaded } from '../../infrastructure/secrets/secrets-env';
 import { applyRenamedKeys } from '../../config/renamed-keys';
@@ -13,6 +18,8 @@ const logger = createLogger('config');
  * into process.env first: that way Vault can supply any key the schema
  * declares, and only a key missing from both falls back to its default
  * (development and test only for connection settings: env.validation.ts).
+ *
+ * Each role validates only the keys it uses (envSchemaFor).
  *
  * Unknown keys are allowed, because the environment also carries the
  * platform's own variables; one that is a near miss of a declared key (a
@@ -32,10 +39,12 @@ export async function validatedConfigModule(
       { 'config.renamed_keys': renamed.join(',') },
     );
   }
+  // Set by the role's entry point (roles/<role>/role.ts).
+  const role = process.env.SERVICE_ROLE;
   const module = await ConfigModule.forRoot({
     isGlobal: true,
     envFilePath: '.env',
-    validationSchema: envValidationSchema,
+    validationSchema: envSchemaFor(role),
     validationOptions: {
       allowUnknown: true,
       abortEarly: false,
@@ -48,15 +57,21 @@ export async function validatedConfigModule(
       { 'config.key': key, 'config.declared_key': declared },
     );
   }
+  // Not refused: during a rollout a pod may still get the Secret of the
+  // previous layout. Locally one .env serves every role.
+  const needless = needlessSecrets(role, process.env);
+  if (needless.length > 0 && !isLocal(process.env.NODE_ENV)) {
+    logger.warn(
+      'needless-secrets',
+      'This role was given credentials it does not use; leave them out of its Secret, so a compromised pod cannot read them',
+      { 'service.role': role, 'config.keys': needless.join(',') },
+    );
+  }
   return module;
 }
 
-/** Keys the schema declares. */
-function declaredKeys(): string[] {
-  const description = envValidationSchema.describe() as {
-    keys?: Record<string, unknown>;
-  };
-  return Object.keys(description.keys ?? {});
+function isLocal(env: string | undefined): boolean {
+  return (LOCAL_ENVS as readonly (string | undefined)[]).includes(env);
 }
 
 /**
@@ -66,7 +81,7 @@ function declaredKeys(): string[] {
  */
 export function nearMisses(
   keys: readonly string[],
-  declared: readonly string[] = declaredKeys(),
+  declared: readonly string[] = envKeysOf('all'),
 ): { key: string; declared: string }[] {
   const known = new Set(declared);
   const squash = (k: string) => k.replace(/_/g, '');

@@ -6,12 +6,13 @@ import { OAuthConfiguredGuard } from './guards/oauth-configured.guard';
 import { GoogleStrategy } from './strategies/google.strategy';
 import { GithubStrategy } from './strategies/github.strategy';
 import { AuthController } from './controllers/auth.controller';
+import { JwksController } from './controllers/jwks.controller';
 import { AuthRpcController } from './controllers/auth.rpc.controller';
 
 /** REST /api/auth/* (incl. the OAuth redirects) and the public AuthService RPC. */
 @Module({
   imports: [AuthModule, PassportModule, RpcModule.forRoot()],
-  controllers: [AuthController],
+  controllers: [AuthController, JwksController],
   providers: [
     GoogleStrategy,
     GithubStrategy,

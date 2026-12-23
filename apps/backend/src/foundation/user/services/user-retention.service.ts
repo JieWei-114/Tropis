@@ -7,6 +7,7 @@ import {
   type TenantDirectory,
 } from '../../../kernel/tenant/tenant-directory.port';
 import { ANONYMIZE_BATCH } from '../constants/user-retention.constants';
+import { CredentialsService } from '../../identity/services/credentials.service';
 import { UserRepository } from '../repositories/user.repository';
 
 const DAY_MS = 86_400_000;
@@ -23,6 +24,7 @@ export class UserRetentionService {
 
   constructor(
     private readonly users: UserRepository,
+    private readonly credentials: CredentialsService,
     @Inject(TENANT_DIRECTORY) private readonly tenants: TenantDirectory,
     private readonly config: ConfigService,
   ) {}
@@ -43,7 +45,9 @@ export class UserRetentionService {
       let count = 0;
       for (;;) {
         const changed = await runInTenant(tenantId, () =>
-          this.users.anonymizeDeleted(tenantId, before, ANONYMIZE_BATCH),
+          this.users.anonymizeDeleted(tenantId, before, ANONYMIZE_BATCH, (id) =>
+            this.credentials.purge(tenantId, id),
+          ),
         );
         count += changed;
         if (changed < ANONYMIZE_BATCH) break;

@@ -315,6 +315,13 @@
       "publicMessage": "The API key is not recognised.",
       "domain": "signing"
     },
+    "API_KEY_INACTIVE": {
+      "httpStatus": 401,
+      "rpcCode": "Unauthenticated",
+      "retryable": false,
+      "publicMessage": "The API key has expired or was revoked.",
+      "domain": "signing"
+    },
     "SIGNATURE_INVALID": {
       "httpStatus": 401,
       "rpcCode": "Unauthenticated",

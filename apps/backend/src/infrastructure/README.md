@@ -1,7 +1,7 @@
 # infrastructure/
 
 The ways out: one capability per store, broker or provider (documents, cache,
-kv, lock, messaging, jobs, workflow, search, objects, mail, signing, ...),
+kv, lock, messaging, jobs, workflow, search, objects, mail, crypto, ...),
 each a port (`<name>.port.ts`) and adapters behind it, chosen by its
 `<NAME>_ADAPTER` setting; plus the shared driver connections.
 

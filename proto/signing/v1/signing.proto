@@ -2,20 +2,12 @@ syntax = "proto3";
 
 package tropis.signing.v1;
 
-// ── Signing (HMAC request-signature computation) ─────────────────────────────
-// gRPC facade over the HMAC-SHA256 request-signing scheme defined in
-// docs/api-conventions.md:
-//
-//   canonical = METHOD \n PATH \n timestamp \n nonce \n SHA256(body) hex
-//   signature = hex(HMAC-SHA256(secret, canonical))
-//
-// Implemented by the Rust service in services/rust/signing/. Internal: only
-// backend services call it, server-to-server, each call carrying the caller's
-// `x-service-token` (anything else answers PERMISSION_DENIED), so it is
-// excluded from the browser SDK's codegen (buf.gen.yaml). The service is pure
-// computation — nonce replay dedup (Redis SET NX) stays with the
-// gateway/backend caller.
+// Deprecated: nothing serves this package any more. Use
+// tropis.keys.internal.v1.KeysService (proto/keys/internal/v1/keys.proto),
+// which holds the API keys itself and signs nothing on request. Kept because
+// contracts are add-only (AGENTS.md).
 service SigningService {
+  option deprecated = true;
   rpc ComputeSignature (ComputeSignatureRequest) returns (ComputeSignatureResponse);
   rpc VerifySignature  (VerifySignatureRequest)  returns (VerifySignatureResponse);
 }

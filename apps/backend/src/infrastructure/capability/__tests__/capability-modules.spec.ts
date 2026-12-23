@@ -63,10 +63,6 @@ import { EnvSecretsAdapter } from '../../secrets/adapters/env/env-secrets.adapte
 import { VaultSecretsAdapter } from '../../secrets/adapters/vault/vault-secrets.adapter';
 import { SecretsModule } from '../../secrets/secrets.module';
 import { SECRETS } from '../../secrets/secrets.port';
-import { InprocessSigningAdapter } from '../../signing/adapters/inprocess/inprocess-signing.adapter';
-import { NativeSigningAdapter } from '../../signing/adapters/native/native-signing.adapter';
-import { SigningModule } from '../../signing/signing.module';
-import { SIGNING } from '../../signing/signing.port';
 import { DisabledVectorAdapter } from '../../vector/adapters/disabled/disabled-vector.adapter';
 import { VectorClient } from '../../vector/vector.client';
 import { VectorModule } from '../../vector/vector.module';
@@ -115,7 +111,11 @@ jest.mock('../../relational/relational.module', () => {
 
 /** Every schema default, as the validated config provides them. */
 const DEFAULTS = envValidationSchema.validate(
-  { NODE_ENV: 'development', JWT_SECRET: 'x'.repeat(32) },
+  {
+    NODE_ENV: 'development',
+    JWT_PRIVATE_KEY: 'x'.repeat(43),
+    AUTH_HMAC_KEY: 'x'.repeat(32),
+  },
   { abortEarly: false },
 ).value as Record<string, unknown>;
 
@@ -313,25 +313,10 @@ describe('capability modules select the configured adapter', () => {
     ],
     [MailModule.forRoot(), MAIL, 'MAIL_ADAPTER', 'smtp', SmtpMailAdapter],
     [MailModule.forRoot(), MAIL, 'MAIL_ADAPTER', 'log', LogMailAdapter],
-    [
-      SigningModule.forRoot(),
-      SIGNING,
-      'SIGNING_ADAPTER',
-      'inprocess',
-      InprocessSigningAdapter,
-    ],
-    [
-      SigningModule.forRoot(),
-      SIGNING,
-      'SIGNING_ADAPTER',
-      'native',
-      NativeSigningAdapter,
-    ],
   ] as const)('%#: %s=%s', async (module, token, variable, value, expected) => {
     const env = {
       [variable]: value,
       NEO4J_PASSWORD: 'unused',
-      SERVICE_TOKEN: 'unused',
     };
     expect(await resolve(module, token, env)).toBeInstanceOf(expected);
   });
@@ -344,9 +329,6 @@ describe('capability modules select the configured adapter', () => {
     );
     expect(await resolve(MailModule.forRoot(), MAIL, {})).toBeInstanceOf(
       SmtpMailAdapter,
-    );
-    expect(await resolve(SigningModule.forRoot(), SIGNING, {})).toBeInstanceOf(
-      InprocessSigningAdapter,
     );
     expect(await resolve(SearchModule.forRoot(), SEARCH, {})).toBeInstanceOf(
       SearchClient,

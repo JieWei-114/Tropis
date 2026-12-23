@@ -1,6 +1,9 @@
 import { createContextKey, type Interceptor } from '@connectrpc/connect';
 import { timingSafeEqual } from 'crypto';
 import { AppError } from '../../../kernel/errors';
+import { createLogger } from '../../../kernel/observability/logger';
+
+const logger = createLogger('rpc-caller');
 
 export const SERVICE_TOKEN_HEADER = 'x-service-token';
 
@@ -25,29 +28,38 @@ export const RPC_SERVICE_CALLER_TENANTS = createContextKey<
   readonly string[] | typeof ANY_TENANT | undefined
 >(undefined, { description: 'Tenants the internal caller may act for' });
 
-/** One internal caller, the token it presents and the tenants it serves. */
+/** Every method: the unbound development callers only, never a listed one. */
+export const ANY_METHOD = '*';
+
+/** One internal caller: its token, the tenants it serves, the methods it uses. */
 export interface ServiceCaller {
   name: string;
   token: string;
   tenants: readonly string[] | typeof ANY_TENANT;
+  /** `<service>/<Method>`, or `<service>/*` for a whole service. */
+  methods: readonly string[] | typeof ANY_METHOD;
   /**
-   * No tenant list was given: the legacy `"<caller>": "<token>"` form or the
-   * shared SERVICE_TOKEN, which may act for any tenant. Accepted only outside
+   * No tenant or method list was given: the legacy `"<caller>": "<token>"` form or the
+   * shared SERVICE_TOKEN, which may call anything for any tenant. Accepted only outside
    * production (RpcServer refuses to open the internal tier with one).
    */
   unbound?: true;
 }
 
-type CallerEntry = string | { token: string; tenants: string[] | '*' };
+type CallerEntry =
+  | string
+  | { token: string; tenants: string[] | '*'; methods: string[] };
 
 /**
  * The callers the internal tier accepts: each entry of SERVICE_CALLER_TOKENS,
- * `{"<caller>": {"token": "...", "tenants": ["acme"] | "*"}}`, one token per
- * calling service, so a caller is named in the logs, revoked alone and held
- * to its own tenants; or, while that map is empty, the shared SERVICE_TOKEN
+ * `{"<caller>": {"token": "...", "tenants": ["acme"] | "*", "methods":
+ * ["<service>/<Method>"]}}`, one token per calling service, so a caller is
+ * named in the logs, revoked alone and held to its own tenants and methods; or, while that map is empty, the shared SERVICE_TOKEN
  * as the single caller `shared`. Why the tenants: the caller picks the
  * tenant with X-Tenant-ID, so without a list one leaked token reads every
- * tenant's users.
+ * tenant's users. Why the methods: a token proves who calls, not what it may
+ * do, so without a list the caller that sends invoices could also delete
+ * accounts the day such a method exists.
  */
 export function serviceCallers(
   callerTokensJson: string | undefined,
@@ -60,8 +72,14 @@ export function serviceCallers(
   const callers = Object.entries(map).map(
     ([name, entry]): ServiceCaller =>
       typeof entry === 'string'
-        ? { name, token: entry, tenants: ANY_TENANT, unbound: true }
-        : { name, token: entry.token, tenants: entry.tenants },
+        ? {
+            name,
+            token: entry,
+            tenants: ANY_TENANT,
+            methods: ANY_METHOD,
+            unbound: true,
+          }
+        : { name, ...entry },
   );
   if (callers.length > 0) return callers;
   return sharedToken
@@ -70,17 +88,32 @@ export function serviceCallers(
           name: SHARED_SERVICE_CALLER,
           token: sharedToken,
           tenants: ANY_TENANT,
+          methods: ANY_METHOD,
           unbound: true,
         },
       ]
     : [];
 }
 
+/** Whether the caller's list names the method, or its whole service. */
+export function mayCall(
+  caller: Pick<ServiceCaller, 'methods'>,
+  service: string,
+  method: string,
+): boolean {
+  return (
+    caller.methods === ANY_METHOD ||
+    caller.methods.includes(`${service}/${method}`) ||
+    caller.methods.includes(`${service}/*`)
+  );
+}
+
 /**
  * The internal tier's service identity: every call to a guarded service
  * carries `x-service-token`, compared constant-time against every configured
  * caller's token, and the matching caller's name is stored for the access
- * log. It runs before authorization and validation, so a caller without the
+ * log and the audit trail. A caller then reaches only the methods its entry
+ * lists. It runs before authorization and validation, so a caller without the
  * identity learns nothing about a method's input. A role that opens the
  * internal listener with no caller configured fails to start (RpcServer);
  * with none here the guarded services answer NOT_IMPLEMENTED. Only
@@ -114,8 +147,23 @@ export function serviceIdentityInterceptor(
         detail: 'Invalid or missing x-service-token',
       });
     }
+    // Before the method check, so a refusal is logged under its caller.
     req.contextValues.set(RPC_SERVICE_CALLER, caller.name);
     req.contextValues.set(RPC_SERVICE_CALLER_TENANTS, caller.tenants);
+    if (!mayCall(caller, req.service.typeName, req.method.name)) {
+      logger.warn(
+        'caller-method-refused',
+        'Internal caller asked for a method outside its list; refused',
+        {
+          'rpc.caller': caller.name,
+          'rpc.service': req.service.typeName,
+          'rpc.method': req.method.name,
+        },
+      );
+      throw new AppError('FORBIDDEN', {
+        detail: `Caller ${caller.name} may not call this method`,
+      });
+    }
     return next(req);
   };
 }

@@ -13,14 +13,15 @@ describe('UserInternalRpcController', () => {
     email: 'a@example.com',
     status: 'active',
     loginCount: 4,
-    passwordHash: 'secret-hash',
+    tenantId: 'acme',
+    tokenVersion: 3,
   };
-  let userService: { findByEmailWithPassword: jest.Mock };
+  let userService: { findAccountByEmail: jest.Mock };
   let controller: UserInternalRpcController;
 
   beforeEach(() => {
     userService = {
-      findByEmailWithPassword: jest.fn().mockResolvedValue(user),
+      findAccountByEmail: jest.fn().mockResolvedValue(user),
     };
     controller = new UserInternalRpcController(
       userService as unknown as UserService,
@@ -48,7 +49,7 @@ describe('UserInternalRpcController', () => {
   it('validates the email and reports unknown users', async () => {
     await expect(call('')).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
 
-    userService.findByEmailWithPassword.mockResolvedValue(null);
+    userService.findAccountByEmail.mockResolvedValue(null);
     await expect(call()).rejects.toMatchObject({ code: 'USER_NOT_FOUND' });
   });
 });

@@ -4,10 +4,11 @@ import { CqrsModule } from '@nestjs/cqrs';
 import { CacheModule } from '../../infrastructure/cache/cache.module';
 import { DedupModule } from '../../infrastructure/dedup/dedup.module';
 import { DocumentsModule } from '../../infrastructure/documents/documents.module';
-import { KvModule } from '../../infrastructure/kv/kv.module';
 import { OutboxModule } from '../../infrastructure/outbox/outbox.module';
 import { RateLimitModule } from '../../infrastructure/ratelimit/ratelimit.module';
 import { RealtimeModule } from '../../infrastructure/realtime/realtime.module';
+import { MEMBER_DIRECTORY } from '../../kernel/auth/member-directory.port';
+import { IdentityModule } from '../identity/identity.module';
 import { TenantDirectoryModule } from '../tenant/tenant-directory.module';
 import { User, UserSchema } from './schemas/user.schema';
 import { UserService } from './services/user.service';
@@ -44,24 +45,25 @@ const QueryHandlers = [GetUserHandler, ListUsersHandler, ListUsersPageHandler];
     DocumentsModule.forRoot(),
     OutboxModule.forRoot(),
     CacheModule.forRoot(),
-    KvModule.forRoot(),
     DedupModule.forRoot(),
     RateLimitModule.forRoot(),
     RealtimeModule.forRoot(),
+    IdentityModule,
     TenantDirectoryModule,
     MongooseModule.forFeature([{ name: User.name, schema: UserSchema }]),
   ],
   providers: [
     UserService,
+    { provide: MEMBER_DIRECTORY, useExisting: UserService },
     SignupPolicyService,
     UserRepository,
     UserEventHandlers,
     ...CommandHandlers,
     ...QueryHandlers,
   ],
-  // UserService is what other units use. The repository is exported for
+  // UserService is what other units use; auth sees it as MEMBER_DIRECTORY. The repository is exported for
   // this unit's own api and worker modules (the projection, retention);
   // another unit cannot name it (no-cross-unit-repositories-or-schemas).
-  exports: [UserService, UserRepository],
+  exports: [UserService, MEMBER_DIRECTORY, UserRepository],
 })
 export class UserModule {}

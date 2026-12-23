@@ -1,0 +1,36 @@
+# Only the role people sign in through calls it (and must send
+# KEYS_SERVICE_TOKEN); Prometheus scrapes
+# its ops port from the monitoring namespace. Outbound: DNS
+# (allow-dns-egress) and the OTel collector (OTLP/HTTP) when
+# OTEL_EXPORTER_OTLP_* is set.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-keys
+  namespace: tropis
+spec:
+  podSelector:
+    matchLabels:
+      app: keys
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    - ports:
+        - protocol: TCP
+          port: 4318
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: backend-public
+      ports:
+        - protocol: TCP
+          port: 50052
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - protocol: TCP
+          port: 9464

@@ -6,7 +6,7 @@
 # deleted cluster, a bad operator command replicated everywhere, the loss of
 # the provider account (docs/deployment.md#backups-and-disaster-recovery).
 #
-# Connection settings come from the backend's own ConfigMap and Secret, so
+# Connection settings come from the backend's own ConfigMap and backup-stores-secret, so
 # the job always backs up the stores the backend uses (no host written here
 # to drift from them). A store whose adapter is off is skipped, not failed.
 #
@@ -74,7 +74,7 @@ spec:
                 - name: MONGODB_URI
                   valueFrom:
                     secretKeyRef:
-                      name: backend-secret
+                      name: backup-stores-secret
                       key: MONGODB_URI
               volumeMounts: *backups
             # Only when the relational store is configured (POSTGRES_HOST set):
@@ -117,7 +117,7 @@ spec:
                   valueFrom:
                     secretKeyRef:
                       {
-                        name: backend-secret,
+                        name: backup-stores-secret,
                         key: POSTGRES_PASSWORD,
                         optional: true,
                       }
@@ -156,7 +156,7 @@ spec:
                   valueFrom:
                     secretKeyRef:
                       {
-                        name: backend-secret,
+                        name: backup-stores-secret,
                         key: CLICKHOUSE_PASSWORD,
                         optional: true,
                       }

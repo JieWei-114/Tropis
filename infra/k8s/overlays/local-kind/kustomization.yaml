@@ -38,8 +38,8 @@ images:
   - name: ghcr.io/tropis/opa
     newName: tropis/opa
     newTag: local
-  - name: ghcr.io/tropis/signing # when components/signing is added
-    newName: tropis/signing
+  - name: ghcr.io/tropis/keys # when components/keys is added
+    newName: tropis/keys
     newTag: local
 
 patches:

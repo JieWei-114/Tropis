@@ -50,7 +50,7 @@ describe('UsersPage', () => {
   // closed, the typed values were lost and the error showed behind it.
   it('keeps the edit modal open with the error when the save fails', async () => {
     replace.mockRejectedValueOnce(new Error('Email already taken'));
-    useAuthStore.setState({ userId: 'admin-9', roles: ['admin'] });
+    useAuthStore.setState({ userId: 'admin-9' });
     const ui = userEvent.setup();
     render(
       <HelmetProvider>

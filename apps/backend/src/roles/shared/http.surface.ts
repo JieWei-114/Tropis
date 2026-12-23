@@ -7,7 +7,11 @@ import helmet from 'helmet';
 import { json, urlencoded } from 'express';
 import type { Server } from 'http';
 import type { Duplex } from 'stream';
-import { API_PREFIX, REQUEST_MAX_BYTES } from '../../config/http.constants';
+import {
+  API_PREFIX,
+  JWKS_PATH,
+  REQUEST_MAX_BYTES,
+} from '../../config/http.constants';
 import { corsOriginFromEnv } from '../../config/cors.constants';
 import { validationExceptionFactory } from '../../kernel/errors';
 import type { Surface } from './bootstrap';
@@ -54,7 +58,7 @@ export const httpSurface: Surface = async (context, listening) => {
       exceptionFactory: validationExceptionFactory,
     }),
   );
-  app.setGlobalPrefix(API_PREFIX);
+  app.setGlobalPrefix(API_PREFIX, { exclude: [JWKS_PATH] });
   // Docs only outside production, so the API shape is not handed to scanners.
   if (env !== 'production') {
     const doc = new DocumentBuilder()

@@ -1,0 +1,100 @@
+syntax = "proto3";
+
+package tropis.keys.internal.v1;
+
+// ── Keys: the one holder of the system's private keys ────────────────────────
+// Implemented by services/rust/keys. A caller asks for an operation and never
+// receives a key, so a compromised backend can use the keys while it is
+// compromised but cannot take them away.
+//
+// Each call carries the caller's `x-service-token`; anything else answers
+// PERMISSION_DENIED. Every operation is narrow on purpose: the service builds
+// the token from typed fields and never signs bytes the caller chose, and no
+// method signs a partner request, since either would be a signing oracle.
+//
+// Internal tier (the `internal` path segment): never in the browser SDK.
+service KeysService {
+  // Signs an access token (JWT, EdDSA) with the current private key.
+  rpc SignAccessToken (SignAccessTokenRequest) returns (SignAccessTokenResponse);
+  // Tags a value this system hands out and later gets back.
+  rpc TagHmac (TagHmacRequest) returns (TagHmacResponse);
+  // Checks such a tag against the current key, then the previous one.
+  rpc VerifyHmac (VerifyHmacRequest) returns (VerifyHmacResponse);
+  // Makes the secret of a new partner API key. It is in this answer only: the
+  // caller shows it to the partner once and stores the sealed form.
+  rpc IssueApiKeySecret (IssueApiKeySecretRequest) returns (IssueApiKeySecretResponse);
+  // Checks a partner's request signature (docs/api-conventions.md) with the
+  // secret inside the sealed form the caller stored.
+  rpc VerifySignature (VerifySignatureRequest) returns (VerifySignatureResponse);
+}
+
+message SignAccessTokenRequest {
+  string user_id       = 1; // `sub`
+  string email         = 2;
+  string tenant_id     = 3; // `tenantId`
+  string token_id      = 4; // `jti`, unique per token; what a logout revokes
+  int64  token_version = 5; // `tv`, the member's tokenVersion
+  int32  ttl_seconds   = 6; // 1 to 604800 (7 days)
+}
+
+message SignAccessTokenResponse {
+  string token = 1;
+}
+
+// What a tagged value is for. Each purpose has its own derived key, so a
+// value made for one never passes as another.
+enum HmacPurpose {
+  HMAC_PURPOSE_UNSPECIFIED   = 0;
+  HMAC_PURPOSE_REFRESH_TOKEN = 1;
+  HMAC_PURPOSE_OAUTH_STATE   = 2;
+}
+
+message TagHmacRequest {
+  HmacPurpose purpose = 1;
+  string      data    = 2;
+}
+
+message TagHmacResponse {
+  string tag = 1; // base64url(HMAC-SHA256), no padding
+}
+
+message VerifyHmacRequest {
+  HmacPurpose purpose = 1;
+  string      data    = 2;
+  string      tag     = 3;
+}
+
+message VerifyHmacResponse {
+  bool valid = 1;
+}
+
+message IssueApiKeySecretRequest {
+  string tenant_id = 1; // the tenant the key acts for
+  string key_id    = 2;
+}
+
+message IssueApiKeySecretResponse {
+  string secret        = 1;
+  // Encrypted for this tenant and key id: it opens for no other, so a record
+  // copied or moved in the caller's store stops working.
+  string sealed_secret = 2;
+}
+
+message VerifySignatureRequest {
+  string method    = 1; // HTTP method, e.g. POST (case-insensitive)
+  string path      = 2; // full path incl. /api prefix + query string
+  int64  timestamp = 3; // unix seconds; must be within ±300 s of server time
+  string nonce     = 4; // replay protection stays with the caller
+  bytes  body      = 5; // EXACT raw request bytes; empty for no body
+  string key_id    = 6;
+  string signature = 7; // hex; compared in constant time
+  string tenant_id     = 8; // the key's tenant, as it was issued
+  string sealed_secret = 9;
+}
+
+message VerifySignatureResponse {
+  bool   valid     = 1;
+  // OK | SIGNATURE_EXPIRED | SIGNATURE_INVALID | API_KEY_UNKNOWN (the sealed
+  // secret does not open for this tenant and key id)
+  string reason    = 2;
+}

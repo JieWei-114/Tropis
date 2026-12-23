@@ -22,34 +22,6 @@ export const USER_RESOURCE = 'user';
 
 export const USER_SUBSCRIPTION = 'user-processor-sub';
 
-/**
- * Single source of truth for the password floor, enforced in the command
- * handlers so it applies to BOTH transports. class-validator DTOs only run on
- * the REST route, so a gRPC-only rule would let callers create accounts the
- * login endpoint then rejects.
- */
-export const PASSWORD_MIN_LENGTH = 8;
-
-/** bcrypt reads at most 72 bytes; anything far longer is refused outright. */
-export const PASSWORD_MAX_LENGTH = 128;
-
-/**
- * Marker for an account whose status is not ACTIVE: forTenant(tenantId, userId).
- *
- * Set on suspension and read by the TokenVerifier on every REST, RPC and
- * WebSocket authentication, next to the member record's own status, so a
- * suspension takes effect on tokens issued before it.
- */
-export const ACCOUNT_SUSPENDED_KEY = defineKey({
-  capability: 'kv',
-  module: 'user',
-  name: 'account-suspended',
-  version: 'v1',
-});
-
-/** Marker TTL — must outlive the longest access token. */
-export const SUSPENDED_TTL_SECONDS = 7 * 24 * 60 * 60;
-
 /** Read cache of one user's public profile: forTenant(tenantId, userId). */
 export const USER_PROFILE_CACHE = defineKey({
   capability: 'cache',

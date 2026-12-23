@@ -62,7 +62,7 @@ k6 run load/scenarios/health.js
 
 - `http_req_duration: p(95)<200` — 95% of requests must complete in under
   200ms. Health and track are fast paths (track responds 202 before doing any
-  work); login is allowed 500ms because bcrypt verification is intentionally
+  work); login is allowed 500ms because password verification is intentionally
   slow.
 - `http_req_failed: rate<0.01` (`health.js`, `login.js`) — fewer than 1% of
   requests may fail (network errors or unexpected HTTP statuses). In

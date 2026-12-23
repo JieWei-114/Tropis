@@ -132,9 +132,9 @@ jobs:
           kubectl rollout status deployment/helm     -n tropis --timeout=60s
           kubectl rollout status deployment/harbor   -n tropis --timeout=90s
           kubectl rollout status deployment/opa      -n tropis --timeout=60s
-          # Only when the overlay includes components/signing.
-          if kubectl get deployment/signing -n tropis >/dev/null 2>&1; then
-            kubectl rollout status deployment/signing -n tropis --timeout=90s
+          # Only when the overlay includes components/keys.
+          if kubectl get deployment/keys -n tropis >/dev/null 2>&1; then
+            kubectl rollout status deployment/keys -n tropis --timeout=90s
           fi
 
       # One release only: the console's objects were renamed `frontend` →
@@ -161,8 +161,8 @@ jobs:
           echo "Rollout failed — rolling back to the previous revisions"
           mapfile -t roles < <(jq -r '.roles | keys_unsorted[]' apps/backend/roles.json)
           deployments=("${roles[@]/#/backend-}" helm harbor opa)
-          if kubectl get deployment/signing -n tropis >/dev/null 2>&1; then
-            deployments+=(signing)
+          if kubectl get deployment/keys -n tropis >/dev/null 2>&1; then
+            deployments+=(keys)
           fi
           rolled=() not_rolled=() unhealthy=()
           for d in "${deployments[@]}"; do

@@ -11,9 +11,9 @@ resources:
   - backend/deployment-worker.yaml
   - backend/deployment-scheduler.yaml
   - backend/service.yaml
-  # No `backend-secret` here: the base never carries secret values. The dev
-  # and local-kind overlays add a placeholder Secret; staging and prod sync
-  # it from Vault (components/external-secrets).
+  # No Secret here: the base never carries secret values. The dev
+  # and local-kind overlays add placeholder ones; staging and prod sync
+  # them from Vault (components/external-secrets).
   - backend/pdb.yaml
   # opa/ = the policy engine; its image bakes in infra/opa/*.rego, so the
   # policies ship with the release that tested them.
