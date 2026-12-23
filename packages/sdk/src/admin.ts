@@ -11,8 +11,8 @@ import type {
   PatchUserPayload,
   User,
   UserPage,
-} from './api';
-import { PATCHABLE } from './api';
+} from './types';
+import { PATCHABLE } from './types';
 import type { AdminSdk } from './client/index';
 import type { User as AdminUser } from './gen/user/admin/v1/user_admin_pb';
 import type { RequestOptions } from './rest/index';

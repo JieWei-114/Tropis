@@ -11,29 +11,26 @@ export {
 } from './client/index';
 
 // High-level API facade
-export {
-  createApi,
-  type Api,
-  type ApiWithAdmin,
-  type ApiOptions,
-  type User,
-  type AnalyticsEvent,
-  type EventTypeStat,
-  type AnalyticsStats,
-  type MinutelyStat,
-  type CreateUserPayload,
-  type ReplaceUserPayload,
-  type PatchUserPayload,
-  type EventType,
-  type TrackingInsights,
-  type TrackingPageCount,
-  type TrackingEventCount,
-  type TrackingDailyUnique,
-  type TrackingRecentEvent,
-  type TrackingFunnelStep,
-  type UserPage,
-  type ListUsersOptions,
-} from './api';
+export { createApi, type Api, type ApiWithAdmin, type ApiOptions } from './api';
+export type {
+  User,
+  AnalyticsEvent,
+  EventTypeStat,
+  AnalyticsStats,
+  MinutelyStat,
+  CreateUserPayload,
+  ReplaceUserPayload,
+  PatchUserPayload,
+  EventType,
+  TrackingInsights,
+  TrackingPageCount,
+  TrackingEventCount,
+  TrackingDailyUnique,
+  TrackingRecentEvent,
+  TrackingFunnelStep,
+  UserPage,
+  ListUsersOptions,
+} from './types';
 
 // Admin facade (the admin tier)
 export {
