@@ -20,6 +20,7 @@ import {
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { SecureTokenStore } from '@tropis/sdk';
+import { reportCrash, type CrashReport } from './telemetry';
 import {
   DEFAULT_NATIVE_OAUTH_REDIRECT,
   NATIVE_SESSION_ORIGINS,
@@ -103,6 +104,24 @@ export function pkceStore(shell: NativeShell): SecureTokenStore | undefined {
       await SecureStorage.remove(PKCE_VERIFIER_KEY, false);
     },
   };
+}
+
+/**
+ * Reports the crash that ended the desktop shell's last run, if one did: a
+ * process that is going down cannot send anything itself, so it leaves a file
+ * for the next start (apps/desktop/src-tauri/src/crash.rs). The mobile shells
+ * keep none; errors of the web app inside them are reported as in a browser.
+ */
+export async function reportNativeCrash(
+  shell: NativeShell | null = nativeShell(),
+): Promise<void> {
+  if (shell !== 'tauri') return;
+  try {
+    const crash = await invoke<CrashReport | null>('take_crash_report');
+    if (crash) reportCrash(crash);
+  } catch {
+    // An older shell without the command.
+  }
 }
 
 /** Opens an OAuth start URL in the system browser. */

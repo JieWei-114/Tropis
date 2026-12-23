@@ -3,7 +3,13 @@ import { createRoot } from 'react-dom/client';
 import './index.css';
 import './lib/i18n';
 import App from './app/App.tsx';
+import { reportNativeCrash } from './lib/native.ts';
+import { startTelemetry } from './lib/telemetry.ts';
 import { reportWebVitals } from './lib/webVitals.ts';
+
+// Before the first render, so an error in it is caught too.
+startTelemetry();
+void reportNativeCrash();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -104,6 +104,10 @@ export default defineConfig({
     // The >500 kB warning is cosmetic; raise the threshold rather than risk a
     // broken split. A properly tested split can be revisited later.
     chunkSizeWarningLimit: 900,
+    // Written next to the bundle but not named in it. The image leaves them
+    // out (Dockerfile); `make symbolicate` turns a reported stack back into
+    // source lines with them.
+    sourcemap: 'hidden',
   },
   resolve: {
     alias: {

@@ -6,7 +6,8 @@
  *
  * - Replaces __CSP_CONNECT_SRC__ in the Content-Security-Policy with the
  *   origins this build calls (VITE_API_BASE_URL, VITE_RPC_URL,
- *   VITE_ADMIN_RPC_URL, VITE_WS_URL plus its ws:/wss: form), the same variables Vite inlines into the bundle.
+ *   VITE_ADMIN_RPC_URL, VITE_WS_URL plus its ws:/wss: form, and VITE_OTLP_URL
+ *   when set), the same variables Vite inlines into the bundle.
  * - Fails when an inline script of the built index.html has no matching
  *   'sha256-...' source in the policy, so editing the theme bootstrap
  *   without updating the hash breaks the build instead of the page.
@@ -60,6 +61,7 @@ export function connectSources(env) {
   add(pick('VITE_RPC_URL'));
   add(pick('VITE_ADMIN_RPC_URL'));
   add(pick('VITE_WS_URL'), true);
+  if (env.VITE_OTLP_URL?.trim()) add(env.VITE_OTLP_URL);
   return [...sources];
 }
 

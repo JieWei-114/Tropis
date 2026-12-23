@@ -16,6 +16,20 @@ datasources:
     url: http://jaeger:16686
     editable: false
 
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    editable: false
+    jsonData:
+      derivedFields:
+        - name: TraceID
+          matcherType: label
+          matcherRegex: trace_id
+          datasourceUid: jaeger
+          url: '$${__value.raw}'
+
   - name: ClickHouse
     uid: clickhouse
     type: grafana-clickhouse-datasource

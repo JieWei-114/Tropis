@@ -50,6 +50,10 @@ if [[ -z "$TEMPLATE" ]]; then
     --dry-run=client -o yaml | kubectl apply -f -
 fi
 
+if [[ -z "$TEMPLATE" ]]; then
+  kubectl apply -f browser-otlp.yaml
+fi
+
 for line in "${RELEASES[@]}"; do
   read -r name chart version <<<"$line"
   values="values/$name.yaml"

@@ -5,6 +5,21 @@ receivers:
         endpoint: 0.0.0.0:4317
       http:
         endpoint: 0.0.0.0:4318 # NestJS tracing.ts sends here
+  # The console sends here (apps/frontend/helm/src/lib/telemetry.ts). Its own
+  # receiver, because a browser is anyone: limited in size, open to known
+  # origins only, and its data goes through filter/browser first.
+  otlp/browser:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4319
+        max_request_body_size: 262144
+        cors:
+          allowed_origins:
+            - http://localhost:5173
+            - tauri://localhost
+            - http://tauri.localhost
+            - capacitor://localhost
+            - https://localhost
 
 processors:
   # First in every pipeline: refuses data (the SDKs retry) when the
@@ -14,6 +29,15 @@ processors:
     check_interval: 1s
     limit_percentage: 80
     spike_limit_percentage: 25
+  # What a browser may send: only as the console, never as the backend.
+  filter/browser:
+    error_mode: ignore
+    traces:
+      span:
+        - resource.attributes["service.name"] != "tropis-helm"
+    logs:
+      log_record:
+        - resource.attributes["service.name"] != "tropis-helm"
   batch:
     timeout: 1s
     send_batch_size: 1024
@@ -28,6 +52,10 @@ exporters:
     endpoint: jaeger:4317
     tls:
       insecure: true
+
+  # The console's errors: Grafana → Explore → Loki → {service_name="tropis-helm"}
+  otlphttp/loki:
+    endpoint: http://loki:3100/otlp
 
   # Expose metrics for Prometheus to scrape on :8889
   prometheus:
@@ -53,9 +81,17 @@ service:
       receivers: [otlp]
       processors: [memory_limiter, batch]
       exporters: [otlp/jaeger]
+    traces/browser:
+      receivers: [otlp/browser]
+      processors: [memory_limiter, filter/browser, batch]
+      exporters: [otlp/jaeger]
+    logs/browser:
+      receivers: [otlp/browser]
+      processors: [memory_limiter, filter/browser, batch]
+      exporters: [otlphttp/loki]
     metrics:
       receivers: [otlp]
       processors: [memory_limiter, batch]
       exporters: [prometheus]
-    # No logs pipeline: the services write logs to stdout (one JSON record
+    # No logs pipeline for the services: they write logs to stdout (one JSON record
     # per line) for the platform's log shipper, and send no OTLP logs.

@@ -136,20 +136,22 @@ Compose datastores.
 ### Frontends: endpoints are baked in at build time
 
 helm (the console) is a static SPA; its image and Deployment are named
-`helm`. Its six `VITE_*` values (`apps/frontend/helm/src/lib/env.ts`) are
+`helm`. Its `VITE_*` values (`apps/frontend/helm/src/lib/env.ts`) are
 inlined by `vite build`, so they are fixed per image:
 
-| Variable             | Value                                                                                       | Local-dev default        | Dockerfile `ARG` | Passed by CI (`docker` job) |
-| -------------------- | ------------------------------------------------------------------------------------------- | ------------------------ | ---------------- | --------------------------- |
-| `VITE_API_BASE_URL`  | Bare API origin, **without** `/api` (the SDK appends it), e.g. `https://api.yourdomain.com` | `http://localhost:3100`  | yes              | yes (`PROD_API_BASE_URL`)   |
-| `VITE_WS_URL`        | Origin of the presence socket (Socket.IO), e.g. `https://api.yourdomain.com`                | `http://localhost:3100`  | yes              | yes (`PROD_WS_URL`)         |
-| `VITE_RPC_URL`       | Backend public RPC origin (Connect protocol), e.g. `https://rpc.yourdomain.com`             | `http://localhost:50051` | yes              | yes (`PROD_RPC_URL`)        |
-| `VITE_ADMIN_RPC_URL` | Backend admin RPC origin (Connect protocol), e.g. `https://admin-rpc.yourdomain.com`        | `http://localhost:50071` | yes              | yes (`PROD_ADMIN_RPC_URL`)  |
-| `VITE_SITE_URL`      | The console's own origin, used for absolute SEO URLs                                        | `http://localhost:5173`  | yes              | yes (`PROD_CONSOLE_URL`)    |
-| `VITE_TENANT_ID`     | The tenant the console signs in to, sent as `X-Tenant-ID`                                   | `dev`                    | yes              | yes (`PROD_TENANT_ID`)      |
+| Variable                                   | Value                                                                                        | Local-dev default        | Dockerfile `ARG` | Passed by CI (`docker` job) |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------- | ------------------------ | ---------------- | --------------------------- |
+| `VITE_API_BASE_URL`                        | Bare API origin, **without** `/api` (the SDK appends it), e.g. `https://api.yourdomain.com`  | `http://localhost:3100`  | yes              | yes (`PROD_API_BASE_URL`)   |
+| `VITE_WS_URL`                              | Origin of the presence socket (Socket.IO), e.g. `https://api.yourdomain.com`                 | `http://localhost:3100`  | yes              | yes (`PROD_WS_URL`)         |
+| `VITE_RPC_URL`                             | Backend public RPC origin (Connect protocol), e.g. `https://rpc.yourdomain.com`              | `http://localhost:50051` | yes              | yes (`PROD_RPC_URL`)        |
+| `VITE_ADMIN_RPC_URL`                       | Backend admin RPC origin (Connect protocol), e.g. `https://admin-rpc.yourdomain.com`         | `http://localhost:50071` | yes              | yes (`PROD_ADMIN_RPC_URL`)  |
+| `VITE_SITE_URL`                            | The console's own origin, used for absolute SEO URLs                                         | `http://localhost:5173`  | yes              | yes (`PROD_CONSOLE_URL`)    |
+| `VITE_TENANT_ID`                           | The tenant the console signs in to, sent as `X-Tenant-ID`                                    | `dev`                    | yes              | yes (`PROD_TENANT_ID`)      |
+| `VITE_OTLP_URL`                            | Browser telemetry endpoint, e.g. `https://api.yourdomain.com/otlp`; optional, off without it | unset                    | yes              | yes (`PROD_OTLP_URL`)       |
+| `VITE_TRACES_SAMPLE_RATIO`, `VITE_RELEASE` | Share of traces kept, and what was built (optional)                                          | `1`, `dev`               | yes              | yes (`0.1`, the commit)     |
 
 The defaults serve `vite dev` and the builds that only run tests (CI's lint
-and test jobs, the e2e preview, Lighthouse). The image requires all six: its
+and test jobs, the e2e preview, Lighthouse). The image requires the first six: its
 Dockerfile stops the build naming the first empty one, because a console
 built without them talks to localhost and signs in to `dev`. The CI `docker`
 job reads them from GitHub repository variables (Settings → Variables →
@@ -394,7 +396,7 @@ load, while a slow render should only take the pod out of rotation.
 | HPA               | backend public 3–10, realtime 2–10, worker 3–10, helm 2–6                                                         | backend public 1–2, realtime 1–2, worker 1–2, helm 1–2                                                                   |
 | Requests          | base                                                                                                              | backend public and worker 50m/128Mi, helm 25m/32Mi                                                                       |
 | `LOG_LEVEL`       | `info`                                                                                                            | `info`                                                                                                                   |
-| Trace sampling    | `parentbased_traceidratio`, 0.1                                                                                   | every trace (SDK default)                                                                                                |
+| Trace sampling    | `traceidratio`, 0.1                                                                                               | every trace (SDK default)                                                                                                |
 | Secrets           | ESO from Vault `secret/tropis`                                                                                    | ESO from Vault `secret/tropis-staging`                                                                                   |
 | `KEYSPACE_ENV`    | `production`                                                                                                      | `staging`                                                                                                                |
 | `SERVICE_VERSION` | the release tag (set by `deploy-prod.yml`)                                                                        | unset                                                                                                                    |
@@ -1083,7 +1085,7 @@ Local defaults are for development only. Before production:
 | Vault                                                 | Dev mode                                        | Production mode, HA, auto-unseal                                                                                                                                                                                                                                                                                           |
 | gRPC reflection                                       | Auto-enabled outside production                 | Off unless `GRPC_REFLECTION=true`; leave it unset (reflection exposes the full schema)                                                                                                                                                                                                                                     |
 | Logs                                                  | Pino pretty-print                               | JSON to stdout; the OTel collector agents (a DaemonSet) ship them to Loki ([Observability in Kubernetes](#observability-in-kubernetes))                                                                                                                                                                                    |
-| Traces                                                | Jaeger via the OTel collector                   | OTLP to the collector gateway (`otel-gateway.monitoring`), which forwards to Tempo; prod samples one in ten (`OTEL_TRACES_SAMPLER_ARG`)                                                                                                                                                                                    |
+| Traces                                                | Jaeger via the OTel collector                   | OTLP to the collector gateway (`otel-gateway.monitoring`), which forwards to Tempo; prod samples one in ten, by trace id (`OTEL_TRACES_SAMPLER_ARG`)                                                                                                                                                                       |
 | Metrics, alerts                                       | Prometheus on `infra/prometheus/prometheus.yml` | Prometheus and Alertmanager in `monitoring`, on `infra/prometheus/prometheus-k8s.yml` and both rule files (installed by `infra/k8s/monitoring/install.sh`)                                                                                                                                                                 |
 
 The base ConfigMap (`backend-config`, generated from `infra/k8s/base/backend/config.env` with a content-hash name, so `kubectl rollout undo` also returns the previous config) sets `PORT`,
@@ -1203,7 +1205,7 @@ there.
 | `tempo`                                                                 | grafana-community/tempo                | traces, from the gateway                                                                                                                                    | 7 days         |
 | `grafana`                                                               | grafana-community/grafana              | Prometheus, Loki and Tempo provisioned and linked (a log's `trace_id` opens its trace and back)                                                             | n/a            |
 | `otel-agent`                                                            | open-telemetry/opentelemetry-collector | DaemonSet: the containers' stdout in the `tropis*` namespaces → Loki; JSON fields become attributes, `trace_id` and `level` the record's trace and severity | n/a            |
-| `otel-gateway`                                                          | open-telemetry/opentelemetry-collector | Deployment (2 replicas): the backend's OTLP traces → Tempo, tagged with pod and Deployment                                                                  | n/a            |
+| `otel-gateway`                                                          | open-telemetry/opentelemetry-collector | Deployment (2 replicas): the backend's and the browsers' OTLP traces → Tempo and the browsers' errors → Loki, tagged with pod and Deployment                | n/a            |
 | `mongodb-exporter`, `redis-{state,cache}-exporter`, `blackbox-exporter` | prometheus-community                   | datastore metrics and the outside view of the public endpoints, for `alerts-k8s.yml`                                                                        | n/a            |
 
 Loki, Tempo and Grafana come from the community charts: `grafana/loki` is
@@ -1225,8 +1227,23 @@ Where to look: Grafana's _Explore_. Logs:
 `{k8s_namespace_name="tropis"} | level="error"`; a record's `trace_id` opens
 the trace. What to do when an alert fires: [runbooks.md](runbooks.md).
 
-Not covered yet (D-14's client side): browser errors through the OTel Web
-SDK, and crash reports from the native shells.
+The console sends its errors and call spans to `/otlp` on the API's host
+(HTTPRoute `browser-otlp`), which the gateway forwards to a receiver of its
+own on `otel-gateway` (4319). Nobody signs in to it, so it is held: 100
+requests a second per Envoy replica, 256 KiB each, the console's origins, and
+only data that says it is the console's. To turn it on, set the repository
+variable `PROD_OTLP_URL` (`https://api.yourdomain.com/otlp`) and the origins
+in `values/otel-gateway.yaml`. Logs: `{service_name="tropis-helm"}`. Its
+stacks are minified; the source maps are in no image, and are rebuilt from
+the commit in `service_version`:
+
+```bash
+docker build -f apps/frontend/helm/Dockerfile --target sourcemaps --output maps <the build args of that release> .
+pbpaste | make symbolicate MAPS=$PWD/maps
+```
+
+Not covered: crashes of the native code in the mobile shells. Errors of the
+web app inside them are reported as in a browser.
 
 ### Production MongoDB
 

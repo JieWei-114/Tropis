@@ -339,13 +339,24 @@ services:
     container_name: tropis_otel
     depends_on:
       - jaeger
+      - loki
     ports:
       - '127.0.0.1:4317:4317' # OTLP gRPC receiver
       - '127.0.0.1:4318:4318' # OTLP HTTP receiver (NestJS sends here)
+      - '127.0.0.1:4319:4319' # OTLP HTTP receiver for browsers (the console sends here)
       - '127.0.0.1:8888:8888' # Prometheus metrics (self) — scraped by Prometheus
       - '127.0.0.1:8889:8889' # Prometheus exporter — NestJS metrics forwarded here
     volumes:
       - ../otel/otel-collector.yaml:/etc/otelcol-contrib/config.yaml
+
+  # ── Loki ───────────────────────────────────────────────────────────
+  # The console's errors, received over OTLP from the collector. The image's
+  # own config keeps everything in the container: a developer's errors of the
+  # day are not worth a volume. Read it through Grafana (Explore → Loki).
+  loki:
+    profiles: ['observability']
+    image: grafana/loki:3.5.5
+    container_name: tropis_loki
 
   # ── PostgreSQL + pgvector ──────────────────────────────────────────
   # PostgreSQL with the pgvector extension for semantic / similarity search.

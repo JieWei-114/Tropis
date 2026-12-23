@@ -11,6 +11,7 @@
     "messaging-dlq": "tsx src/messaging-dlq.ts",
     "auth-keys": "tsx src/auth-keys.ts",
     "sdk-repl": "tsx src/sdk-repl.ts",
+    "symbolicate": "tsx src/symbolicate.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

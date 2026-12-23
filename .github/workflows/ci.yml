@@ -498,6 +498,9 @@ jobs:
               VITE_WS_URL=${{ vars.PROD_WS_URL || ((vars.DEPLOY_ENABLED != 'true' || github.event_name == 'pull_request') && 'wss://api.example.test') || '' }}
               VITE_SITE_URL=${{ vars.PROD_CONSOLE_URL || ((vars.DEPLOY_ENABLED != 'true' || github.event_name == 'pull_request') && 'https://app.example.test') || '' }}
               VITE_TENANT_ID=${{ vars.PROD_TENANT_ID || ((vars.DEPLOY_ENABLED != 'true' || github.event_name == 'pull_request') && 'example') || '' }}
+              VITE_OTLP_URL=${{ vars.PROD_OTLP_URL }}
+              VITE_TRACES_SAMPLE_RATIO=0.1
+              VITE_RELEASE=${{ github.sha }}
           - image: harbor
             file: apps/frontend/harbor/Dockerfile
             deployed: true
