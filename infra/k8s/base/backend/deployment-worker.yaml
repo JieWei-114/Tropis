@@ -50,7 +50,7 @@ spec:
               app: backend-worker
       containers:
         - name: backend
-          image: ghcr.io/tropis/backend-worker:latest # docker build --target worker
+          image: ghcr.io/tropis/backend-worker:latest # docker build --target role --build-arg ROLE=worker
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -68,9 +68,10 @@ spec:
                 name: backend-secret
           # Readiness: this role's dependency probes. Liveness: the process
           # only, so a dependency outage never restarts the pod.
-          # The ops listener opens once boot finishes (connection retries can
-          # take minutes), so the startup probe holds liveness off for up to
-          # 180s instead of a fixed initial delay.
+          # The ops listener opens first, so /livez answers at once and the
+          # startup probe passes early; /readyz stays 503 ("starting") until
+          # boot finishes (connection retries can take minutes), and the
+          # process exits on its own if boot passes BOOT_TIMEOUT_MS.
           startupProbe:
             httpGet:
               path: /livez
@@ -87,10 +88,10 @@ spec:
               path: /livez
               port: ops
             periodSeconds: 20
+          # No CPU limit, memory limited: see deployment-public.yaml.
           resources:
             requests:
               cpu: '100m'
               memory: '256Mi'
             limits:
-              cpu: '1000m'
               memory: '1Gi'

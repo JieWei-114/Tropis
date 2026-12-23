@@ -6,10 +6,14 @@ import {
 } from '@nestjs/common';
 import { InjectMetric } from '@willsoto/nestjs-prometheus';
 import { Gauge } from 'prom-client';
-import { counter } from '../../common/observability/metrics';
-import { createLogger } from '../../common/observability/logger';
-import { CapabilityDisabledError } from '../capability';
-import { runInExtractedContext } from '../../common/observability/propagation';
+import { counter } from '../../kernel/observability/metrics';
+import { createLogger } from '../../kernel/observability/logger';
+import {
+  CapabilityDisabledError,
+  CapabilityUnavailableError,
+  classifyFailure,
+} from '../capability';
+import { runInExtractedContext } from '../../kernel/observability/propagation';
 import { OutboxService } from './outbox.service';
 import { MESSAGING } from '../messaging/messaging.port';
 import type {
@@ -21,6 +25,7 @@ import {
   AGGREGATE_LEASE_TTL_MS,
   AGGREGATES_PER_POLL,
   BACKLOG_GAUGE_INTERVAL_MS,
+  BROKER_DOWN_MAX_DELAY_MS,
   CANDIDATES_PER_POLL,
   LEASE_RENEW_INTERVAL_MS,
   MAX_ATTEMPTS,
@@ -33,6 +38,7 @@ import {
   OUTBOX_PUBLISH_TIMEOUT_MS,
   OUTBOX_REPOLL_DELAY_MS,
   OUTBOX_EVENT_SOURCE,
+  RELAY_CONCURRENCY,
   ROWS_PER_AGGREGATE,
 } from './outbox.constants';
 import { OutboxStatus, type OutboxDocument } from './outbox.schema';
@@ -67,17 +73,32 @@ function shuffle<T>(items: T[]): T[] {
   return items;
 }
 
-/** How a poll ended: `full` means work was left over, so poll again now. */
-type PollOutcome = { full: boolean };
+/**
+ * How a poll ended: `full` means work was left over, so poll again now;
+ * `brokerDown` that the broker was unreachable, so back off.
+ */
+type PollOutcome = { full: boolean; brokerDown?: boolean };
 
 type AggregateOutcome =
   | 'held'
   | 'relayed'
   | 'drained'
   | 'lock-down'
+  | 'broker-down'
   | 'messaging-disabled';
 
-type PublishOutcome = 'published' | 'failed' | 'messaging-disabled';
+type PublishOutcome =
+  | 'published'
+  | 'failed'
+  | 'broker-down'
+  | 'messaging-disabled';
+
+/** Outcomes after which nothing else in this poll can succeed. */
+const STOPS_POLL: ReadonlySet<AggregateOutcome> = new Set([
+  'lock-down',
+  'broker-down',
+  'messaging-disabled',
+]);
 
 function relayMetrics() {
   return {
@@ -94,11 +115,17 @@ function relayMetrics() {
   };
 }
 
+/** A publish still unanswered after `ms` counts as a broker outage. */
 function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(
-      () => reject(new Error(`Publish timed out after ${ms}ms`)),
+      () =>
+        reject(
+          new CapabilityUnavailableError('messaging', {
+            cause: new Error(`Publish timed out after ${ms}ms`),
+          }),
+        ),
       ms,
     );
   });
@@ -118,10 +145,17 @@ function isDue(row: OutboxDocument, now: number): boolean {
  *
  * Any number of instances run this at once. Each poll reads a window of due
  * aggregates (in random order when it is wider than a batch, so instances
- * spread out), skips those whose lease another instance holds, and publishes
- * one aggregate at a time while holding its lease, re-reading the head row
- * under the lease, so an aggregate's events leave in order and no row is
- * published by two instances at once. The lease outlives the publish
+ * spread out), skips those whose lease another instance holds, and works on
+ * up to RELAY_CONCURRENCY aggregates at once, each while holding its lease
+ * and one row at a time, re-reading the head row under the lease, so an
+ * aggregate's events leave in order and no row is published by two
+ * instances at once.
+ *
+ * A failed publish is classified (capability/failure-class.ts): a broker
+ * outage or a publish timeout leaves the row untouched (no attempt spent),
+ * stops the poll and backs the relay off up to BROKER_DOWN_MAX_DELAY_MS;
+ * a rejection of the message itself moves the row to DEAD at once; any
+ * other failure spends one of MAX_ATTEMPTS. The lease outlives the publish
  * timeout and is renewed while a publish is in flight. A poll that relayed a
  * full batch is followed by another at once; otherwise the relay waits
  * OUTBOX_POLL_INTERVAL_MS. Every message is keyed by its aggregate id, so
@@ -135,6 +169,8 @@ export class OutboxRelay implements OnApplicationBootstrap, OnModuleDestroy {
   private timer: NodeJS.Timeout | null = null;
   private headsRepaired = false;
   private disabledLogged = false;
+  /** Consecutive polls that found the broker unreachable. */
+  private brokerDownPolls = 0;
 
   constructor(
     private readonly outboxService: OutboxService,
@@ -152,13 +188,14 @@ export class OutboxRelay implements OnApplicationBootstrap, OnModuleDestroy {
    * backlog gauge every BACKLOG_GAUGE_INTERVAL_MS so every relay's series
    * stays current.
    */
-  onApplicationBootstrap(): void {
+  async onApplicationBootstrap(): Promise<void> {
+    await this.outboxService.assertIndexes();
     let gaugeAt = 0;
     const tick = (delayMs: number): void => {
       this.timer = setTimeout(() => {
-        let full = false;
+        let outcome: PollOutcome = { full: false };
         void (async () => {
-          full = (await this.relay()).full;
+          outcome = await this.relay();
           if (
             !this.stopping &&
             Date.now() - gaugeAt >= BACKLOG_GAUGE_INTERVAL_MS
@@ -167,13 +204,22 @@ export class OutboxRelay implements OnApplicationBootstrap, OnModuleDestroy {
             await this.publishBacklogGauge();
           }
         })().finally(() => {
-          if (!this.stopping) {
-            tick(full ? OUTBOX_REPOLL_DELAY_MS : OUTBOX_POLL_INTERVAL_MS);
-          }
+          if (!this.stopping) tick(this.nextDelay(outcome));
         });
       }, delayMs);
     };
     tick(OUTBOX_POLL_INTERVAL_MS);
+  }
+
+  /** The pause before the next poll, backing off while the broker is down. */
+  private nextDelay(outcome: PollOutcome): number {
+    if (outcome.brokerDown) {
+      return Math.min(
+        OUTBOX_POLL_INTERVAL_MS * Math.pow(2, this.brokerDownPolls - 1),
+        BROKER_DOWN_MAX_DELAY_MS,
+      );
+    }
+    return outcome.full ? OUTBOX_REPOLL_DELAY_MS : OUTBOX_POLL_INTERVAL_MS;
   }
 
   async relay(): Promise<PollOutcome> {
@@ -208,17 +254,29 @@ export class OutboxRelay implements OnApplicationBootstrap, OnModuleDestroy {
         candidates.length > AGGREGATES_PER_POLL
           ? shuffle([...candidates])
           : candidates;
-      let relayed = 0;
-      for (const aggregateId of order) {
-        if (this.stopping || relayed >= AGGREGATES_PER_POLL) break;
-        const outcome = await this.relayAggregate(aggregateId);
-        if (outcome === 'lock-down' || outcome === 'messaging-disabled') {
-          return { full: false };
+      let reserved = 0;
+      let next = 0;
+      let stop: AggregateOutcome | undefined;
+      const worker = async (): Promise<void> => {
+        while (!this.stopping && !stop && next < order.length) {
+          if (reserved >= AGGREGATES_PER_POLL) return;
+          reserved += 1;
+          const outcome = await this.relayAggregate(order[next++]);
+          if (STOPS_POLL.has(outcome)) {
+            stop ??= outcome;
+            return;
+          }
+          if (outcome === 'held') reserved -= 1;
+          if (outcome === 'drained') full = true;
         }
-        if (outcome === 'held') continue;
-        relayed += 1;
-        if (outcome === 'drained') full = true;
-      }
+      };
+      await Promise.all(
+        Array.from({ length: RELAY_CONCURRENCY }, () => worker()),
+      );
+      if (stop === 'broker-down') return this.brokerDown();
+      if (stop) return { full: false };
+      this.brokerRecovered();
+      const relayed = reserved;
       if (relayed >= AGGREGATES_PER_POLL) full = true;
       // Heartbeat of a completed poll: a relay that cannot read the outbox or
       // take leases lets it go stale, which is what OutboxRelayStalled watches.
@@ -256,6 +314,9 @@ export class OutboxRelay implements OnApplicationBootstrap, OnModuleDestroy {
 
     try {
       for (let i = 0; i < ROWS_PER_AGGREGATE; i += 1) {
+        // Shutdown stops between rows, not only between aggregates, so a
+        // poll never holds the shutdown for a whole batch of publishes.
+        if (this.stopping) return 'relayed';
         const row = await this.outboxService.headOf(aggregateId);
         if (!row || !isDue(row, Date.now())) return 'relayed';
         if (!(await lease.renew(AGGREGATE_LEASE_TTL_MS).catch(() => false))) {
@@ -267,7 +328,9 @@ export class OutboxRelay implements OnApplicationBootstrap, OnModuleDestroy {
           return 'relayed';
         }
         const outcome = await this.withRenewal(lease, () => this.publish(row));
-        if (outcome === 'messaging-disabled') return outcome;
+        if (outcome === 'messaging-disabled' || outcome === 'broker-down') {
+          return outcome;
+        }
         if (outcome === 'failed') return 'relayed';
       }
       return 'drained';
@@ -336,7 +399,22 @@ export class OutboxRelay implements OnApplicationBootstrap, OnModuleDestroy {
         }
         return 'messaging-disabled';
       }
-      await this.recordFailure(row, err, fields);
+      const kind = classifyFailure(err);
+      if (kind === 'infra') {
+        // The broker is unreachable: the row keeps its attempts and its
+        // place, and the poll stops (the relay backs off).
+        metrics.failed.inc({ result: 'unavailable' });
+        if (this.brokerDownPolls === 0) {
+          this.logger.warn(
+            'broker-unavailable',
+            'Broker unreachable; outbox rows wait without spending attempts',
+            fields,
+            err,
+          );
+        }
+        return 'broker-down';
+      }
+      await this.recordFailure(row, err, fields, kind === 'permanent');
       return 'failed';
     }
     metrics.published.inc();
@@ -356,15 +434,39 @@ export class OutboxRelay implements OnApplicationBootstrap, OnModuleDestroy {
     return 'published';
   }
 
+  private brokerDown(): PollOutcome {
+    this.brokerDownPolls += 1;
+    if (this.brokerDownPolls === 1) {
+      this.logger.error(
+        'relay-broker-down',
+        'Outbox relay paused: the broker is unreachable; it retries with backoff',
+        undefined,
+        { 'outbox.backoff_max_ms': BROKER_DOWN_MAX_DELAY_MS },
+      );
+    }
+    return { full: false, brokerDown: true };
+  }
+
+  private brokerRecovered(): void {
+    if (this.brokerDownPolls === 0) return;
+    this.logger.info('relay-broker-recovered', 'Outbox relay resumed', {
+      'outbox.paused_polls': this.brokerDownPolls,
+    });
+    this.brokerDownPolls = 0;
+  }
+
   private async recordFailure(
     row: OutboxDocument,
     err: unknown,
     fields: Record<string, unknown>,
+    permanent: boolean,
   ): Promise<void> {
     const message = err instanceof Error ? err.message : String(err);
     let status: OutboxStatus.FAILED | OutboxStatus.DEAD | null;
     try {
-      status = await this.outboxService.markFailed(row, message, MAX_ATTEMPTS);
+      status = await this.outboxService.markFailed(row, message, MAX_ATTEMPTS, {
+        permanent,
+      });
     } catch (markErr) {
       this.logger.warn(
         'mark-failed-failed',
@@ -390,9 +492,11 @@ export class OutboxRelay implements OnApplicationBootstrap, OnModuleDestroy {
       // Needs a human: the aggregate stays blocked until redrive or skip.
       this.logger.error(
         'row-dead',
-        'Outbox row is DEAD after its last attempt; its aggregate is blocked until redrive or skip',
+        permanent
+          ? 'Broker rejected the outbox event; the row is DEAD and its aggregate is blocked until redrive or skip'
+          : 'Outbox row is DEAD after its last attempt; its aggregate is blocked until redrive or skip',
         err,
-        fields,
+        { ...fields, 'outbox.failure': permanent ? 'permanent' : 'exhausted' },
       );
     } else {
       this.logger.warn('publish-failed', 'Outbox publish failed', fields, err);

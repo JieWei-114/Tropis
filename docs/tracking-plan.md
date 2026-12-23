@@ -9,7 +9,7 @@ Pipeline recap (details in [tech-decisions.md → Tracking](tech-decisions.md#tr
 SDK tracker (`packages/sdk/src/tracking`) → `POST /api/v1/track` → event bus
 topic `tracking-events` (messaging port) →
 `features/tracking/processors/tracking.processor.ts` (worker role) →
-ClickHouse `logs.user_behavior` (schema: `infra/clickhouse/init-tracking.sql`).
+ClickHouse `logs.user_behavior_v2` (schema: `infra/clickhouse/init-tracking.sql`).
 Analysis: `infra/clickhouse/queries/` (see its `README.md`),
 CH-UI (:8124) or Metabase (:3200), both in the `tools` Docker Compose profile.
 
@@ -49,16 +49,16 @@ separate backend/ClickHouse contract and keeps its snake_case values — do not
 
 Every event carries these — never duplicate them in `props`:
 
-| Field                             | Meaning                                                                                                                                                                                                                        |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `eventId`                         | UUID per event; the backend drops a repeated `eventId` (per tenant) for 24 h, so retries don't double-count                                                                                                                    |
-| `eventName`                       | Registered name from this plan (max 128 chars)                                                                                                                                                                                 |
-| `anonymousId`                     | Device id, `localStorage` (`trk_anon_id`), survives logout                                                                                                                                                                     |
-| `userId`                          | Set after `tracker.identify()` on login; empty before. helm (the console) passes the login email, and the DTO caps `userId` at 64 characters (`track-event.dto.ts`), so an email longer than 64 fails the whole batch with 400 |
-| `sessionId`                       | `sessionStorage` (`trk_session`), 30-min sliding window                                                                                                                                                                        |
-| `page`                            | `location.pathname` at emit time                                                                                                                                                                                               |
-| `referrer`, `userAgent`, `screen` | Browser context (`screen` is `<width>x<height>`)                                                                                                                                                                               |
-| `timestamp`                       | Epoch ms, client clock (stored as-is in ClickHouse)                                                                                                                                                                            |
+| Field                             | Meaning                                                                                                                                                                                                                                                                                                    |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `eventId`                         | UUID per event; the backend drops a repeated `eventId` (per tenant) for 24 h, so retries don't double-count                                                                                                                                                                                                |
+| `eventName`                       | Registered name from this plan (max 128 chars)                                                                                                                                                                                                                                                             |
+| `anonymousId`                     | Device id, `localStorage` (`trk_anon_id`), survives logout                                                                                                                                                                                                                                                 |
+| `userId`                          | The signed-in user's id (the token's `sub`), never an email: helm sets it on every sign-in, whatever the path (form, OAuth, a reload restoring the session), and clears it on sign-out, when the anonymous id is also replaced (`onSessionChange` in `state/zustand/authStore.ts`). Empty while signed out |
+| `sessionId`                       | `sessionStorage` (`trk_session`), 30-min sliding window                                                                                                                                                                                                                                                    |
+| `page`                            | `location.pathname` at emit time                                                                                                                                                                                                                                                                           |
+| `referrer`, `userAgent`, `screen` | Browser context (`screen` is `<width>x<height>`)                                                                                                                                                                                                                                                           |
+| `timestamp`                       | Epoch ms, client clock (stored as-is in ClickHouse)                                                                                                                                                                                                                                                        |
 
 `tenant_id` is added server-side at ingest (`TrackingService.ingest`) from
 the request's tenant: `X-Tenant-ID`, or `?tenant=` for `navigator.sendBeacon`
@@ -71,21 +71,24 @@ string in ClickHouse — query with `JSONExtractString(props, 'key')`.
 
 The tracker batches events (flush at 10 events, every 5 s, and on
 `visibilitychange:hidden` / `pagehide` via `navigator.sendBeacon`); the ingest
-endpoint accepts at most 100 events per batch and answers `202` immediately.
+endpoint accepts at most 100 events per batch and answers `202` once the batch
+is published, `503` when it could not be (the batch can be retried: events are
+deduplicated by `eventId`).
 
 ## Event registry
 
 All frontend call sites are in `apps/frontend/helm/src/`.
 
-| Name                 | When fired                                                                                   | Props                                                                                   | Owner    |
-| -------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | -------- |
-| `page.view`          | Auto on every SPA route change (`<PageTracker />` in `app/PageTracker.tsx` → `tracker.page`) | `{ path: string }`                                                                      | frontend |
-| `nav.click`          | Sidebar or mobile top-bar nav link clicked (`app/App.tsx`)                                   | `{ to: string; label: string }`                                                         | frontend |
-| `user.login`         | Successful sign-in, right after `tracker.identify` (`LoginForm`, both modes)                 | `{ mode: 'login' \| 'register' }`                                                       | frontend |
-| `user.register`      | Account created via the register form, before auto-login (`LoginForm`)                       | `{ email: string }`                                                                     | frontend |
-| `button.click`       | Generic UI button click (the `FireEventPanel` demo buttons)                                  | `{ label: string; eventType: string }`                                                  | frontend |
-| `experiment.exposed` | User exposed to an experiment variant (`tracker.exposeExperiment`)                           | `{ experiment: string; variant: string }`                                               | shared   |
-| `perf.web_vitals`    | A Core Web Vitals metric settled (`reportWebVitals` in `lib/webVitals.ts`)                   | `{ metric: string; value: number; rating: string; id: string; navigationType: string }` | frontend |
+| Name                 | When fired                                                                                                                           | Props                                                                                   | Owner    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- | -------- |
+| `page.view`          | Auto on every SPA route change (`<PageTracker />` in `app/PageTracker.tsx` → `tracker.page`)                                         | `{ path: string }`                                                                      | frontend |
+| `nav.click`          | Sidebar or mobile top-bar nav link clicked (`app/App.tsx`)                                                                           | `{ to: string; label: string }`                                                         | frontend |
+| `user.login`         | Successful sign-in from the form, after the session has identified the user (`LoginForm`, both modes)                                | `{ mode: 'login' \| 'register' }`                                                       | frontend |
+| `user.register`      | Account created via the register form, before auto-login (`LoginForm`)                                                               | none                                                                                    | frontend |
+| `button.click`       | Generic UI button click (the `FireEventPanel` demo buttons)                                                                          | `{ label: string; eventType: string }`                                                  | frontend |
+| `experiment.exposed` | User exposed to an experiment variant (`tracker.exposeExperiment`)                                                                   | `{ experiment: string; variant: string }`                                               | shared   |
+| `perf.web_vitals`    | A Core Web Vitals metric settled (`reportWebVitals` in `lib/webVitals.ts`)                                                           | `{ metric: string; value: number; rating: string; id: string; navigationType: string }` | frontend |
+| `ui.error`           | An error boundary caught a render error (`reportUiError` in `lib/errorReporting.ts`); the message is not sent, it can hold user data | `{ boundary: string; route: string; errorName: string; chunkLoad: boolean }`            | frontend |
 
 `perf.web_vitals` sends `value` as `Math.round(metric.value)`
 (`lib/webVitals.ts`), so CLS, a fraction below 1, always arrives as `0`; the
@@ -123,4 +126,4 @@ splits users:
 2. Add a row to the registry table above (name / when fired / props / owner).
 3. Only then emit it: `tracker.track(TRACKING_EVENTS.MY_EVENT.name, props)`.
 4. No backend change needed — ingest is schema-agnostic (`event_name` is a
-   `LowCardinality(String)` in `logs.user_behavior`).
+   `LowCardinality(String)` in `logs.user_behavior_v2`).

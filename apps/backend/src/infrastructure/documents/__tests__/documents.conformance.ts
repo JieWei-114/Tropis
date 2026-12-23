@@ -1,6 +1,6 @@
 import { Schema, type Connection, type Model } from 'mongoose';
-import type { TenantId } from '../../../common/keyspace';
-import { runGlobal } from '../../../common/tenant/tenant.context';
+import type { TenantId } from '../../../kernel/keyspace';
+import { runGlobal } from '../../../kernel/tenant/tenant.context';
 import {
   TENANT_A,
   TENANT_B,
@@ -128,6 +128,77 @@ export function describeDocumentsPort(
         }>([{ $match: { tenantId: TENANT_A } }, { $count: 'n' }])
         .exec();
       expect(rows).toEqual([{ n: 2 }]);
+    });
+
+    // Reproduces #29: bulkWrite bypassed the fence, and an aggregation's
+    // $lookup / $unionWith reached other collections unchecked.
+    it('fences bulkWrite operations like single ones', async () => {
+      const reject = (ops: unknown[]) =>
+        expect(model.bulkWrite(ops as never)).rejects.toThrow(
+          DocumentTenancyError,
+        );
+      await reject([{ updateOne: { filter: {}, update: { body: 'x' } } }]);
+      await reject([{ deleteMany: { filter: { body: 'b1' } } }]);
+      await reject([{ insertOne: { document: { body: 'orphan' } } }]);
+      await reject([
+        {
+          updateOne: {
+            filter: { tenantId: TENANT_A },
+            update: { $set: { tenantId: TENANT_B } },
+          },
+        },
+      ]);
+      await reject([
+        {
+          replaceOne: {
+            filter: { tenantId: TENANT_A, body: 'a1' },
+            replacement: { tenantId: TENANT_B, body: 'a1' },
+          },
+        },
+      ]);
+      expect(await repo.count(TENANT_B)).toBe(1);
+      await expect(
+        model.bulkWrite([
+          {
+            updateOne: {
+              filter: { tenantId: TENANT_A, body: 'a1' },
+              update: { $set: { body: 'a1' } },
+            },
+          },
+        ]),
+      ).resolves.toBeDefined();
+    });
+
+    it('rejects an aggregation stage that reaches another collection', async () => {
+      const match = { $match: { tenantId: TENANT_A } };
+      for (const stage of [
+        {
+          $lookup: {
+            from: 'users',
+            localField: 'x',
+            foreignField: 'y',
+            as: 'z',
+          },
+        },
+        { $unionWith: { coll: 'users' } },
+        { $facet: { a: [{ $unionWith: { coll: 'users' } }] } },
+        { $out: 'copy' },
+      ]) {
+        await expect(
+          model.aggregate([match, stage as never]).exec(),
+        ).rejects.toThrow(DocumentTenancyError);
+      }
+      await expect(
+        runGlobal(() =>
+          model
+            .aggregate([
+              match,
+              { $unionWith: { coll: model.collection.collectionName } },
+            ])
+            .exec(),
+        ),
+        // The union reads every tenant's rows (2 + 3): why it needs runGlobal.
+      ).resolves.toHaveLength(5);
     });
 
     it('rejects a repository filter or document naming another tenant', async () => {

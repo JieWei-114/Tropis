@@ -1,15 +1,22 @@
 import { Queue, type ConnectionOptions } from 'bullmq';
+import { bullmqPrefix } from './bullmq-options';
 
-/** BullMQ Queue handles, created on first use and closed together. */
+/** BullMQ Queue handles under one key prefix, created on first use and closed together. */
 export class BullmqQueues {
   private readonly queues = new Map<string, Queue>();
 
-  constructor(private readonly connection: ConnectionOptions) {}
+  constructor(
+    private readonly connection: ConnectionOptions,
+    readonly prefix: string = bullmqPrefix(),
+  ) {}
 
   get(name: string): Queue {
     let queue = this.queues.get(name);
     if (!queue) {
-      queue = new Queue(name, { connection: this.connection });
+      queue = new Queue(name, {
+        connection: this.connection,
+        prefix: this.prefix,
+      });
       this.queues.set(name, queue);
     }
     return queue;

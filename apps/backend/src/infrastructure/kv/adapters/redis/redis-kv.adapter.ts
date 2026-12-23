@@ -1,5 +1,5 @@
 import type Redis from 'ioredis';
-import type { KvKey } from '../../../../common/keyspace';
+import type { KvKey } from '../../../../kernel/keyspace';
 import { probeCapability, type CapabilityHealth } from '../../../capability';
 import {
   decodeKvValue,

@@ -1,4 +1,5 @@
-import type { TenantId } from '../../common/keyspace';
+import type { RealtimeEventName, RealtimePayloads } from '@tropis/shared';
+import type { TenantId } from '../../kernel/keyspace';
 import type { HealthCheckable } from '../capability';
 
 /**
@@ -9,6 +10,9 @@ import type { HealthCheckable } from '../capability';
  * user's details) targets a role room, never the tenant room. Delivery is
  * best-effort: a socket that is not connected when the push is published
  * never receives it.
+ *
+ * Event names and payloads are the shared contract (`REALTIME_EVENTS` in
+ * @tropis/shared), so a push the SDK would reject does not compile.
  */
 export const REALTIME = Symbol('REALTIME');
 
@@ -20,27 +24,27 @@ export const REALTIME_TRANSPORT = Symbol('REALTIME_TRANSPORT');
 
 export interface RealtimePort extends HealthCheckable {
   /** Every open socket of one user of one tenant. */
-  publishToUser(
+  publishToUser<N extends RealtimeEventName>(
     tenantId: TenantId,
     userId: string,
-    event: string,
-    data: unknown,
+    event: N,
+    data: RealtimePayloads[N],
   ): Promise<void>;
   /**
    * Every open socket of the tenant's users holding any of `roles`, each
    * socket once.
    */
-  publishToRoles(
+  publishToRoles<N extends RealtimeEventName>(
     tenantId: TenantId,
     roles: readonly string[],
-    event: string,
-    data: unknown,
+    event: N,
+    data: RealtimePayloads[N],
   ): Promise<void>;
   /** Every open socket of one tenant. */
-  publishToTenant(
+  publishToTenant<N extends RealtimeEventName>(
     tenantId: TenantId,
-    event: string,
-    data: unknown,
+    event: N,
+    data: RealtimePayloads[N],
   ): Promise<void>;
 }
 

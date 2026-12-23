@@ -25,22 +25,22 @@ vault kv put secret/tropis \
   CORS_ORIGIN="http://localhost:5173" LOG_LEVEL="info" \
   JWT_SECRET="dev-jwt-secret-change-in-production" JWT_EXPIRES_IN="15m" \
   MONGODB_URI="mongodb://mongodb:27017/tropis" \
-  REDIS_HOST="redis" REDIS_PORT="6379" REDIS_PASSWORD="" \
+  REDIS_HOST="redis" REDIS_PORT="6379" REDIS_PASSWORD="" REDIS_STATE_PASSWORD="" REDIS_CACHE_PASSWORD="" \
   CLICKHOUSE_HOST="http://clickhouse:8123" CLICKHOUSE_USER="default" \
   CLICKHOUSE_PASSWORD="" CLICKHOUSE_DATABASE="logs" \
   AEROSPIKE_HOSTS="aerospike:3000" \
   PULSAR_SERVICE_URL="pulsar://pulsar:6650" \
   OTEL_SERVICE_NAME="tropis-backend" \
-  OTEL_EXPORTER_OTLP_ENDPOINT="http://otel-collector:4318/v1/traces" \
+  OTEL_EXPORTER_OTLP_ENDPOINT="http://otel-collector:4318" \
   POSTGRES_HOST="postgres" POSTGRES_PORT="5432" \
   POSTGRES_USER="tropis" POSTGRES_PASSWORD="tropis_dev_password" \
   POSTGRES_DB="tropis" POSTGRES_SSL="false" \
   ELASTICSEARCH_NODE="http://elasticsearch:9200" \
-  MINIO_ENDPOINT="minio" MINIO_PORT="9000" MINIO_USE_SSL="false" \
-  MINIO_ACCESS_KEY="minioadmin" MINIO_SECRET_KEY="minioadmin123" MINIO_BUCKET="app-uploads" \
+  S3_ENDPOINT="minio" S3_PORT="9000" S3_USE_SSL="false" \
+  S3_ACCESS_KEY="minioadmin" S3_SECRET_KEY="minioadmin123" S3_BUCKET="app-uploads" \
   SMTP_HOST="mailpit" SMTP_PORT="1025" SMTP_FROM="noreply@tropis.local" \
   SMTP_USER="" SMTP_PASS="" \
-  API_KEYS="{}" SERVICE_TOKEN="" OPA_TOKEN="tropis-dev-opa-token" \
+  API_KEYS="{}" SERVICE_CALLER_TOKENS="" LOG_HASH_KEY="dev-only-log-hash-key-change-me-32chars" SERVICE_TOKEN="dev-only-service-token-change-me-32chars" OPA_TOKEN="tropis-dev-opa-token" \
   GOOGLE_CLIENT_ID="" GOOGLE_CLIENT_SECRET="" \
   GITHUB_CLIENT_ID="" GITHUB_CLIENT_SECRET=""
 
@@ -60,8 +60,8 @@ vault kv put secret/tropis/messaging \
   PULSAR_SERVICE_URL="pulsar://pulsar:6650" REDIS_HOST="redis" REDIS_PORT="6379"
 
 vault kv put secret/tropis/storage \
-  MINIO_ENDPOINT="minio" MINIO_PORT="9000" \
-  MINIO_ACCESS_KEY="minioadmin" MINIO_SECRET_KEY="minioadmin123" MINIO_BUCKET="app-uploads"
+  S3_ENDPOINT="minio" S3_PORT="9000" \
+  S3_ACCESS_KEY="minioadmin" S3_SECRET_KEY="minioadmin123" S3_BUCKET="app-uploads"
 
 vault kv put secret/tropis/smtp \
   SMTP_HOST="mailpit" SMTP_PORT="1025" SMTP_FROM="noreply@tropis.local"
@@ -70,21 +70,18 @@ echo ">>> KV secrets written."
 
 # ── 2. Policy ─────────────────────────────────────────────────────────────────
 
-vault policy write tropis-app - <<'POLICY'
-path "secret/data/tropis"   { capabilities = ["read"] }
-path "secret/data/tropis/*" { capabilities = ["read"] }
-path "transit/encrypt/user-data" { capabilities = ["update"] }
-path "transit/decrypt/user-data" { capabilities = ["update"] }
-path "database/creds/tropis-app" { capabilities = ["read"] }
-path "auth/token/renew-self"  { capabilities = ["update"] }
-path "auth/token/lookup-self" { capabilities = ["read"] }
-POLICY
+# The one copy of the policy lives next to this script (mounted at
+# /vault-init by docker-compose.yml).
+vault policy write tropis-app "$(dirname "$0")/policy.hcl"
 
 echo ">>> Policy 'tropis-app' created."
 
 # ── 3. AppRole auth ───────────────────────────────────────────────────────────
-# Production pattern: CI/CD injects VAULT_SECRET_ID at deploy time.
-# The secret_id is single-use or short-TTL — never stored in code or .env.
+# Production pattern: CI/CD injects VAULT_SECRET_ID at deploy time, and the
+# role limits it (e.g. secret_id_ttl=10m secret_id_num_uses=1) so a leaked
+# one is useless. This dev role sets no limit (secret_id_ttl=0,
+# secret_id_num_uses=0): the secret_id printed below goes into a local .env
+# and keeps working across restarts.
 
 vault auth enable approle 2>/dev/null || true
 

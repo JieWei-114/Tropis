@@ -7,7 +7,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { ModuleRef } from '@nestjs/core';
 import { NativeConnection, Worker } from '@temporalio/worker';
-import { createLogger } from '../../../../common/observability/logger';
+import { createLogger } from '../../../../kernel/observability/logger';
 import {
   WORKFLOW_WORKERS,
   type WorkflowWorkerDefinition,
@@ -21,6 +21,15 @@ import { traceActivityInterceptors } from './temporal-trace-headers';
 /** First retry of a failed worker start; doubles per failure up to the cap. */
 export const WORKER_RETRY_BASE_MS = 5_000;
 export const WORKER_RETRY_MAX_MS = 60_000;
+
+/**
+ * How long a stopping worker lets in-flight activities finish before it
+ * cancels them, and when it gives up waiting altogether. Both sit inside the
+ * worker role's 55 s shutdown deadline (bootstrap.ts shutdownDeadlineMs), so
+ * the process exits on its own after the workers settle.
+ */
+export const WORKER_SHUTDOWN_GRACE_MS = 20_000;
+export const WORKER_SHUTDOWN_FORCE_MS = 40_000;
 
 export type WorkerState = 'starting' | 'running' | 'retrying' | 'stopped';
 
@@ -76,7 +85,8 @@ export class TemporalWorkerService
     this.stopping = true;
     for (const timer of this.timers) clearTimeout(timer);
     this.timers.clear();
-    // Temporal's runtime already starts the shutdown on SIGTERM/SIGINT.
+    // The runtime ignores signals (temporal-runtime.ts), so this is where
+    // the workers stop: in-flight activities get WORKER_SHUTDOWN_GRACE_MS.
     for (const worker of this.workers.values()) {
       if (worker.getState() === 'RUNNING') worker.shutdown();
     }
@@ -111,6 +121,8 @@ export class TemporalWorkerService
         connection: await this.connect(),
         namespace: this.config.getOrThrow<string>('TEMPORAL_NAMESPACE'),
         taskQueue: queue,
+        shutdownGraceTime: WORKER_SHUTDOWN_GRACE_MS,
+        shutdownForceTime: WORKER_SHUTDOWN_FORCE_MS,
         workflowsPath: definition.workflowsPath,
         activities: provider.activities(),
         interceptors: {

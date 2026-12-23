@@ -1,9 +1,17 @@
 import { randomUUID } from 'crypto';
 import { Inject, Injectable, type OnModuleDestroy } from '@nestjs/common';
-import type { EventEnvelope } from '@tropis/shared';
-import type { DedupKey, TenantId } from '../../common/keyspace';
-import { createLogger } from '../../common/observability/logger';
-import { requireTenant } from '../../common/tenant/tenant.context';
+import {
+  canonicalEventType,
+  decodeEventData,
+  EventDataError,
+  type EventEnvelope,
+} from '@tropis/contracts-events';
+import type { DedupKey, TenantId } from '../../kernel/keyspace';
+import { createLogger } from '../../kernel/observability/logger';
+import {
+  currentTenant,
+  requireTenant,
+} from '../../kernel/tenant/tenant.context';
 import {
   CapabilityDisabledError,
   capabilityDown,
@@ -14,26 +22,49 @@ import {
 import { DEDUP, type DedupPort } from '../dedup/dedup.port';
 import {
   MESSAGING,
-  MESSAGING_ACK_TIMEOUT_MS,
+  MESSAGING_HANDLER_TIMEOUT_MS,
+  PoisonMessageError,
+  RetryLaterError,
   type MessageSubscription,
   type MessagingPort,
   type SubscribeOptions,
 } from './messaging.port';
 
 /**
- * How long a dedup claim is held while its handler runs. Below the ack
- * timeout: a pod killed mid-handler cannot release its claim, and the
- * redelivery that follows the ack timeout must find the claim expired, or
- * the event would be dropped as a duplicate.
+ * How long a dedup claim lasts without renewal. The work renews it every
+ * third of this while it runs, so an attempt abandoned at the handler
+ * timeout that is still running keeps it: its retry finds the claim taken
+ * and waits, rather than running the work a second time alongside it. A pod
+ * killed mid-handler renews nothing, so its claim expires after this; the
+ * broker redelivers at once, the redelivery finds the claim busy and is
+ * retried, without spending a redelivery, until then.
  */
 export const CONSUMER_CLAIM_TTL_SECONDS = 30;
 
-/** How long a handled event stays marked as seen. */
+/** How long a handled event stays marked as seen. Far above the claim TTL. */
 export const CONSUMER_SEEN_TTL_SECONDS = 24 * 60 * 60;
 
-if (CONSUMER_CLAIM_TTL_SECONDS * 1000 >= MESSAGING_ACK_TIMEOUT_MS) {
-  throw new Error('CONSUMER_CLAIM_TTL_SECONDS must stay below the ack timeout');
+/** Startup check of the timeouts' order (see CONSUMER_CLAIM_TTL_SECONDS). */
+export function assertConsumerTimeouts(
+  handlerTimeoutMs: number,
+  claimTtlSeconds: number,
+  seenTtlSeconds: number,
+): void {
+  if (handlerTimeoutMs >= claimTtlSeconds * 1000) {
+    throw new Error(
+      'The messaging handler timeout must stay below the consumer claim TTL',
+    );
+  }
+  if (claimTtlSeconds >= seenTtlSeconds) {
+    throw new Error('The consumer claim TTL must stay below the seen TTL');
+  }
 }
+
+assertConsumerTimeouts(
+  MESSAGING_HANDLER_TIMEOUT_MS,
+  CONSUMER_CLAIM_TTL_SECONDS,
+  CONSUMER_SEEN_TTL_SECONDS,
+);
 
 /** One received event, decoded and bound to its tenant. */
 export interface ConsumedEvent<T> {
@@ -42,6 +73,8 @@ export interface ConsumedEvent<T> {
   envelope: EventEnvelope;
   /** The envelope's tenant, which the handler runs in. */
   tenantId: TenantId;
+  /** Aborts when the attempt is abandoned at the handler timeout. */
+  signal?: AbortSignal;
 }
 
 export interface ConsumerSpec<T> {
@@ -96,14 +129,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  *   stops on its own is resubscribed the same way. health() is down while
  *   any started consumer is not running, which the worker role's readiness
  *   requires (the `consumers` probe). Each message has its JSON body decoded
- *   and runs in the envelope's tenant (a message without one fails with
- *   TENANT_REQUIRED and is redelivered, then dead-lettered); an event whose
- *   data names another tenant than its envelope is dropped (acked);
+ *   and runs in the envelope's tenant; a body that is not a JSON object or
+ *   an envelope without a tenant is poison (PoisonMessageError) and is
+ *   dead-lettered at once; an event whose data names another tenant than
+ *   its envelope is dropped (acked, with a warning);
  * - once() / onceEach(): claim-then-commit on dedup keys. Each key is
  *   claimed for CONSUMER_CLAIM_TTL_SECONDS under a token of this attempt
  *   before the work; on success the claims are extended to the seen window,
- *   on failure released and the error rethrown, so the redelivery retries
- *   instead of being skipped. Extend and release are owner-checked, so an
+ *   on failure released and the error rethrown, so the retry runs again
+ *   instead of being skipped. A key another attempt still holds (a crashed
+ *   or abandoned attempt) is not skipped either: the call throws
+ *   RetryLaterError, retried without spending a redelivery until that claim
+ *   is settled or expires. Extend and release are owner-checked, so an
  *   attempt whose claim expired never touches the claim of the next one.
  */
 @Injectable()
@@ -117,10 +154,36 @@ export class EventConsumer implements HealthCheckable, OnModuleDestroy {
 
   start<T extends object>(spec: ConsumerSpec<T>): ConsumerHandle {
     const logger = createLogger(spec.module);
-    const handler = async (_raw: Buffer, envelope: EventEnvelope) => {
-      const data = envelope.data;
-      if (!isRecord(data)) {
-        throw new Error('Message body is not a JSON object');
+    const handler = async (
+      _raw: Buffer,
+      envelope: EventEnvelope,
+      signal: AbortSignal,
+    ) => {
+      if (!isRecord(envelope.data)) {
+        throw new PoisonMessageError(
+          `Message ${envelope.id} body is not a JSON object`,
+        );
+      }
+      // Read as its event's contract (proto/events/v1), tolerating fields a
+      // newer publisher added; data of the wrong shape cannot be handled by
+      // any retry, so it is dead-lettered. An event without a contract is
+      // handed over as it came.
+      let data: Record<string, unknown>;
+      try {
+        data = decodeEventData(
+          canonicalEventType(envelope.type),
+          envelope.data,
+        ) as Record<string, unknown>;
+      } catch (err) {
+        if (!(err instanceof EventDataError)) throw err;
+        throw new PoisonMessageError(`Message ${envelope.id}: ${err.message}`, {
+          cause: err,
+        });
+      }
+      if (!currentTenant()) {
+        throw new PoisonMessageError(
+          `Message ${envelope.id} carries no valid tenant`,
+        );
       }
       const tenantId = requireTenant();
       if (typeof data.tenantId === 'string' && data.tenantId !== tenantId) {
@@ -131,7 +194,7 @@ export class EventConsumer implements HealthCheckable, OnModuleDestroy {
         );
         return;
       }
-      await spec.handle({ data: data as T, envelope, tenantId });
+      await spec.handle({ data: data as T, envelope, tenantId, signal });
     };
     const running = new RunningConsumer(
       () =>
@@ -204,17 +267,40 @@ export class EventConsumer implements HealthCheckable, OnModuleDestroy {
     if (!items.length) return [];
     const owner = randomUUID();
     const keys = items.map(keyOf);
-    const claims = await this.dedup.claimMany(
+    const states = await this.dedup.claimStates(
       keys,
       CONSUMER_CLAIM_TTL_SECONDS,
       owner,
     );
-    const fresh = items.filter((_, i) => claims[i]);
-    const claimed = keys.filter((_, i) => claims[i]);
+    const fresh = items.filter((_, i) => states[i] === 'claimed');
+    const claimed = keys.filter((_, i) => states[i] === 'claimed');
+    if (states.includes('busy')) {
+      // Another attempt may still be doing this work: skipping it would ack
+      // an event that may never complete, running it would do it twice.
+      await this.dedup.releaseMany(claimed, owner).catch(() => undefined);
+      throw new RetryLaterError(
+        'Another attempt still holds the dedup claim of this event',
+      );
+    }
     if (!fresh.length) return [];
+    const renew = setInterval(
+      () =>
+        void this.dedup
+          .extendMany(claimed, CONSUMER_CLAIM_TTL_SECONDS, owner)
+          .catch((err: unknown) =>
+            createLogger('messaging').warn(
+              'dedup-renew-failed',
+              'Dedup claim not renewed; a retry may start alongside this attempt once it expires',
+              {},
+              err,
+            ),
+          ),
+      (CONSUMER_CLAIM_TTL_SECONDS * 1000) / 3,
+    );
     try {
       await work(fresh);
     } catch (err) {
+      clearInterval(renew);
       await this.dedup
         .releaseMany(claimed, owner)
         .catch((releaseErr: unknown) =>
@@ -226,6 +312,7 @@ export class EventConsumer implements HealthCheckable, OnModuleDestroy {
         );
       throw err;
     }
+    clearInterval(renew);
     const seen = options.seenTtlSeconds ?? CONSUMER_SEEN_TTL_SECONDS;
     await this.dedup
       .extendMany(claimed, seen, owner)

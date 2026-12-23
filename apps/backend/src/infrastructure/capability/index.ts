@@ -13,3 +13,10 @@ export {
 export { CapabilityHealthIndicator } from './capability-health.indicator';
 export { selectAdapter } from './adapter-selection';
 export { assertPositiveInteger } from './ttl';
+export { PermanentFailureError } from './permanent-failure';
+export {
+  CapabilityUnavailableError,
+  classifyFailure,
+  isInfraFailure,
+  type FailureClass,
+} from './failure-class';

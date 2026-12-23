@@ -1,5 +1,5 @@
 import type { Readable } from 'stream';
-import { isTenantId, type TenantId } from '../../common/keyspace';
+import { isTenantId, type TenantId } from '../../kernel/keyspace';
 import type { HealthCheckable } from '../capability';
 
 /**
@@ -52,9 +52,8 @@ export interface ObjectsPort extends HealthCheckable {
     size: number,
     contentType?: string,
   ): Promise<StoredObject>;
-  /** A time-limited GET URL for the tenant's `key`. */
   /**
-   * A time-limited GET URL. `contentDisposition` is the Content-Disposition
+   * A time-limited GET URL for the tenant's `key`. `contentDisposition` is the Content-Disposition
    * the store answers that GET with (e.g. `attachment`), so a user upload
    * opened directly is downloaded rather than rendered by the browser.
    */
@@ -68,5 +67,9 @@ export interface ObjectsPort extends HealthCheckable {
   delete(tenantId: TenantId, key: string): Promise<void>;
 }
 
-export const OBJECTS_ADAPTERS = ['minio', 'disabled'] as const;
+/**
+ * `s3`: any S3-compatible store (AWS S3, MinIO, R2, GCS interop) through the
+ * MinIO client. `minio`, its former name, is still accepted as `s3`.
+ */
+export const OBJECTS_ADAPTERS = ['s3', 'disabled'] as const;
 export type ObjectsAdapterName = (typeof OBJECTS_ADAPTERS)[number];

@@ -12,20 +12,20 @@ import { randomUUID } from 'crypto';
 import type { Connection } from 'mongoose';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { AppModule } from '../src/app.module';
-import { validationExceptionFactory } from '../src/common/errors';
-import { RpcServer } from '../src/infrastructure/rpc/rpc-server.service';
-import { OpsServer } from '../src/modules/health/ops-server';
+import { AllModule } from '../src/roles/all/all.module';
+import { validationExceptionFactory } from '../src/kernel/errors';
+import { RpcServer } from '../src/transport/rpc/rpc-server.service';
+import { OpsServer } from '../src/foundation/health/ops-server';
 import { AuthService } from '../src/gen/auth/v1/auth_pb';
 import { UserService } from '../src/gen/user/v1/user_pb';
 import { Health } from '../src/gen/grpc/health/v1/health_pb';
 import {
   TENANT_DIRECTORY,
   type TenantDirectory,
-} from '../src/common/tenant/tenant-directory.port';
-import { toTenantId } from '../src/common/keyspace';
+} from '../src/kernel/tenant/tenant-directory.port';
+import { toTenantId } from '../src/kernel/keyspace';
 
-// E2E tests boot the whole AppModule against real infrastructure, so every
+// E2E tests boot the whole AllModule against real infrastructure, so every
 // capability the backend connects to must be running: `make up`, then
 // `pnpm test:e2e`. `make test-e2e` does both.
 //
@@ -52,7 +52,7 @@ describe('Application (e2e)', () => {
 
   beforeAll(async () => {
     compiling = Test.createTestingModule({
-      imports: [AppModule],
+      imports: [AllModule],
     }).compile();
     const moduleFixture = await compiling;
 
@@ -80,6 +80,7 @@ describe('Application (e2e)', () => {
       host: '127.0.0.1',
       reflection: false,
       corsOrigins: [],
+      maxInFlight: 256,
     });
     const transport = createGrpcTransport({
       baseUrl: `http://127.0.0.1:${publicPort}`,

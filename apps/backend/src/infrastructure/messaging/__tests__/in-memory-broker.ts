@@ -3,7 +3,6 @@ import {
   deadLetterSubscription,
   deadLetterTopic,
   DEFAULT_REDELIVERY,
-  redeliveryDelay,
   type MessagingAdapter,
   type MessageHandler,
   type MessageSubscription,
@@ -12,11 +11,22 @@ import {
   type SubscribeOptions,
 } from '../messaging.port';
 import { consumeEnveloped, publishEnveloped } from '../messaging.envelope';
+import { deliver } from '../messaging.delivery';
+import {
+  DEFAULT_CONSUMER_CONCURRENCY,
+  KeyedLimiter,
+} from '../messaging.concurrency';
+import { consumerLabels } from '../messaging.metrics';
 
 interface Member {
   handler: MessageHandler;
   open: boolean;
   keyShared: boolean;
+  /** Ordering of the member's messages: none, per key, or the whole stream. */
+  ordering: 'none' | 'key' | 'stream';
+  /** Settles its messages with the adapters' bounded, key-ordered concurrency. */
+  limiter: KeyedLimiter;
+  closing: AbortController;
 }
 
 interface Subscription {
@@ -46,10 +56,12 @@ export class InMemoryBroker implements MessagingAdapter {
   /** topic → subscription → competing members and retained backlog */
   private readonly topics = new Map<string, Map<string, Subscription>>();
   private readonly cursor = new Map<string, number>();
-  private readonly timers = new Set<NodeJS.Timeout>();
+  private readonly members = new Set<Member>();
+  private sequence = 0;
 
   constructor(
     private readonly redelivery: RedeliveryOptions = DEFAULT_REDELIVERY,
+    private readonly handlerTimeoutMs?: number,
   ) {}
 
   /** Every message published, as it went on the wire. */
@@ -73,7 +85,7 @@ export class InMemoryBroker implements MessagingAdapter {
   private route(topic: string, delivery: Delivery): void {
     this.sent.push({ topic, ...delivery });
     for (const [name, sub] of this.topics.get(topic) ?? []) {
-      this.deliver(topic, name, sub, delivery, 0);
+      this.deliver(topic, name, sub, delivery);
     }
   }
 
@@ -104,25 +116,39 @@ export class InMemoryBroker implements MessagingAdapter {
       handler,
       open: true,
       keyShared: opts?.type === 'key_shared',
+      ordering:
+        (opts?.type ?? 'shared') === 'shared'
+          ? 'none'
+          : opts?.type === 'key_shared'
+            ? 'key'
+            : 'stream',
+      limiter: new KeyedLimiter(
+        opts?.concurrency ?? DEFAULT_CONSUMER_CONCURRENCY,
+      ),
+      closing: new AbortController(),
     };
     members.push(member);
+    this.members.add(member);
     for (const delivery of sub.backlog.splice(0)) {
-      this.deliver(topic, subscription, sub, delivery, 0);
+      this.deliver(topic, subscription, sub, delivery);
     }
     return Promise.resolve({
-      close: () => {
+      close: async () => {
         member.open = false;
+        member.closing.abort();
         members.splice(members.indexOf(member), 1);
-        return Promise.resolve();
+        this.members.delete(member);
+        await member.limiter.drain();
       },
     });
   }
 
-  close(): Promise<void> {
-    for (const timer of this.timers) clearTimeout(timer);
-    this.timers.clear();
+  async close(): Promise<void> {
+    const members = [...this.members];
+    this.members.clear();
+    for (const member of members) member.closing.abort();
     this.topics.clear();
-    return Promise.resolve();
+    await Promise.all(members.map((m) => m.limiter.drain()));
   }
 
   health(): Promise<CapabilityHealth> {
@@ -134,7 +160,6 @@ export class InMemoryBroker implements MessagingAdapter {
     subscription: string,
     sub: Subscription,
     delivery: Delivery,
-    redeliveries: number,
   ): void {
     const open = sub.members.filter((m) => m.open);
     if (open.length === 0) {
@@ -150,30 +175,36 @@ export class InMemoryBroker implements MessagingAdapter {
       this.cursor.set(key, next + 1);
       member = open[next];
     }
-    void (async () => {
-      try {
-        await consumeEnveloped(
-          'memory',
-          topic,
-          subscription,
-          delivery.data,
-          delivery.properties,
-          member.handler,
-        );
-      } catch {
-        if (redeliveries >= this.redelivery.maxRedeliveries) {
-          this.route(deadLetterTopic(topic), delivery);
-          return;
-        }
-        const timer = setTimeout(
-          () => {
-            this.timers.delete(timer);
-            this.deliver(topic, subscription, sub, delivery, redeliveries + 1);
-          },
-          redeliveryDelay(this.redelivery, redeliveries),
-        );
-        this.timers.add(timer);
+    const orderingKey =
+      member.ordering === 'none'
+        ? String((this.sequence += 1))
+        : member.ordering === 'key'
+          ? (delivery.key ?? '')
+          : '';
+    void member.limiter.run(orderingKey, async () => {
+      const outcome = await deliver({
+        attempt: (signal) =>
+          consumeEnveloped(
+            'memory',
+            topic,
+            subscription,
+            delivery.data,
+            delivery.properties,
+            member.handler,
+            signal,
+          ),
+        redelivery: this.redelivery,
+        handlerTimeoutMs: this.handlerTimeoutMs,
+        closed: member.closing.signal,
+        labels: consumerLabels('memory', topic, subscription),
+        fields: { 'messaging.destination.name': topic },
+      });
+      if (outcome.kind === 'dead-letter') {
+        this.route(deadLetterTopic(topic), delivery);
+      } else if (outcome.kind === 'closed') {
+        // Left unsettled: like a broker, hand it to whoever is still open.
+        this.deliver(topic, subscription, sub, delivery);
       }
-    })();
+    });
   }
 }

@@ -1,12 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { TenantId } from '../../../common/keyspace';
-import { createLogger } from '../../../common/observability/logger';
+import type { TenantId } from '../../../kernel/keyspace';
+import { createLogger } from '../../../kernel/observability/logger';
 import {
   REALTIME,
   type RealtimePort,
 } from '../../../infrastructure/realtime/realtime.port';
 import type { ITrackingEvent } from '../interfaces/tracking.interface';
 import { TrackingRepository } from '../repositories/tracking.repository';
+import { REALTIME_EVENTS } from '@tropis/shared';
 
 /** The OLAP write and live nudge of a consumed tracking batch. */
 @Injectable()
@@ -47,7 +48,10 @@ export class TrackingSinkService {
    */
   async notify(tenantId: TenantId, count: number): Promise<void> {
     await this.realtime
-      .publishToTenant(tenantId, 'tracking.event', { count, at: Date.now() })
+      .publishToTenant(tenantId, REALTIME_EVENTS.TRACKING_EVENT, {
+        count,
+        at: Date.now(),
+      })
       .catch((err: unknown) =>
         this.logger.warn(
           'live-push-failed',

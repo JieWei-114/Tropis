@@ -1,12 +1,12 @@
-import { AppError } from '../../common/errors/app-error';
-import type { TenantId } from '../../common/keyspace';
+import { AppError } from '../../kernel/errors/app-error';
+import type { TenantId } from '../../kernel/keyspace';
 import {
   currentTenant,
   isGlobalScope,
   parseTenantId,
   runGlobal,
   runInTenant,
-} from '../../common/tenant/tenant.context';
+} from '../../kernel/tenant/tenant.context';
 
 /**
  * Tenant scope for background jobs, shared by every jobs adapter.

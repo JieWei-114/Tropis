@@ -1,7 +1,7 @@
 import './role';
 import '../../env-bootstrap';
-import '../../tracing';
+import { flushTracing } from '../../tracing';
 import { bootstrapRole } from '../shared/bootstrap';
 import { SchedulerModule } from './scheduler.module';
 
-void bootstrapRole(SchedulerModule);
+void bootstrapRole(SchedulerModule, { flush: flushTracing });

@@ -1,4 +1,4 @@
-import { toTenantId, type TenantId } from '../../../common/keyspace';
+import { toTenantId, type TenantId } from '../../../kernel/keyspace';
 import {
   uniqueId,
   type ConformanceTarget,
@@ -84,6 +84,19 @@ export function describeGraphPort(
           'MATCH (p:Person) WHERE $tenantId IS NOT NULL RETURN p',
         ),
       ).rejects.toThrow(/outside the tenant/);
+    });
+
+    // Reproduces the gap: without the constraint, concurrent MERGEs of one
+    // key both missed and each created the node.
+    it('keeps one node per key under concurrent merges once the key is unique', async () => {
+      await graph.ensureUniqueNodes(['Person']);
+      await graph.ensureUniqueNodes(['Person']); // idempotent
+      await Promise.all(
+        Array.from({ length: 8 }, () =>
+          graph.mergeNode(tenantA, 'Person', 'racer'),
+        ),
+      );
+      expect(await countPeople(tenantA, 'racer')).toBe(1);
     });
 
     it('keeps equal ids in different tenants as separate nodes', async () => {

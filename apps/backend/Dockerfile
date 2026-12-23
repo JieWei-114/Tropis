@@ -20,6 +20,8 @@ COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY apps/backend/package.json ./apps/backend/
 COPY apps/frontend/helm/package.json ./apps/frontend/helm/
 COPY packages/shared/package.json ./packages/shared/
+COPY packages/contracts-errors/package.json ./packages/contracts-errors/
+COPY packages/contracts-events/package.json ./packages/contracts-events/
 COPY packages/sdk/package.json ./packages/sdk/
 COPY e2e/package.json ./e2e/
 
@@ -27,9 +29,11 @@ RUN pnpm install --frozen-lockfile --filter @tropis/backend...
 
 COPY apps/backend/ ./apps/backend/
 COPY packages/shared/ ./packages/shared/
+COPY packages/contracts-errors/ ./packages/contracts-errors/
+COPY packages/contracts-events/ ./packages/contracts-events/
 
-# The backend depends on @tropis/shared's build output.
-RUN pnpm --filter @tropis/shared build
+# The backend depends on the workspace packages' build output.
+RUN pnpm build:packages
 RUN pnpm --filter @tropis/backend build
 
 # ── Production dependencies ───────────────────────────────────────────────────
@@ -44,6 +48,8 @@ COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY apps/backend/package.json ./apps/backend/
 COPY apps/frontend/helm/package.json ./apps/frontend/helm/
 COPY packages/shared/package.json ./packages/shared/
+COPY packages/contracts-errors/package.json ./packages/contracts-errors/
+COPY packages/contracts-events/package.json ./packages/contracts-events/
 COPY packages/sdk/package.json ./packages/sdk/
 COPY e2e/package.json ./e2e/
 
@@ -61,33 +67,30 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends libyaml-0-2 \
     && rm -rf /var/lib/apt/lists/*
 
+# The base image's package managers are not used at run time, and their
+# bundled dependencies carry advisories of their own.
+RUN rm -rf /usr/local/lib/node_modules /opt/yarn-* \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/yarn \
+    /usr/local/bin/yarnpkg /usr/local/bin/corepack
+
 # Numeric uid/gid so Kubernetes `runAsNonRoot` can verify the user.
 RUN groupadd --gid 1001 appgroup \
     && useradd --uid 1001 --gid appgroup --no-create-home --shell /usr/sbin/nologin appuser
 
 COPY --from=deps /app /app
 COPY --from=builder /app/packages/shared/dist /app/packages/shared/dist
+COPY --from=builder /app/packages/contracts-errors/dist /app/packages/contracts-errors/dist
+COPY --from=builder /app/packages/contracts-events/dist /app/packages/contracts-events/dist
 
 WORKDIR /app/apps/backend
 USER 1001
 
-# ── Roles ─────────────────────────────────────────────────────────────────────
-FROM runtime AS scheduler
-COPY --from=builder /app/apps/backend/dist/scheduler ./dist/scheduler
-EXPOSE 9464
-CMD ["node", "dist/scheduler/main.js"]
-
-FROM runtime AS worker
-COPY --from=builder /app/apps/backend/dist/worker ./dist/worker
-EXPOSE 9464
-CMD ["node", "dist/worker/main.js"]
-
-FROM runtime AS private
-COPY --from=builder /app/apps/backend/dist/private ./dist/private
-EXPOSE 50061 9464
-CMD ["node", "dist/private/main.js"]
-
-FROM runtime AS public
-COPY --from=builder /app/apps/backend/dist/public ./dist/public
-EXPOSE 3100 50051 9464
-CMD ["node", "dist/public/main.js"]
+# ── Role ──────────────────────────────────────────────────────────────────────
+# One stage for every role in roles.json: `--target role --build-arg ROLE=<name>`.
+# The role's bundle goes to a fixed path, so the command is the same for all;
+# its ports are listed in roles.json.
+FROM runtime AS role
+ARG ROLE
+RUN test -n "$ROLE" || (echo "build with --build-arg ROLE=<a role in roles.json>" >&2; exit 1)
+COPY --from=builder /app/apps/backend/dist/${ROLE} ./dist/role
+CMD ["node", "dist/role/main.js"]

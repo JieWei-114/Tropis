@@ -37,6 +37,7 @@ export {
   createRestClient,
   type RestClient,
   type RestOptions,
+  type RequestOptions,
   type AccessTokenResponse,
   type OAuthProvider,
   type OnboardingWorkflow,
@@ -63,6 +64,7 @@ export {
   readApiError,
   isProblemBody,
   ApiRequestError,
+  NetworkError,
   ERROR_DOMAIN,
   type ApiError,
   type FieldError,
@@ -84,6 +86,8 @@ export {
   createRefresher,
   type Refresher,
   type RefresherOptions,
+  type RefreshOutcome,
+  type SessionRefresher,
 } from './auth/refresh';
 export type { SecureTokenStore } from './auth/session-store';
 export {
@@ -123,5 +127,4 @@ export * as authv1 from './gen/auth/v1/auth_pb';
 export * as userv1 from './gen/user/v1/user_pb';
 export * as analyticsv1 from './gen/analytics/v1/analytics_pb';
 export * as trackingv1 from './gen/tracking/v1/tracking_pb';
-export * as signingv1 from './gen/signing/v1/signing_pb';
 export * as healthv1 from './gen/health/v1/health_pb';

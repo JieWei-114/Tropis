@@ -1,7 +1,7 @@
 import { Injectable, Inject } from '@nestjs/common';
-import { AppError } from '../../../common/errors/app-error';
-import type { TenantId } from '../../../common/keyspace';
-import { createLogger } from '../../../common/observability/logger';
+import { AppError } from '../../../kernel/errors/app-error';
+import type { TenantId } from '../../../kernel/keyspace';
+import { createLogger } from '../../../kernel/observability/logger';
 import { OLAP, type OlapPort } from '../../../infrastructure/olap/olap.port';
 import {
   ANALYTICS_EVENTS_TABLE,
@@ -39,56 +39,81 @@ export class AnalyticsRepository {
   }
 
   /**
-   * Per-type counts for one tenant.
+   * Per-type counts and last-seen time of one tenant since `fromMs`.
    *
    * The tenant filter is not optional: results are cached per tenant
-   * (ANALYTICS_STATS_CACHE), so an unfiltered query put the whole cluster's counts
-   * into every tenant's cache entry — a cross-tenant data leak, not just a
-   * wrong number. The OLAP port binds tenant_id and rejects a query without
-   * it. tenant_id is the leading key column, so this reads only that
-   * tenant's granules.
+   * (ANALYTICS_STATS_CACHE), so an unfiltered query would put the whole
+   * cluster's counts into every tenant's cache entry. The OLAP port binds
+   * tenant_id and rejects a query without it; it leads both tables' keys, so
+   * only that tenant's granules are read.
+   *
+   * Counts come from the per-minute aggregate (distinct event ids per
+   * minute; one row per tenant, minute and type, however many events),
+   * over the minutes since the one `fromMs` falls in, so the window starts
+   * on a minute boundary. lastSeen is max(ts) over the raw rows of that
+   * window: a replayed duplicate has the same ts, so it needs no FINAL, and
+   * the read touches only the two sort-key columns. Both are exact. A failed
+   * query throws SERVICE_UNAVAILABLE, so the caller caches nothing.
    */
   async getStatsByType(
     fromMs: number,
     tenantId: TenantId,
   ): Promise<IEventTypeStat[]> {
     try {
-      const rows = await this.olap.query<{
-        eventType: string;
-        count: string;
-        lastSeen: string;
-      }>(
-        tenantId,
-        `
-          SELECT
-            event_type  AS eventType,
-            count()     AS count,
-            max(ts)     AS lastSeen
-          FROM ${ANALYTICS_EVENTS_TABLE}
-          WHERE tenant_id = {tenant_id:String} AND ts >= {from:Int64}
-          GROUP BY event_type
-          ORDER BY count DESC
-        `,
-        { from: fromMs },
+      const [counts, lastSeen] = await Promise.all([
+        this.olap.query<{ eventType: string; count: string }>(
+          tenantId,
+          `
+            SELECT event_type AS eventType, uniqExactMerge(events) AS count
+            FROM ${ANALYTICS_MINUTELY_TABLE}
+            WHERE tenant_id = {tenant_id:String}
+              AND window_start >= toStartOfMinute(toDateTime(intDiv({from:Int64}, 1000)))
+            GROUP BY event_type
+          `,
+          { from: fromMs },
+        ),
+        this.olap.query<{ eventType: string; lastSeen: string }>(
+          tenantId,
+          `
+            SELECT event_type AS eventType, max(ts) AS lastSeen
+            FROM ${ANALYTICS_EVENTS_TABLE}
+            WHERE tenant_id = {tenant_id:String}
+              AND ts >= intDiv({from:Int64}, 60000) * 60000
+            GROUP BY event_type
+          `,
+          { from: fromMs },
+        ),
+      ]);
+      const seen = new Map(
+        lastSeen.map((r) => [r.eventType, Number(r.lastSeen)]),
       );
-
-      return rows.map((r) => ({
-        eventType: r.eventType,
-        count: Number(r.count),
-        lastSeen: Number(r.lastSeen),
-      }));
+      return counts
+        .map((r) => ({
+          eventType: r.eventType,
+          count: Number(r.count),
+          lastSeen: seen.get(r.eventType) ?? 0,
+        }))
+        .sort(
+          (a, b) => b.count - a.count || a.eventType.localeCompare(b.eventType),
+        );
     } catch (err) {
       this.logger.warn(
         'stats-query-failed',
-        'Analytics stats query failed; returning empty stats',
-        {},
+        'Analytics stats query failed; answering UNAVAILABLE',
+        { tenantId },
         err,
       );
-      return [];
+      throw new AppError('SERVICE_UNAVAILABLE', {
+        detail: 'Analytics stats are unavailable',
+        cause: err,
+      });
     }
   }
 
-  /** Per-minute counts for one tenant. See getStatsByType on the filter. */
+  /**
+   * Per-minute counts for one tenant. See getStatsByType on the filter; a
+   * failed query throws SERVICE_UNAVAILABLE rather than an empty chart.
+   */
   async getMinutelyStats(
     minutes = 60,
     tenantId: TenantId,
@@ -104,7 +129,7 @@ export class AnalyticsRepository {
           SELECT
             toUnixTimestamp(window_start) * 1000 AS windowMs,
             event_type                           AS eventType,
-            sum(event_count)                     AS count
+            uniqExactMerge(events)               AS count
           FROM ${ANALYTICS_MINUTELY_TABLE}
           WHERE tenant_id = {tenant_id:String}
             AND window_start >= now() - INTERVAL {minutes:Int32} MINUTE
@@ -121,11 +146,14 @@ export class AnalyticsRepository {
     } catch (err) {
       this.logger.warn(
         'minutely-query-failed',
-        'Analytics per-minute query failed; returning an empty result',
-        {},
+        'Analytics per-minute query failed; answering UNAVAILABLE',
+        { tenantId },
         err,
       );
-      return [];
+      throw new AppError('SERVICE_UNAVAILABLE', {
+        detail: 'Analytics per-minute stats are unavailable',
+        cause: err,
+      });
     }
   }
 }

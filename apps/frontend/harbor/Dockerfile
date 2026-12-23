@@ -21,6 +21,8 @@ COPY apps/frontend/harbor/package.json ./apps/frontend/harbor/
 COPY apps/frontend/helm/package.json ./apps/frontend/helm/
 COPY apps/backend/package.json ./apps/backend/
 COPY packages/shared/package.json ./packages/shared/
+COPY packages/contracts-errors/package.json ./packages/contracts-errors/
+COPY packages/contracts-events/package.json ./packages/contracts-events/
 COPY packages/sdk/package.json ./packages/sdk/
 COPY e2e/package.json ./e2e/
 
@@ -33,19 +35,31 @@ COPY apps/frontend/harbor/ ./apps/frontend/harbor/
 # Next.js inlines NEXT_PUBLIC_* at build time and prerenders pages with them
 # (lib/site.ts: canonical/OG URLs and the console link), so each image is bound
 # to the URLs it was built with. Build args reach RUN as environment variables.
-# lib/site.ts falls back to its local-dev default only when a variable is
-# absent, not when it is empty, so an arg passed empty is unset before the build.
+# Both are required: lib/site.ts falls back to the local dev stack when one is
+# missing, which is right for `next dev` and the CI test build but would ship
+# canonical, Open Graph and sitemap URLs pointing at localhost.
 ARG NEXT_PUBLIC_SITE_URL
 ARG NEXT_PUBLIC_CONSOLE_URL
 
-RUN [ -n "$NEXT_PUBLIC_SITE_URL" ] || unset NEXT_PUBLIC_SITE_URL; \
-    [ -n "$NEXT_PUBLIC_CONSOLE_URL" ] || unset NEXT_PUBLIC_CONSOLE_URL; \
+RUN for key in NEXT_PUBLIC_SITE_URL NEXT_PUBLIC_CONSOLE_URL; do \
+      eval "value=\${$key}"; \
+      if [ -z "$value" ]; then \
+        echo "build arg $key is empty: pass --build-arg $key=... (CI: the PROD_* repository variable, see ci.yml)" >&2; \
+        exit 1; \
+      fi; \
+    done; \
     pnpm --filter @tropis/harbor build
 
 # ── Stage 2: production image ──────────────────────────────────────────────────
 FROM node:22-alpine AS runner
 
 WORKDIR /app
+
+# The base image's package managers are not used at run time, and their
+# bundled dependencies carry advisories of their own.
+RUN rm -rf /usr/local/lib/node_modules /opt/yarn-* \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/yarn \
+    /usr/local/bin/yarnpkg /usr/local/bin/corepack
 
 ENV NODE_ENV=production \
     PORT=4000 \

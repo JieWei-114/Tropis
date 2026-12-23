@@ -1,23 +1,32 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { ConformanceTarget } from '../../capability/__tests__/conformance-helpers';
 import type { SignatureInput, SigningPort } from '../signing.port';
 
 /**
- * SHARED TEST VECTOR — byte-for-byte the one in
- * src/common/guards/__tests__/signature.guard.spec.ts,
- * packages/sdk/src/signing/__tests__/signing.test.ts and
- * services/rust/signing/src/domain/signature.rs. Every adapter must produce the
- * pinned signature for it.
+ * The request-signing test vector every implementation's tests read
+ * (testdata/signing/vector.json): one copy, so the guard, the SDK signer,
+ * the adapters and the Rust service cannot drift apart.
  */
+const SHARED = JSON.parse(
+  readFileSync(
+    join(__dirname, '../../../../../../testdata/signing/vector.json'),
+    'utf8',
+  ),
+) as {
+  method: string;
+  path: string;
+  timestamp: number;
+  nonce: string;
+  body: string;
+  keyId: string;
+  secret: string;
+  expectedSignature: string;
+};
+/** The vector with its timestamp as the header string adapters receive. */
 export const SIGNING_VECTOR = {
-  method: 'POST',
-  path: '/api/v1/track/secure',
-  timestamp: '1700000000',
-  nonce: '7f9c24e5-1c4b-4c8a-9d3e-2f6a8b1c0d5e',
-  body: '{"events":[{"eventName":"button_click"}]}',
-  keyId: 'svc-test',
-  secret: 'test-secret-material-for-hmac-vector',
-  expectedSignature:
-    'c2c9224d1fb33aef647e7e66b3ca45ffc0fcd9f3e538bda90dd8b49128c50f9d',
+  ...SHARED,
+  timestamp: String(SHARED.timestamp),
 };
 
 const vectorInput = (

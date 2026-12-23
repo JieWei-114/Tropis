@@ -1,24 +1,27 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { buildCanonicalString, signRequest, createSignedFetch } from '../index';
 
 /**
- * SHARED TEST VECTOR — must stay byte-for-byte in sync with
- * apps/backend/src/common/guards/__tests__/signature.guard.spec.ts.
- * Backend guard and SDK signer are validated against the same canonical
- * string + expected signature; if you change the scheme, update both suites.
+ * The request-signing test vector every implementation's tests read
+ * (testdata/signing/vector.json): one copy, so the SDK signer, the backend
+ * guard and the Rust service cannot drift apart.
  */
-const VECTOR = {
-  method: 'POST',
-  path: '/api/v1/track/secure',
-  timestamp: 1700000000,
-  nonce: '7f9c24e5-1c4b-4c8a-9d3e-2f6a8b1c0d5e',
-  body: '{"events":[{"eventName":"button_click"}]}',
-  keyId: 'svc-test',
-  secret: 'test-secret-material-for-hmac-vector',
-  bodySha256:
-    '589fabdc0395d7b757c76d16bed4b9ea44bc8e5d4c6a5a36f2cc4f653daf52e8',
-  expectedSignature:
-    'c2c9224d1fb33aef647e7e66b3ca45ffc0fcd9f3e538bda90dd8b49128c50f9d',
+const VECTOR = JSON.parse(
+  readFileSync(
+    new URL('../../../../../testdata/signing/vector.json', import.meta.url),
+    'utf8',
+  ),
+) as {
+  method: string;
+  path: string;
+  timestamp: number;
+  nonce: string;
+  body: string;
+  keyId: string;
+  secret: string;
+  bodySha256: string;
+  expectedSignature: string;
 };
 
 describe('signRequest', () => {

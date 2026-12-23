@@ -1,0 +1,8 @@
+<configuration>
+  <!-- Keep test output readable: the MiniCluster logs every RPC at DEBUG. -->
+  <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder><pattern>%d{HH:mm:ss.SSS} %-5level %logger{36} - %msg%n</pattern></encoder>
+  </appender>
+  <logger name="dev.tropis.flink" level="INFO"/>
+  <root level="WARN"><appender-ref ref="STDOUT"/></root>
+</configuration>

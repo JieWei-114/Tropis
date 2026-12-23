@@ -2,14 +2,24 @@ syntax = "proto3";
 
 package tropis.user.v1;
 
+import "google/api/annotations.proto";
+import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 
 // ── User ──────────────────────────────────────────────────────────────────────
 service UserService {
   rpc Create      (CreateUserRequest)   returns (UserResponse);
   rpc FindAll     (FindAllRequest)      returns (UsersResponse);
-  rpc FindById    (FindByIdRequest)     returns (UserResponse);
-  rpc GetMe       (EmptyRequest)        returns (UserResponse);
+  // The google.api.http annotation is the method's REST mapping for partners
+  // (D-06, docs/api-conventions.md#rest-mapping-for-partners): the gateway
+  // transcodes it to this RPC, and CI generates the OpenAPI from it. Only
+  // annotated methods are part of the partner API.
+  rpc FindById    (FindByIdRequest)     returns (UserResponse) {
+    option (google.api.http) = { get: "/v1/users/{id}" };
+  }
+  rpc GetMe       (EmptyRequest)        returns (UserResponse) {
+    option (google.api.http) = { get: "/v1/me" };
+  }
   rpc Update      (UpdateUserRequest)   returns (UserResponse);
   rpc Replace     (ReplaceUserRequest)  returns (UserResponse);
   rpc Delete      (DeleteUserRequest)   returns (DeleteResponse);
@@ -42,6 +52,12 @@ message FindByIdRequest {
 }
 
 // id = target user id; the caller is identified by the Authorization header.
+//
+// Partial update (AIP-134). With update_mask, exactly the listed fields are
+// written, zero values included, so age can be set to 0; name, email,
+// password and status cannot be cleared, and a listed one left empty is a
+// validation error. Without update_mask, a field at its zero value counts as
+// not set (the behaviour of clients older than the mask).
 message UpdateUserRequest {
   string id               = 1;
   string name             = 2;
@@ -50,6 +66,8 @@ message UpdateUserRequest {
   int32  age              = 5;
   string status           = 6;
   string current_password = 7; // the caller's current password, required to change their own password or email
+  // Paths among name, email, password, age, status.
+  google.protobuf.FieldMask update_mask = 8;
 }
 
 message ReplaceUserRequest {

@@ -1,0 +1,23 @@
+# grafana/tempo (single binary): the traces the backend sends over OTLP,
+# through the collector gateway (otel-gateway.yaml). Seven days: a trace is
+# read while an incident or a slow request is investigated, not later.
+tempo:
+  retention: 168h
+  storage:
+    trace:
+      backend: local
+      local:
+        path: /var/tempo/traces
+      wal:
+        path: /var/tempo/wal
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { memory: 2Gi }
+persistence:
+  enabled: true
+  size: 30Gi

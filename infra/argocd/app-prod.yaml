@@ -14,7 +14,7 @@ spec:
 
   source:
     repoURL: https://github.com/tropis/tropis.git # ← placeholder — replace
-    targetRevision: main
+    targetRevision: master
     path: infra/k8s/overlays/prod
 
   destination:
@@ -44,7 +44,7 @@ spec:
         - /spec/replicas
     - group: apps
       kind: Deployment
-      name: frontend
+      name: helm
       jsonPointers:
         - /spec/replicas
 

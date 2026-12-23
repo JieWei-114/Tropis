@@ -5,7 +5,7 @@ import {
   runInExtractedSpan,
   tracer,
   type TraceCarrier,
-} from '../../common/observability/propagation';
+} from '../../kernel/observability/propagation';
 import { jobMetrics } from './job-metrics';
 import {
   attachJobScope,

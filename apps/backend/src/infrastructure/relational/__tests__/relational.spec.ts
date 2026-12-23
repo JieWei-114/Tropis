@@ -1,4 +1,4 @@
-import { toTenantId } from '../../../common/keyspace';
+import { toTenantId } from '../../../kernel/keyspace';
 import {
   RelationalTenancyError,
   TypeOrmRelationalAdapter,
@@ -56,7 +56,7 @@ describe('TypeOrmRelationalAdapter.withTenant', () => {
     return runner;
   };
 
-  it('sets the tenant and switches role inside the transaction before running fn', async () => {
+  it('sets the tenant and switches role in one statement inside the transaction before running fn', async () => {
     const runner = makeRunner();
     const adapter = new TypeOrmRelationalAdapter({
       createQueryRunner: () => runner,
@@ -65,8 +65,7 @@ describe('TypeOrmRelationalAdapter.withTenant', () => {
       tx.query('SELECT * FROM t'),
     );
     expect(runner.calls).toEqual([
-      `SELECT set_config($1, $2, true) ${JSON.stringify([RELATIONAL_TENANT_SETTING, 'acme'])}`,
-      `SET LOCAL ROLE ${RELATIONAL_TENANT_ROLE} []`,
+      `SELECT set_config($1, $2, true), set_config('role', $3, true) ${JSON.stringify([RELATIONAL_TENANT_SETTING, 'acme', RELATIONAL_TENANT_ROLE])}`,
       'SELECT * FROM t []',
     ]);
     expect(runner.commitTransaction).toHaveBeenCalled();

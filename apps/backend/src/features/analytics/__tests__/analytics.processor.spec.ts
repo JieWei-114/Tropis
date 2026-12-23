@@ -1,6 +1,6 @@
 import type { ConfigService } from '@nestjs/config';
-import { AppError } from '../../../common/errors/app-error';
-import { toTenantId } from '../../../common/keyspace';
+import { AppError } from '../../../kernel/errors/app-error';
+import { toTenantId } from '../../../kernel/keyspace';
 import { consumerHarness } from '../../../infrastructure/messaging/__tests__/consumer-harness';
 import type { OlapPort } from '../../../infrastructure/olap/olap.port';
 import type { RealtimePort } from '../../../infrastructure/realtime/realtime.port';

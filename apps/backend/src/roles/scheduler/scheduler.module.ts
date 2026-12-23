@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ScheduleModule } from '@nestjs/schedule';
 import { OutboxScheduleModule } from '../../infrastructure/outbox/outbox-schedule.module';
+import { UserRetentionScheduleModule } from '../../foundation/user/user-retention-schedule.module';
 import { CoreModule } from '../shared/core.module';
 
 /**
@@ -9,6 +10,11 @@ import { CoreModule } from '../shared/core.module';
  * of replicas enqueue each tick once (job ids are per tick).
  */
 @Module({
-  imports: [CoreModule, ScheduleModule.forRoot(), OutboxScheduleModule],
+  imports: [
+    CoreModule,
+    ScheduleModule.forRoot(),
+    OutboxScheduleModule,
+    UserRetentionScheduleModule,
+  ],
 })
 export class SchedulerModule {}

@@ -1,5 +1,5 @@
-import { toTenantId } from '../../../common/keyspace';
-import { AppError } from '../../../common/errors';
+import { toTenantId } from '../../../kernel/keyspace';
+import { AppError } from '../../../kernel/errors';
 import { capabilityUp } from '../../../infrastructure/capability';
 import { GraphClient } from '../../../infrastructure/graph/graph.client';
 import type {
@@ -33,31 +33,46 @@ describe('MembershipGraphService', () => {
     service = new MembershipGraphService(new GraphClient(engine));
   });
 
-  it('merges tenant, user, membership and invitation through the tenant-enforcing port', async () => {
-    engine.result = [];
+  // Reproduces the gap: the check and the five writes were separate
+  // transactions, so a failure part way left a partial membership.
+  it('records user, tenant, membership and invitation in one tenant-scoped query', async () => {
+    engine.result = [{ recorded: 1 }];
     await expect(
       service.recordMember(tenant, { userId: 'u2', invitedBy: 'u1' }),
     ).resolves.toBe(true);
-    expect(engine.calls).toHaveLength(6);
-    for (const call of engine.calls) {
-      expect(call.params.tenantId).toBe('acme');
-    }
-    expect(engine.calls[3].cypher).toContain('MEMBER_OF');
-    expect(engine.calls[5].cypher).toContain('INVITED');
+    expect(engine.calls).toHaveLength(1);
+    const [call] = engine.calls;
+    expect(call.params).toMatchObject({
+      tenantId: 'acme',
+      userId: 'u2',
+      invitedBy: 'u1',
+    });
+    expect(call.cypher).toContain('MEMBER_OF');
+    expect(call.cypher).toContain('INVITED');
+    expect(call.cypher).toContain('coalesce(u.removed, false) = false');
   });
 
-  it('never resurrects a removed member', async () => {
-    engine.result = [{ removed: true }];
+  it('reports a removed member as not recorded', async () => {
+    engine.result = [{ recorded: 0 }];
     await expect(
       service.recordMember(tenant, { userId: 'u2', invitedBy: 'u1' }),
     ).resolves.toBe(false);
-    expect(engine.calls).toHaveLength(1);
-    expect(engine.calls[0].cypher).toContain('removed');
   });
 
   it('ignores a self-invitation', async () => {
+    engine.result = [{ recorded: 1 }];
     await service.recordMember(tenant, { userId: 'u1', invitedBy: 'u1' });
-    expect(engine.calls.some((c) => c.cypher.includes('INVITED'))).toBe(false);
+    expect(engine.calls[0].params.invitedBy).toBeNull();
+  });
+
+  it('declares (tenantId, id) unique for both labels it merges', async () => {
+    await service.ensureSchema();
+    expect(engine.calls.map((c) => c.cypher)).toEqual([
+      expect.stringMatching(
+        /CREATE CONSTRAINT `Tenant_tenant_id` IF NOT EXISTS[\s\S]*REQUIRE \(n\.tenantId, n\.id\) IS UNIQUE/,
+      ),
+      expect.stringMatching(/FOR \(n:`User`\)/),
+    ]);
   });
 
   it('bounds the invitation walk and returns the nearest inviter first', async () => {

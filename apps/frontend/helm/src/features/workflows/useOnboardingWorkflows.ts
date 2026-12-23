@@ -18,7 +18,8 @@ const EMPTY: OnboardingWorkflows = {
 export function useOnboardingWorkflows() {
   const query = useQuery({
     queryKey: ['workflows', 'onboarding'],
-    queryFn: (): Promise<OnboardingWorkflows> => listOnboardingWorkflows(),
+    queryFn: ({ signal }): Promise<OnboardingWorkflows> =>
+      listOnboardingWorkflows({ signal }),
     staleTime: 10_000,
     // Stop polling once the endpoint answers "forbidden" — it will not change
     // for this user, and a 10s interval would re-fire it forever.

@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+# The nightly logical backup (docs/deployment.md#backups-and-disaster-recovery):
+# MongoDB, ClickHouse and, when the relational store is on, PostgreSQL, each
+# dumped and copied to an off-site S3 bucket. It is the second line: the
+# first is each store's point-in-time recovery, which the store's operator or
+# managed service runs. Included by the staging and prod overlays, after
+# components/external-secrets (it reads the same SecretStore).
+resources:
+  - cronjob.yaml
+  - external-secret.yaml

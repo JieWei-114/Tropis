@@ -1,5 +1,5 @@
 import type { Client } from '@temporalio/client';
-import { createLogger } from '../../../../common/observability/logger';
+import { createLogger } from '../../../../kernel/observability/logger';
 
 /** How long a failed connect blocks the next attempt. */
 export const TEMPORAL_RECONNECT_INTERVAL_MS = 10_000;

@@ -1,4 +1,8 @@
-import { WorkflowNotFoundError, type Client } from '@temporalio/client';
+import {
+  WorkflowExecutionAlreadyStartedError,
+  WorkflowNotFoundError,
+  type Client,
+} from '@temporalio/client';
 
 interface Execution {
   workflowId: string;
@@ -32,13 +36,25 @@ export class InMemoryTemporalClient {
   readonly workflow = {
     start: (
       workflowType: string,
-      options: { workflowId: string; taskQueue: string },
+      options: {
+        workflowId: string;
+        taskQueue: string;
+        workflowIdReusePolicy?: string;
+      },
     ): Promise<{ workflowId: string }> => {
+      // As the server does: a running id is always taken; a closed one too
+      // under REJECT_DUPLICATE.
       const existing = this.executions.get(options.workflowId);
-      if (existing?.status.name === 'RUNNING') {
+      if (
+        existing &&
+        (existing.status.name === 'RUNNING' ||
+          options.workflowIdReusePolicy === 'REJECT_DUPLICATE')
+      ) {
         return Promise.reject(
-          new Error(
+          new WorkflowExecutionAlreadyStartedError(
             `Workflow execution already started: ${options.workflowId}`,
+            options.workflowId,
+            workflowType,
           ),
         );
       }

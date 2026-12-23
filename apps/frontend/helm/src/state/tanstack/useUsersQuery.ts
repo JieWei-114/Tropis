@@ -13,9 +13,16 @@
  *   ✅ Parallel queries with useQueries
  */
 
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  fetchUsers,
+  useInfiniteQuery,
+  useQuery,
+  useMutation,
+  useQueryClient,
+  type InfiniteData,
+  type QueryClient,
+} from '@tanstack/react-query';
+import {
+  listUsers,
   createUser,
   replaceUser,
   deleteUser,
@@ -23,25 +30,64 @@ import {
   findSimilarUsers,
   uploadAvatar,
   type User,
+  type UserPage,
   type ReplaceUserPayload,
 } from '../../lib/api';
+import { useTranslation } from 'react-i18next';
 import { queryKeys } from './queryClient';
 import { useToastStore } from '../zustand/toastStore';
 
 // ── Read ──────────────────────────────────────────────────────────────────────
 
+const PAGE_SIZE = 20;
+
+type UserPages = InfiniteData<UserPage, string>;
+
+/**
+ * The directory, a page at a time: `fetchNextPage` follows `nextPageToken`
+ * until the server returns an empty one. Every page carries `totalSize`.
+ */
 export function useUsers() {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: queryKeys.users.list(),
-    queryFn: () => fetchUsers(),
+    // The signal cancels the request when the query is no longer wanted
+    // (unmount, a newer key); the SDK rejects with the abort, not a failure.
+    queryFn: ({ pageParam, signal }) =>
+      listUsers({ pageSize: PAGE_SIZE, pageToken: pageParam }, { signal }),
+    initialPageParam: '',
+    getNextPageParam: (last) => last.nextPageToken || undefined,
     // staleTime from queryClient default (30s) — won't refetch if data is fresh
   });
+}
+
+/**
+ * Edits the users of every loaded page in the list cache; `totalChange`
+ * moves the total along with a row added or removed. Nothing is loaded yet:
+ * nothing to edit.
+ */
+function editListedUsers(
+  qc: QueryClient,
+  edit: (users: User[], pageIndex: number) => User[],
+  totalChange = 0,
+): void {
+  qc.setQueryData<UserPages>(queryKeys.users.list(), (old) =>
+    old
+      ? {
+          ...old,
+          pages: old.pages.map((page, i) => ({
+            ...page,
+            users: edit(page.users, i),
+            totalSize: page.totalSize + totalChange,
+          })),
+        }
+      : old,
+  );
 }
 
 export function useUserSearch(query: string) {
   return useQuery({
     queryKey: queryKeys.users.search(query),
-    queryFn: () => searchUsers(query),
+    queryFn: ({ signal }) => searchUsers(query, undefined, { signal }),
     enabled: query.trim().length > 0, // only runs when query is non-empty
     staleTime: 10_000,
   });
@@ -50,7 +96,7 @@ export function useUserSearch(query: string) {
 export function useSimilarUsers(userId: string | null) {
   return useQuery({
     queryKey: queryKeys.users.similar(userId ?? ''),
-    queryFn: () => findSimilarUsers(userId!),
+    queryFn: ({ signal }) => findSimilarUsers(userId!, undefined, { signal }),
     enabled: !!userId,
     staleTime: 60_000, // vectors change rarely
   });
@@ -58,31 +104,53 @@ export function useSimilarUsers(userId: string | null) {
 
 // ── Write ─────────────────────────────────────────────────────────────────────
 
+/** Id prefix of a row shown before the server has created it. */
+const PENDING_ID_PREFIX = 'pending:';
+
+/** A row the server has not created yet: it has no real id to act on. */
+export function isPendingUser(user: Pick<User, 'id'>): boolean {
+  return user.id.startsWith(PENDING_ID_PREFIX);
+}
+
 export function useCreateUser() {
   const qc = useQueryClient();
   const push = useToastStore((s) => s.push);
+  const { t } = useTranslation();
 
   return useMutation({
     mutationFn: createUser,
 
-    // Optimistic update — show new user immediately before server responds
+    // Optimistic update — show the new user before the server answers. The
+    // row takes only what the table shows: the payload also holds the
+    // password, which must not sit in the query cache. Its id is unique, so
+    // two creates in flight do not collide.
     onMutate: async (newUser) => {
       await qc.cancelQueries({ queryKey: queryKeys.users.list() });
-      const prev = qc.getQueryData(queryKeys.users.list());
-      qc.setQueryData(queryKeys.users.list(), (old: User[] = []) => [
-        { ...newUser, id: 'optimistic', status: 'active', loginCount: 0 },
-        ...old,
-      ]);
-      return { prev }; // rollback context
+      const pendingId = `${PENDING_ID_PREFIX}${crypto.randomUUID()}`;
+      const row: User = {
+        id: pendingId,
+        name: newUser.name,
+        email: newUser.email,
+        age: newUser.age ?? 0,
+        status: 'active',
+        loginCount: 0,
+      };
+      editListedUsers(qc, (users, i) => (i === 0 ? [row, ...users] : users), 1);
+      return { pendingId };
     },
 
     onError: (_err, _vars, context) => {
-      // Roll back optimistic update on error
-      qc.setQueryData(queryKeys.users.list(), context?.prev);
+      // Remove only this create's row: restoring a snapshot would also drop
+      // the row of another create still in flight.
+      editListedUsers(
+        qc,
+        (users) => users.filter((u) => u.id !== context?.pendingId),
+        -1,
+      );
       push({
         type: 'error',
-        title: 'Create failed',
-        message: 'Could not create user',
+        title: t('toasts.users.createFailed'),
+        message: t('toasts.users.createFailedBody'),
       });
     },
 
@@ -91,8 +159,8 @@ export function useCreateUser() {
       void qc.invalidateQueries({ queryKey: queryKeys.users.list() });
       push({
         type: 'success',
-        title: 'User created',
-        message: `${user.name} was added`,
+        title: t('toasts.users.created'),
+        message: t('toasts.users.createdBody', { name: user.name }),
       });
     },
   });
@@ -101,6 +169,7 @@ export function useCreateUser() {
 export function useReplaceUser() {
   const qc = useQueryClient();
   const push = useToastStore((s) => s.push);
+  const { t } = useTranslation();
 
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: ReplaceUserPayload }) =>
@@ -112,8 +181,8 @@ export function useReplaceUser() {
       qc.setQueryData(queryKeys.users.detail(user.id), user);
       push({
         type: 'info',
-        title: 'User updated',
-        message: `${user.name} was saved`,
+        title: t('toasts.users.saved'),
+        message: t('toasts.users.savedBody', { name: user.name }),
       });
     },
   });
@@ -122,17 +191,16 @@ export function useReplaceUser() {
 export function useDeleteUser() {
   const qc = useQueryClient();
   const push = useToastStore((s) => s.push);
+  const { t } = useTranslation();
 
   return useMutation({
     mutationFn: deleteUser,
 
     onSuccess: (_data, id) => {
       // Remove from list cache immediately without re-fetch
-      qc.setQueryData(queryKeys.users.list(), (old: User[] = []) =>
-        old.filter((u) => u.id !== id),
-      );
+      editListedUsers(qc, (users) => users.filter((u) => u.id !== id), -1);
       qc.removeQueries({ queryKey: queryKeys.users.detail(id) });
-      push({ type: 'warning', title: 'User deleted' });
+      push({ type: 'warning', title: t('toasts.users.deleted') });
     },
   });
 }
@@ -140,6 +208,7 @@ export function useDeleteUser() {
 export function useUploadAvatar() {
   const qc = useQueryClient();
   const push = useToastStore((s) => s.push);
+  const { t } = useTranslation();
 
   return useMutation({
     mutationFn: ({ userId, file }: { userId: string; file: File }) =>
@@ -147,18 +216,18 @@ export function useUploadAvatar() {
 
     onSuccess: (url, { userId }) => {
       // Update the cached user object so avatarUrl is immediately available
-      qc.setQueryData(queryKeys.users.list(), (old: User[] = []) =>
-        old.map((u) => (u.id === userId ? { ...u, avatarUrl: url } : u)),
+      editListedUsers(qc, (users) =>
+        users.map((u) => (u.id === userId ? { ...u, avatarUrl: url } : u)),
       );
       qc.setQueryData(
         queryKeys.users.detail(userId),
         (old: User | undefined) => (old ? { ...old, avatarUrl: url } : old),
       );
-      push({ type: 'success', title: 'Avatar uploaded' });
+      push({ type: 'success', title: t('toasts.users.avatarUploaded') });
     },
 
     onError: () => {
-      push({ type: 'error', title: 'Avatar upload failed' });
+      push({ type: 'error', title: t('toasts.users.avatarFailed') });
     },
   });
 }

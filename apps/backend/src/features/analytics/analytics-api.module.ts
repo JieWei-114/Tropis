@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { RpcModule } from '../../infrastructure/rpc/rpc.module';
+import { RpcModule } from '../../transport/rpc/rpc.module';
 import { AnalyticsModule } from './analytics.module';
 import { AnalyticsRpcController } from './controllers/analytics.rpc.controller';
 

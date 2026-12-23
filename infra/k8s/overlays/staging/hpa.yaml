@@ -1,5 +1,6 @@
-# Staging HPAs — same metrics as prod, but capped low (max 2). Staging exists
-# to verify behavior, not to absorb traffic.
+# Staging HPAs — same metric as prod (CPU only, see overlays/prod/hpa.yaml),
+# but capped low (max 2). Staging exists to verify behavior, not to absorb
+# traffic.
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
@@ -18,12 +19,6 @@ spec:
         target:
           type: Utilization
           averageUtilization: 70
-    - type: Resource
-      resource:
-        name: memory
-        target:
-          type: Utilization
-          averageUtilization: 80
 ---
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
@@ -43,22 +38,16 @@ spec:
         target:
           type: Utilization
           averageUtilization: 70
-    - type: Resource
-      resource:
-        name: memory
-        target:
-          type: Utilization
-          averageUtilization: 80
 ---
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
-  name: frontend-hpa
+  name: helm-hpa
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
     kind: Deployment
-    name: frontend
+    name: helm
   minReplicas: 1
   maxReplicas: 2
   metrics:

@@ -1,6 +1,9 @@
 import type Pulsar from 'pulsar-client';
 
-const HEALTH_PROBE_TOPIC = 'persistent://public/default/__health_probe__';
+/** The probe topic, in the deployment's own namespace (`tenant/namespace`). */
+export function healthProbeTopic(namespace: string): string {
+  return `persistent://${namespace}/__health_probe__`;
+}
 
 /**
  * Pulsar has no ping. One long-lived producer on a probe topic is created on
@@ -11,12 +14,15 @@ const HEALTH_PROBE_TOPIC = 'persistent://public/default/__health_probe__';
 export class PulsarProbe {
   private producer: Promise<Pulsar.Producer> | null = null;
 
-  constructor(private readonly client: Pulsar.Client) {}
+  constructor(
+    private readonly client: Pulsar.Client,
+    private readonly namespace: string,
+  ) {}
 
   async check(): Promise<void> {
     if (!this.producer) {
       this.producer = this.client
-        .createProducer({ topic: HEALTH_PROBE_TOPIC })
+        .createProducer({ topic: healthProbeTopic(this.namespace) })
         .catch((err: unknown) => {
           this.producer = null;
           throw err;

@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import type Redis from 'ioredis';
-import type { LockKey } from '../../../../common/keyspace';
+import type { LockKey } from '../../../../kernel/keyspace';
 import {
   assertPositiveInteger,
   probeCapability,
@@ -10,6 +10,15 @@ import type { Lease, LockPort } from '../../lock.port';
 
 /** Compare-and-set: act on the key only while it still holds our token. */
 const RENEW_IF_OWNER = `if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("pexpire", KEYS[1], ARGV[2]) else return 0 end`;
+/**
+ * Set-if-absent that the same acquire may repeat: ioredis retries a command
+ * whose reply was lost, and a plain SET NX would then see this acquire's own
+ * lease and report the key as held by someone else (a lease nobody releases
+ * until it expires).
+ */
+const ACQUIRE = `if redis.call("set", KEYS[1], ARGV[1], "PX", ARGV[2], "NX") then return 1 end
+if redis.call("get", KEYS[1]) == ARGV[1] then return 1 end
+return 0`;
 const RELEASE_IF_OWNER = `if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end`;
 
 export class RedisLockAdapter implements LockPort {
@@ -18,8 +27,14 @@ export class RedisLockAdapter implements LockPort {
   async acquire(key: LockKey, ttlMs: number): Promise<Lease | null> {
     assertPositiveInteger(ttlMs, 'Lock ttlMs');
     const token = randomUUID();
-    const acquired = await this.redis.set(key, token, 'PX', ttlMs, 'NX');
-    if (acquired !== 'OK') return null;
+    const acquired = await this.redis.eval(
+      ACQUIRE,
+      1,
+      key,
+      token,
+      String(ttlMs),
+    );
+    if (acquired !== 1) return null;
 
     const redis = this.redis;
     return {

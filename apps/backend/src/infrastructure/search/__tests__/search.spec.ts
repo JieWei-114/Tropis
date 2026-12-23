@@ -1,4 +1,4 @@
-import { toTenantId } from '../../../common/keyspace';
+import { toTenantId } from '../../../kernel/keyspace';
 import { CapabilityDisabledError } from '../../capability';
 import { DisabledSearchAdapter } from '../adapters/disabled/disabled-search.adapter';
 import { ElasticsearchSearchEngine } from '../adapters/elasticsearch/elasticsearch-search.engine';

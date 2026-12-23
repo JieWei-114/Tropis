@@ -7,6 +7,13 @@ receivers:
         endpoint: 0.0.0.0:4318 # NestJS tracing.ts sends here
 
 processors:
+  # First in every pipeline: refuses data (the SDKs retry) when the
+  # collector nears its memory budget, instead of being OOM-killed with
+  # everything it buffered.
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 80
+    spike_limit_percentage: 25
   batch:
     timeout: 1s
     send_batch_size: 1024
@@ -27,9 +34,9 @@ exporters:
     endpoint: '0.0.0.0:8889'
     namespace: otel
 
-  # Also log to stdout so you can see traces in collector logs
-  debug:
-    verbosity: normal
+  # No `debug` exporter in the pipelines: it prints every record and costs
+  # CPU per span. To inspect what arrives, add `debug: {verbosity: normal}`
+  # here and to a pipeline's exporters for the session.
 
 service:
   telemetry:
@@ -44,13 +51,11 @@ service:
   pipelines:
     traces:
       receivers: [otlp]
-      processors: [batch]
-      exporters: [otlp/jaeger, debug]
+      processors: [memory_limiter, batch]
+      exporters: [otlp/jaeger]
     metrics:
       receivers: [otlp]
-      processors: [batch]
-      exporters: [prometheus, debug]
-    logs:
-      receivers: [otlp]
-      processors: [batch]
-      exporters: [debug]
+      processors: [memory_limiter, batch]
+      exporters: [prometheus]
+    # No logs pipeline: the services write logs to stdout (one JSON record
+    # per line) for the platform's log shipper, and send no OTLP logs.

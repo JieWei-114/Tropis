@@ -20,6 +20,13 @@ test_probe_needs_no_token if {
 		with opa.runtime as runtime
 }
 
+test_metrics_scrape_needs_no_token if {
+	authz.allow with input as {"method": "GET", "path": ["metrics"]}
+		with opa.runtime as runtime
+	not authz.allow with input as {"method": "POST", "path": ["metrics"]}
+		with opa.runtime as runtime
+}
+
 test_wrong_token_is_denied if {
 	not authz.allow with input as {"method": "POST", "path": ["v1", "data", "authz", "allow"], "identity": "guess"}
 		with opa.runtime as runtime
@@ -31,6 +38,8 @@ test_missing_token_only_reaches_the_probe if {
 	not authz.allow with input as {"method": "POST", "path": ["v1", "data", "authz", "allow"]}
 		with opa.runtime as runtime
 	not authz.allow with input as {"method": "GET", "path": ["v1", "policies"]}
+		with opa.runtime as runtime
+	not authz.allow with input as {"method": "GET", "path": ["v1", "data"]}
 		with opa.runtime as runtime
 }
 

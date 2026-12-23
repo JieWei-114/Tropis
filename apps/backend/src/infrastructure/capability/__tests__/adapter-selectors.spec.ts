@@ -9,16 +9,22 @@ import { SIGNING_ADAPTERS } from '../../signing/signing.port';
 import { VECTOR_ADAPTERS } from '../../vector/vector.port';
 import { WORKFLOW_ADAPTERS } from '../../workflow/workflow.port';
 
-const base = { JWT_SECRET: 'x'.repeat(32) };
+// SERVICE_TOKEN: the native signing adapter requires one.
+const base = {
+  NODE_ENV: 'development',
+  JWT_SECRET: 'x'.repeat(32),
+  SERVICE_TOKEN: 't'.repeat(32),
+};
 
 describe('adapter selectors in env validation', () => {
   it.each([
     ['VECTOR_ADAPTER', VECTOR_ADAPTERS, 'pgvector'],
     ['SEARCH_ADAPTER', SEARCH_ADAPTERS, 'elasticsearch'],
     ['OLAP_ADAPTER', OLAP_ADAPTERS, 'clickhouse'],
-    ['OBJECTS_ADAPTER', OBJECTS_ADAPTERS, 'minio'],
+    ['OBJECTS_ADAPTER', OBJECTS_ADAPTERS, 's3'],
     ['WORKFLOW_ADAPTER', WORKFLOW_ADAPTERS, 'temporal'],
-    ['SECRETS_ADAPTER', SECRETS_ADAPTERS, 'vault'],
+    // env: production's static secrets come from ESO (A-013).
+    ['SECRETS_ADAPTER', SECRETS_ADAPTERS, 'env'],
     ['MAIL_ADAPTER', MAIL_ADAPTERS, 'smtp'],
     ['SIGNING_ADAPTER', SIGNING_ADAPTERS, 'inprocess'],
   ] as const)(

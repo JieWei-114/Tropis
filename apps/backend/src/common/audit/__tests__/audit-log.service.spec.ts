@@ -3,7 +3,7 @@ import { AuditLogService } from '../audit-log.service';
 import { OLAP } from '../../../infrastructure/olap/olap.port';
 import { AUDIT_LOG_TABLE, AUDIT_OUTCOME } from '../audit.constants';
 import { IAuditEntry } from '../audit.interface';
-import { toTenantId } from '../../keyspace';
+import { toTenantId } from '../../../kernel/keyspace';
 
 describe('AuditLogService', () => {
   let service: AuditLogService;

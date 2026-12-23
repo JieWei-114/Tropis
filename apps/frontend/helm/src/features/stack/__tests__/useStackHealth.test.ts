@@ -1,4 +1,10 @@
+import { createElement, type ReactNode } from 'react';
 import { renderHook, waitFor } from '@testing-library/react';
+import {
+  QueryClient,
+  QueryClientProvider,
+  focusManager,
+} from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 vi.mock('../../../lib/api', () => ({ getHealth: vi.fn() }));
@@ -7,6 +13,11 @@ import * as api from '../../../lib/api';
 import { useStackHealth } from '../hooks/useStackHealth';
 
 const getHealth = api.getHealth as Mock;
+
+function wrapper({ children }: { children: ReactNode }) {
+  const client = new QueryClient();
+  return createElement(QueryClientProvider, { client }, children);
+}
 
 const statusOf = (
   services: Array<{ name: string; status: string }>,
@@ -30,7 +41,7 @@ describe('useStackHealth', () => {
         { name: 'search', status: 'down', adapter: 'elasticsearch' },
       ],
     });
-    const { result } = renderHook(() => useStackHealth());
+    const { result } = renderHook(() => useStackHealth(), { wrapper });
     await waitFor(() => expect(result.current.lastChecked).not.toBeNull());
     const s = result.current.services;
     expect(statusOf(s, 'backend')).toBe('up');
@@ -49,7 +60,7 @@ describe('useStackHealth', () => {
         { name: 'cache', status: 'up' },
       ],
     });
-    const { result } = renderHook(() => useStackHealth());
+    const { result } = renderHook(() => useStackHealth(), { wrapper });
     await waitFor(() => expect(result.current.lastChecked).not.toBeNull());
     const s = result.current.services;
     expect(statusOf(s, 'mongo')).toBe('down');
@@ -58,9 +69,25 @@ describe('useStackHealth', () => {
 
   it('marks everything unreachable when the backend cannot be reached', async () => {
     getHealth.mockRejectedValue(new TypeError('Failed to fetch'));
-    const { result } = renderHook(() => useStackHealth());
+    const { result } = renderHook(() => useStackHealth(), { wrapper });
     await waitFor(() =>
       expect(statusOf(result.current.services, 'redis')).toBe('unreachable'),
     );
+  });
+
+  // Reproduces the gap: the 10 s poll kept running in a hidden tab.
+  it('stops polling while the tab is in the background', async () => {
+    vi.useFakeTimers();
+    getHealth.mockResolvedValue({ status: 'ok', degraded: [], checks: [] });
+    try {
+      renderHook(() => useStackHealth(), { wrapper });
+      await vi.advanceTimersByTimeAsync(0); // the first probe, on mount
+      focusManager.setFocused(false);
+      await vi.advanceTimersByTimeAsync(35_000);
+      expect(getHealth).toHaveBeenCalledTimes(1);
+    } finally {
+      focusManager.setFocused(undefined);
+      vi.useRealTimers();
+    }
   });
 });

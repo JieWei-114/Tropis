@@ -1,14 +1,14 @@
-import { toTenantId } from '../../../../src/common/keyspace';
+import { toTenantId } from '../../../../src/kernel/keyspace';
 import { Neo4jGraphEngine } from '../../../../src/infrastructure/graph/adapters/neo4j/neo4j-graph.engine';
 import { GraphClient } from '../../../../src/infrastructure/graph/graph.client';
 import { MembershipGraphService } from '../../../../src/features/membership-graph/services/membership-graph.service';
-import { describeWithDocker } from '../../docker';
+import { describeWithDocker } from '../../../support/docker';
 import {
   readyOrStop,
   startContainer,
   waitUntil,
   type StartedContainer,
-} from '../../containers';
+} from '../../../support/containers';
 
 jest.setTimeout(240_000);
 
@@ -22,6 +22,8 @@ describeWithDocker('Membership graph (neo4j)')(
     let membership: MembershipGraphService;
     const acme = toTenantId('mg-acme');
     const globex = toTenantId('mg-globex');
+    // Its own tenant, so the membership lists the other cases assert stay exact.
+    const race = toTenantId('mg-race');
 
     beforeAll(async () => {
       container = startContainer({
@@ -46,11 +48,27 @@ describeWithDocker('Membership graph (neo4j)')(
         ),
       );
       membership = new MembershipGraphService(graph);
+      await membership.ensureSchema();
     });
 
     afterAll(async () => {
       await graph?.onApplicationShutdown();
       await container?.stop();
+    });
+
+    it('records one user node when the same event is projected concurrently', async () => {
+      await Promise.all(
+        Array.from({ length: 6 }, () =>
+          membership.recordMember(race, { userId: 'twin', invitedBy: 'root' }),
+        ),
+      );
+      const [row] = await graph.read<{ users: number; invites: number }>(
+        race,
+        `MATCH (u:User {tenantId: $tenantId, id: 'twin'})
+         OPTIONAL MATCH (:User {tenantId: $tenantId})-[i:INVITED {tenantId: $tenantId}]->(u)
+         RETURN count(DISTINCT u) AS users, count(i) AS invites`,
+      );
+      expect(row).toEqual({ users: 1, invites: 1 });
     });
 
     it('projects membership idempotently', async () => {

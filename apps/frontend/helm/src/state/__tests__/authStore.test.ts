@@ -1,9 +1,14 @@
-import { describe, expect, it, vi, type Mock } from 'vitest';
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 const state = vi.hoisted(() => ({
   token: null as string | null,
   listeners: [] as Array<(t: string | null) => void>,
 }));
+const tracker = vi.hoisted(() => ({ identify: vi.fn(), reset: vi.fn() }));
+// Token → user id, standing in for decoding the JWT's `sub`.
+const subOf = vi.hoisted(
+  () => (token: string | null) => (token ? token.split(':')[0] : null),
+);
 
 vi.mock('../../lib/api', () => ({
   getToken: vi.fn(() => state.token),
@@ -21,19 +26,35 @@ vi.mock('../../lib/api', () => ({
   }),
 }));
 vi.mock('../../lib/caches', () => ({ clearRuntimeCaches: vi.fn() }));
+vi.mock('../../lib/tracking', () => ({ tracker }));
+vi.mock('../../lib/session', () => ({
+  sessionClaims: () => ({ userId: subOf(state.token), roles: [] }),
+}));
 
+import { NetworkError } from '@tropis/sdk';
 import * as api from '../../lib/api';
 import * as caches from '../../lib/caches';
+import { queryClient } from '../tanstack/queryClient';
 import { useAuthStore } from '../zustand/authStore';
 
+/** What the SDK does on every token change: store it, then notify. */
+function tokenChanges(token: string | null): void {
+  state.token = token;
+  for (const l of state.listeners) l(token);
+}
+
 describe('authStore', () => {
+  beforeEach(() => {
+    // Each case starts signed out, whoever the previous one left signed in.
+    tokenChanges(null);
+    tracker.identify.mockClear();
+    tracker.reset.mockClear();
+  });
+
   it('starts restoring, then signs in from the refresh cookie', async () => {
-    expect(useAuthStore.getState()).toMatchObject({
-      restoring: true,
-      authed: false,
-    });
+    expect(useAuthStore.getState().restoring).toBe(true);
     (api.restoreSession as Mock).mockImplementation(() => {
-      state.token = 'restored';
+      state.token = 'u1:restored';
       return Promise.resolve(true);
     });
 
@@ -42,20 +63,94 @@ describe('authStore', () => {
     expect(useAuthStore.getState()).toMatchObject({
       restoring: false,
       authed: true,
-      token: 'restored',
     });
   });
 
-  it('signs out when the SDK drops the token (a failed refresh)', () => {
-    for (const l of state.listeners) l(null);
+  // Reproduces the gap: starting offline read as "no session" and showed the
+  // login screen although the session was valid.
+  it('keeps waiting, not signing out, while the server cannot be reached', async () => {
+    useAuthStore.setState({ restoring: true });
+    (api.restoreSession as Mock)
+      .mockRejectedValueOnce(new NetworkError('offline'))
+      .mockImplementationOnce(() => {
+        state.token = 'u1:restored';
+        return Promise.resolve(true);
+      });
+
+    const restoring = useAuthStore.getState().restore();
+    await vi.waitFor(() =>
+      expect(useAuthStore.getState().unreachable).toBe(true),
+    );
+    expect(useAuthStore.getState()).toMatchObject({
+      restoring: true,
+      authed: false,
+    });
+
+    window.dispatchEvent(new Event('online'));
+    await restoring;
+    expect(useAuthStore.getState()).toMatchObject({
+      restoring: false,
+      unreachable: false,
+      authed: true,
+    });
+  });
+
+  // Reproduces the gap: the store copied the access token, and devtools
+  // showed it, production builds included.
+  it('keeps whether someone is signed in, never the token', () => {
+    tokenChanges('u1:secret-token');
+    expect(JSON.stringify(useAuthStore.getState())).not.toContain(
+      'secret-token',
+    );
+  });
+
+  // Reproduces the gap: tracking was identified only by the login form, with
+  // the email, so a reload or OAuth sign-in left events without a user.
+  it('identifies tracking by user id on any sign-in', () => {
+    tokenChanges('u7:oauth-token');
+    expect(tracker.identify).toHaveBeenCalledWith('u7');
+  });
+
+  // Reproduces the gap: signing out left the previous user's lists in the
+  // query cache and their id on the next person's events.
+  it('drops the previous user’s data and tracking identity on sign-out', () => {
+    tokenChanges('u1:token');
+    queryClient.setQueryData(['users', 'list'], [{ id: 'u2' }]);
+
+    tokenChanges(null); // a failed refresh, or a logout in another tab
+
     expect(useAuthStore.getState().authed).toBe(false);
+    expect(queryClient.getQueryData(['users', 'list'])).toBeUndefined();
+    expect(tracker.reset).toHaveBeenCalledTimes(1);
+  });
+
+  // Reproduces the gap: "is this my own account?" decoded the token on
+  // demand, and the SDK drops an expired token, so after ~15 min idle the
+  // self-edit form lost its current-password field.
+  it('still knows who is signed in after the token expires unannounced', () => {
+    tokenChanges('u1:token');
+    state.token = null; // getToken() after expiry: no change event fires
+    expect(useAuthStore.getState()).toMatchObject({
+      userId: 'u1',
+      authed: true,
+    });
+  });
+
+  it('keeps the cache when a refresh renews the same user’s token', () => {
+    tokenChanges('u1:old');
+    queryClient.setQueryData(['users', 'list'], [{ id: 'u2' }]);
+    tokenChanges('u1:new');
+    expect(queryClient.getQueryData(['users', 'list'])).toEqual([{ id: 'u2' }]);
+    expect(tracker.reset).not.toHaveBeenCalled();
   });
 
   it('clears the runtime caches on logout', async () => {
-    useAuthStore.getState().login('t');
+    tokenChanges('u1:token');
     await useAuthStore.getState().logout();
+    tokenChanges(null); // the SDK's logout clears the token
     expect(api.logout).toHaveBeenCalled();
     expect(caches.clearRuntimeCaches).toHaveBeenCalled();
     expect(useAuthStore.getState().authed).toBe(false);
+    expect(tracker.reset).toHaveBeenCalled();
   });
 });

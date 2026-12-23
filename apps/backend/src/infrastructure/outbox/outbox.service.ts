@@ -3,9 +3,14 @@ import { Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { DEFAULT_EVENT_SCHEMA_VERSION } from '@tropis/shared';
-import { injectTraceContext } from '../../common/observability/propagation';
+import {
+  DEFAULT_EVENT_SCHEMA_VERSION,
+  contractFor,
+  encodeEventData,
+} from '@tropis/contracts-events';
+import { injectTraceContext } from '../../kernel/observability/propagation';
 import type { DocumentsTransaction } from '../documents/documents.port';
+import { assertIndexes } from '../documents/indexes';
 import { sessionOf } from '../documents/transaction';
 import {
   OPEN_STATUSES,
@@ -21,8 +26,34 @@ import {
   MAX_ATTEMPTS,
   RETRY_BACKOFF_BASE_MS,
 } from './outbox.constants';
+import { OUTBOX_HEAD_DUE_INDEX, OUTBOX_INDEXES } from './outbox.indexes';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Documents per round trip when the sweep walks rows or heads. */
+const REPAIR_BATCH = 500;
+
+/** The backoff before attempt `attempts + 1`: exponential, ±25 % jitter. */
+export function retryDelayMs(attempts: number, random = Math.random): number {
+  const base = RETRY_BACKOFF_BASE_MS * Math.pow(2, attempts - 1);
+  return Math.round(base * (0.75 + random() * 0.5));
+}
+
+/** Groups an async iterable into arrays of up to `size`. */
+async function* batches<T>(
+  source: AsyncIterable<T>,
+  size: number,
+): AsyncGenerator<T[]> {
+  let batch: T[] = [];
+  for await (const item of source) {
+    batch.push(item);
+    if (batch.length >= size) {
+      yield batch;
+      batch = [];
+    }
+  }
+  if (batch.length) yield batch;
+}
 
 /** What a caller enqueues: one event, published to `topic` after commit. */
 export interface OutboxEventInput {
@@ -69,6 +100,16 @@ export class OutboxService {
     this.retentionMs = days * DAY_MS;
   }
 
+  /**
+   * Fails when the Mongo migrations have not built the outbox indexes: the
+   * relay's per-row query and the candidate query would scan, and terminal
+   * rows would never expire. Called by the relay before its first poll.
+   */
+  async assertIndexes(): Promise<void> {
+    await assertIndexes(this.outboxModel, OUTBOX_INDEXES);
+    await assertIndexes(this.headModel, [OUTBOX_HEAD_DUE_INDEX]);
+  }
+
   private expiry(from = Date.now()): Date {
     return new Date(from + this.retentionMs);
   }
@@ -83,6 +124,7 @@ export class OutboxService {
     input: OutboxEventInput,
     tx?: DocumentsTransaction,
   ): Promise<string> {
+    const payload = contractedPayload(input);
     const session = sessionOf(tx);
     const carrier = injectTraceContext({});
     const event: OutboxEvent = {
@@ -96,18 +138,29 @@ export class OutboxService {
     if (carrier.traceparent) event.traceparent = carrier.traceparent;
     if (carrier.tracestate) event.tracestate = carrier.tracestate;
     // The head first: a relay that retires the head after this write cannot
-    // match its version, so the row is never left without one.
-    await this.headModel.updateOne(
-      { _id: input.aggregateId },
-      { $setOnInsert: { dueAt: event.time }, $inc: { v: 1 } },
-      { upsert: true, ...(session ? { session } : {}) },
-    );
+    // match its version, so the row is never left without one. Its new `v`
+    // is the row's `seq`: writes to one aggregate serialize on this head
+    // document, so `seq` follows their commit order.
+    const head = await this.headModel
+      .findOneAndUpdate(
+        { _id: input.aggregateId },
+        { $setOnInsert: { dueAt: event.time }, $inc: { v: 1 } },
+        {
+          upsert: true,
+          returnDocument: 'after',
+          projection: { v: 1 },
+          ...(session ? { session } : {}),
+        },
+      )
+      .lean()
+      .exec();
     await this.outboxModel.create(
       [
         {
           aggregateId: input.aggregateId,
+          seq: head?.v,
           topic: input.topic,
-          payload: input.data,
+          payload,
           event,
         },
       ],
@@ -159,33 +212,31 @@ export class OutboxService {
 
   /**
    * Repairs the heads from the rows: every aggregate with a PENDING or
-   * FAILED row gets a head (rows written before heads existed, a head lost
-   * to a crash), and a head that is not due is re-derived from its rows
-   * (rows changed by hand). Terminal rows without an expiry (written before
-   * retention existed) get one, so the TTL index removes them too. Run by
-   * the sweep, once a minute.
+   * FAILED row gets a head (a head lost to a crash), and a head waiting out
+   * a backoff is re-derived from its rows (rows changed by hand). Both walk
+   * cursors in batches of REPAIR_BATCH, so the work is bounded per round
+   * trip whatever the backlog. A DEAD-blocked head (dueAt null) is left
+   * alone: only redrive or skip unblocks it, and both requeue it. Run by the
+   * sweep once a minute and by each relay's first poll.
    */
   async repairHeads(now = new Date()): Promise<number> {
-    await this.outboxModel
-      .updateMany(
-        {
-          status: { $in: [OutboxStatus.DISPATCHED, OutboxStatus.SKIPPED] },
-          expireAt: null,
-        },
-        { $set: { expireAt: this.expiry(now.getTime()) } },
-      )
-      .exec();
-    const open: string[] = await this.outboxModel
-      .distinct('aggregateId', {
-        status: { $in: [OutboxStatus.PENDING, OutboxStatus.FAILED] },
-      })
-      .exec();
     let repaired = 0;
-    if (open.length) {
+    const open = this.outboxModel
+      .aggregate<{ _id: string }>([
+        {
+          $match: {
+            status: { $in: [OutboxStatus.PENDING, OutboxStatus.FAILED] },
+          },
+        },
+        { $group: { _id: '$aggregateId' } },
+      ])
+      .allowDiskUse(true)
+      .cursor({ batchSize: REPAIR_BATCH });
+    for await (const batch of batches(open, REPAIR_BATCH)) {
       const res = await this.headModel.bulkWrite(
-        open.map((id) => ({
+        batch.map(({ _id }) => ({
           updateOne: {
-            filter: { _id: id },
+            filter: { _id: String(_id) },
             update: { $setOnInsert: { dueAt: now, v: 0 } },
             upsert: true,
           },
@@ -194,15 +245,18 @@ export class OutboxService {
       );
       repaired += res.upsertedCount ?? 0;
     }
-    const waiting = await this.headModel
-      .find({ $or: [{ dueAt: null }, { dueAt: { $gt: now } }] }, { _id: 1 })
+    const waiting = this.headModel
+      .find({ dueAt: { $gt: now } }, { _id: 1 })
       .lean()
-      .exec();
-    for (const { _id } of waiting) {
+      .cursor({ batchSize: REPAIR_BATCH });
+    for await (const { _id } of waiting) {
       const row = await this.headOf(_id);
       const dueAt = row ? dueAtOf(row) : now;
       if (dueAt && dueAt.getTime() <= now.getTime()) {
-        await this.headModel.updateOne({ _id }, { $set: { dueAt } });
+        await this.headModel.updateOne(
+          { _id, dueAt: { $gt: now } },
+          { $set: { dueAt } },
+        );
         repaired += 1;
       }
     }
@@ -229,7 +283,7 @@ export class OutboxService {
   headOf(aggregateId: string): Promise<OutboxDocument | null> {
     return this.outboxModel
       .findOne({ aggregateId, status: { $in: OPEN_STATUSES } })
-      .sort({ createdAt: 1, _id: 1 })
+      .sort({ seq: 1, createdAt: 1, _id: 1 })
       .exec();
   }
 
@@ -251,19 +305,22 @@ export class OutboxService {
   }
 
   /**
-   * Records a failed publish: FAILED with exponential backoff, or DEAD once
-   * `maxAttempts` attempts have failed. Returns the status written, or null
-   * when the row had already left PENDING/FAILED (another instance published
-   * it), which is then left as it is.
+   * Records a failed publish: FAILED with jittered exponential backoff, or
+   * DEAD once `maxAttempts` attempts have failed, or at once for a
+   * `permanent` failure (the broker rejected the message itself). Returns
+   * the status written, or null when the row had already left
+   * PENDING/FAILED (another instance published it), which is then left as
+   * it is.
    */
   async markFailed(
     row: Pick<OutboxDocument, '_id' | 'attempts'>,
     error: string,
     maxAttempts = MAX_ATTEMPTS,
+    options: { permanent?: boolean } = {},
   ): Promise<OutboxStatus.FAILED | OutboxStatus.DEAD | null> {
     const attempts = (row.attempts ?? 0) + 1;
-    const dead = attempts >= maxAttempts;
-    const delayMs = RETRY_BACKOFF_BASE_MS * Math.pow(2, attempts - 1);
+    const dead = options.permanent === true || attempts >= maxAttempts;
+    const delayMs = retryDelayMs(attempts);
     const res = await this.outboxModel.updateOne(
       {
         _id: row._id,
@@ -399,4 +456,20 @@ function dueAtOf(row: Pick<OutboxDocument, 'status' | 'nextAttemptAt'>) {
     return row.nextAttemptAt ?? new Date();
   }
   return null;
+}
+
+/**
+ * The payload as its event's contract has it (proto/events/v1), checked
+ * before anything is written: data that does not match, or an event sent to
+ * another topic than its contract names, throws in the caller's transaction
+ * instead of reaching consumers. An event without a contract passes through.
+ */
+function contractedPayload(input: OutboxEventInput): Record<string, unknown> {
+  const contract = contractFor(input.type);
+  if (contract && contract.topic !== input.topic) {
+    throw new Error(
+      `${input.type} belongs on topic ${contract.topic}, not ${input.topic}`,
+    );
+  }
+  return encodeEventData(input.type, input.data) as Record<string, unknown>;
 }

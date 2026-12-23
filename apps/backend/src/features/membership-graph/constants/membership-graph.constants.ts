@@ -1,4 +1,4 @@
-import { defineKey } from '../../../common/keyspace';
+import { defineKey } from '../../../kernel/keyspace';
 
 export const MEMBERSHIP_GRAPH_SUBSCRIPTION = 'membership-graph-sub';
 

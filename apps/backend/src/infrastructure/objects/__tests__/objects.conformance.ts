@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { toTenantId } from '../../../common/keyspace';
+import { toTenantId } from '../../../kernel/keyspace';
 import type { ConformanceTarget } from '../../capability/__tests__/conformance-helpers';
 import type { ObjectsPort } from '../objects.port';
 

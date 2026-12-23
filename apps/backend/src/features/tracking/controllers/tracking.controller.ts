@@ -1,11 +1,11 @@
 import { Controller, Post, Body, HttpCode, HttpStatus } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import { Public } from '../../../common/decorators/public.decorator';
-import { RequireSignature } from '../../../common/decorators/require-signature.decorator';
+import { Public } from '../../../transport/http/decorators/public.decorator';
+import { RequireSignature } from '../../../transport/http/decorators/require-signature.decorator';
 import { TrackingService } from '../services/tracking.service';
 import { TrackBatchDto } from '../dto/track-event.dto';
-import { TenantContext } from '../../../common/tenant/tenant.context';
+import { TenantContext } from '../../../kernel/tenant/tenant.context';
 
 /**
  * REST ingest for the SDK tracker.
@@ -37,12 +37,12 @@ export class TrackingController {
   @Throttle({ default: { limit: 600, ttl: 60_000 } })
   @ApiOperation({
     summary:
-      'Ingest a batch of user-behavior events (max 100). Responds 202 immediately; delivery is best-effort.',
+      'Ingest a batch of user-behavior events (max 100). Responds 202 once the batch is on the broker; 503 when it could not be queued (retry it).',
   })
   async track(@Body() dto: TrackBatchDto): Promise<{ accepted: number }> {
     const tenant = this.tenantCtx.tenant;
     await this.trackingService.assertAccepting(tenant);
-    void this.trackingService.ingest(tenant, dto);
+    await this.trackingService.ingest(tenant, dto);
     return { accepted: dto.events.length };
   }
 
@@ -66,7 +66,7 @@ export class TrackingController {
   async trackSecure(@Body() dto: TrackBatchDto): Promise<{ accepted: number }> {
     const tenant = this.tenantCtx.tenant;
     await this.trackingService.assertAccepting(tenant);
-    void this.trackingService.ingest(tenant, dto);
+    await this.trackingService.ingest(tenant, dto);
     return { accepted: dto.events.length };
   }
 }

@@ -1,0 +1,19 @@
+# prometheus-community/prometheus-blackbox-exporter: probes the public
+# endpoints from inside the cluster through the gateway (job `blackbox`),
+# and reads their TLS certificates' expiry.
+fullnameOverride: blackbox-exporter
+config:
+  modules:
+    http_2xx:
+      prober: http
+      timeout: 10s
+      http:
+        preferred_ip_protocol: ip4
+        fail_if_not_ssl: true
+    # The RPC host's standard gRPC health check, over TLS.
+    grpc_tls:
+      prober: grpc
+      timeout: 10s
+      grpc:
+        tls: true
+        preferred_ip_protocol: ip4

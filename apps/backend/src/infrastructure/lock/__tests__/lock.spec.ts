@@ -1,4 +1,4 @@
-import { defineKey } from '../../../common/keyspace';
+import { defineKey } from '../../../kernel/keyspace';
 import { CapabilityDisabledError } from '../../capability';
 import { DisabledLockAdapter } from '../adapters/disabled/disabled-lock.adapter';
 import type { LockPort } from '../lock.port';

@@ -8,22 +8,76 @@ import { ConfigService } from '@nestjs/config';
 import { DiscoveryService, Reflector } from '@nestjs/core';
 import { UnrecoverableError, Worker, type Job } from 'bullmq';
 import { isPermanentFailure } from '../../../capability/permanent-failure';
-import { createLogger } from '../../../../common/observability/logger';
+import { createLogger } from '../../../../kernel/observability/logger';
 import { JOB_HANDLER_METADATA } from '../../job-handler.decorator';
 import { jobMetrics } from '../../job-metrics';
 import { processWithTrace } from '../../job-trace';
 import type { JobProcessor } from '../../jobs.port';
 import {
+  DEAD_LETTER_RETENTION,
   JOB_QUEUES,
   QUEUE_DLQ,
+  processingOf,
+  type JobProcessing,
   type JobQueueRegistry,
 } from '../../jobs.registry';
 import { BULLMQ_SYSTEM } from './bullmq-jobs.adapter';
-import { bullmqConnection } from './bullmq-options';
+import {
+  bullmqConnection,
+  bullmqPrefix,
+  LEGACY_BULLMQ_PREFIX,
+  keepJobs,
+} from './bullmq-options';
 import { BullmqQueues } from './bullmq-queues';
 
+/** Job states that still hold work a worker would run. */
+const UNFINISHED_STATES = [
+  'waiting',
+  'active',
+  'delayed',
+  'prioritized',
+  'paused',
+  'waiting-children',
+] as const;
+
+/** An attempt that outlived its queue's timeoutMs. */
+export class JobTimeoutError extends Error {
+  constructor(queue: string, timeoutMs: number) {
+    super(`Job of ${queue} exceeded its ${timeoutMs} ms timeout`);
+    this.name = 'JobTimeoutError';
+  }
+}
+
+/** Runs one attempt, failing it after `timeoutMs` and aborting the handler's signal. */
+export async function withJobTimeout<T>(
+  queue: string,
+  timeoutMs: number,
+  run: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const controller = new AbortController();
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      const err = new JobTimeoutError(queue, timeoutMs);
+      controller.abort(err);
+      reject(err);
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([run(controller.signal), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
- * Runs every @JobHandler provider as a BullMQ worker on its queue.
+ * Runs every @JobHandler provider as a BullMQ worker on its queue, with
+ * the queue's concurrency, lock duration and per-attempt timeout
+ * (JobQueueDefinition.processing).
+ *
+ * Queues live under `<app>:<env>:jobs` (bullmqPrefix). A queue that still
+ * holds unfinished jobs under BullMQ's default `bull` prefix, from before
+ * queues were namespaced, also gets a worker there until those are done.
  *
  * A permanent failure (isPermanentFailure: the input is wrong) is not
  * retried. When a job of a `deadLetter` queue fails its last attempt, or
@@ -39,6 +93,7 @@ export class BullmqWorkersService
   private readonly logger = createLogger('jobs');
   private readonly workers: Worker[] = [];
   private readonly queues: BullmqQueues;
+  private readonly prefix = bullmqPrefix();
 
   constructor(
     private readonly discovery: DiscoveryService,
@@ -72,6 +127,54 @@ export class BullmqWorkersService
   }
 
   private start(queue: string, handler: JobProcessor): void {
+    const processing = processingOf(this.registry.get(queue));
+    this.run(queue, handler, processing, this.prefix);
+    void this.drainLegacy(queue, handler, processing);
+  }
+
+  /** Starts a worker on the legacy prefix when that queue still has jobs. */
+  private async drainLegacy(
+    queue: string,
+    handler: JobProcessor,
+    processing: JobProcessing,
+  ): Promise<void> {
+    if (this.prefix === LEGACY_BULLMQ_PREFIX) return;
+    const legacy = new BullmqQueues(
+      bullmqConnection(this.config),
+      LEGACY_BULLMQ_PREFIX,
+    );
+    try {
+      const counts = await legacy.get(queue).getJobCounts(...UNFINISHED_STATES);
+      const left = Object.values(counts).reduce((a, b) => a + b, 0);
+      if (left === 0) return;
+      this.logger.info(
+        'legacy-queue-draining',
+        'Draining jobs left under the unprefixed queue',
+        {
+          'messaging.destination.name': queue,
+          'job.legacy_prefix': LEGACY_BULLMQ_PREFIX,
+          'job.count': left,
+        },
+      );
+      this.run(queue, handler, processing, LEGACY_BULLMQ_PREFIX);
+    } catch (err) {
+      this.logger.warn(
+        'legacy-queue-check-failed',
+        'Could not check the unprefixed queue for leftover jobs',
+        { 'messaging.destination.name': queue },
+        err,
+      );
+    } finally {
+      await legacy.close();
+    }
+  }
+
+  private run(
+    queue: string,
+    handler: JobProcessor,
+    processing: JobProcessing,
+    prefix: string,
+  ): void {
     const definition = this.registry.get(queue);
     const worker = new Worker(
       queue,
@@ -83,7 +186,9 @@ export class BullmqWorkersService
           attemptsMade: job.attemptsMade,
         };
         return processWithTrace(BULLMQ_SYSTEM, queue, attempt, (data) =>
-          handler.process({ ...attempt, data }),
+          withJobTimeout(queue, processing.timeoutMs, (signal) =>
+            handler.process({ ...attempt, data, signal }),
+          ),
         ).catch((err: unknown) => {
           // Retrying cannot fix a permanent failure: fail it now, and the
           // failed handler dead-letters it.
@@ -93,7 +198,12 @@ export class BullmqWorkersService
           throw err;
         });
       },
-      { connection: bullmqConnection(this.config) },
+      {
+        connection: bullmqConnection(this.config),
+        prefix,
+        concurrency: processing.concurrency,
+        lockDuration: processing.lockDurationMs,
+      },
     );
     worker.on('failed', (job, err) => {
       if (!job || !definition.deadLetter) return;
@@ -111,6 +221,8 @@ export class BullmqWorkersService
     this.logger.info('worker-started', 'Job handler started', {
       'messaging.destination.name': queue,
       'job.handler': handler.constructor.name,
+      'job.prefix': prefix,
+      'job.concurrency': processing.concurrency,
     });
   }
 
@@ -132,7 +244,10 @@ export class BullmqWorkersService
           },
           __failReason: err.message,
         },
-        { removeOnComplete: false, removeOnFail: false },
+        {
+          removeOnComplete: keepJobs(DEAD_LETTER_RETENTION),
+          removeOnFail: keepJobs(DEAD_LETTER_RETENTION),
+        },
       );
       jobMetrics().deadLettered.inc({ queue });
       this.logger.warn(

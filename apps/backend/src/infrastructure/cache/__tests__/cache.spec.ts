@@ -1,6 +1,6 @@
-import { defineKey, toTenantId, type KvKey } from '../../../common/keyspace';
+import { defineKey, toTenantId, type KvKey } from '../../../kernel/keyspace';
 import { DisabledCacheAdapter } from '../adapters/disabled/disabled-cache.adapter';
-import { CacheClient } from '../cache.client';
+import { CacheClient, jitteredTtl } from '../cache.client';
 import {
   CACHE_CODEC_VERSION,
   decodeCacheValue,
@@ -44,6 +44,8 @@ describe('CacheClient degradation', () => {
     getRaw: () => Promise.reject(new Error('down')),
     setRaw: () => Promise.reject(new Error('down')),
     del: () => Promise.reject(new Error('down')),
+    lease: () => Promise.reject(new Error('down')),
+    setRawIfLeased: () => Promise.reject(new Error('down')),
     health: () => Promise.resolve({ status: 'down', adapter: 'broken' }),
   };
 
@@ -53,6 +55,14 @@ describe('CacheClient degradation', () => {
       cache.getOrLoad(KEY, 10, () => Promise.resolve(42)),
     ).resolves.toBe(42);
     await expect(cache.get(KEY)).rejects.toThrow('down');
+  });
+});
+
+describe('jitteredTtl', () => {
+  it('adds up to a tenth of the TTL, never less than the TTL', () => {
+    expect(jitteredTtl(300, () => 0)).toBe(300);
+    expect(jitteredTtl(300, () => 0.999)).toBe(329);
+    expect(jitteredTtl(5, () => 0.999)).toBe(5);
   });
 });
 

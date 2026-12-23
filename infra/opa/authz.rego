@@ -16,18 +16,22 @@ import rego.v1
 # are single records and the controller additionally requires owner-or-admin.
 role_permissions := {
   "admin": {
+    "realtime":  {"subscribe"},
     "user":      {"create", "read", "list", "update", "delete", "manage_roles"},
     "analytics": {"read", "write"},
   },
   "editor": {
+    "realtime":  {"subscribe"},
     "user":      {"read", "update"},
     "analytics": {"read", "write"},
   },
   "viewer": {
+    "realtime":  {"subscribe"},
     "user":      {"read"},
     "analytics": {"read"},
   },
   "member": {
+    "realtime":  {"subscribe"},
     "user":      {"read", "update"},
   },
 }

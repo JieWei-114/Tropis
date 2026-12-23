@@ -1,7 +1,10 @@
 import { createAsyncIterable } from '@connectrpc/connect/protocol';
 import { WorkflowNotFoundError, type Client } from '@temporalio/client';
-import { toTenantId } from '../../../common/keyspace';
-import { CapabilityDisabledError } from '../../capability';
+import { toTenantId } from '../../../kernel/keyspace';
+import {
+  CapabilityDisabledError,
+  CapabilityUnavailableError,
+} from '../../capability';
 import { DisabledWorkflowAdapter } from '../adapters/disabled/disabled-workflow.adapter';
 import { TemporalWorkflowAdapter } from '../adapters/temporal/temporal-workflow.adapter';
 import { TemporalClientHolder } from '../adapters/temporal/temporal-client.holder';
@@ -83,11 +86,12 @@ describe('TemporalWorkflowAdapter', () => {
       adapter.start(ACME, ONBOARDING_WORKFLOW, [{ userId: 'u' }], {
         workflowId: 'onboarding-u',
       }),
-    ).resolves.toEqual({ workflowId: 'onboarding-u' });
+    ).resolves.toEqual({ workflowId: 'onboarding-u', alreadyStarted: false });
     expect(client.workflow.start).toHaveBeenCalledWith(ONBOARDING_WORKFLOW, {
       taskQueue: QUEUE,
       workflowId: 't.acme:onboarding-u',
       args: [{ userId: 'u' }],
+      workflowIdReusePolicy: 'REJECT_DUPLICATE',
       workflowExecutionTimeout: 10 * 60 * 1000,
     });
   });
@@ -151,9 +155,9 @@ describe('TemporalWorkflowAdapter', () => {
       registry(),
     );
     expect(adapter.isAvailable()).toBe(false);
-    await expect(adapter.start(ACME, ONBOARDING_WORKFLOW, [])).rejects.toThrow(
-      /not available/,
-    );
+    await expect(
+      adapter.start(ACME, ONBOARDING_WORKFLOW, [], { workflowId: 'w' }),
+    ).rejects.toBeInstanceOf(CapabilityUnavailableError);
     await expect(adapter.health()).resolves.toMatchObject({
       status: 'down',
       adapter: 'temporal',
@@ -179,8 +183,8 @@ describe('TemporalWorkflowAdapter', () => {
     await expect(adapter.health()).resolves.toMatchObject({ status: 'up' });
     expect(adapter.isAvailable()).toBe(true);
     await expect(
-      adapter.start(ACME, ONBOARDING_WORKFLOW, []),
-    ).resolves.toMatchObject({ workflowId: expect.any(String) as unknown });
+      adapter.start(ACME, ONBOARDING_WORKFLOW, [], { workflowId: 'w' }),
+    ).resolves.toEqual({ workflowId: 'w', alreadyStarted: false });
     expect(connect).toHaveBeenCalledTimes(2);
   });
 
@@ -207,9 +211,9 @@ describe('TemporalWorkflowAdapter', () => {
 describe('WorkflowRegistry', () => {
   it('rejects a start of a type no module registered', async () => {
     const adapter = await adapterOver(fakeClient());
-    await expect(adapter.start(ACME, 'unregistered', [])).rejects.toThrow(
-      UnknownWorkflowTypeError,
-    );
+    await expect(
+      adapter.start(ACME, 'unregistered', [], { workflowId: 'w' }),
+    ).rejects.toThrow(UnknownWorkflowTypeError);
   });
 
   it('refuses one type on two queues', () => {

@@ -13,12 +13,23 @@ const PROVIDERS: [&str; 2] = ["google", "github"];
 #[derive(Default)]
 pub struct PendingCallback(Mutex<Option<String>>);
 
-/// An OAuth start URL of the API: http(s), `/api/auth/<provider>`, no credentials.
+/// The API origin of the bundled web app, fixed at build time (build.rs).
+const API_BASE_URL: &str = env!("TROPIS_API_BASE_URL");
+
+/// An OAuth start URL of this build's API: its origin, `/api/auth/<provider>`,
+/// no credentials, and https outside debug builds. Any other URL is refused,
+/// so script injected into the webview cannot open a lookalike sign-in page
+/// in the system browser.
 pub fn is_oauth_start_url(raw: &str) -> bool {
-    let Ok(url) = Url::parse(raw) else {
+    is_start_url_for(raw, API_BASE_URL, cfg!(debug_assertions))
+}
+
+fn is_start_url_for(raw: &str, api_base: &str, allow_http: bool) -> bool {
+    let (Ok(url), Ok(api)) = (Url::parse(raw), Url::parse(api_base)) else {
         return false;
     };
-    if !matches!(url.scheme(), "https" | "http") || url.host_str().is_none() {
+    let scheme_ok = url.scheme() == "https" || (allow_http && url.scheme() == "http");
+    if !scheme_ok || url.origin() != api.origin() {
         return false;
     }
     if !url.username().is_empty() || url.password().is_some() {
@@ -68,15 +79,20 @@ pub fn take_oauth_callback(pending: State<'_, PendingCallback>) -> Option<String
 mod tests {
     use super::*;
 
+    const API: &str = "https://api.example.com";
+
     #[test]
-    fn accepts_only_api_oauth_start_urls() {
+    fn accepts_only_this_builds_api_oauth_start_urls() {
         for ok in [
             "https://api.example.com/api/auth/google?challenge=abc&redirect=tropis%3A%2F%2Fauth%2Fcallback",
-            "http://192.168.1.20:3100/api/auth/github?challenge=abc",
+            "https://api.example.com/api/auth/github?challenge=abc",
         ] {
-            assert!(is_oauth_start_url(ok), "{ok}");
+            assert!(is_start_url_for(ok, API, false), "{ok}");
         }
         for bad in [
+            // Another host with the right path: a lookalike sign-in page.
+            "https://api.example.org/api/auth/google",
+            "https://evil.example/api/auth/google",
             "file:///etc/passwd",
             "javascript:alert(1)",
             "tropis://auth/callback",
@@ -85,8 +101,16 @@ mod tests {
             "https://api.example.com/api/auth/other",
             "not a url",
         ] {
-            assert!(!is_oauth_start_url(bad), "{bad}");
+            assert!(!is_start_url_for(bad, API, false), "{bad}");
         }
+    }
+
+    #[test]
+    fn allows_plain_http_only_in_debug_builds() {
+        let local = "http://192.168.1.20:3100";
+        let url = "http://192.168.1.20:3100/api/auth/github?challenge=abc";
+        assert!(is_start_url_for(url, local, true));
+        assert!(!is_start_url_for(url, local, false));
     }
 
     #[test]

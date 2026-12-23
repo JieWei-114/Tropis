@@ -8,11 +8,11 @@ import { Reflector } from '@nestjs/core';
 import { Observable, throwError } from 'rxjs';
 import { tap, catchError } from 'rxjs/operators';
 import { AUDITED_KEY } from './audited.decorator';
-import { getRequestId } from '../middleware/correlation-id.middleware';
+import { getRequestId } from '../../transport/http/middleware/correlation-id.middleware';
 import { AuditLogService } from './audit-log.service';
 import { AUDIT_OUTCOME } from './audit.constants';
 import { IAuditEntry } from './audit.interface';
-import type { TenantId } from '../keyspace';
+import type { TenantId } from '../../kernel/keyspace';
 
 interface HttpAuditRequest {
   method?: string;
@@ -29,7 +29,7 @@ interface HttpAuditRequest {
  * AuditLogService, so audit failures never affect the request.
  *
  * RPC handlers are audited by the RpcServer's audit interceptor
- * (infrastructure/rpc/interceptors/audit.interceptor.ts), which writes the
+ * (transport/rpc/interceptors/audit.interceptor.ts), which writes the
  * same entry shape with transport `rpc`.
  */
 @Injectable()

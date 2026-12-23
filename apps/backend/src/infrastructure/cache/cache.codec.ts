@@ -20,6 +20,14 @@ export function encodeCacheValue(value: unknown): string {
   } satisfies Envelope);
 }
 
+/**
+ * A fill lease (cache.port.ts getOrLoad): not an envelope, so every reader
+ * decodes it as a miss.
+ */
+export function encodeCacheLease(token: string): string {
+  return JSON.stringify({ lease: token });
+}
+
 export function decodeCacheValue<T>(raw: string | null): T | undefined {
   if (raw === null) return undefined;
   try {

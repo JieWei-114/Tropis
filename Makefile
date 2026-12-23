@@ -15,7 +15,10 @@ K6_DOCKER_ARGS ?= --add-host=host.docker.internal:host-gateway
 
 # The browser suite performs many real sign-ins from one IP (more still with
 # E2E_ALL_BROWSERS=1), which trips the production-strength auth rate limit.
+# E2E_RATE_LIMIT is the refresh and default limits: every page load refreshes
+# the session, and a fast run loads more than 60 pages a minute.
 E2E_RATE_LIMIT_AUTH ?= 200
+E2E_RATE_LIMIT ?= 1000
 E2E_SIGNUP_RATE_LIMIT ?= 1000
 # Compose tiers (see the header of infra/docker/docker-compose.yml).
 # Core services carry no profile and always start. BACKEND_PROFILES adds every
@@ -29,13 +32,14 @@ COMPOSE_ONESHOTS := mongo-rs-reconfig|vault-init
 COMPOSE_WAIT_TIMEOUT ?= 300
 
 .DEFAULT_GOAL := help
-.PHONY: help install dev up up-core up-all up-graph up-kafka up-stream up-signing up-obs up-tools down logs test test-int test-e2e load-test lint build seed promote-admin tenant-create migrate proto backup restore rust-build rust-test android desktop pulsar-tail pulsar-send ws-listen outbox-status outbox-dead outbox-redrive outbox-skip jobs-dlq jobs-dlq-replay messaging-dlq messaging-dlq-redrive sdk-repl wf-demo k8s k8s-ui
+.PHONY: help install dev up up-core up-all up-graph up-kafka up-stream up-signing up-obs up-tools down logs test test-int test-e2e load-test lint build seed promote-admin tenant-create migrate migrate-mongo proto backup restore rust-build rust-test android desktop pulsar-tail pulsar-send ws-listen outbox-status outbox-dead outbox-redrive outbox-skip jobs-dlq jobs-dlq-replay messaging-dlq messaging-dlq-redrive sdk-repl wf-demo k8s k8s-ui
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
 
-install: ## Install dependencies + create local .env files from the examples
+install: ## Install dependencies, build the workspace packages + create local .env files from the examples
 	pnpm install
+	pnpm -w build:packages
 	@test -f apps/backend/.env || (cp apps/backend/.env.example apps/backend/.env && echo "created apps/backend/.env from example")
 	@test -f apps/frontend/helm/.env || (cp apps/frontend/helm/.env.example apps/frontend/helm/.env && echo "created apps/frontend/helm/.env from example")
 
@@ -98,10 +102,11 @@ test-e2e: ## Full-stack E2E: compose up + backend + frontend preview + Playwrigh
 	  $$($(COMPOSE) $(BACKEND_PROFILES) config --services | grep -vxE '$(COMPOSE_ONESHOTS)'); \
 	test -f apps/backend/.env || cp apps/backend/.env.example apps/backend/.env; \
 	pnpm --filter @tropis/backend migrate:up; \
+	pnpm --filter @tropis/backend migrate:mongo; \
 	pnpm --filter @tropis/backend test:e2e; \
 	pnpm --filter @tropis/backend build; \
 	pnpm --filter @tropis/helm build; \
-	(cd apps/backend && RATE_LIMIT_AUTH=$(E2E_RATE_LIMIT_AUTH) SIGNUP_RATE_LIMIT_IP=$(E2E_SIGNUP_RATE_LIMIT) SIGNUP_RATE_LIMIT_TENANT=$(E2E_SIGNUP_RATE_LIMIT) exec node dist/main.js) > "$$logs/e2e-backend.log" 2>&1 & be_pid=$$!; \
+	(cd apps/backend && RATE_LIMIT_DEFAULT=$(E2E_RATE_LIMIT) RATE_LIMIT_REFRESH=$(E2E_RATE_LIMIT) RATE_LIMIT_AUTH=$(E2E_RATE_LIMIT_AUTH) SIGNUP_RATE_LIMIT_IP=$(E2E_SIGNUP_RATE_LIMIT) SIGNUP_RATE_LIMIT_TENANT=$(E2E_SIGNUP_RATE_LIMIT) exec node dist/roles/all/main.js) > "$$logs/e2e-backend.log" 2>&1 & be_pid=$$!; \
 	echo "Waiting for backend readiness (http://localhost:9464/readyz)…"; \
 	ok=0; for i in $$(seq 1 90); do curl -sf http://localhost:9464/readyz >/dev/null 2>&1 && { ok=1; break; }; sleep 2; done; \
 	[ "$$ok" -eq 1 ] || { echo "backend never became ready"; exit 1; }; \
@@ -206,14 +211,14 @@ proto: ## Regenerate the protobuf + Connect types (buf generate → packages/sdk
 
 rust-build: ## Build the Rust services (Cargo workspace at the repo root)
 	@command -v cargo >/dev/null 2>&1 || { echo "cargo not found — install the Rust toolchain via https://rustup.rs (then: . \$$HOME/.cargo/env)"; exit 1; }
-	cargo build --release --workspace
+	cargo build --locked --release --workspace
 
 rust-test: ## Test the Rust services (fmt + clippy + tests, incl. the shared HMAC vector)
 	@command -v cargo >/dev/null 2>&1 || { echo "cargo not found — install the Rust toolchain via https://rustup.rs (then: . \$$HOME/.cargo/env)"; exit 1; }
-	cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
+	cargo fmt --check && cargo clippy --locked --workspace --all-targets -- -D warnings && cargo test --locked --workspace
 
 android: ## Build web app + sync into the Capacitor Android project (then open in Android Studio)
-	pnpm --filter @tropis/helm build
+	pnpm --filter @tropis/helm build:release
 	pnpm --filter @tropis/helm cap:sync android
 	@echo ""
 	@echo "Android project synced (apps/frontend/helm/android/)."
@@ -228,6 +233,9 @@ desktop: ## Build the Tauri desktop app (.app/.dmg/.exe/.deb under apps/desktop/
 
 migrate: ## Run PostgreSQL migrations up (node-pg-migrate)
 	pnpm --filter @tropis/backend migrate:up
+
+migrate-mongo: ## Apply the pending MongoDB migrations (indexes; apps/backend/migrations-mongo)
+	pnpm --filter @tropis/backend migrate:mongo
 
 backup: ## Dump MongoDB + PostgreSQL + ClickHouse to ./backups/<timestamp>/ (see infra/backup/backup.sh)
 	./infra/backup/backup.sh

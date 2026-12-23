@@ -6,7 +6,11 @@
 
 CREATE DATABASE IF NOT EXISTS logs;
 
-CREATE TABLE IF NOT EXISTS logs.user_behavior
+-- Every event carries a client-generated event_id; retries and broker
+-- redeliveries can insert it twice, so the table deduplicates on it
+-- (ReplacingMergeTree, event_id last in the sort key; readers use FINAL).
+-- Existing installs with the older table: migrations/002-dedup-by-event-id.sql.
+CREATE TABLE IF NOT EXISTS logs.user_behavior_v2
 (
     event_id     UUID,
     event_name   LowCardinality(String),
@@ -21,6 +25,10 @@ CREATE TABLE IF NOT EXISTS logs.user_behavior
     props        String, -- JSON
     timestamp    DateTime64(3)
 )
-ENGINE = MergeTree()
-ORDER BY (tenant_id, event_name, timestamp)
-PARTITION BY toYYYYMM(timestamp);
+ENGINE = ReplacingMergeTree()
+ORDER BY (tenant_id, event_name, timestamp, event_id)
+PARTITION BY toYYYYMM(timestamp)
+-- Retention: 13 months (migrations/004-tracking-retention.sql); whole monthly
+-- parts expire.
+TTL toDateTime(timestamp) + INTERVAL 13 MONTH
+SETTINGS ttl_only_drop_parts = 1;

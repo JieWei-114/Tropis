@@ -1,11 +1,15 @@
-import type { DedupKey } from '../../../common/keyspace';
+import type { DedupKey } from '../../../kernel/keyspace';
 import {
   assertPositiveInteger,
   capabilityUp,
   type CapabilityHealth,
 } from '../../capability';
 import { InMemoryTtlMap } from '../../capability/__tests__/in-memory-ttl-map';
-import { ANONYMOUS_OWNER, type DedupPort } from '../dedup.port';
+import {
+  ANONYMOUS_OWNER,
+  type ClaimState,
+  type DedupPort,
+} from '../dedup.port';
 
 export class InMemoryDedupAdapter implements DedupPort {
   private readonly markers = new InMemoryTtlMap<string>();
@@ -19,11 +23,26 @@ export class InMemoryDedupAdapter implements DedupPort {
     ttlSeconds: number,
     owner = ANONYMOUS_OWNER,
   ): Promise<boolean[]> {
+    return this.claimStates(keys, ttlSeconds, owner).then((states) =>
+      states.map((state) => state === 'claimed'),
+    );
+  }
+
+  claimStates(
+    keys: readonly DedupKey[],
+    ttlSeconds: number,
+    owner: string,
+  ): Promise<ClaimState[]> {
     return this.guard(ttlSeconds, () =>
-      keys.map((key) => {
-        if (this.markers.has(key)) return false;
-        this.markers.set(key, owner, ttlSeconds * 1000);
-        return true;
+      keys.map((key): ClaimState => {
+        const marker = this.markers.get(key);
+        if (marker === undefined) {
+          this.markers.set(key, owner, ttlSeconds * 1000);
+          return 'claimed';
+        }
+        if (owner !== ANONYMOUS_OWNER && marker === owner) return 'claimed';
+        const left = this.markers.ttlMs(key);
+        return left === undefined || left > ttlSeconds * 1000 ? 'seen' : 'busy';
       }),
     );
   }

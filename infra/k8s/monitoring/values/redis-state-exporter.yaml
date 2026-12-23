@@ -1,0 +1,10 @@
+# prometheus-community/prometheus-redis-exporter for the state Redis (job
+# `redis`, redis_role=state in prometheus-k8s.yml). Its password is in the
+# Secret `redis-state-exporter` (key password).
+fullnameOverride: redis-state-exporter
+redisAddress: redis://redis-state-svc.tropis.svc:6379 # ← replace with REDIS_STATE_HOST
+auth:
+  enabled: true
+  secret:
+    name: redis-state-exporter
+    key: password

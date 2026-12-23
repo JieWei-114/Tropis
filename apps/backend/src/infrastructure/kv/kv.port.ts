@@ -1,4 +1,4 @@
-import type { KvKey } from '../../common/keyspace';
+import type { KvKey } from '../../kernel/keyspace';
 import type { HealthCheckable } from '../capability';
 
 /**

@@ -16,12 +16,12 @@ import type {
 import {
   injectTraceContext,
   runInExtractedSpan,
-} from '../../../../common/observability/propagation';
+} from '../../../../kernel/observability/propagation';
 import {
   TRACEPARENT_HEADER,
   TRACESTATE_HEADER,
-} from '../../../../common/observability/trace-context';
-import { isTenantId } from '../../../../common/keyspace';
+} from '../../../../kernel/observability/trace-context';
+import { isTenantId } from '../../../../kernel/keyspace';
 
 /**
  * The tenant an execution belongs to, from its engine id (`t.<tenant>:…`,

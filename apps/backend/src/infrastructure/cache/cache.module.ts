@@ -4,8 +4,8 @@ import type Redis from 'ioredis';
 import { selectAdapter } from '../capability';
 import { importWhenSelected } from '../capability/conditional-import';
 import {
-  REDIS_CLIENT,
-  RedisConnectionModule,
+  REDIS_CACHE_CLIENT,
+  RedisCacheConnectionModule,
 } from '../connections/redis/redis-connection.module';
 import { DisabledCacheAdapter } from './adapters/disabled/disabled-cache.adapter';
 import { RedisCacheStore } from './adapters/redis/redis-cache.store';
@@ -15,7 +15,7 @@ import { CACHE, CACHE_ADAPTERS, type CachePort } from './cache.port';
 
 /**
  * Provides CACHE (CachePort), adapter chosen by CACHE_ADAPTER. The redis
- * adapter reuses the shared REDIS_CLIENT connection from RedisModule.
+ * adapter reuses the cache Redis connection (REDIS_CACHE_CLIENT).
  */
 @Module({})
 export class CacheModule {
@@ -29,13 +29,16 @@ export class CacheModule {
           'CACHE_ADAPTER',
           'redis',
           'redis',
-          RedisConnectionModule,
+          RedisCacheConnectionModule,
         ),
       ],
       providers: [
         {
           provide: CACHE,
-          inject: [ConfigService, { token: REDIS_CLIENT, optional: true }],
+          inject: [
+            ConfigService,
+            { token: REDIS_CACHE_CLIENT, optional: true },
+          ],
           useFactory: (config: ConfigService, redis?: Redis): CachePort => {
             const adapter = selectAdapter(
               'CACHE_ADAPTER',

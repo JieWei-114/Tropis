@@ -1,18 +1,12 @@
 import { Test } from '@nestjs/testing';
-import { getToken } from '@willsoto/nestjs-prometheus';
 import { TrackingService } from '../services/tracking.service';
 import { TrackingRepository } from '../repositories/tracking.repository';
 import { MESSAGING } from '../../../infrastructure/messaging/messaging.port';
-import { toTenantId } from '../../../common/keyspace';
-import { DEDUP } from '../../../infrastructure/dedup/dedup.port';
-import { InMemoryDedupAdapter } from '../../../infrastructure/dedup/__tests__/in-memory-dedup.adapter';
-import {
-  TRACKING_CLAIM_TTL_SECONDS,
-  TRACKING_DUPLICATES_METRIC,
-  TRACKING_EVENT_SEEN,
-  TRACKING_SEEN_TTL_SECONDS,
-} from '../constants/tracking.constants';
-import { TENANT_DIRECTORY } from '../../../common/tenant/tenant-directory.port';
+import { toTenantId } from '../../../kernel/keyspace';
+import { CACHE } from '../../../infrastructure/cache/cache.port';
+import { CacheClient } from '../../../infrastructure/cache/cache.client';
+import { InMemoryCacheStore } from '../../../infrastructure/cache/__tests__/in-memory-cache.store';
+import { TENANT_DIRECTORY } from '../../../kernel/tenant/tenant-directory.port';
 import { TrackBatchDto } from '../dto/track-event.dto';
 
 const batch = (): TrackBatchDto => ({
@@ -36,7 +30,6 @@ const batch = (): TrackBatchDto => ({
 describe('TrackingService', () => {
   let service: TrackingService;
   let broker: { publish: jest.Mock };
-  let dedup: InMemoryDedupAdapter;
   let repo: {
     getTopPages: jest.Mock;
     getEventsByName: jest.Mock;
@@ -57,8 +50,6 @@ describe('TrackingService', () => {
       }),
     };
     broker = { publish: jest.fn().mockResolvedValue(undefined) };
-    // Default: nothing seen before, so every claim succeeds.
-    dedup = new InMemoryDedupAdapter();
     repo = {
       getTopPages: jest.fn().mockResolvedValue([{ page: '/a', count: 3 }]),
       getEventsByName: jest
@@ -76,11 +67,10 @@ describe('TrackingService', () => {
         TrackingService,
         { provide: TrackingRepository, useValue: repo },
         { provide: MESSAGING, useValue: broker },
-        { provide: DEDUP, useValue: dedup },
         { provide: TENANT_DIRECTORY, useValue: tenants },
         {
-          provide: getToken(TRACKING_DUPLICATES_METRIC),
-          useValue: { inc: jest.fn() },
+          provide: CACHE,
+          useValue: new CacheClient(new InMemoryCacheStore()),
         },
       ],
     }).compile();
@@ -89,62 +79,14 @@ describe('TrackingService', () => {
   });
 
   describe('ingest', () => {
-    it('drops an event whose eventId was already ingested', async () => {
-      // Every event carries a client-generated eventId, and beacons retry, so
-      // a replayed batch must not be published (and counted) twice.
+    it('publishes a retried batch again: the consumer and the table drop the duplicate', async () => {
+      // The ingest dedup claimed every event in Redis twice per batch (claim
+      // + extend) on the hottest endpoint, for work the consumer marker and
+      // the ReplacingMergeTree already do.
       await service.ingest(toTenantId('tenant-a'), batch());
-      broker.publish.mockClear();
-
-      await service.ingest(toTenantId('tenant-a'), batch());
-
-      expect(broker.publish).not.toHaveBeenCalled();
-    });
-
-    it('claims per tenant, so the same eventId from another tenant is not a duplicate', async () => {
-      const claim = jest.spyOn(dedup, 'claimMany');
-      await service.ingest(toTenantId('tenant-a'), batch());
-      await service.ingest(toTenantId('tenant-b'), batch());
-
-      expect(broker.publish).toHaveBeenCalledTimes(2);
-      expect(claim).toHaveBeenCalledWith(
-        [TRACKING_EVENT_SEEN.forTenant(toTenantId('tenant-a'), 'evt-1')],
-        TRACKING_CLAIM_TTL_SECONDS,
-        expect.any(String),
-      );
-    });
-
-    // Reproduces the gap: the eventId was claimed for 24 h before the
-    // publish, so a batch whose publish failed was dropped as a duplicate on
-    // every retry for a day.
-    it('releases the claims when the publish fails, so a retry is accepted', async () => {
-      broker.publish.mockRejectedValueOnce(new Error('broker down'));
-      await service.ingest(toTenantId('tenant-a'), batch());
-
       await service.ingest(toTenantId('tenant-a'), batch());
 
       expect(broker.publish).toHaveBeenCalledTimes(2);
-    });
-
-    it('claims briefly before the publish and extends the claim after it', async () => {
-      const extend = jest.spyOn(dedup, 'extendMany');
-      await service.ingest(toTenantId('tenant-a'), batch());
-
-      expect(TRACKING_CLAIM_TTL_SECONDS).toBeLessThan(
-        TRACKING_SEEN_TTL_SECONDS,
-      );
-      expect(extend).toHaveBeenCalledWith(
-        [TRACKING_EVENT_SEEN.forTenant(toTenantId('tenant-a'), 'evt-1')],
-        TRACKING_SEEN_TTL_SECONDS,
-        expect.any(String),
-      );
-    });
-
-    it('still publishes when the dedup store is unavailable (availability over exactness)', async () => {
-      jest.spyOn(dedup, 'claimMany').mockRejectedValue(new Error('down'));
-
-      await service.ingest(toTenantId('tenant-a'), batch());
-
-      expect(broker.publish).toHaveBeenCalledTimes(1);
     });
 
     it('publishes the enriched batch directly to the broker (no outbox)', async () => {
@@ -170,18 +112,13 @@ describe('TrackingService', () => {
       expect(typeof payload.events[0].receivedAt).toBe('number'); // server enrichment
     });
 
-    it('publishes each batch through the broker port', async () => {
-      jest.spyOn(dedup, 'claimMany').mockResolvedValue([true]);
-      await service.ingest(toTenantId('tenant-a'), batch());
-      await service.ingest(toTenantId('tenant-a'), batch());
-      expect(broker.publish).toHaveBeenCalledTimes(2);
-    });
-
-    it('never throws when the broker is down (lossy-tolerant)', async () => {
+    it('answers SERVICE_UNAVAILABLE when the broker is down, so the tracker retries', async () => {
+      // The 202 used to go out before the publish, so a failed publish was
+      // silent loss and in-flight publishes died with the process.
       broker.publish.mockRejectedValue(new Error('broker down'));
       await expect(
         service.ingest(toTenantId('tenant-a'), batch()),
-      ).resolves.toBeUndefined();
+      ).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
     });
   });
 
@@ -235,7 +172,7 @@ describe('TrackingService', () => {
       ]) {
         expect(fn).toHaveBeenCalledWith(7, 'tenant-b');
       }
-      expect(repo.getRecent).toHaveBeenCalledWith('tenant-b');
+      expect(repo.getRecent).toHaveBeenCalledWith(7, 'tenant-b');
     });
 
     it('aggregates the four OLAP queries', async () => {
@@ -258,6 +195,33 @@ describe('TrackingService', () => {
     it('falls back to the default window for non-positive days', async () => {
       await service.getInsights(toTenantId('tenant-a'), 0);
       expect(repo.getTopPages).toHaveBeenCalledWith(7, 'tenant-a');
+    });
+
+    it('serves a repeat from the cache, per tenant and window', async () => {
+      await service.getInsights(toTenantId('tenant-a'), 7);
+      await service.getInsights(toTenantId('tenant-a'), 7);
+      await service.getInsights(toTenantId('tenant-a'), 30);
+      await service.getInsights(toTenantId('tenant-b'), 7);
+
+      expect(repo.getTopPages).toHaveBeenCalledTimes(3);
+    });
+
+    it('shares one run of the queries between concurrent dashboard loads', async () => {
+      await Promise.all(
+        Array.from({ length: 4 }, () =>
+          service.getInsights(toTenantId('tenant-a'), 7),
+        ),
+      );
+      expect(repo.getFunnel).toHaveBeenCalledTimes(1);
+    });
+
+    it('caches nothing when a query fails', async () => {
+      repo.getFunnel.mockRejectedValueOnce(new Error('unavailable'));
+      await expect(
+        service.getInsights(toTenantId('tenant-a'), 7),
+      ).rejects.toThrow('unavailable');
+      await service.getInsights(toTenantId('tenant-a'), 7);
+      expect(repo.getFunnel).toHaveBeenCalledTimes(2);
     });
   });
 });

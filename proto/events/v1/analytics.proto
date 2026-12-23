@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package tropis.events.v1;
+
+import "events/v1/options.proto";
+import "google/protobuf/struct.proto";
+
+option java_multiple_files = true;
+option java_package = "dev.tropis.contracts.events.v1";
+
+// One analytics event was stored. Consumed by the analytics sink
+// (ClickHouse) and the Flink job (services/flink, AppEventDeserializer).
+message AnalyticsEventRecorded {
+  option (event) = {
+    type: "analytics.event.recorded"
+    topic: "analytics-events"
+  };
+
+  string event_id = 1;
+  // page_view, button_click, api_call, error or purchase.
+  string event_type = 2;
+  optional string user_id = 3;
+  // Free-form fields the client sent; a JSON object on the wire.
+  google.protobuf.Struct metadata = 4;
+  // Epoch milliseconds. A double, not an int64: protojson writes 64-bit
+  // integers as strings, and the wire has always carried a JSON number
+  // (exact: epoch milliseconds stay far below 2^53).
+  double timestamp = 5;
+  string tenant_id = 6;
+}

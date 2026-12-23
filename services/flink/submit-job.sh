@@ -3,8 +3,12 @@
 # Usage (from any directory):  bash services/flink/submit-job.sh
 #
 # Requirements: Docker running (for infra), Maven OR Docker for the build step.
-# The job becomes the one writer of logs.analytics_events: run the backend with
-# STREAM_ENGINE=flink so the Node AnalyticsProcessor does not also write it.
+# The job becomes the writer of logs.analytics_events_v2: run the backend with
+# STREAM_ENGINE=flink so the Node AnalyticsProcessor does not also write it
+# (the table deduplicates by event_id, so a cutover overlap is safe, but two
+# steady writers double the work). Every job parameter is required; the
+# ClickHouse password comes from the JobManager's CLICKHOUSE_PASSWORD
+# (docker-compose.yml), never from the arguments the Flink UI shows.
 # The script auto-detects whether mvn is available; falls back to Docker build.
 
 set -euo pipefail
@@ -15,13 +19,17 @@ cd "$(dirname "$0")"
 FLINK="http://localhost:8081"
 JAR="target/flink-jobs-0.0.1.jar"
 
-PULSAR_URL="pulsar://localhost:6650"
-PULSAR_ADMIN="http://localhost:8080"
+# The job runs inside the Flink containers: Compose service names, not
+# localhost (which would be the Flink container itself).
+PULSAR_URL="pulsar://pulsar:6650"
+PULSAR_ADMIN="http://pulsar:8080"
 PULSAR_TOPIC="persistent://public/default/analytics-events"
-CH_JDBC="jdbc:clickhouse://localhost:8123/logs"
-CH_TABLE="analytics_events"
+CH_JDBC="jdbc:clickhouse://clickhouse:8123/logs"
+CH_USER="default"
+CH_TABLE="analytics_events_v2"
+STREAM_ENV="local"
 JOB="${JOB:-PulsarToClickHouseJob}"
-ARGS="${ARGS:---pulsar-url ${PULSAR_URL} --pulsar-admin ${PULSAR_ADMIN} --pulsar-topic ${PULSAR_TOPIC} --ch-url ${CH_JDBC} --ch-table ${CH_TABLE}}"
+ARGS="${ARGS:---env ${STREAM_ENV} --pulsar-url ${PULSAR_URL} --pulsar-admin ${PULSAR_ADMIN} --pulsar-topic ${PULSAR_TOPIC} --ch-url ${CH_JDBC} --ch-user ${CH_USER} --ch-table ${CH_TABLE}}"
 
 # ── 1. Build JAR ─────────────────────────────────────────────────────────────
 
@@ -71,7 +79,7 @@ echo ">>> Submitting job..."
 RUN_RESP=$(curl -s -X POST "$FLINK/jars/${JAR_ID}/run" \
   -H "Content-Type: application/json" \
   -d "{
-    \"entryClass\": \"com.app.flink.jobs.${JOB}\",
+    \"entryClass\": \"dev.tropis.flink.jobs.${JOB}\",
     \"programArgs\": \"${ARGS}\"
   }")
 

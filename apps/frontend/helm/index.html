@@ -11,14 +11,15 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
-    <!-- Static theme-color matches the default dark surface (#13131f); kept in
-         sync manually with --surface in src/index.css and the PWA manifest. -->
-    <meta name="theme-color" content="#13131f" />
+    <!-- theme-color is the page background of the active theme (--background
+         in src/index.css): the light one here and in the PWA manifest, and
+         switched at runtime by the script below and ThemeProvider. -->
+    <meta name="theme-color" content="#f2ecdf" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
     <!-- Default SEO / social tags. Per-page overrides come from the <Seo>
          component (react-helmet-async); these are the fallback that raw-HTML
-         scrapers and the first paint see. Keep in sync with src/components/Seo.tsx. -->
+         scrapers and the first paint see. Keep in sync with src/features/seo/Seo.tsx. -->
     <title>Tropis</title>
     <meta
       name="description"
@@ -36,16 +37,21 @@
     <meta name="twitter:card" content="summary_large_image" />
     <script>
       // Apply the persisted theme before first paint to avoid a flash.
-      // Default = dark (the app's original look); 'system' follows the OS.
+      // Default = light, the same default as src/app/ThemeProvider.tsx;
+      // 'system' follows the OS. Storage can be blocked (privacy settings),
+      // which must leave the default, not stop the page.
       (function () {
-        var t = localStorage.getItem('theme');
+        var t = null;
+        try {
+          t = localStorage.getItem('theme');
+        } catch (e) {}
         var dark =
-          t === 'light'
-            ? false
-            : t === 'system'
-              ? window.matchMedia('(prefers-color-scheme: dark)').matches
-              : true;
+          t === 'dark' ||
+          (t === 'system' &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.classList.toggle('dark', dark);
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', dark ? '#201c16' : '#f2ecdf');
       })();
     </script>
   </head>

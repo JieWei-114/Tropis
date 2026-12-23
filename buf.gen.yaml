@@ -3,24 +3,45 @@ clean: true
 plugins:
   # Public SDK (packages/sdk): TypeScript message/service schemas for
   # @bufbuild/protobuf v2 + @connectrpc/connect v2. Public tier only: the
-  # internal tier (tropis.user.internal.v1) and the vendored gRPC
-  # infrastructure contracts are not part of the client surface
-  # (docs/api-conventions.md).
+  # internal tier (tropis.user.internal.v1), the signing service (called
+  # server-to-server with a service token; API secrets never reach a
+  # browser) and the vendored gRPC infrastructure contracts are not part of
+  # the client surface (docs/api-conventions.md).
   - local: packages/sdk/node_modules/.bin/protoc-gen-es
     out: packages/sdk/src/gen
     opt:
       - target=ts
     exclude_types:
       - tropis.user.internal.v1
+      - tropis.signing.v1
       - grpc.health.v1
       - grpc.reflection.v1
       - grpc.reflection.v1alpha
+      - tropis.events.v1
   # Backend (apps/backend): every contract it serves, both tiers plus the
   # standard health and reflection services, so handlers compile against the
-  # same generated types as the SDK.
+  # same generated types as the SDK. The event contracts come from
+  # @tropis/contracts-events instead, generated once below.
   - local: packages/sdk/node_modules/.bin/protoc-gen-es
     out: apps/backend/src/gen
     opt:
       - target=ts
+    exclude_types:
+      - tropis.events.v1
+  # Event-bus contracts (proto/events/v1) for @tropis/contracts-events: the
+  # messages, their JSON shapes (json_types) and the type/topic option.
+  # Java (services/flink) and Rust (services/rust/contracts-events) generate
+  # from the same files in their own builds.
+  - local: packages/sdk/node_modules/.bin/protoc-gen-es
+    out: packages/contracts-events/src/gen
+    opt:
+      - target=ts
+      - json_types=true
+    types:
+      - tropis.events.v1
 inputs:
   - directory: .
+    # Read only by the OpenAPI generator (buf.gen.openapi.yaml).
+    exclude_paths:
+      - proto/partner
+      - proto/protoc-gen-openapiv2

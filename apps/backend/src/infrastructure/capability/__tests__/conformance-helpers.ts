@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { toTenantId, type KeyspaceSettings } from '../../../common/keyspace';
+import { toTenantId, type KeyspaceSettings } from '../../../kernel/keyspace';
 
 export const TENANT_A = toTenantId('tenant-a');
 export const TENANT_B = toTenantId('tenant-b');

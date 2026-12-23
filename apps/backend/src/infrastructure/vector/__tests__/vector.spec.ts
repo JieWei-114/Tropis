@@ -1,4 +1,4 @@
-import { toTenantId } from '../../../common/keyspace';
+import { toTenantId } from '../../../kernel/keyspace';
 import { DisabledVectorAdapter } from '../adapters/disabled/disabled-vector.adapter';
 import { PgvectorVectorEngine } from '../adapters/pgvector/pgvector-vector.engine';
 import type { RelationalPort } from '../../relational/relational.port';
@@ -66,12 +66,22 @@ describe('PgvectorVectorEngine', () => {
     await engine.similar(acme, 'users', axisVector(0), 5, []);
     await engine.delete(acme, 'users', 'a');
 
-    expect(rows).toHaveLength(4);
-    for (const { sql, params, tenant } of rows) {
+    const data = rows.filter((r) => !r.sql.startsWith('SET LOCAL'));
+    expect(data).toHaveLength(4);
+    for (const { sql, params, tenant } of data) {
       expect(tenant).toBe('acme');
       expect(params).toContain('acme');
       if (!sql.startsWith('INSERT')) expect(sql).toMatch(/tenant_id = \$\d/);
     }
+  });
+
+  it('turns on iterative HNSW scans for the similarity query, in its transaction', async () => {
+    // Filters applied after the index scan returned fewer than k rows.
+    await engine.similar(acme, 'users', axisVector(0), 5, []);
+    expect(
+      rows.map((r) => r.sql.trim().split(/\s+/).slice(0, 3).join(' ')),
+    ).toEqual(['SET LOCAL hnsw.iterative_scan', 'WITH nearest AS']);
+    expect(rows.every((r) => r.tenant === 'acme')).toBe(true);
   });
 
   it('makes the tenant part of the upsert conflict target', async () => {
@@ -85,6 +95,7 @@ describe('PgvectorVectorEngine', () => {
       rls: true,
       forced: true,
       policy: true,
+      version: '0.8.7',
     };
     const engineOver = (row: Record<string, unknown> | undefined) => {
       const statements: string[] = [];
@@ -137,6 +148,11 @@ describe('PgvectorVectorEngine', () => {
         /tenant_isolation/,
       ],
       ['the embedding width differs', { ...schemaRow, dim: 768 }, /768.*384/],
+      [
+        'pgvector predates iterative index scans',
+        { ...schemaRow, version: '0.7.4' },
+        /pgvector 0\.7\.4.*0\.8\.0/,
+      ],
     ])(
       'reports down naming the migration step when %s',
       async (_, row, why) => {

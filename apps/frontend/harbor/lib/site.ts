@@ -1,8 +1,8 @@
 /**
  * Site-wide constants for the public site (harbor).
  * SITE_URL builds absolute canonical/OG URLs — set NEXT_PUBLIC_SITE_URL per env.
- * An empty value counts as unset: an unset CI repository variable reaches the
- * build as an empty string.
+ * An empty value counts as unset. The localhost defaults serve `next dev` and
+ * the CI test build; the Dockerfile refuses to build an image without both.
  */
 export const SITE_NAME = 'Tropis';
 export const SITE_DESCRIPTION =

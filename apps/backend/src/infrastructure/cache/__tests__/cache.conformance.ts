@@ -1,4 +1,4 @@
-import { defineKey } from '../../../common/keyspace';
+import { defineKey } from '../../../kernel/keyspace';
 import {
   KEYSPACE_PROD,
   KEYSPACE_STAGING,
@@ -102,6 +102,27 @@ export function describeCachePort(
       expect(new Set(results.map((r) => r.loaded))).toEqual(new Set([1]));
       expect(await cache.getOrLoad(key, 30, loader)).toEqual({ loaded: 1 });
       expect(calls).toBe(1);
+    });
+
+    it('does not write a load back over a del() that landed while it ran', async () => {
+      // A load that read the record before an update finished after the
+      // update's del() and wrote the old record back for the whole TTL.
+      const key = PROD_ITEM.forTenant(TENANT_A, uniqueId());
+      let version = 1;
+      const loading = cache.getOrLoad(key, 30, async () => {
+        const read = version;
+        await sleep(100);
+        return { version: read };
+      });
+      await sleep(20);
+      version = 2;
+      await cache.del(key);
+      expect(await loading).toEqual({ version: 1 });
+      expect(await cache.get(key)).toBeUndefined();
+      expect(
+        await cache.getOrLoad(key, 30, () => Promise.resolve({ version })),
+      ).toEqual({ version: 2 });
+      expect(await cache.get(key)).toEqual({ version: 2 });
     });
 
     it('shares a loader failure with every waiter and does not cache it', async () => {

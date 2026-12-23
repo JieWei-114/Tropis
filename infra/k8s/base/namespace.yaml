@@ -2,3 +2,12 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: tropis
+  # Pod Security Admission: the API server rejects any pod that does not meet
+  # the `restricted` profile (non-root, no privilege escalation, all
+  # capabilities dropped, RuntimeDefault seccomp), so the securityContext
+  # convention every Deployment follows is enforced, not just reviewed.
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted

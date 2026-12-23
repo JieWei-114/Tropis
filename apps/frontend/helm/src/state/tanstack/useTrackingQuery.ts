@@ -13,7 +13,7 @@ const trackingKeys = {
 export function useTrackingInsights(days = 7) {
   return useQuery({
     queryKey: trackingKeys.insights(days),
-    queryFn: () => api.fetchTrackingInsights(days),
+    queryFn: ({ signal }) => api.fetchTrackingInsights(days, { signal }),
     staleTime: 15_000,
     refetchInterval: 15_000, // behavior feed stays reasonably live
   });

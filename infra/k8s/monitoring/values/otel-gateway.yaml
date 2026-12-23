@@ -1,0 +1,34 @@
+# open-telemetry/opentelemetry-collector as a Deployment: the OTLP endpoint
+# the backend sends traces to (OTEL_EXPORTER_OTLP_ENDPOINT,
+# infra/k8s/base/backend/config.env), forwarding them to Tempo. Two replicas,
+# so a restart does not drop the spans of the moment.
+mode: deployment
+replicaCount: 2
+fullnameOverride: otel-gateway
+image:
+  repository: otel/opentelemetry-collector-k8s
+presets:
+  # Tags each span with its pod and Deployment, found by the sender's IP.
+  kubernetesAttributes:
+    enabled: true
+config:
+  exporters:
+    otlp/tempo:
+      endpoint: tempo.monitoring.svc:4317
+      tls:
+        insecure: true
+  service:
+    pipelines:
+      traces:
+        receivers: [otlp]
+        processors: [memory_limiter, k8sattributes, batch]
+        exporters: [otlp/tempo]
+      # Metrics are scraped by Prometheus; logs come from the agents.
+      metrics: null
+      logs: null
+resources:
+  requests: { cpu: 100m, memory: 256Mi }
+  limits: { memory: 1Gi }
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1

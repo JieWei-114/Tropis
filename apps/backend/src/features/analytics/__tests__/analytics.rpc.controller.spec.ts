@@ -5,19 +5,19 @@ import { AnalyticsRpcController } from '../controllers/analytics.rpc.controller'
 import { AnalyticsService } from '../services/analytics.service';
 import { ANALYTICS_EVENT_TYPES as AnalyticsEventType } from '@tropis/shared';
 import { IEventLog, IAnalyticsStats } from '../interfaces/analytics.interface';
-import { RpcAuthzService } from '../../../infrastructure/rpc/rpc-authz.service';
+import { RpcAuthzService } from '../../../transport/rpc/rpc-authz.service';
 import {
   bearer,
   rpcContextFor,
   withAuthorization,
   type RpcCalls,
-} from '../../../infrastructure/rpc/testing/rpc-test-context';
-import { AuthorizationService } from '../../../common/authz/authorization.service';
-import { TOKEN_VERIFIER } from '../../../common/auth/token-verifier.port';
+} from '../../../transport/rpc/testing/rpc-test-context';
+import { AuthorizationService } from '../../../transport/http/authz/authorization.service';
+import { TOKEN_VERIFIER } from '../../../kernel/auth/token-verifier.port';
 import {
   credentialsFor,
   signAccessToken,
-} from '../../../modules/auth/__tests__/token-fixtures';
+} from '../../../foundation/auth/__tests__/token-fixtures';
 import { POLICY } from '../../../infrastructure/policy/policy.port';
 import {
   CreateEventRequestSchema,

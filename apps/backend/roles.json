@@ -1,0 +1,29 @@
+{
+  "$comment": "The backend's deployable roles, read by everything that lists them: the bundler (esbuild.config.mjs), the architecture rules (.dependency-cruiser.cjs, which derives each role's limits from `inbound`, `background` and `crons`), the image build (Dockerfile ARG ROLE, the CI matrix) and the deploy (rollout, rollback, image pins). Adding or renaming a role is a change here and a src/roles/<name>/ directory. inbound: http (REST controllers), rpc-public, rpc-internal, realtime (WebSocket gateways), dashboard (operator UIs). background: consumers, job and workflow workers, the outbox relay. crons: *.schedule.ts triggers. ports: what the image listens on (documentation; the env vars set them).",
+  "roles": {
+    "public": {
+      "inbound": ["http", "rpc-public", "realtime", "dashboard"],
+      "background": false,
+      "crons": false,
+      "ports": [3100, 50051, 9464]
+    },
+    "private": {
+      "inbound": ["rpc-internal"],
+      "background": false,
+      "crons": false,
+      "ports": [50061, 9464]
+    },
+    "worker": {
+      "inbound": [],
+      "background": true,
+      "crons": false,
+      "ports": [9464]
+    },
+    "scheduler": {
+      "inbound": [],
+      "background": false,
+      "crons": true,
+      "ports": [9464]
+    }
+  }
+}

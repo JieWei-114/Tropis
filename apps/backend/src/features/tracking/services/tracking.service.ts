@@ -1,20 +1,18 @@
 import { Injectable, Inject } from '@nestjs/common';
-import { randomUUID } from 'crypto';
-import { InjectMetric } from '@willsoto/nestjs-prometheus';
-import { Counter } from 'prom-client';
-import type { DedupKey, TenantId } from '../../../common/keyspace';
-import { AppError, isAppError } from '../../../common/errors';
+import { encodeEventData } from '@tropis/contracts-events';
+import type { TenantId } from '../../../kernel/keyspace';
+import { AppError, isAppError } from '../../../kernel/errors';
 import {
   TENANT_DIRECTORY,
   assertTenantActive,
   type TenantDirectory,
   type TenantRecord,
-} from '../../../common/tenant/tenant-directory.port';
-import { createLogger } from '../../../common/observability/logger';
+} from '../../../kernel/tenant/tenant-directory.port';
+import { createLogger } from '../../../kernel/observability/logger';
 import {
-  DEDUP,
-  type DedupPort,
-} from '../../../infrastructure/dedup/dedup.port';
+  CACHE,
+  type CachePort,
+} from '../../../infrastructure/cache/cache.port';
 import { MESSAGING } from '../../../infrastructure/messaging/messaging.port';
 import type { MessagingPort } from '../../../infrastructure/messaging/messaging.port';
 import { TrackingRepository } from '../repositories/tracking.repository';
@@ -22,11 +20,9 @@ import { TrackBatchDto } from '../dto/track-event.dto';
 import {
   TRACKING_TOPIC,
   TRACKING_INSIGHTS_DEFAULT_DAYS,
-  TRACKING_EVENT_SEEN,
-  TRACKING_SEEN_TTL_SECONDS,
-  TRACKING_CLAIM_TTL_SECONDS,
   TRACKING_BATCH_EVENT_TYPE,
-  TRACKING_DUPLICATES_METRIC,
+  TRACKING_INSIGHTS_CACHE,
+  TRACKING_INSIGHTS_CACHE_TTL_SEC,
 } from '../constants/tracking.constants';
 import {
   ITrackingEvent,
@@ -38,11 +34,16 @@ import {
  *
  * DELIBERATE DEVIATION from the outbox rule in docs/tech-decisions.md:
  * tracking batches are published to the broker DIRECTLY, without the MongoDB
- * outbox. Behavioral events are high-volume and lossy-tolerant — losing a
- * batch during a broker hiccup costs nothing business-wise, while forcing
- * every beacon through a Mongo transaction would double the write load of
- * the hottest endpoint in the app. Domain events (identity.user.created, …) still
- * MUST go through the outbox.
+ * outbox. Behavioral events are high-volume; forcing every beacon through a
+ * Mongo transaction would double the write load of the hottest endpoint in
+ * the app. A failed publish answers SERVICE_UNAVAILABLE, so a tracker that
+ * reads the answer keeps the batch and retries. Domain events
+ * (identity.user.created, …) still MUST go through the outbox.
+ *
+ * Duplicates are not filtered at ingest: every event carries a
+ * client-generated eventId, the consumer writes each one once per tenant
+ * (TRACKING_EVENT_WRITTEN) and the OLAP table deduplicates by it, so a
+ * retried batch costs one publish and is counted once.
  */
 @Injectable()
 export class TrackingService {
@@ -51,10 +52,8 @@ export class TrackingService {
   constructor(
     private readonly trackingRepo: TrackingRepository,
     @Inject(MESSAGING) private readonly broker: MessagingPort,
-    @Inject(DEDUP) private readonly dedup: DedupPort,
     @Inject(TENANT_DIRECTORY) private readonly tenants: TenantDirectory,
-    @InjectMetric(TRACKING_DUPLICATES_METRIC)
-    private readonly duplicatesDropped: Counter<string>,
+    @Inject(CACHE) private readonly cache: CachePort,
   ) {}
 
   /**
@@ -74,24 +73,15 @@ export class TrackingService {
   }
 
   /**
-   * Enrich the batch with the server receipt timestamp + tenant, then publish
-   * it to the message broker. Fire-and-forget: failures are logged, never
-   * surfaced — the controller has already answered 202. Each event id is
-   * claimed briefly before the publish, the claim is extended once the
-   * publish succeeded and released when it failed, so a failed batch can be
-   * retried.
+   * Enriches the batch with the server receipt time and tenant and
+   * publishes it; resolves once the broker has it. The request waits for
+   * it, so no ingest work outlives its request (shutdown drains requests)
+   * and a 202 means the batch is on the broker. A failed publish throws
+   * SERVICE_UNAVAILABLE.
    */
   async ingest(tenantId: TenantId, dto: TrackBatchDto): Promise<void> {
     const receivedAt = Date.now();
-    const owner = randomUUID();
-    const { fresh, claimed } = await this.dropAlreadySeen(
-      dto.events,
-      tenantId,
-      owner,
-    );
-    if (!fresh.length) return;
-
-    const events: ITrackingEvent[] = fresh.map((e) => ({
+    const events: ITrackingEvent[] = dto.events.map((e) => ({
       eventId: e.eventId,
       eventName: e.eventName,
       anonymousId: e.anonymousId,
@@ -107,104 +97,54 @@ export class TrackingService {
       receivedAt,
     }));
 
+    // Checked against the event's contract before the broker sees it: data
+    // that does not match is this code's bug, not an outage to retry.
+    const batch = encodeEventData(TRACKING_BATCH_EVENT_TYPE, {
+      events,
+    }) as object;
     try {
-      await this.broker.publish(
-        TRACKING_TOPIC,
-        { events },
-        { event: { tenantId, type: TRACKING_BATCH_EVENT_TYPE } },
-      );
+      await this.broker.publish(TRACKING_TOPIC, batch, {
+        event: { tenantId, type: TRACKING_BATCH_EVENT_TYPE },
+      });
     } catch (err) {
-      // Lossy-tolerant by design — drop the batch, keep the endpoint fast.
       this.logger.warn(
         'publish-failed',
-        'Tracking publish failed; batch dropped',
-        { 'tracking.events': events.length },
+        'Tracking publish failed; answering SERVICE_UNAVAILABLE so the tracker retries',
+        { tenantId, 'tracking.events': events.length },
         err,
       );
-      await this.settleClaims(() => this.dedup.releaseMany(claimed, owner));
-      return;
-    }
-    await this.settleClaims(() =>
-      this.dedup.extendMany(claimed, TRACKING_SEEN_TTL_SECONDS, owner),
-    );
-  }
-
-  private async settleClaims(settle: () => Promise<unknown>): Promise<void> {
-    try {
-      await settle();
-    } catch (err) {
-      this.logger.warn(
-        'dedup-settle-failed',
-        'Tracking dedup claims could not be settled',
-        {},
-        err,
-      );
+      throw new AppError('SERVICE_UNAVAILABLE', {
+        detail: 'Tracking batch could not be queued; retry it',
+        cause: err,
+      });
     }
   }
 
   /**
-   * Claims each event's `eventId` for this ingest (`owner`) and returns only
-   * the ones not seen before, with the keys this call claimed.
-   *
-   * The claim is per tenant and atomic, so two concurrent batches carrying
-   * the same event cannot both win. A dedup store that cannot answer
-   * accepts the batch: over-counting on a retry is far less bad than
-   * dropping real traffic, and the endpoint must stay up regardless.
+   * Dashboard aggregates from OLAP, cached per tenant and window for
+   * TRACKING_INSIGHTS_CACHE_TTL_SEC: five scans of the window (one a funnel
+   * over every visitor), so dashboard refreshes share one run (concurrent
+   * misses single-flight). A failed query throws and nothing is cached.
    */
-  private async dropAlreadySeen<T extends { eventId: string }>(
-    events: T[],
-    tenantId: TenantId,
-    owner: string,
-  ): Promise<{ fresh: T[]; claimed: DedupKey[] }> {
-    const keys = events.map((e) =>
-      TRACKING_EVENT_SEEN.forTenant(tenantId, e.eventId),
-    );
-    let claims: boolean[];
-    try {
-      claims = await this.dedup.claimMany(
-        keys,
-        TRACKING_CLAIM_TTL_SECONDS,
-        owner,
-      );
-    } catch (err) {
-      this.logger.warn(
-        'dedup-unavailable',
-        'Tracking dedup unavailable; accepting the batch as-is',
-        {},
-        err,
-      );
-      return { fresh: events, claimed: [] };
-    }
-    const fresh = events.filter((_, i) => claims[i]);
-    const claimed = keys.filter((_, i) => claims[i]);
-    const dropped = events.length - fresh.length;
-    if (dropped > 0) {
-      // Counted as well as logged: the debug log is invisible in production,
-      // and a sudden spike means a client is retrying beacons.
-      this.duplicatesDropped.inc(dropped);
-      this.logger.debug(
-        'duplicates-dropped',
-        'Duplicate tracking events dropped',
-        { 'tracking.events_dropped': dropped },
-      );
-    }
-    return { fresh, claimed };
-  }
-
-  /** Dashboard aggregates, straight from OLAP (no cache — cheap queries). */
   async getInsights(
     tenantId: TenantId,
     days = TRACKING_INSIGHTS_DEFAULT_DAYS,
   ): Promise<ITrackingInsights> {
     const window = days > 0 ? days : TRACKING_INSIGHTS_DEFAULT_DAYS;
-    const [topPages, eventsByName, dailyUniques, recent, funnel] =
-      await Promise.all([
-        this.trackingRepo.getTopPages(window, tenantId),
-        this.trackingRepo.getEventsByName(window, tenantId),
-        this.trackingRepo.getDailyUniques(window, tenantId),
-        this.trackingRepo.getRecent(tenantId),
-        this.trackingRepo.getFunnel(window, tenantId),
-      ]);
-    return { topPages, eventsByName, dailyUniques, recent, funnel };
+    return this.cache.getOrLoad(
+      TRACKING_INSIGHTS_CACHE.forTenant(tenantId, String(window)),
+      TRACKING_INSIGHTS_CACHE_TTL_SEC,
+      async () => {
+        const [topPages, eventsByName, dailyUniques, recent, funnel] =
+          await Promise.all([
+            this.trackingRepo.getTopPages(window, tenantId),
+            this.trackingRepo.getEventsByName(window, tenantId),
+            this.trackingRepo.getDailyUniques(window, tenantId),
+            this.trackingRepo.getRecent(window, tenantId),
+            this.trackingRepo.getFunnel(window, tenantId),
+          ]);
+        return { topPages, eventsByName, dailyUniques, recent, funnel };
+      },
+    );
   }
 }

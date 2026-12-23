@@ -1,4 +1,4 @@
-import type { CacheKey } from '../../common/keyspace';
+import type { CacheKey } from '../../kernel/keyspace';
 import type { HealthCheckable } from '../capability';
 
 /**
@@ -17,10 +17,16 @@ export interface CachePort extends HealthCheckable {
   del(key: CacheKey): Promise<void>;
   /**
    * Returns the cached value or runs `loader`, caching its result for
-   * `ttlSeconds`. Concurrent misses for one key in this process share a
+   * `ttlSeconds` plus up to 10 % jitter (so keys filled together do not
+   * expire together). Concurrent misses for one key in this process share a
    * single loader call (single-flight). A loader rejection reaches every
    * waiter and is not cached. A failing store read or write degrades to
    * calling the loader, because cached data is by definition optional.
+   *
+   * A del() that lands while the loader runs wins: the miss takes a lease
+   * on the key, del() removes it, and the loaded value is written only
+   * while the lease is still there. So a load that read the old record
+   * before an update cannot write it back after the update's del().
    */
   getOrLoad<T>(
     key: CacheKey,
@@ -38,6 +44,22 @@ export interface CacheStore extends HealthCheckable {
   getRaw(key: string): Promise<string | null>;
   setRaw(key: string, value: string, ttlSeconds: number): Promise<void>;
   del(key: string): Promise<void>;
+  /**
+   * Takes a fill lease on a missing key: stores `lease` for `ttlSeconds`
+   * only when the key is absent. False when the key exists (a value, or
+   * another loader's lease).
+   */
+  lease(key: string, lease: string, ttlSeconds: number): Promise<boolean>;
+  /**
+   * Stores `value` only while the key still holds `lease`; false when a
+   * del() or another write replaced it (the value is then dropped).
+   */
+  setRawIfLeased(
+    key: string,
+    lease: string,
+    value: string,
+    ttlSeconds: number,
+  ): Promise<boolean>;
 }
 
 export const CACHE_ADAPTERS = ['redis', 'disabled'] as const;

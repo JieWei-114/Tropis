@@ -1,14 +1,14 @@
 name: Deploy — Production
 
-# Triggers on a semver tag push (e.g. v1.2.3)
-# Workflow: CI must pass first, then this job builds + pushes images and deploys to K8s
+# Runs when the CI workflow finishes on a release tag (vX.Y.Z, created by
+# release-please). It deploys only if that CI run succeeded — every check
+# (unit, integration, e2e, Trivy, policy, Rust, Flink, audits) passed on the
+# tagged commit — and it ships the images that run built, scanned and
+# attested, pinned by digest. Nothing is rebuilt here.
 on:
-  push:
-    tags:
-      - 'v[0-9]+.[0-9]+.[0-9]+'
-
-env:
-  REGISTRY: ghcr.io # GitHub Container Registry — free for public repos
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
 
 permissions:
   contents: read
@@ -19,162 +19,77 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # ── Gate: the tagged commit must pass the core checks before we build/deploy.
-  # Prevents a `v*` tag on broken code from shipping to prod.
-  verify:
-    name: Verify (lint · type · test · build)
+  deploy:
+    name: Deploy ${{ github.event.workflow_run.head_branch }}
+    # head_branch is the tag name for a tag push. CI on a branch or a pull
+    # request also completes here; only a successful tag run deploys, and
+    # only once the project is live (docs/deployment.md#going-live).
+    if: >-
+      vars.DEPLOY_ENABLED == 'true' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      startsWith(github.event.workflow_run.head_branch, 'v')
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 22
-          cache: pnpm
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Build shared package
-        run: pnpm --filter @tropis/shared build
-      - name: Lint
-        run: pnpm -r lint
-      - name: Type check (backend)
-        run: pnpm exec tsc --noEmit
-        working-directory: apps/backend
-      - name: Unit tests (backend)
-        run: pnpm --filter @tropis/backend test
-      - name: Build all
-        run: pnpm -r build
-
-  deploy:
-    name: Build, push, deploy
-    needs: verify # ← deploy only runs if verify (CI gate) passed
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # Required reviewers and the KUBE_CONFIG secret live on this environment
+    # (Settings → Environments → production), so a tag alone never reaches
+    # the cluster and no other job can read the credential.
+    environment: production
     permissions:
       contents: read
-      packages: write # push to GHCR
+      packages: read # resolve image digests in GHCR
+      attestations: read # verify the provenance CI attached
+    env:
+      VERSION: ${{ github.event.workflow_run.head_branch }}
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
 
-      # ── Image tag from git tag (e.g. v1.2.3) ──────────────────────────
-      - name: Extract version tag
-        id: tag
-        run: echo "version=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
-
-      # Registry paths must be lowercase; github.repository keeps the owner's
-      # and the repository's case.
-      - name: Image names
+      - name: Check the release tag
         run: |
-          repo="${GITHUB_REPOSITORY,,}"
-          {
-            echo "IMAGE_BACKEND=${REGISTRY}/${repo}/backend"
-            echo "IMAGE_FRONTEND=${REGISTRY}/${repo}/frontend"
-            echo "IMAGE_HARBOR=${REGISTRY}/${repo}/harbor"
-            echo "IMAGE_OPA=${REGISTRY}/${repo}/opa"
-          } >> "$GITHUB_ENV"
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a release tag: $VERSION"; exit 1; }
 
-      # ── Log in to GitHub Container Registry ───────────────────────────
       - name: Log in to GHCR
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
-          registry: ${{ env.REGISTRY }}
+          registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      # ── Build + push backend ───────────────────────────────────────────
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
-
-      - name: Build and push the backend role images
-        run: |
-          for role in public private worker scheduler; do
-            docker buildx build . \
-              --file apps/backend/Dockerfile \
-              --target "$role" \
-              --tag "${{ env.IMAGE_BACKEND }}-$role:${{ steps.tag.outputs.version }}" \
-              --tag "${{ env.IMAGE_BACKEND }}-$role:latest" \
-              --push
-          done
-
-      # ── Build + push frontend ──────────────────────────────────────────
-      - name: Build and push frontend image
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
-        with:
-          context: . # repo root — Dockerfile needs the pnpm workspace
-          file: apps/frontend/helm/Dockerfile
-          push: true
-          tags: |
-            ${{ env.IMAGE_FRONTEND }}:${{ steps.tag.outputs.version }}
-            ${{ env.IMAGE_FRONTEND }}:latest
-          # Vite bakes these into the static bundle. They are public URLs, so
-          # they come from repository variables (Settings → Variables → Actions).
-          # VITE_SITE_URL is the console's own origin (its canonical/OG URLs),
-          # which is the same URL harbor links to as the console.
-          build-args: |
-            VITE_API_BASE_URL=${{ vars.PROD_API_BASE_URL }}
-            VITE_RPC_URL=${{ vars.PROD_RPC_URL }}
-            VITE_WS_URL=${{ vars.PROD_WS_URL }}
-            VITE_SITE_URL=${{ vars.PROD_CONSOLE_URL }}
-            VITE_TENANT_ID=${{ vars.PROD_TENANT_ID }}
-
-      # ── Build + push harbor (public Next.js SSR site) ──────────────────
-      - name: Build and push harbor image
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
-        with:
-          context: . # repo root — Dockerfile needs the pnpm workspace
-          file: apps/frontend/harbor/Dockerfile
-          push: true
-          tags: |
-            ${{ env.IMAGE_HARBOR }}:${{ steps.tag.outputs.version }}
-            ${{ env.IMAGE_HARBOR }}:latest
-          # Next.js prerenders pages with these, so they are fixed per image.
-          build-args: |
-            NEXT_PUBLIC_SITE_URL=${{ vars.PROD_SITE_URL }}
-            NEXT_PUBLIC_CONSOLE_URL=${{ vars.PROD_CONSOLE_URL }}
-
-      # ── Build + push OPA (policy engine with the tested policies) ──────
-      - name: Build and push OPA image
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
-        with:
-          context: .
-          file: infra/opa/Dockerfile
-          push: true
-          tags: |
-            ${{ env.IMAGE_OPA }}:${{ steps.tag.outputs.version }}
-            ${{ env.IMAGE_OPA }}:latest
-
-      # ── Deploy to Kubernetes ───────────────────────────────────────────
-      # Requires a KUBE_CONFIG secret in repo settings:
-      #   Settings → Secrets → Actions → KUBE_CONFIG
-      #   Value: base64-encoded kubeconfig (kubectl config view --raw | base64)
-      - name: Set up kubeconfig
-        run: |
-          mkdir -p ~/.kube
-          echo "${{ secrets.KUBE_CONFIG }}" | base64 -d > ~/.kube/config
 
       - name: Install kubectl
         uses: azure/setup-kubectl@776406bce94f63e41d621b960d78ee25c8b76ede # v4.0.1
 
-      - name: Pin image tags and SERVICE_VERSION in the Kustomize overlay
-        working-directory: infra/k8s/overlays/prod
+      # The kubeconfig arrives through env, never through ${{ }} in the
+      # script, so its value is not part of the rendered command.
+      - name: Set up kubeconfig
+        env:
+          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
         run: |
-          for role in public private worker scheduler; do
-            kustomize edit set image \
-              ghcr.io/tropis/backend-$role=${{ env.IMAGE_BACKEND }}-$role:${{ steps.tag.outputs.version }}
-          done
-          kustomize edit set image \
-            ghcr.io/tropis/frontend=${{ env.IMAGE_FRONTEND }}:${{ steps.tag.outputs.version }}
-          kustomize edit set image \
-            ghcr.io/tropis/harbor=${{ env.IMAGE_HARBOR }}:${{ steps.tag.outputs.version }}
-          kustomize edit set image \
-            ghcr.io/tropis/opa=${{ env.IMAGE_OPA }}:${{ steps.tag.outputs.version }}
+          [ -n "$KUBE_CONFIG" ] || { echo "KUBE_CONFIG is not set on the production environment"; exit 1; }
+          mkdir -p ~/.kube
+          printf '%s' "$KUBE_CONFIG" | base64 -d > ~/.kube/config
+          chmod 600 ~/.kube/config
+
+      # Every image the release tag's CI run pushed as <version>, resolved to
+      # the digest the registry serves, checked against the provenance CI
+      # signed, and pinned in the overlay (.github/scripts/pin-images.sh).
+      # The version tag, not sha-<commit>: a push to master and the release tag
+      # on the same commit both write sha-<commit>, and the deploy must take
+      # the build of the run it follows.
+      - name: Pin verified image digests and SERVICE_VERSION in the overlay
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          .github/scripts/pin-images.sh infra/k8s/overlays/prod "$VERSION"
+          cd infra/k8s/overlays/prod
           kustomize edit set configmap backend-config --namespace tropis \
-            --from-literal=SERVICE_VERSION=${{ steps.tag.outputs.version }}
+            --from-literal="SERVICE_VERSION=$VERSION"
 
       # ── GitOps alternative (Argo CD) ───────────────────────────────────
       # For true GitOps, don't kubectl apply from CI. Instead COMMIT the
-      # kustomization image-tag change back to the repo and let Argo CD
+      # kustomization image-digest change back to the repo and let Argo CD
       # (infra/argocd/app-prod.yaml) detect + sync it. To switch:
       #   1. Uncomment the step below.
       #   2. Delete/comment the kubectl steps (Set up kubeconfig, Install
@@ -184,41 +99,83 @@ jobs:
       #   run: |
       #     git config user.name  "github-actions[bot]"
       #     git config user.email "github-actions[bot]@users.noreply.github.com"
-      #     git fetch origin main
-      #     git checkout main
+      #     git fetch origin master
+      #     git checkout master
       #     git add infra/k8s/overlays/prod/kustomization.yaml
-      #     git commit -m "chore(deploy): pin images to ${{ steps.tag.outputs.version }} [skip ci]"
-      #     git push origin main
+      #     git commit -m "chore(deploy): pin images to $VERSION [skip ci]"
+      #     git push origin master
 
       # ── Fallback: direct kubectl deploy (non-GitOps path) ──────────────
+      # The policy goes first and is serving before any backend pod that may
+      # ask it for a new permission (a backend ahead of its policy is refused,
+      # e.g. every WebSocket handshake on realtime/subscribe). A grant is only
+      # ever added ahead of the code that needs it, so the old backend keeps
+      # working against the new policy, and a rollback in any order is safe.
+      # helm goes with it, so the console's route never points at a Service
+      # with no ready pod (the release that renamed `frontend` to `helm`
+      # created it from nothing).
+      - name: Apply the policy (OPA) and the console (helm) first
+        run: |
+          kubectl kustomize infra/k8s/overlays/prod | kubectl apply -l 'app in (opa,helm)' -f -
+          kubectl rollout status deployment/opa  -n tropis --timeout=60s
+          kubectl rollout status deployment/helm -n tropis --timeout=60s
+
       - name: Apply prod overlay
         run: kubectl apply -k infra/k8s/overlays/prod
 
       - name: Wait for rollout
         id: rollout
         run: |
-          for role in public private worker scheduler; do
-            kubectl rollout status deployment/backend-$role -n tropis --timeout=180s
+          for role in $(jq -r '.roles | keys_unsorted[]' apps/backend/roles.json); do
+            kubectl rollout status "deployment/backend-$role" -n tropis --timeout=180s
           done
-          kubectl rollout status deployment/frontend -n tropis --timeout=60s
+          kubectl rollout status deployment/helm     -n tropis --timeout=60s
           kubectl rollout status deployment/harbor   -n tropis --timeout=90s
           kubectl rollout status deployment/opa      -n tropis --timeout=60s
+          # Only when the overlay includes components/signing.
+          if kubectl get deployment/signing -n tropis >/dev/null 2>&1; then
+            kubectl rollout status deployment/signing -n tropis --timeout=90s
+          fi
+
+      # One release only: the console's objects were renamed `frontend` →
+      # `helm`, and kubectl apply never deletes what the overlay no longer
+      # names (Argo CD prunes them itself). Runs after every rollout
+      # succeeded, so a failed release keeps the old ones; drop this step in
+      # the release after.
+      - name: Remove the console objects renamed to helm
+        run: |
+          kubectl -n tropis delete --ignore-not-found \
+            deployment/frontend service/frontend-svc poddisruptionbudget/frontend \
+            horizontalpodautoscaler/frontend-hpa networkpolicy/allow-frontend-from-ingress
 
       # If the rollout fails, revert every deployment to the previous
       # revision and fail the job so the broken tag is flagged.
+      # Each Deployment is rolled back on its own: one that cannot be (no
+      # earlier revision on a first deploy, or a Deployment this release
+      # added) is reported and the others still roll back, instead of the
+      # first failure stopping the loop under `bash -e`. The job fails
+      # either way: the release did not roll out.
       - name: Rollback on rollout failure
         if: failure() && steps.rollout.outcome == 'failure'
         run: |
-          echo "Rollout failed — rolling back to previous revision"
-          for role in public private worker scheduler; do
-            kubectl rollout undo deployment/backend-$role -n tropis
+          echo "Rollout failed — rolling back to the previous revisions"
+          mapfile -t roles < <(jq -r '.roles | keys_unsorted[]' apps/backend/roles.json)
+          deployments=("${roles[@]/#/backend-}" helm harbor opa)
+          if kubectl get deployment/signing -n tropis >/dev/null 2>&1; then
+            deployments+=(signing)
+          fi
+          rolled=() not_rolled=() unhealthy=()
+          for d in "${deployments[@]}"; do
+            if kubectl rollout undo "deployment/$d" -n tropis; then
+              rolled+=("$d")
+            else
+              not_rolled+=("$d")
+            fi
           done
-          kubectl rollout undo deployment/frontend -n tropis
-          kubectl rollout undo deployment/harbor   -n tropis
-          kubectl rollout undo deployment/opa      -n tropis || true # no earlier revision on the first deploy
-          for role in public private worker scheduler; do
-            kubectl rollout status deployment/backend-$role -n tropis --timeout=180s
+          for d in "${rolled[@]}"; do
+            kubectl rollout status "deployment/$d" -n tropis --timeout=180s || unhealthy+=("$d")
           done
-          kubectl rollout status deployment/frontend -n tropis --timeout=60s
-          kubectl rollout status deployment/harbor   -n tropis --timeout=90s
+          echo "rolled back:        ${rolled[*]:-none}"
+          echo "not rolled back:    ${not_rolled[*]:-none} (no earlier revision: check them by hand)"
+          echo "unhealthy after it: ${unhealthy[*]:-none}"
           exit 1

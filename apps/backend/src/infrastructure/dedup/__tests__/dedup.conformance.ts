@@ -1,4 +1,4 @@
-import { defineKey } from '../../../common/keyspace';
+import { defineKey } from '../../../kernel/keyspace';
 import {
   KEYSPACE_PROD,
   KEYSPACE_STAGING,
@@ -132,6 +132,39 @@ export function describeDedupPort(
         true,
         false,
         true,
+      ]);
+    });
+
+    it('gives a named owner its own claim back when it claims again', async () => {
+      // A client that retries the command after losing the reply must not
+      // read its own claim as a duplicate.
+      const key = PROD_EVENT.forTenant(TENANT_A, uniqueId());
+      expect(await dedup.claim(key, 30, 'attempt-1')).toBe(true);
+      expect(await dedup.claim(key, 30, 'attempt-1')).toBe(true);
+      expect(await dedup.claim(key, 30, 'attempt-2')).toBe(false);
+      expect(await dedup.claim(key, 30)).toBe(false);
+    });
+
+    it('never repeats an anonymous claim', async () => {
+      const key = PROD_EVENT.forTenant(TENANT_A, uniqueId());
+      expect(await dedup.claim(key, 30)).toBe(true);
+      expect(await dedup.claim(key, 30)).toBe(false);
+    });
+
+    it('tells a claim in progress from finished work', async () => {
+      const keys = [uniqueId(), uniqueId(), uniqueId()].map((id) =>
+        PROD_EVENT.forTenant(TENANT_A, id),
+      );
+      expect(await dedup.claim(keys[0], 30, 'running')).toBe(true);
+      expect(await dedup.claim(keys[1], 30, 'finished')).toBe(true);
+      expect(await dedup.extend(keys[1], 3_600, 'finished')).toBe(true);
+      expect(await dedup.claimStates(keys, 30, 'next')).toEqual([
+        'busy',
+        'seen',
+        'claimed',
+      ]);
+      expect(await dedup.claimStates([keys[2]], 30, 'next')).toEqual([
+        'claimed',
       ]);
     });
 

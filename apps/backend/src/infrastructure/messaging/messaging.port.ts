@@ -1,4 +1,4 @@
-import type { EventEnvelope } from '@tropis/shared';
+import type { EventEnvelope } from '@tropis/contracts-events';
 import type { HealthCheckable } from '../capability';
 
 /**
@@ -7,21 +7,41 @@ import type { HealthCheckable } from '../capability';
  * Business code injects MESSAGING and codes against MessagingPort, never
  * against a concrete client. Topics are logical names (`user-events`); each
  * adapter maps them to its own naming. The interface covers what consumers
- * use: publish, and subscription-based consume with ack-on-success /
- * nack-on-throw. Consumers normally go through EventConsumer
+ * use: publish, and subscription-based consume with ack-on-success and
+ * classified retry on failure. Consumers normally go through EventConsumer
  * (event-consumer.ts), which adds the decoding, tenant and dedup rules.
  *
- * Delivery contract shared by every adapter:
+ * Delivery contract shared by every adapter (messaging.delivery.ts runs it):
+ *   - a subscriber settles up to `concurrency` messages at once
+ *     (SubscribeOptions); messages of one ordering key are settled one at a
+ *     time in delivery order: a failed message is retried in place, so no
+ *     later message of its key is handled before it is settled. `shared`
+ *     has no ordering key (every message runs in parallel), `exclusive` and
+ *     `failover` order the whole stream. Kafka settles partitions in
+ *     parallel and each partition in order, so its parallelism is bounded
+ *     by the partitions it is assigned;
  *   - a handler that resolves acks the message;
- *   - a handler that throws is redelivered after an exponentially growing
- *     delay, up to a bounded number of redeliveries, after which the message
- *     goes to `<topic>-DLQ`, where it is kept for the subscription
+ *   - a handler that throws a poison failure (PoisonMessageError, or an
+ *     error classifyFailure() calls permanent: validation, a missing tenant)
+ *     dead-letters it at once: retrying cannot fix it;
+ *   - a handler that throws an infra failure (a dependency unreachable,
+ *     see isInfraFailure) or RetryLaterError is retried with capped backoff
+ *     for as long as it takes, without spending a redelivery: an outage
+ *     pauses the subscription instead of filling the DLQ;
+ *   - any other failure is retried after an exponentially growing delay, up
+ *     to a bounded number of redeliveries, after which the message goes to
+ *     `<topic>-DLQ`, where it is kept for the subscription
  *     deadLetterSubscription(<subscription>) until an operator redrives it;
+ *   - an attempt still running after MESSAGING_HANDLER_TIMEOUT_MS is
+ *     abandoned: the AbortSignal the handler got is aborted and the attempt
+ *     counts as failed;
+ *   - a message whose consumer goes away before settling it (closed during
+ *     a retry, or the process died) is redelivered by the broker;
  *   - a new subscription starts at the messages published after subscribe()
  *     resolves (it does not replay history).
  *
  * Every message is described by an event envelope (CloudEvents 1.0, see
- * packages/shared/src/events/envelope.ts) and carries W3C Trace Context;
+ * packages/contracts-events/src/envelope.ts) and carries W3C Trace Context;
  * messaging.envelope.ts does both for every adapter. The body on the wire is
  * the published payload unchanged.
  *
@@ -31,12 +51,43 @@ import type { HealthCheckable } from '../capability';
 export const MESSAGING = Symbol('MESSAGING');
 
 /**
- * A received message that is not acked within this window is redelivered.
- * Anything a handler holds for the duration of one attempt (a dedup claim)
- * must expire before it, or the redelivery of a crashed attempt would find
- * it still taken.
+ * Longest one handler attempt may run. The attempt is then abandoned (its
+ * AbortSignal aborted) and counts as failed. Anything an attempt holds for
+ * its duration (a dedup claim) must outlive it, so a retry of an abandoned
+ * attempt finds the claim still taken instead of running alongside it
+ * (asserted in event-consumer.ts).
  */
-export const MESSAGING_ACK_TIMEOUT_MS = 60_000;
+export const MESSAGING_HANDLER_TIMEOUT_MS = 20_000;
+
+/**
+ * Longest a publish waits for the broker before it fails. Below the outbox
+ * relay's own publish timeout (asserted in outbox.constants.ts), so the
+ * broker client gives up first and the relay sees the broker's error.
+ */
+export const MESSAGING_PUBLISH_TIMEOUT_MS = 20_000;
+
+/**
+ * A message that no retry can handle (a body that is not what the topic
+ * carries, an envelope without a tenant): it is dead-lettered at once.
+ */
+export class PoisonMessageError extends Error {
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = 'PoisonMessageError';
+  }
+}
+
+/**
+ * The message cannot be handled yet for a reason that resolves on its own
+ * (another attempt still holds its claim): it is retried without spending
+ * a redelivery.
+ */
+export class RetryLaterError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'RetryLaterError';
+  }
+}
 
 /** Envelope attributes a publisher may set; the rest are derived. */
 export interface EventAttributes {
@@ -79,6 +130,13 @@ export interface SubscribeOptions {
    * 'failover'   — one active consumer, others on standby.
    */
   type?: 'shared' | 'key_shared' | 'exclusive' | 'failover';
+  /**
+   * Messages settled at once by this subscriber (see the delivery
+   * contract); the adapter's MESSAGING_CONSUMER_CONCURRENCY when unset. A
+   * handler that holds a scarce resource per message (a pool connection)
+   * sizes it against that resource.
+   */
+  concurrency?: number;
 }
 
 export interface MessageSubscription {
@@ -93,13 +151,16 @@ export interface MessageSubscription {
 }
 
 /**
- * Handler contract: resolve = ack, throw/reject = nack (the adapter
- * redelivers, then dead-letters). `data` is the message body as published;
- * `envelope` describes it (its `data` is the decoded body).
+ * Handler contract: resolve = ack, throw/reject = retry or dead-letter, as
+ * the delivery contract above classifies the error. `data` is the message
+ * body as published; `envelope` describes it (its `data` is the decoded
+ * body). `signal` aborts when the attempt is abandoned (handler timeout);
+ * work that can stop early should honour it.
  */
 export type MessageHandler = (
   data: Buffer,
   envelope: EventEnvelope,
+  signal: AbortSignal,
 ) => Promise<void> | void;
 
 export interface MessagingPort {
@@ -114,8 +175,10 @@ export interface MessagingPort {
   ): Promise<void>;
 
   /**
-   * Subscribe to a topic and process messages one at a time. The handler
-   * resolving acks the message; throwing nacks it for redelivery.
+   * Subscribe to a topic and process its messages with bounded,
+   * key-ordered concurrency (see the delivery contract). The handler
+   * resolving acks the message; throwing retries or dead-letters it (see
+   * the delivery contract).
    */
   subscribe(
     topic: string,
@@ -135,7 +198,10 @@ export interface MessagingAdapter extends MessagingPort, HealthCheckable {}
 export interface RedeliveryOptions {
   /** Redeliveries after the first failed attempt before dead-lettering. */
   maxRedeliveries: number;
-  /** Delay before the first redelivery; each later one doubles it. */
+  /**
+   * Delay before the first redelivery; each later one doubles it. Retries
+   * that spend no redelivery (infra failures) back off the same way.
+   */
   redeliveryDelayMs: number;
   /** Ceiling of the doubled delay; the delay stays fixed when unset. */
   maxRedeliveryDelayMs?: number;
@@ -143,8 +209,9 @@ export interface RedeliveryOptions {
 
 /**
  * About three minutes of retries (1+2+4+8+16 s, then 30 s each) before a
- * message is dead-lettered, so a broker-side or sink outage of that length
- * loses nothing.
+ * message that keeps failing is dead-lettered. A dependency outage does not
+ * spend these: it is retried every 30 s at most until the dependency is
+ * back.
  */
 export const DEFAULT_REDELIVERY: RedeliveryOptions = {
   maxRedeliveries: 10,

@@ -42,6 +42,7 @@ import {
   nativeShell,
   onOAuthCallback,
   openInSystemBrowser,
+  pkceStore,
   secureTokenStore,
 } from '../native';
 
@@ -75,6 +76,24 @@ describe('nativeShell', () => {
     expect(nativeShell('tauri://localhost')).toBe('tauri');
     expect(nativeShell('http://tauri.localhost')).toBe('tauri');
     expect(nativeShell('http://localhost:5173')).toBeNull();
+  });
+});
+
+describe('pkceStore', () => {
+  it('keeps the mobile verifier under its own key, apart from the refresh token', async () => {
+    const store = pkceStore('capacitor')!;
+    await store.set('{"verifier":"v"}');
+    expect(m.secure.set).toHaveBeenCalledWith(
+      'tropis.oauth-pkce',
+      '{"verifier":"v"}',
+      false,
+      false,
+      3,
+    );
+  });
+
+  it('leaves the desktop shell on sessionStorage', () => {
+    expect(pkceStore('tauri')).toBeUndefined();
   });
 });
 
@@ -172,15 +191,35 @@ describe('OAuth in a native shell', () => {
     expect(codes).toEqual(['cold-start']);
   });
 
-  it('Tauri: listens first, then takes a callback that arrived before', async () => {
-    let emit: (e: { payload: string }) => void = () => undefined;
-    m.listen.mockImplementation(
-      (_name: string, fn: (e: { payload: string }) => void) => {
-        emit = fn;
-        return Promise.resolve(() => undefined);
+  /** The shell's PendingCallback: `take` hands the value back once. */
+  function tauriShell() {
+    let slot: string | null = null;
+    const listeners: (() => void)[] = [];
+    m.listen.mockImplementation((_name: string, fn: () => void) => {
+      listeners.push(fn);
+      return Promise.resolve(() => undefined);
+    });
+    m.invoke.mockImplementation((cmd: string) => {
+      if (cmd !== 'take_oauth_callback') return Promise.resolve(null);
+      const value = slot;
+      slot = null;
+      return Promise.resolve(value);
+    });
+    return {
+      /** The OS hands the shell a deep link: stored, then announced. */
+      deepLink(url: string) {
+        slot = url;
+        for (const fn of listeners) fn();
       },
-    );
-    m.invoke.mockResolvedValue('tropis://auth/callback#code=pending');
+      store(url: string) {
+        slot = url;
+      },
+    };
+  }
+
+  it('Tauri: listens first, then takes a callback that arrived before', async () => {
+    const shell = tauriShell();
+    shell.store('tropis://auth/callback#code=pending');
     const codes: string[] = [];
     onOAuthCallback('tauri', (c) => codes.push(c));
     await flush();
@@ -189,9 +228,26 @@ describe('OAuth in a native shell', () => {
       'oauth-callback',
       expect.any(Function),
     );
-    expect(m.invoke).toHaveBeenCalledWith('take_oauth_callback');
-    emit({ payload: 'tropis://auth/callback#code=pending' });
-    emit({ payload: 'tropis://auth/callback#code=next' });
+    shell.deepLink('tropis://auth/callback#code=next');
+    await flush();
     expect(codes).toEqual(['pending', 'next']);
+  });
+
+  // Reproduces the gap: the event's payload was used but the shell kept it,
+  // so a later subscription took the same, already used code back.
+  it('Tauri: never hands a used code to a later subscription', async () => {
+    const shell = tauriShell();
+    const first: string[] = [];
+    const off = onOAuthCallback('tauri', (c) => first.push(c));
+    await flush();
+    shell.deepLink('tropis://auth/callback#code=once');
+    await flush();
+    off();
+
+    const later: string[] = [];
+    onOAuthCallback('tauri', (c) => later.push(c));
+    await flush();
+    expect(first).toEqual(['once']);
+    expect(later).toEqual([]);
   });
 });

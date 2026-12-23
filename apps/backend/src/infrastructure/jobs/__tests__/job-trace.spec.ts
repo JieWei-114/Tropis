@@ -5,15 +5,15 @@ import {
   installTracing,
   TRACE_ID,
   TRACEPARENT,
-} from '../../../common/observability/__tests__/harness';
-import { runInExtractedSpan } from '../../../common/observability/propagation';
-import { currentRequestContext } from '../../../common/observability/request-context';
-import { toTenantId } from '../../../common/keyspace';
-import { AppError } from '../../../common/errors/app-error';
+} from '../../../kernel/observability/__tests__/harness';
+import { runInExtractedSpan } from '../../../kernel/observability/propagation';
+import { currentRequestContext } from '../../../kernel/observability/request-context';
+import { toTenantId } from '../../../kernel/keyspace';
+import { AppError } from '../../../kernel/errors/app-error';
 import {
   currentTenant,
   runInTenant,
-} from '../../../common/tenant/tenant.context';
+} from '../../../kernel/tenant/tenant.context';
 import { BullmqJobsAdapter } from '../adapters/bullmq/bullmq-jobs.adapter';
 import type { BullmqQueues } from '../adapters/bullmq/bullmq-queues';
 import { BullmqWorkersService } from '../adapters/bullmq/bullmq-workers.service';
@@ -29,7 +29,7 @@ import { JobQueueRegistry } from '../jobs.registry';
 import {
   NOTIFICATION_QUEUE,
   QUEUE_NOTIFICATION,
-} from '../../../modules/notification/constants/notification.constants';
+} from '../../../foundation/notification/constants/notification.constants';
 
 function registry(): JobQueueRegistry {
   const r = new JobQueueRegistry();
@@ -43,7 +43,10 @@ jest.mock('bullmq', () => ({
   UnrecoverableError: class UnrecoverableError extends Error {
     name = 'UnrecoverableError';
   },
-  Queue: jest.fn().mockImplementation(() => ({ close: jest.fn() })),
+  Queue: jest.fn().mockImplementation(() => ({
+    close: jest.fn().mockResolvedValue(undefined),
+    getJobCounts: jest.fn().mockResolvedValue({ waiting: 0 }),
+  })),
   Worker: jest.fn().mockImplementation((_q: string, fn: Processor) => {
     processors.push(fn);
     return { on: jest.fn(), close: jest.fn().mockResolvedValue(undefined) };

@@ -7,7 +7,8 @@ import type {
   CreateUserPayload,
   ReplaceUserPayload,
 } from '../../../lib/api';
-import { parseApiError } from '../../../lib/error';
+import { errorMessage } from '../../../lib/error';
+import { useAuthStore } from '../../../state/zustand/authStore';
 import { useZodForm, optionalAgeString } from '../../../lib/forms';
 import { Button } from '@/components/ui/button';
 import {
@@ -37,9 +38,16 @@ interface Props {
   ) => Promise<void>;
 }
 
-/** Create requires a password; edit accepts blank = "keep current". */
-function makeSchema(isEdit: boolean, t: TFunction) {
-  return z.object({
+/**
+ * Create requires a password; edit accepts blank = "keep current". Editing
+ * your own account (`ownEmail` set) and changing the email or the password
+ * also needs the current password: the server asks for it so a stolen session
+ * cannot take the account over, and counts a wrong one as a failed login.
+ * Asking here, before the request, keeps a forgotten field from costing a
+ * login attempt.
+ */
+function makeSchema(isEdit: boolean, ownEmail: string | null, t: TFunction) {
+  const base = z.object({
     name: z.string().min(1, t('users.validation.nameRequired')),
     email: z.string().email(t('users.validation.emailInvalid')),
     password: isEdit
@@ -52,7 +60,18 @@ function makeSchema(isEdit: boolean, t: TFunction) {
       : z.string().min(8, t('users.validation.passwordMin8')),
     age: optionalAgeString(t('users.validation.ageRange')),
     status: z.enum(['active', 'inactive']),
+    currentPassword: z.string(),
   });
+  if (ownEmail === null) return base;
+  return base.refine(
+    (v) =>
+      v.currentPassword !== '' ||
+      (v.password === '' && v.email.toLowerCase() === ownEmail.toLowerCase()),
+    {
+      message: t('users.validation.currentPasswordRequired'),
+      path: ['currentPassword'],
+    },
+  );
 }
 
 type FormValues = z.infer<ReturnType<typeof makeSchema>>;
@@ -69,9 +88,15 @@ function FieldError({ id, message }: { id: string; message?: string }) {
 export function UserModal({ user, onClose, onSave }: Props) {
   const { t } = useTranslation();
   const isEdit = user !== null;
+  const me = useAuthStore((s) => s.userId);
+  const isSelf = isEdit && user.id === me;
+  const ownEmail = isSelf ? user.email : null;
   const [error, setError] = useState('');
 
-  const schema = useMemo(() => makeSchema(isEdit, t), [isEdit, t]);
+  const schema = useMemo(
+    () => makeSchema(isEdit, ownEmail, t),
+    [isEdit, ownEmail, t],
+  );
   const {
     register,
     handleSubmit,
@@ -85,6 +110,7 @@ export function UserModal({ user, onClose, onSave }: Props) {
       password: '',
       age: user?.age?.toString() ?? '',
       status: user?.status ?? 'active',
+      currentPassword: '',
     },
   });
   const status = watch('status');
@@ -95,6 +121,7 @@ export function UserModal({ user, onClose, onSave }: Props) {
     password,
     age,
     status,
+    currentPassword,
   }: FormValues) => {
     setError('');
     try {
@@ -106,6 +133,7 @@ export function UserModal({ user, onClose, onSave }: Props) {
           status,
           ...(age ? { age: Number(age) } : {}),
           ...(password ? { password } : {}),
+          ...(isSelf && currentPassword ? { currentPassword } : {}),
         };
         await onSave(body, 'PUT');
       } else {
@@ -120,7 +148,7 @@ export function UserModal({ user, onClose, onSave }: Props) {
       }
       onClose();
     } catch (err) {
-      setError(parseApiError(err).message);
+      setError(errorMessage(err));
     }
   };
 
@@ -155,7 +183,10 @@ export function UserModal({ user, onClose, onSave }: Props) {
           }}
         >
           {error && (
-            <p className="rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
+            <p
+              role="alert"
+              className="rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger"
+            >
               {error}
             </p>
           )}
@@ -244,6 +275,31 @@ export function UserModal({ user, onClose, onSave }: Props) {
                   <SelectItem value="inactive">inactive</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
+          )}
+
+          {isSelf && (
+            <div className="flex flex-1 flex-col gap-[5px]">
+              <Label htmlFor="user-current-password">
+                {t('users.modal.currentPassword')}
+              </Label>
+              <Input
+                id="user-current-password"
+                data-testid="user-current-password"
+                type="password"
+                autoComplete="current-password"
+                aria-invalid={errors.currentPassword ? true : undefined}
+                aria-describedby={
+                  errors.currentPassword
+                    ? 'user-current-password-error'
+                    : undefined
+                }
+                {...register('currentPassword')}
+              />
+              <FieldError
+                id="user-current-password-error"
+                message={errors.currentPassword?.message}
+              />
             </div>
           )}
 

@@ -1,4 +1,5 @@
-import { toTenantId } from '../../../common/keyspace';
+import type { Counter } from 'prom-client';
+import { toTenantId } from '../../../kernel/keyspace';
 import { consumerHarness } from '../../../infrastructure/messaging/__tests__/consumer-harness';
 import type { RealtimePort } from '../../../infrastructure/realtime/realtime.port';
 import {
@@ -30,12 +31,14 @@ function start() {
   const realtime = {
     publishToTenant: jest.fn().mockResolvedValue(undefined),
   };
+  const duplicates = { inc: jest.fn() };
   const processor = new TrackingProcessor(
     h.consumer,
     new TrackingSinkService(
       { insertEvents } as unknown as TrackingRepository,
       realtime as unknown as RealtimePort,
     ),
+    duplicates as unknown as Counter<string>,
   );
   processor.onModuleInit();
   const deliver = (data: unknown) => h.deliver(data);
@@ -44,7 +47,14 @@ function start() {
       ([, rows]: [unknown, { event_id: string }[]]) =>
         rows.map((r) => r.event_id),
     );
-  return { deliver, insertEvents, realtime, dedup: h.dedup, written };
+  return {
+    deliver,
+    insertEvents,
+    realtime,
+    dedup: h.dedup,
+    written,
+    duplicates,
+  };
 }
 
 describe('TrackingProcessor', () => {
@@ -56,6 +66,15 @@ describe('TrackingProcessor', () => {
 
     expect(insertEvents).toHaveBeenCalledTimes(1);
     expect(written()).toEqual(['e1', 'e2']);
+  });
+
+  it('counts the events it skipped as already written', async () => {
+    const { deliver, duplicates } = start();
+
+    await deliver(batch('e1', 'e2'));
+    await deliver(batch('e1', 'e3'));
+
+    expect(duplicates.inc).toHaveBeenCalledWith(1);
   });
 
   it('writes only the events of a batch not written before', async () => {

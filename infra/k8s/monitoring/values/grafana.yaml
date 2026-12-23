@@ -1,0 +1,52 @@
+# grafana/grafana with the three data sources provisioned and linked: a log
+# record's trace_id opens its trace in Tempo, and a span opens the logs of
+# its trace in Loki.
+admin:
+  # Keys admin-user and admin-password; created by install.sh's caller
+  # (docs/deployment.md#observability-in-kubernetes), never in git.
+  existingSecret: grafana-admin
+persistence:
+  enabled: true
+  size: 5Gi
+resources:
+  requests: { cpu: 100m, memory: 256Mi }
+  limits: { memory: 1Gi }
+datasources:
+  datasources.yaml:
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        uid: prometheus
+        type: prometheus
+        url: http://prometheus-server.monitoring.svc
+        isDefault: true
+      - name: Loki
+        uid: loki
+        type: loki
+        url: http://loki.monitoring.svc:3100
+        jsonData:
+          derivedFields:
+            # trace_id arrives as structured metadata (otel-agent.yaml).
+            - name: TraceID
+              matcherType: label
+              matcherRegex: trace_id
+              datasourceUid: tempo
+              url: '$${__value.raw}'
+      - name: Tempo
+        uid: tempo
+        type: tempo
+        url: http://tempo.monitoring.svc:3200
+        jsonData:
+          tracesToLogsV2:
+            datasourceUid: loki
+            filterByTraceID: true
+            spanStartTimeShift: -5m
+            spanEndTimeShift: 5m
+          serviceMap:
+            datasourceUid: prometheus
+          nodeGraph:
+            enabled: true
+
+# The chart's `helm test` pod checks only that Grafana answers; not needed.
+testFramework:
+  enabled: false

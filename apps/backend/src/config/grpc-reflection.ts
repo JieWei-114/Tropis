@@ -10,7 +10,7 @@
  * (ClusterIP + NetworkPolicy), but keeping it off by default is the
  * zero-trust-consistent choice, and GRPC_REFLECTION=true flips both when
  * debugging inside the cluster. Each listener only reflects the services it
- * serves (infrastructure/rpc/reflection.ts).
+ * serves (transport/rpc/reflection.ts).
  */
 export function grpcReflectionEnabled(
   nodeEnv: string,

@@ -1,4 +1,4 @@
-import { defineKey } from '../../../common/keyspace';
+import { defineKey } from '../../../kernel/keyspace';
 import { CapabilityDisabledError } from '../../capability';
 import { DisabledDedupAdapter } from '../adapters/disabled/disabled-dedup.adapter';
 import type { DedupPort } from '../dedup.port';
@@ -21,6 +21,7 @@ describe('DisabledDedupAdapter', () => {
       () => dedup.extend(key, 1),
       () => dedup.release(key),
       () => dedup.claimMany([key], 1),
+      () => dedup.claimStates([key], 1, 'owner'),
       () => dedup.extendMany([key], 1),
       () => dedup.releaseMany([key]),
     ]) {

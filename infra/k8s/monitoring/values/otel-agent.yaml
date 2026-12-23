@@ -1,0 +1,49 @@
+# open-telemetry/opentelemetry-collector as a DaemonSet: reads the container
+# logs of the tropis namespaces on each node and sends them to Loki over
+# OTLP. Apps only write JSON lines to stdout (kernel/observability/logger.ts);
+# shipping is the platform's job, so a log line survives the pod that wrote it.
+mode: daemonset
+image:
+  repository: otel/opentelemetry-collector-k8s
+presets:
+  # Mounts /var/log/pods and adds the filelog receiver with the container
+  # parser (CRI / Docker framing, k8s.* resource attributes from the path).
+  logsCollection:
+    enabled: true
+  # Adds the k8sattributes processor: namespace, pod, Deployment labels.
+  kubernetesAttributes:
+    enabled: true
+config:
+  receivers:
+    filelog:
+      # Only the product's namespaces: system pods' logs are not ours to pay for.
+      include:
+        - /var/log/pods/tropis_*/*/*.log
+        - /var/log/pods/tropis-staging_*/*/*.log
+  processors:
+    # The backend's records are JSON (OTel log data model): lift their fields
+    # into attributes, and their trace id and level into the record, so Loki
+    # can filter on them and Grafana can open the trace.
+    transform/json:
+      error_mode: ignore
+      log_statements:
+        - context: log
+          statements:
+            - merge_maps(log.attributes, ParseJSON(log.body), "upsert") where IsString(log.body) and IsMatch(log.body, "^\\s*\\{")
+            - set(log.trace_id.string, log.attributes["trace_id"]) where log.attributes["trace_id"] != nil
+            - set(log.severity_text, log.attributes["level"]) where log.attributes["level"] != nil
+  exporters:
+    otlphttp/loki:
+      endpoint: http://loki.monitoring.svc:3100/otlp
+  service:
+    pipelines:
+      logs:
+        receivers: [filelog]
+        processors: [memory_limiter, k8sattributes, transform/json, batch]
+        exporters: [otlphttp/loki]
+      # This agent carries logs only; traces go to the gateway.
+      traces: null
+      metrics: null
+resources:
+  requests: { cpu: 50m, memory: 128Mi }
+  limits: { memory: 512Mi }

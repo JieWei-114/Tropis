@@ -10,7 +10,7 @@ import {
   startOAuthSignIn,
   type OAuthProvider,
 } from '../../../lib/api';
-import { parseApiError } from '../../../lib/error';
+import { errorMessage } from '../../../lib/error';
 import { tracker } from '../../../lib/tracking';
 import { useZodForm, optionalAgeString } from '../../../lib/forms';
 import { TRACKING_EVENTS } from '@tropis/shared';
@@ -76,7 +76,7 @@ export function LoginForm({ onLogin }: Props) {
       if (!leaving) setRedirecting(false);
     } catch (err) {
       setRedirecting(false);
-      setError(parseApiError(err).message);
+      setError(errorMessage(err));
     }
   };
 
@@ -104,18 +104,28 @@ export function LoginForm({ onLogin }: Props) {
           password,
           age: age ? parseInt(age, 10) : undefined,
         });
-        tracker.track(TRACKING_EVENTS.USER_REGISTER.name, { email });
-        // Auto-login after successful registration
-        await login(email, password);
+        tracker.track(TRACKING_EVENTS.USER_REGISTER.name);
+        // Auto-login after successful registration. The account exists now,
+        // so a failed login must not leave the register form up: submitting
+        // it again only answers "email already exists". Move to sign-in with
+        // the email filled in instead.
+        try {
+          await login(email, password);
+        } catch (err) {
+          setMode('login');
+          resetForm({ ...EMPTY, email });
+          setError(
+            t('auth.registeredSignInFailed', { reason: errorMessage(err) }),
+          );
+          return;
+        }
       } else {
         await login(email, password);
       }
-      // Tie the anonymous tracking id to the signed-in user
-      tracker.identify(email);
       tracker.track(TRACKING_EVENTS.USER_LOGIN.name, { mode });
       onLogin(getToken()!);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('common.genericError'));
+      setError(errorMessage(err));
     }
   };
 

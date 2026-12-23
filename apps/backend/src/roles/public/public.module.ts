@@ -2,30 +2,32 @@ import { Module, MiddlewareConsumer, NestModule } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
-import { ThrottlerBehindProxyGuard } from '../../common/guards/throttler-behind-proxy.guard';
-import { RateLimitThrottlerStorage } from '../../common/guards/ratelimit-throttler.storage';
+import { ThrottlerBehindProxyGuard } from '../../transport/http/guards/throttler-behind-proxy.guard';
+import { RateLimitThrottlerStorage } from '../../transport/http/guards/ratelimit-throttler.storage';
+import { namedThrottles } from '../../transport/http/guards/throttle-limits';
 import {
   RATE_LIMIT,
   type RateLimitPort,
 } from '../../infrastructure/ratelimit/ratelimit.port';
 import { AuditInterceptor } from '../../common/audit/audit.interceptor';
 import { AuditModule } from '../../common/audit/audit.module';
-import { AuthorizeGuard } from '../../common/authz/authorize.guard';
-import { AuthzModule } from '../../common/authz/authz.module';
-import { CorrelationIdMiddleware } from '../../common/middleware/correlation-id.middleware';
-import { HttpTenantInterceptor } from '../../common/interceptors/http-tenant.interceptor';
-import { TenantMiddleware } from '../../common/tenant/tenant.middleware';
+import { AuthorizeGuard } from '../../transport/http/authz/authorize.guard';
+import { AuthzModule } from '../../transport/http/authz/authz.module';
+import { CorrelationIdMiddleware } from '../../transport/http/middleware/correlation-id.middleware';
+import { HttpTenantInterceptor } from '../../transport/http/interceptors/http-tenant.interceptor';
+import { TenantMiddleware } from '../../kernel/tenant/tenant.middleware';
 import { AnalyticsApiModule } from '../../features/analytics/analytics-api.module';
 import { TrackingApiModule } from '../../features/tracking/tracking-api.module';
 import { JobsDashboardModule } from '../../infrastructure/jobs/jobs-dashboard.module';
 import { RateLimitModule } from '../../infrastructure/ratelimit/ratelimit.module';
-import { RpcModule } from '../../infrastructure/rpc/rpc.module';
-import { AuthApiModule } from '../../modules/auth/auth-api.module';
-import { JwtAuthGuard } from '../../modules/auth/guards/jwt-auth.guard';
-import { HealthApiModule } from '../../modules/health/health-api.module';
-import { HealthRpcModule } from '../../modules/health/health-rpc.module';
-import { UserApiModule } from '../../modules/user/user-api.module';
-import { WebsocketModule } from '../../modules/websocket/websocket.module';
+import { RpcModule } from '../../transport/rpc/rpc.module';
+import { AuthApiModule } from '../../foundation/auth/auth-api.module';
+import { JwtAuthGuard } from '../../foundation/auth/guards/jwt-auth.guard';
+import { HealthApiModule } from '../../foundation/health/health-api.module';
+import { HealthRpcModule } from '../../foundation/health/health-rpc.module';
+import { UserApiModule } from '../../foundation/user/user-api.module';
+import { OnboardingApiModule } from '../../foundation/onboarding/onboarding-api.module';
+import { WebsocketModule } from '../../transport/realtime/websocket.module';
 import { CoreModule } from '../shared/core.module';
 
 /**
@@ -46,30 +48,10 @@ import { CoreModule } from '../shared/core.module';
       useFactory: (config: ConfigService, rateLimit: RateLimitPort) => ({
         // Counted in the shared ratelimit store, so limits hold across replicas.
         storage: new RateLimitThrottlerStorage(rateLimit),
-        throttlers: [
-          {
-            name: 'default',
-            ttl: config.getOrThrow<number>('RATE_LIMIT_TTL_MS'),
-            limit: config.getOrThrow<number>('RATE_LIMIT_DEFAULT'),
-          },
-          {
-            // Credential endpoints are deliberately much tighter than the
-            // global limit; raise it only for load tests and browser E2E,
-            // which drive many real sign-ins from one IP.
-            name: 'auth',
-            ttl: config.getOrThrow<number>('RATE_LIMIT_TTL_MS'),
-            limit: config.getOrThrow<number>('RATE_LIMIT_AUTH'),
-            // Applies only to the routes that select it with
-            // @Throttle({ auth: {} }) (ThrottlerBehindProxyGuard).
-          },
-          {
-            // Refresh runs on every page load and token expiry, so it gets
-            // its own looser limit instead of the credential one.
-            name: 'refresh',
-            ttl: config.getOrThrow<number>('RATE_LIMIT_TTL_MS'),
-            limit: config.getOrThrow<number>('RATE_LIMIT_REFRESH'),
-          },
-        ],
+        // `default` everywhere; `auth` and `refresh` only on the routes
+        // that select them with @Throttle({ auth: {} }) / ({ refresh: {} })
+        // (ThrottlerBehindProxyGuard). RPC applies the same limits.
+        throttlers: namedThrottles(config),
       }),
     }),
 
@@ -83,6 +65,7 @@ import { CoreModule } from '../shared/core.module';
     AuthApiModule,
     HealthApiModule,
     UserApiModule,
+    OnboardingApiModule,
 
     AnalyticsApiModule,
     TrackingApiModule,

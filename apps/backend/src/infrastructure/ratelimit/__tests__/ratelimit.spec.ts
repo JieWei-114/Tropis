@@ -1,4 +1,4 @@
-import { defineKey } from '../../../common/keyspace';
+import { defineKey } from '../../../kernel/keyspace';
 import { CapabilityDisabledError } from '../../capability';
 import { DisabledRateLimitAdapter } from '../adapters/disabled/disabled-ratelimit.adapter';
 import type { RateLimitPort } from '../ratelimit.port';

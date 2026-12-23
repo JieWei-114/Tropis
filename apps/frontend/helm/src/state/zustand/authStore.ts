@@ -3,14 +3,16 @@
  *
  * Global auth state. Any component can read/write without prop-drilling.
  *
- * The access token lives in the SDK's in-memory store; this store mirrors
- * it. A reload restores the session through the httpOnly refresh cookie
- * (`restore`), a failed refresh anywhere clears the SDK token and so signs
- * the console out here, and a logout in another tab reaches this one over
- * the SDK's BroadcastChannel.
+ * The access token lives in the SDK's in-memory store and only there: this
+ * store keeps whether someone is signed in, not the token, so the credential
+ * never shows up in devtools or a state dump. A reload restores the session
+ * through the httpOnly refresh cookie (`restore`), a failed refresh anywhere
+ * clears the SDK token and so signs the console out here, and a logout in
+ * another tab reaches this one over the SDK's BroadcastChannel.
  */
 
 import { create } from 'zustand';
+import { NetworkError } from '@tropis/sdk';
 import { devtools } from 'zustand/middleware';
 import {
   getToken,
@@ -20,13 +22,29 @@ import {
   logout as apiLogout,
 } from '../../lib/api';
 import { clearRuntimeCaches } from '../../lib/caches';
+import { sessionClaims } from '../../lib/session';
+import { tracker } from '../../lib/tracking';
+import { queryClient } from '../tanstack/queryClient';
 
 interface AuthState {
   // ── State ──────────────────────────────────────────
-  token: string | null;
   authed: boolean;
   /** True until the start-up session restore has answered. */
   restoring: boolean;
+  /**
+   * The restore could not reach the server and is waiting to try again. The
+   * session may well be valid, so this is not a sign-out.
+   */
+  unreachable: boolean;
+  /**
+   * Who is signed in and with which roles, read from the access token each
+   * time it changes. Kept here rather than decoded on demand: the SDK drops
+   * an expired token (getToken() is null after ~15 min idle), but the person
+   * at the screen is still the same, and "is this my own account?" must not
+   * flip with it. UI only: the server reads both fresh on every call.
+   */
+  userId: string | null;
+  roles: string[];
 
   // ── Actions ────────────────────────────────────────
   login: (token: string) => void;
@@ -38,13 +56,15 @@ interface AuthState {
 export const useAuthStore = create<AuthState>()(
   devtools(
     (set, get) => ({
-      token: getToken(),
       authed: !!getToken(),
       restoring: true,
+      unreachable: false,
+      userId: null,
+      roles: [],
 
       login: (token) => {
         setToken(token);
-        set({ token, authed: true, restoring: false }, false, 'auth/login');
+        set({ authed: true, restoring: false }, false, 'auth/login');
       },
 
       logout: async () => {
@@ -52,7 +72,7 @@ export const useAuthStore = create<AuthState>()(
         // waiting for the network, then revoke server-side. api.logout()
         // revokes the session and clears the token; it swallows its own
         // network errors, so this cannot leave the user stuck.
-        set({ token: null, authed: false }, false, 'auth/logout');
+        set({ authed: false }, false, 'auth/logout');
         await apiLogout();
         await clearRuntimeCaches();
       },
@@ -62,23 +82,78 @@ export const useAuthStore = create<AuthState>()(
         // Responses an older service worker cached must not survive.
         void clearRuntimeCaches();
         try {
-          await restoreSession();
+          for (let attempt = 0; ; attempt++) {
+            try {
+              await restoreSession();
+              break;
+            } catch (err) {
+              if (!(err instanceof NetworkError)) throw err;
+              set({ unreachable: true }, false, 'auth/unreachable');
+              await untilRetry(attempt);
+            }
+          }
         } finally {
-          const token = getToken();
           set(
-            { token, authed: !!token, restoring: false },
+            { authed: !!getToken(), restoring: false, unreachable: false },
             false,
             'auth/restore',
           );
         }
       },
     }),
-    { name: 'AuthStore' },
+    // Devtools only in development: even without the token, a production
+    // build should not hand its state to any extension that asks.
+    { name: 'AuthStore', enabled: import.meta.env.DEV },
   ),
 );
 
-// Mirror every change of the SDK token (refresh, failed refresh, logout in
-// another tab) into the store.
-onTokenChange((token) => {
-  useAuthStore.setState({ token, authed: !!token }, false, 'auth/tokenChange');
-});
+/**
+ * Resolves when the restore should try again: as soon as the browser is back
+ * online, or after a backoff (1 s, 2 s, 4 s … capped at 30 s) in case it
+ * never says so.
+ */
+function untilRetry(attempt: number): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      window.removeEventListener('online', done);
+      resolve();
+    };
+    const timer = setTimeout(done, Math.min(30_000, 1000 * 2 ** attempt));
+    window.addEventListener('online', done);
+  });
+}
+
+let signedInAs: string | null = null;
+
+/**
+ * Every sign-in and sign-out passes through here, whatever caused it: the
+ * login form, OAuth, a reload restoring the session, a refresh, a refresh
+ * that failed, a logout in another tab. So this is where the session's side
+ * effects live, once:
+ * - a different user (or nobody) now: drop the previous user's cached data,
+ *   so the next person on this tab never sees it, and reset tracking, so
+ *   their events are not tied to the previous user;
+ * - someone signed in: tie tracking to their user id (never the email).
+ * A refresh for the same user changes neither.
+ */
+function onSessionChange(token: string | null): void {
+  const { userId, roles } = token
+    ? sessionClaims()
+    : { userId: null, roles: [] };
+  useAuthStore.setState(
+    { authed: !!token, userId, roles },
+    false,
+    'auth/tokenChange',
+  );
+  if (userId === signedInAs) return;
+  if (signedInAs !== null) {
+    queryClient.clear();
+    tracker.reset();
+  }
+  signedInAs = userId;
+  if (userId) tracker.identify(userId);
+}
+
+onSessionChange(getToken());
+onTokenChange(onSessionChange);

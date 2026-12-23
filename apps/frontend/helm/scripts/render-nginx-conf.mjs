@@ -20,10 +20,10 @@ const PLACEHOLDER = '__CSP_CONNECT_SRC__';
 export function inlineScriptHashes(html) {
   const hashes = [];
   for (const match of html.matchAll(
-    /<script(\s[^>]*)?>([\s\S]*?)<\/script>/g,
+    /<script(\s[^>]*)?>([\s\S]*?)<\/script[^>]*>/gi,
   )) {
     const attrs = match[1] ?? '';
-    if (/\ssrc\s*=/.test(attrs)) continue;
+    if (/\ssrc\s*=/i.test(attrs)) continue;
     const digest = createHash('sha256')
       .update(match[2], 'utf8')
       .digest('base64');
@@ -32,21 +32,17 @@ export function inlineScriptHashes(html) {
   return hashes;
 }
 
-/**
- * The endpoints src/lib/env.ts falls back to when a VITE_* variable is unset,
- * so a build without build args gets a policy matching its bundle.
- */
-export const DEFAULT_ENDPOINTS = {
-  VITE_API_BASE_URL: 'http://localhost:3100',
-  VITE_RPC_URL: 'http://localhost:50051',
-  VITE_WS_URL: 'http://localhost:3100',
-};
-
 /** Origins (and the websocket form of the realtime one) a build connects to. */
 export function connectSources(env) {
   const sources = new Set();
-  const pick = (key) =>
-    env[key] && env[key].trim() ? env[key] : DEFAULT_ENDPOINTS[key];
+  // No defaults: this runs for an image that ships, and a missing endpoint
+  // would leave a CSP (and a bundle) pointing at localhost.
+  const pick = (key) => {
+    if (env[key] && env[key].trim()) return env[key];
+    throw new Error(
+      `${key} is not set; the image needs the absolute URL the bundle calls (e.g. https://api.example.com)`,
+    );
+  };
   const add = (raw, websocket = false) => {
     let url;
     try {

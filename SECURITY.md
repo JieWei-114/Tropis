@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the latest release (highest `v*` tag) and the `main` branch receive security fixes.
+Only the latest release (highest `v*` tag) and the `master` branch receive security fixes.
 
 ## Reporting a vulnerability
 
@@ -21,7 +21,7 @@ Please include: affected component/file, reproduction steps or PoC, impact asses
 
 ## Scope notes
 
-- Secrets committed under `infra/` (e.g. `infra/k8s/base/backend/secret.yaml`) are **development placeholders**, not live credentials — still, report anything that looks real.
+- Secrets committed under `infra/` (e.g. `infra/k8s/overlays/dev/secret.yaml`) are **development placeholders**, not live credentials; a production backend refuses to start with them — still, report anything that looks real.
 - Vulnerabilities in third-party dependencies should also be reported upstream; we track them via Dependabot and `pnpm audit`.
 
 Thank you for helping keep the project and its users safe.

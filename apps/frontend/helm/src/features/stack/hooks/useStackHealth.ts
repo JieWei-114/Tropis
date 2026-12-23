@@ -1,9 +1,17 @@
 /**
  * STACK FEATURE — polls the backend /api/health endpoint (through the SDK)
  * every 10s and exposes per-service up/down state for the health cards.
+ *
+ * On a query, so the poll pauses while the tab is hidden (TanStack's
+ * refetchInterval does not run in the background), overlapping probes are
+ * deduplicated, and leaving the page cancels the request in flight.
  */
-import { useEffect, useState, useCallback, useRef } from 'react';
-import { getHealth, type HealthCheck } from '../../../lib/api';
+import { useQuery } from '@tanstack/react-query';
+import {
+  getHealth,
+  type HealthCheck,
+  type HealthStatus,
+} from '../../../lib/api';
 
 export interface ServiceState {
   name: string;
@@ -47,58 +55,48 @@ const SERVICE_PROBES: Record<string, { probe: string; adapter?: string }> = {
 
 const SERVICE_ORDER = [DERIVED_BACKEND, ...Object.keys(SERVICE_PROBES)];
 
-export function useStackHealth() {
-  const [services, setServices] = useState<ServiceState[]>(
-    SERVICE_ORDER.map((name) => ({ name, status: 'loading' })),
+const POLL_MS = 10_000;
+
+/** Each card's state from one health answer. */
+function servicesFrom(health: HealthStatus): ServiceState[] {
+  const byName = new Map<string, HealthCheck>(
+    health.checks.map((c) => [c.name, c]),
   );
-  const [lastChecked, setLastChecked] = useState<Date | null>(null);
-  const [checking, setChecking] = useState(false);
+  return SERVICE_ORDER.map((name) => {
+    if (name === DERIVED_BACKEND) return { name, status: 'up' as const };
+    const { probe, adapter } = SERVICE_PROBES[name];
+    const check = byName.get(probe);
+    const up =
+      check?.status === 'up' &&
+      !check.disabled &&
+      (adapter === undefined ||
+        check.adapter === undefined ||
+        check.adapter === adapter);
+    return { name, status: up ? ('up' as const) : ('down' as const) };
+  });
+}
 
-  // Guards against overlapping probes: the 10s interval could otherwise stack
-  // slow requests, and the last one to resolve would clobber the newest state.
-  const inFlight = useRef(false);
+export function useStackHealth() {
+  const query = useQuery({
+    queryKey: ['stack', 'health'],
+    queryFn: ({ signal }) => getHealth({ signal }),
+    refetchInterval: POLL_MS,
+    // The next poll is the retry: retrying first would only delay showing
+    // that the backend is unreachable.
+    retry: false,
+  });
 
-  const checkHealth = useCallback(async () => {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    setChecking(true);
-    try {
-      const health = await getHealth();
-      const byName = new Map<string, HealthCheck>(
-        health.checks.map((c) => [c.name, c]),
-      );
+  const services: ServiceState[] = query.isError
+    ? // Could not reach the backend at all — do not claim every dependency is down.
+      SERVICE_ORDER.map((name) => ({ name, status: 'unreachable' as const }))
+    : query.data
+      ? servicesFrom(query.data)
+      : SERVICE_ORDER.map((name) => ({ name, status: 'loading' as const }));
 
-      setServices(
-        SERVICE_ORDER.map((name) => {
-          if (name === DERIVED_BACKEND) return { name, status: 'up' as const };
-          const { probe, adapter } = SERVICE_PROBES[name];
-          const check = byName.get(probe);
-          const up =
-            check?.status === 'up' &&
-            !check.disabled &&
-            (adapter === undefined ||
-              check.adapter === undefined ||
-              check.adapter === adapter);
-          return { name, status: up ? ('up' as const) : ('down' as const) };
-        }),
-      );
-      setLastChecked(new Date());
-    } catch {
-      // Could not reach the backend at all — do not claim every dependency is down.
-      setServices((prev) => prev.map((s) => ({ ...s, status: 'unreachable' })));
-    } finally {
-      inFlight.current = false;
-      setChecking(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void checkHealth();
-    const interval = setInterval(() => {
-      void checkHealth();
-    }, 10_000);
-    return () => clearInterval(interval);
-  }, [checkHealth]);
-
-  return { services, lastChecked, checking, checkHealth };
+  return {
+    services,
+    lastChecked: query.dataUpdatedAt ? new Date(query.dataUpdatedAt) : null,
+    checking: query.isFetching,
+    checkHealth: () => query.refetch(),
+  };
 }

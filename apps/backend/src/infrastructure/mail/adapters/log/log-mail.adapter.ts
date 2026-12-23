@@ -1,4 +1,4 @@
-import { createLogger } from '../../../../common/observability/logger';
+import { createLogger } from '../../../../kernel/observability/logger';
 import { capabilityUp, type CapabilityHealth } from '../../../capability';
 import { assertSingleRecipient } from '../../mail-recipient';
 import type { MailMessage, MailPort } from '../../mail.port';

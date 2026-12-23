@@ -5,7 +5,7 @@ import {
   nativeOAuthRedirectList,
 } from '../cors.constants';
 
-const base = { JWT_SECRET: 'x'.repeat(32) };
+const base = { NODE_ENV: 'development', JWT_SECRET: 'x'.repeat(32) };
 
 describe('native session config', () => {
   describe('isNativeSessionOrigin', () => {

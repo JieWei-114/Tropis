@@ -18,6 +18,12 @@ const HTML = join(ROOT, 'index.html');
 
 const read = (p: string) => readFileSync(p, 'utf8');
 
+const ENDPOINTS = {
+  VITE_API_BASE_URL: 'https://api.example.com',
+  VITE_RPC_URL: 'https://rpc.example.com/',
+  VITE_WS_URL: 'https://api.example.com',
+};
+
 function render(env: Record<string, string>, html = HTML): string {
   return execFileSync(process.execPath, [SCRIPT, CONF, html], {
     env: { PATH: process.env.PATH ?? '', ...env },
@@ -33,7 +39,9 @@ function csp(conf: string): string[] {
 
 describe('helm Content-Security-Policy', () => {
   it('allows the inline theme script of index.html by its hash', () => {
-    const scripts = [...read(HTML).matchAll(/<script>([\s\S]*?)<\/script>/g)];
+    const scripts = [
+      ...read(HTML).matchAll(/<script>([\s\S]*?)<\/script[^>]*>/gi),
+    ];
     expect(scripts).toHaveLength(1);
     const hash = createHash('sha256').update(scripts[0][1]).digest('base64');
     const policies = csp(read(CONF));
@@ -46,11 +54,7 @@ describe('helm Content-Security-Policy', () => {
   });
 
   it('names the API, RPC and realtime origins of the build in connect-src', () => {
-    const out = render({
-      VITE_API_BASE_URL: 'https://api.example.com',
-      VITE_RPC_URL: 'https://rpc.example.com/',
-      VITE_WS_URL: 'https://api.example.com',
-    });
+    const out = render(ENDPOINTS);
     expect(out).not.toContain('__CSP_CONNECT_SRC__');
     for (const policy of csp(out)) {
       expect(policy).toContain(
@@ -59,19 +63,15 @@ describe('helm Content-Security-Policy', () => {
     }
   });
 
-  it('falls back to the local-dev endpoints of src/lib/env.ts', () => {
-    const envTs = read(join(ROOT, 'src', 'lib', 'env.ts'));
-    const def = (key: string) =>
-      new URL(new RegExp(`${key}: '([^']+)'`).exec(envTs)![1]);
-    const api = def('VITE_API_BASE_URL');
-    const rpc = def('VITE_RPC_URL');
-    const ws = def('VITE_WS_URL');
-    const out = render({});
-    for (const policy of csp(out)) {
-      expect(policy).toContain(
-        `connect-src 'self' ${api.origin} ${rpc.origin} ws://${ws.host};`,
-      );
-    }
+  // Reproduces the gap: a missing endpoint fell back to localhost, so an
+  // image built without its variables shipped a CSP for the dev stack.
+  it('fails the render, naming the key, when an endpoint is missing', () => {
+    expect(() =>
+      render({
+        VITE_API_BASE_URL: 'https://api.example.com',
+        VITE_WS_URL: 'https://api.example.com',
+      }),
+    ).toThrow(/VITE_RPC_URL is not set/);
   });
 
   it('fails the render when the inline script changed without the hash', () => {
@@ -79,7 +79,7 @@ describe('helm Content-Security-Policy', () => {
     const html = read(HTML).replace('<script>', '<script>/* edited */');
     writeFileSync(tmp, html);
     try {
-      expect(() => render({}, tmp)).toThrow();
+      expect(() => render(ENDPOINTS, tmp)).toThrow(/inline script hash/);
     } finally {
       rmSync(tmp, { force: true });
     }

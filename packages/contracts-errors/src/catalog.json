@@ -1,0 +1,340 @@
+{
+  "$comment": [
+    "The error catalog: the one source of every error that crosses an API boundary (rules: src/catalog.ts). TypeScript reads this file; the Rust services test their codes against it.",
+    "Groups, in order: generic codes (one per transport status), platform, tenancy, user module, auth module, request signing (all 401)."
+  ],
+  "domain": "tropis",
+  "typeBaseUri": "https://errors.tropis.dev/",
+  "rpcCodes": {
+    "Canceled": 1,
+    "Unknown": 2,
+    "InvalidArgument": 3,
+    "DeadlineExceeded": 4,
+    "NotFound": 5,
+    "AlreadyExists": 6,
+    "PermissionDenied": 7,
+    "ResourceExhausted": 8,
+    "FailedPrecondition": 9,
+    "Aborted": 10,
+    "OutOfRange": 11,
+    "Unimplemented": 12,
+    "Internal": 13,
+    "Unavailable": 14,
+    "DataLoss": 15,
+    "Unauthenticated": 16
+  },
+  "errors": {
+    "BAD_REQUEST": {
+      "httpStatus": 400,
+      "rpcCode": "InvalidArgument",
+      "retryable": false,
+      "publicMessage": "The request is invalid."
+    },
+    "VALIDATION_FAILED": {
+      "httpStatus": 400,
+      "rpcCode": "InvalidArgument",
+      "retryable": false,
+      "publicMessage": "One or more fields are invalid."
+    },
+    "FAILED_PRECONDITION": {
+      "httpStatus": 400,
+      "rpcCode": "FailedPrecondition",
+      "retryable": false,
+      "publicMessage": "The request cannot be performed in the current state."
+    },
+    "UNAUTHORIZED": {
+      "httpStatus": 401,
+      "rpcCode": "Unauthenticated",
+      "retryable": false,
+      "publicMessage": "Authentication is required."
+    },
+    "FORBIDDEN": {
+      "httpStatus": 403,
+      "rpcCode": "PermissionDenied",
+      "retryable": false,
+      "publicMessage": "You do not have permission to perform this action."
+    },
+    "NOT_FOUND": {
+      "httpStatus": 404,
+      "rpcCode": "NotFound",
+      "retryable": false,
+      "publicMessage": "The requested resource was not found."
+    },
+    "METHOD_NOT_ALLOWED": {
+      "httpStatus": 405,
+      "rpcCode": "Unimplemented",
+      "retryable": false,
+      "publicMessage": "This method is not allowed on the resource."
+    },
+    "CONFLICT": {
+      "httpStatus": 409,
+      "rpcCode": "AlreadyExists",
+      "retryable": false,
+      "publicMessage": "The request conflicts with the current state."
+    },
+    "ABORTED": {
+      "httpStatus": 409,
+      "rpcCode": "Aborted",
+      "retryable": true,
+      "publicMessage": "The operation was aborted by a concurrent change."
+    },
+    "PAYLOAD_TOO_LARGE": {
+      "httpStatus": 413,
+      "rpcCode": "ResourceExhausted",
+      "retryable": false,
+      "publicMessage": "The request body is too large."
+    },
+    "UNSUPPORTED_MEDIA_TYPE": {
+      "httpStatus": 415,
+      "rpcCode": "InvalidArgument",
+      "retryable": false,
+      "publicMessage": "The request content type is not supported."
+    },
+    "UNPROCESSABLE": {
+      "httpStatus": 422,
+      "rpcCode": "InvalidArgument",
+      "retryable": false,
+      "publicMessage": "The request could not be processed."
+    },
+    "RATE_LIMITED": {
+      "httpStatus": 429,
+      "rpcCode": "ResourceExhausted",
+      "retryable": true,
+      "publicMessage": "Too many requests. Slow down and try again later."
+    },
+    "CANCELLED": {
+      "httpStatus": 499,
+      "rpcCode": "Canceled",
+      "retryable": false,
+      "publicMessage": "The request was cancelled."
+    },
+    "INTERNAL": {
+      "httpStatus": 500,
+      "rpcCode": "Internal",
+      "retryable": false,
+      "publicMessage": "An internal error occurred."
+    },
+    "NOT_IMPLEMENTED": {
+      "httpStatus": 501,
+      "rpcCode": "Unimplemented",
+      "retryable": false,
+      "publicMessage": "This operation is not implemented."
+    },
+    "BAD_GATEWAY": {
+      "httpStatus": 502,
+      "rpcCode": "Unavailable",
+      "retryable": true,
+      "publicMessage": "An upstream service returned an invalid response."
+    },
+    "SERVICE_UNAVAILABLE": {
+      "httpStatus": 503,
+      "rpcCode": "Unavailable",
+      "retryable": true,
+      "publicMessage": "The service is temporarily unavailable."
+    },
+    "GATEWAY_TIMEOUT": {
+      "httpStatus": 504,
+      "rpcCode": "DeadlineExceeded",
+      "retryable": true,
+      "publicMessage": "The request timed out."
+    },
+    "INTERNAL_ERROR": {
+      "httpStatus": 500,
+      "rpcCode": "Internal",
+      "retryable": false,
+      "publicMessage": "An internal error occurred.",
+      "deprecated": true,
+      "replacedBy": "INTERNAL"
+    },
+    "HTTP_ERROR": {
+      "httpStatus": 500,
+      "rpcCode": "Unknown",
+      "retryable": false,
+      "publicMessage": "The request failed.",
+      "deprecated": true,
+      "replacedBy": "BAD_REQUEST"
+    },
+    "HEALTH_CHECK_FAILED": {
+      "httpStatus": 503,
+      "rpcCode": "Unavailable",
+      "retryable": true,
+      "publicMessage": "One or more dependencies are unavailable.",
+      "domain": "health"
+    },
+    "CAPABILITY_DISABLED": {
+      "httpStatus": 501,
+      "rpcCode": "Unimplemented",
+      "retryable": false,
+      "publicMessage": "This feature is disabled on this server.",
+      "domain": "capability"
+    },
+    "TENANT_REQUIRED": {
+      "httpStatus": 400,
+      "rpcCode": "InvalidArgument",
+      "retryable": false,
+      "publicMessage": "The request does not identify a tenant.",
+      "domain": "tenancy"
+    },
+    "TENANT_INVALID": {
+      "httpStatus": 400,
+      "rpcCode": "InvalidArgument",
+      "retryable": false,
+      "publicMessage": "The tenant id is malformed.",
+      "domain": "tenancy"
+    },
+    "TENANT_MISMATCH": {
+      "httpStatus": 403,
+      "rpcCode": "PermissionDenied",
+      "retryable": false,
+      "publicMessage": "The requested tenant does not match the credentials.",
+      "domain": "tenancy"
+    },
+    "TENANT_NOT_FOUND": {
+      "httpStatus": 404,
+      "rpcCode": "NotFound",
+      "retryable": false,
+      "publicMessage": "The tenant is not registered.",
+      "domain": "tenancy"
+    },
+    "TENANT_INACTIVE": {
+      "httpStatus": 403,
+      "rpcCode": "PermissionDenied",
+      "retryable": false,
+      "publicMessage": "The tenant is not active.",
+      "domain": "tenancy"
+    },
+    "TENANT_SIGNUP_CLOSED": {
+      "httpStatus": 403,
+      "rpcCode": "PermissionDenied",
+      "retryable": false,
+      "publicMessage": "The tenant does not allow self sign-up.",
+      "domain": "tenancy"
+    },
+    "USER_NOT_FOUND": {
+      "httpStatus": 404,
+      "rpcCode": "NotFound",
+      "retryable": false,
+      "publicMessage": "The user was not found.",
+      "domain": "user"
+    },
+    "USER_ALREADY_EXISTS": {
+      "httpStatus": 409,
+      "rpcCode": "AlreadyExists",
+      "retryable": false,
+      "publicMessage": "A user with this email already exists.",
+      "domain": "user"
+    },
+    "USER_LAST_ADMIN": {
+      "httpStatus": 409,
+      "rpcCode": "FailedPrecondition",
+      "retryable": false,
+      "publicMessage": "The last admin of a tenant cannot be removed.",
+      "domain": "user"
+    },
+    "AUTH_INVALID_CREDENTIALS": {
+      "httpStatus": 401,
+      "rpcCode": "Unauthenticated",
+      "retryable": false,
+      "publicMessage": "The email or password is incorrect.",
+      "domain": "auth"
+    },
+    "AUTH_TOKEN_INVALID": {
+      "httpStatus": 401,
+      "rpcCode": "Unauthenticated",
+      "retryable": false,
+      "publicMessage": "The access token is invalid or expired.",
+      "domain": "auth"
+    },
+    "AUTH_TOKEN_REVOKED": {
+      "httpStatus": 401,
+      "rpcCode": "Unauthenticated",
+      "retryable": false,
+      "publicMessage": "The access token has been revoked.",
+      "domain": "auth"
+    },
+    "AUTH_ACCOUNT_INACTIVE": {
+      "httpStatus": 401,
+      "rpcCode": "Unauthenticated",
+      "retryable": false,
+      "publicMessage": "The account is not active.",
+      "domain": "auth"
+    },
+    "AUTH_LOGIN_LOCKED": {
+      "httpStatus": 429,
+      "rpcCode": "ResourceExhausted",
+      "retryable": true,
+      "publicMessage": "Too many failed sign-in attempts. Try again later.",
+      "domain": "auth"
+    },
+    "AUTH_CSRF_REJECTED": {
+      "httpStatus": 403,
+      "rpcCode": "PermissionDenied",
+      "retryable": false,
+      "publicMessage": "The request did not come from an allowed origin.",
+      "domain": "auth"
+    },
+    "AUTH_CURRENT_PASSWORD_REQUIRED": {
+      "httpStatus": 403,
+      "rpcCode": "PermissionDenied",
+      "retryable": false,
+      "publicMessage": "Changing the password or email requires the correct current password.",
+      "domain": "auth"
+    },
+    "OAUTH_ACCOUNT_EXISTS": {
+      "httpStatus": 409,
+      "rpcCode": "AlreadyExists",
+      "retryable": false,
+      "publicMessage": "An account with this email already exists. Sign in with its password.",
+      "domain": "auth"
+    },
+    "OAUTH_NOT_CONFIGURED": {
+      "httpStatus": 501,
+      "rpcCode": "Unimplemented",
+      "retryable": false,
+      "publicMessage": "This sign-in provider is not configured.",
+      "domain": "auth"
+    },
+    "OAUTH_STATE_INVALID": {
+      "httpStatus": 400,
+      "rpcCode": "InvalidArgument",
+      "retryable": false,
+      "publicMessage": "The sign-in request is invalid or has expired.",
+      "domain": "auth"
+    },
+    "OAUTH_CODE_INVALID": {
+      "httpStatus": 401,
+      "rpcCode": "Unauthenticated",
+      "retryable": false,
+      "publicMessage": "The sign-in code is invalid or has expired.",
+      "domain": "auth"
+    },
+    "API_KEY_UNKNOWN": {
+      "httpStatus": 401,
+      "rpcCode": "Unauthenticated",
+      "retryable": false,
+      "publicMessage": "The API key is not recognised.",
+      "domain": "signing"
+    },
+    "SIGNATURE_INVALID": {
+      "httpStatus": 401,
+      "rpcCode": "Unauthenticated",
+      "retryable": false,
+      "publicMessage": "The request signature is invalid.",
+      "domain": "signing"
+    },
+    "SIGNATURE_EXPIRED": {
+      "httpStatus": 401,
+      "rpcCode": "Unauthenticated",
+      "retryable": false,
+      "publicMessage": "The request signature has expired.",
+      "domain": "signing"
+    },
+    "NONCE_REUSED": {
+      "httpStatus": 401,
+      "rpcCode": "Unauthenticated",
+      "retryable": false,
+      "publicMessage": "The request nonce was already used.",
+      "domain": "signing"
+    }
+  }
+}

@@ -1,9 +1,14 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { UserTable } from '../components/UserTable';
+import { useAuthStore } from '../../../state/zustand/authStore';
 
 describe('UserTable', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ userId: 'someone-else', roles: [] });
+  });
+
   const user = {
     id: 'user-1',
     name: 'Alice',
@@ -46,5 +51,61 @@ describe('UserTable', () => {
 
     await ui.click(screen.getByRole('button', { name: /confirm/i }));
     expect(onDelete).toHaveBeenCalledWith(user);
+  });
+
+  // Reproduces the gap: the optimistic row had a live Delete button, which
+  // sent a delete for an id the server never had.
+  it('disables every action on a row still being created', () => {
+    render(
+      <UserTable
+        users={[{ ...user, id: 'pending:1' }]}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onFindSimilar={vi.fn()}
+      />,
+    );
+    for (const name of [/^edit$/i, /similar/i, /delete/i]) {
+      expect(screen.getByRole('button', { name })).toBeDisabled();
+    }
+  });
+
+  // Reproduces the gap: picking a role applied it at once, replacing every
+  // role the user had, with no chance to take it back.
+  it('applies a role change only once it is confirmed', async () => {
+    const ui = userEvent.setup();
+    const onChangeRole = vi.fn();
+    render(
+      <UserTable
+        users={[user]}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        canManageRoles
+        rolesByUser={{ [user.id]: ['viewer'] }}
+        onChangeRole={onChangeRole}
+      />,
+    );
+    await ui.selectOptions(screen.getByLabelText(/role/i), 'editor');
+    expect(onChangeRole).not.toHaveBeenCalled();
+    await ui.click(screen.getByRole('button', { name: /confirm/i }));
+    expect(onChangeRole).toHaveBeenCalledWith(user, 'editor');
+  });
+
+  // Reproduces the gap: an admin could remove their own admin role without
+  // any warning and lock themselves out of user management.
+  it('warns an admin who is about to demote themselves', async () => {
+    useAuthStore.setState({ userId: user.id, roles: ['admin'] });
+    const ui = userEvent.setup();
+    render(
+      <UserTable
+        users={[user]}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        canManageRoles
+        rolesByUser={{ [user.id]: ['admin'] }}
+        onChangeRole={vi.fn()}
+      />,
+    );
+    await ui.selectOptions(screen.getByLabelText(/role/i), 'viewer');
+    expect(screen.getByRole('alert')).toHaveTextContent(/your own admin role/i);
   });
 });

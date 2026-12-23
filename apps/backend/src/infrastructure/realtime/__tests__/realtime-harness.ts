@@ -5,14 +5,12 @@ import { io, type Socket as ClientSocket } from 'socket.io-client';
 import type {
   Principal,
   TokenVerifier,
-} from '../../../common/auth/token-verifier.port';
-import { toTenantId, type TenantId } from '../../../common/keyspace';
-import {
-  NotificationGateway,
-  type SocketData,
-} from '../../../modules/websocket/gateways/notification.gateway';
+} from '../../../kernel/auth/token-verifier.port';
+import { toTenantId, type TenantId } from '../../../kernel/keyspace';
+import { type SocketData } from '../../../transport/realtime/gateways/notification.gateway';
 import { sleep } from '../../capability/__tests__/conformance-helpers';
 import type { RealtimeTransport } from '../realtime.port';
+import { newGateway } from '../../../transport/realtime/__tests__/gateway-deps';
 import {
   REALTIME_NAMESPACE,
   roleRoom,
@@ -60,7 +58,7 @@ export async function startGatewayNode(
     SocketData
   >(http);
   const namespace = server.of(REALTIME_NAMESPACE);
-  const gateway = new NotificationGateway(fakeVerifier, transport);
+  const gateway = newGateway(fakeVerifier, transport);
   gateway.server = namespace;
   gateway.afterInit(namespace);
   namespace.on('connection', (socket) => {

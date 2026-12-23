@@ -1,8 +1,8 @@
 import { Module } from '@nestjs/common';
-import { RpcModule } from '../../infrastructure/rpc/rpc.module';
-import { AuthModule } from '../../modules/auth/auth.module';
-import { HealthRpcModule } from '../../modules/health/health-rpc.module';
-import { UserInternalModule } from '../../modules/user/user-internal.module';
+import { RpcModule } from '../../transport/rpc/rpc.module';
+import { AuthModule } from '../../foundation/auth/auth.module';
+import { HealthRpcModule } from '../../foundation/health/health-rpc.module';
+import { UserInternalModule } from '../../foundation/user/user-internal.module';
 import { CoreModule } from '../shared/core.module';
 
 /**

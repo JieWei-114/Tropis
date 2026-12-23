@@ -1,0 +1,13 @@
+# The Vault path staging reads every backend secret from. A build-time value
+# only (local-config: kustomize uses it, the cluster never sees it): the
+# `replacements` in kustomization.yaml copy it into every key of the
+# ExternalSecret, so a key added to the component later reads staging's path
+# too instead of silently pointing at prod's.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vault-path
+  annotations:
+    config.kubernetes.io/local-config: 'true'
+data:
+  key: tropis-staging

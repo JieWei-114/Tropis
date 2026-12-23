@@ -33,6 +33,9 @@ export class OlapModule {
                 username: config.getOrThrow<string>('CLICKHOUSE_USER'),
                 password: config.get<string>('CLICKHOUSE_PASSWORD', ''),
                 database: config.getOrThrow<string>('CLICKHOUSE_DATABASE'),
+                maxOpenConnections: Number(
+                  config.getOrThrow<number>('CLICKHOUSE_MAX_OPEN_CONNECTIONS'),
+                ),
               }),
             );
           },

@@ -1,0 +1,158 @@
+//! The gRPC server and its shutdown, shared by `main.rs` and the tests.
+//!
+//! Shutdown is a two-stage drain (services/README.md → "standard citizen"):
+//!
+//! 1. the shutdown token fires (SIGTERM): health turns NOT_SERVING, but the
+//!    server keeps accepting and answering for `shutdown_delay`, so load
+//!    balancers and clients that probe health stop routing here first;
+//! 2. accepting stops and the in-flight calls finish, bounded by
+//!    `drain_timeout` (at least the request timeout, so every call admitted
+//!    before the stop can complete). Past it the remaining connections are
+//!    dropped.
+//!
+//! The caller then flushes telemetry, last.
+
+use std::time::Duration;
+
+use tokio::net::TcpListener;
+use tokio_stream::wrappers::TcpListenerStream;
+use tokio_util::sync::CancellationToken;
+use tonic::service::interceptor::InterceptedService;
+use tonic_health::server::health_reporter;
+
+use crate::grpc::auth::ServiceTokenCheck;
+use crate::grpc::hardening::{Hardening, HardeningLayer};
+use crate::observability::Metrics;
+use crate::pb::signing_service_server::{SigningService, SigningServiceServer};
+
+/// HTTP/2 keepalive: a dead peer is detected within interval + timeout.
+const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(30);
+const KEEPALIVE_TIMEOUT: Duration = Duration::from_secs(10);
+/// Long-lived client connections are closed after this age (GOAWAY, then
+/// `MAX_CONNECTION_AGE_GRACE` for their calls), so callers reconnect and
+/// spread over new replicas after a scale-out.
+const MAX_CONNECTION_AGE: Duration = Duration::from_secs(300);
+const MAX_CONNECTION_AGE_GRACE: Duration = Duration::from_secs(10);
+
+/// How the server is run.
+#[derive(Clone)]
+pub struct ServeOptions {
+    pub service_token: String,
+    pub hardening: Hardening,
+    pub shutdown_delay: Duration,
+    pub drain_timeout: Duration,
+}
+
+/// By hand, like `Config`'s: a derived Debug would print the service token
+/// the moment anyone logs the options.
+impl std::fmt::Debug for ServeOptions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ServeOptions")
+            .field("service_token", &"<redacted>")
+            .field("hardening", &self.hardening)
+            .field("shutdown_delay", &self.shutdown_delay)
+            .field("drain_timeout", &self.drain_timeout)
+            .finish()
+    }
+}
+
+/// How the drain ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Drain {
+    /// Every in-flight call finished.
+    Complete,
+    /// `drain_timeout` passed first; the remaining calls were dropped.
+    TimedOut,
+}
+
+/// Serves `service` on `listener` until `shutdown` fires, then drains.
+/// Generic over the `SigningService` implementation so the drain can be
+/// tested with a deliberately slow one.
+pub async fn serve<S: SigningService>(
+    service: S,
+    listener: TcpListener,
+    metrics: Metrics,
+    options: ServeOptions,
+    shutdown: CancellationToken,
+) -> Result<Drain, tonic::transport::Error> {
+    let (health, health_service) = health_reporter();
+    health.set_serving::<SigningServiceServer<S>>().await;
+
+    let signing = InterceptedService::new(
+        SigningServiceServer::new(service)
+            .max_decoding_message_size(options.hardening.max_message_bytes),
+        ServiceTokenCheck::new(&options.service_token),
+    );
+    let stop = CancellationToken::new();
+    let server = tonic::transport::Server::builder()
+        .http2_keepalive_interval(Some(KEEPALIVE_INTERVAL))
+        .http2_keepalive_timeout(Some(KEEPALIVE_TIMEOUT))
+        .max_connection_age(MAX_CONNECTION_AGE)
+        .max_connection_age_grace(MAX_CONNECTION_AGE_GRACE)
+        .layer(HardeningLayer::new(options.hardening, metrics))
+        .add_service(health_service)
+        .add_service(signing)
+        .serve_with_incoming_shutdown(
+            TcpListenerStream::new(listener),
+            stop.clone().cancelled_owned(),
+        );
+    tokio::pin!(server);
+
+    tokio::select! {
+        result = &mut server => return result.map(|()| Drain::Complete),
+        () = shutdown.cancelled() => {}
+    }
+
+    // Stage 1: out of rotation, still serving. Both the named service and the
+    // server-wide "" status flip: a probe that names no service (the default
+    // of a k8s grpc probe) reads "", which would otherwise stay SERVING.
+    health.set_not_serving::<SigningServiceServer<S>>().await;
+    health
+        .set_service_status("", tonic_health::ServingStatus::NotServing)
+        .await;
+    tracing::info!(
+        delay_ms = options.shutdown_delay.as_millis() as u64,
+        "shutdown: health NOT_SERVING, still serving while load balancers converge"
+    );
+    tokio::select! {
+        result = &mut server => return result.map(|()| Drain::Complete),
+        () = tokio::time::sleep(options.shutdown_delay) => {}
+    }
+
+    // Stage 2: stop accepting, drain in-flight calls within the budget.
+    tracing::info!(
+        timeout_ms = options.drain_timeout.as_millis() as u64,
+        "shutdown: stopped accepting, draining in-flight calls"
+    );
+    stop.cancel();
+    match tokio::time::timeout(options.drain_timeout, &mut server).await {
+        Ok(result) => {
+            result?;
+            tracing::info!("shutdown: drained");
+            Ok(Drain::Complete)
+        }
+        Err(_) => {
+            tracing::warn!("shutdown: drain timed out; dropping the remaining calls");
+            Ok(Drain::TimedOut)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Reproduces the gap: the derived Debug printed the service token.
+    #[test]
+    fn debug_never_prints_the_service_token() {
+        let options = ServeOptions {
+            service_token: "s3cret-token".to_owned(),
+            hardening: Hardening::DEFAULT,
+            shutdown_delay: Duration::from_secs(1),
+            drain_timeout: Duration::from_secs(1),
+        };
+        let printed = format!("{options:?}");
+        assert!(!printed.contains("s3cret-token"), "{printed}");
+        assert!(printed.contains("<redacted>"));
+    }
+}

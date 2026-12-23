@@ -1,5 +1,5 @@
 import { capabilityDisabled, type CapabilityHealth } from '../../../capability';
-import type { CacheKey } from '../../../../common/keyspace';
+import type { CacheKey } from '../../../../kernel/keyspace';
 import type { CachePort } from '../../cache.port';
 
 /**

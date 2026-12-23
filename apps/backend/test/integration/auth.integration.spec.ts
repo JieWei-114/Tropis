@@ -23,26 +23,29 @@ import {
   StartedMongoDBContainer,
 } from '@testcontainers/mongodb';
 import { RedisContainer, StartedRedisContainer } from '@testcontainers/redis';
-import { AuthService } from '../../src/modules/auth/services/auth.service';
-import { LoginLockoutService } from '../../src/modules/auth/services/login-lockout.service';
-import { SessionService } from '../../src/modules/auth/services/session.service';
-import { TokenVerifierService } from '../../src/modules/auth/services/token-verifier.service';
-import { TENANT_DIRECTORY } from '../../src/common/tenant/tenant-directory.port';
-import { UserStatus } from '../../src/modules/user/constants/user.enums';
+import { AuthService } from '../../src/foundation/auth/services/auth.service';
+import { LoginLockoutService } from '../../src/foundation/auth/services/login-lockout.service';
+import { SessionService } from '../../src/foundation/auth/services/session.service';
+import { TokenVerifierService } from '../../src/foundation/auth/services/token-verifier.service';
+import { TENANT_DIRECTORY } from '../../src/kernel/tenant/tenant-directory.port';
+import { UserStatus } from '../../src/foundation/user/constants/user.enums';
 import {
   REFRESH_TOKEN_KEY,
   TOKEN_REVOKED_KEY,
-} from '../../src/modules/auth/constants/auth.constants';
-import { toTenantId } from '../../src/common/keyspace';
+} from '../../src/foundation/auth/constants/auth.constants';
+import { toTenantId } from '../../src/kernel/keyspace';
 import { KV } from '../../src/infrastructure/kv/kv.port';
 import { RedisKvAdapter } from '../../src/infrastructure/kv/adapters/redis/redis-kv.adapter';
 import { RATE_LIMIT } from '../../src/infrastructure/ratelimit/ratelimit.port';
 import { RedisRateLimitAdapter } from '../../src/infrastructure/ratelimit/adapters/redis/redis-ratelimit.adapter';
-import { UserService } from '../../src/modules/user/services/user.service';
-import { UserRepository } from '../../src/modules/user/repositories/user.repository';
-import { UserTransformer } from '../../src/modules/user/transformers/user.transformer';
-import { User, UserSchema } from '../../src/modules/user/schemas/user.schema';
-import { describeWithDocker } from './docker';
+import { UserService } from '../../src/foundation/user/services/user.service';
+import { UserRepository } from '../../src/foundation/user/repositories/user.repository';
+import { UserTransformer } from '../../src/foundation/user/transformers/user.transformer';
+import {
+  User,
+  UserSchema,
+} from '../../src/foundation/user/schemas/user.schema';
+import { describeWithDocker } from '../support/docker';
 
 const JWT_SECRET = 'integration-test-secret-32-chars!!';
 

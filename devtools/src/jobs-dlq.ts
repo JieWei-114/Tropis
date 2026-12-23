@@ -12,6 +12,10 @@
  *
  * Run: `pnpm --filter @tropis/devtools jobs-dlq list`
  *      `ID=<id> pnpm --filter @tropis/devtools jobs-dlq replay`
+ *
+ * Queues live under the backend's prefix `<KEYSPACE_APP>:<KEYSPACE_ENV>:jobs`
+ * (read from apps/backend/.env); PREFIX=bull reaches jobs dead-lettered
+ * before queues were namespaced.
  */
 import * as path from 'path';
 import {
@@ -42,10 +46,17 @@ const MARKERS = [
 ] as const;
 
 const connection: ConnectionOptions = {
-  host: process.env.REDIS_HOST ?? 'localhost',
-  port: Number(process.env.REDIS_PORT ?? 6379),
-  password: process.env.REDIS_PASSWORD || undefined,
+  // The queues live on the state Redis (REDIS_STATE_*), which falls back to
+  // REDIS_* as the backend's config does.
+  host: process.env.REDIS_STATE_HOST || process.env.REDIS_HOST || 'localhost',
+  port: Number(process.env.REDIS_STATE_PORT || process.env.REDIS_PORT || 6379),
+  password:
+    process.env.REDIS_STATE_PASSWORD || process.env.REDIS_PASSWORD || undefined,
 };
+
+const prefix =
+  process.env.PREFIX ||
+  `${process.env.KEYSPACE_APP || 'tropis'}:${process.env.KEYSPACE_ENV || process.env.NODE_ENV || 'development'}:jobs`;
 
 interface DeadLetterData extends Record<string, unknown> {
   __sourceQueue?: string;
@@ -85,7 +96,7 @@ async function replay(dlq: Queue, id: string): Promise<void> {
   const source = job.data.__sourceQueue;
   if (!source) throw new Error(`Job ${id} records no source queue`);
 
-  const queue = new Queue(source, { connection });
+  const queue = new Queue(source, { connection, prefix });
   try {
     const sourceJob = job.data.__sourceJobId
       ? await queue.getJob(job.data.__sourceJobId)
@@ -112,7 +123,7 @@ async function replay(dlq: Queue, id: string): Promise<void> {
 
 async function main(): Promise<void> {
   const command = process.argv[2] ?? 'list';
-  const dlq = new Queue(DLQ, { connection });
+  const dlq = new Queue(DLQ, { connection, prefix });
   try {
     if (command === 'list') return await list(dlq);
     if (command === 'replay') {

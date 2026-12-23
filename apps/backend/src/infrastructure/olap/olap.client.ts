@@ -1,5 +1,5 @@
 import type { OnApplicationShutdown } from '@nestjs/common';
-import { isTenantId, type TenantId } from '../../common/keyspace';
+import { isTenantId, type TenantId } from '../../kernel/keyspace';
 import type { CapabilityHealth } from '../capability';
 import {
   OLAP_TENANT_PARAM,

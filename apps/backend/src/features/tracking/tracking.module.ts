@@ -1,10 +1,8 @@
 import { Module } from '@nestjs/common';
-import { makeCounterProvider } from '@willsoto/nestjs-prometheus';
-import { DedupModule } from '../../infrastructure/dedup/dedup.module';
+import { CacheModule } from '../../infrastructure/cache/cache.module';
 import { MessagingModule } from '../../infrastructure/messaging/messaging.module';
 import { OlapModule } from '../../infrastructure/olap/olap.module';
-import { TenantDirectoryModule } from '../../modules/tenant/tenant-directory.module';
-import { TRACKING_DUPLICATES_METRIC } from './constants/tracking.constants';
+import { TenantDirectoryModule } from '../../foundation/tenant/tenant-directory.module';
 import { TrackingRepository } from './repositories/tracking.repository';
 import { TrackingService } from './services/tracking.service';
 
@@ -19,18 +17,11 @@ import { TrackingService } from './services/tracking.service';
 @Module({
   imports: [
     MessagingModule.forRoot(),
-    DedupModule.forRoot(),
+    CacheModule.forRoot(),
     OlapModule.forRoot(),
     TenantDirectoryModule,
   ],
-  providers: [
-    TrackingService,
-    TrackingRepository,
-    makeCounterProvider({
-      name: TRACKING_DUPLICATES_METRIC,
-      help: 'Tracking events dropped by the ingest dedup claim',
-    }),
-  ],
+  providers: [TrackingService, TrackingRepository],
   exports: [TrackingService, TrackingRepository],
 })
 export class TrackingModule {}

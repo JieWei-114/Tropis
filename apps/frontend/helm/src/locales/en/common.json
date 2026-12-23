@@ -8,7 +8,16 @@
     "confirm": "Confirm",
     "edit": "Edit",
     "delete": "Delete",
-    "genericError": "Something went wrong"
+    "genericError": "Something went wrong",
+    "errorBoundary": {
+      "title": "Something went wrong",
+      "panelTitle": "This panel could not be shown",
+      "message": "The rest of the app still works. Try again, or come back later if it keeps happening.",
+      "chunkMessage": "A newer version of the console was released. Reload to get it.",
+      "retry": "Try again",
+      "reload": "Reload"
+    },
+    "retry": "Retry"
   },
   "nav": {
     "analytics": "Analytics",
@@ -29,11 +38,21 @@
     "newUserTitle": "New user",
     "newUserJoined": "{{name}} just joined",
     "someone": "Someone",
-    "userUpdatedTitle": "User updated",
-    "userUpdatedBody": "{{name}}'s profile changed",
-    "aUser": "A user",
+    "userUpdatedTitle": "Account updated",
+    "userUpdatedBody": "Your account details were changed.",
     "notification": "Notification",
-    "dismiss": "Dismiss notification"
+    "dismiss": "Dismiss notification",
+    "users": {
+      "createFailed": "Create failed",
+      "createFailedBody": "Could not create the user",
+      "created": "User created",
+      "createdBody": "{{name}} was added",
+      "saved": "User updated",
+      "savedBody": "{{name}} was saved",
+      "deleted": "User deleted",
+      "avatarUploaded": "Avatar uploaded",
+      "avatarFailed": "Avatar upload failed"
+    }
   },
   "analytics": {
     "title": "Analytics Dashboard",
@@ -64,7 +83,8 @@
       "cachedAt": "cached at {{time}}"
     },
     "liveFeed": "Live Feed",
-    "waitingForEvents": "Waiting for events…"
+    "waitingForEvents": "Waiting for events…",
+    "live": "live"
   },
   "auth": {
     "signIn": "Sign in",
@@ -90,7 +110,9 @@
       "continueWith": "Continue with {{provider}}",
       "or": "or",
       "starting": "Redirecting…"
-    }
+    },
+    "restoreUnreachable": "Can't reach the server. Retrying — you'll stay signed in.",
+    "registeredSignInFailed": "Your account was created, but signing in failed ({{reason}}). Sign in to continue."
   },
   "users": {
     "title": "Users",
@@ -137,6 +159,7 @@
       "email": "Email *",
       "password": "Password *",
       "passwordKeep": "Password (leave blank to keep)",
+      "currentPassword": "Your current password (needed to change your email or password)",
       "age": "Age",
       "status": "Status *",
       "savePut": "Save (PUT)",
@@ -146,9 +169,14 @@
       "nameRequired": "Name is required",
       "emailInvalid": "Enter a valid email address",
       "passwordMin8": "Password must be at least 8 characters",
-      "ageRange": "Age must be between 1 and 120"
+      "ageRange": "Age must be between 1 and 120",
+      "currentPasswordRequired": "Enter your current password to change your email or password"
     },
-    "adminRequired": "Managing the user directory requires an admin account. Ask an admin to grant you the role (make promote-admin EMAIL=<your email>), then sign in again."
+    "adminRequired": "Managing the user directory requires an admin account. Ask an admin to grant you the role (make promote-admin EMAIL=<your email>), then sign in again.",
+    "showingCount": "Showing {{shown}} of {{total}} users",
+    "loadMore": "Load more",
+    "roleConfirm": "Change {{name}}'s role to {{role}}? This replaces every role they have.",
+    "roleSelfDemote": "You are removing your own admin role. After this you can no longer manage users or roles. Change to {{role}}?"
   },
   "stack": {
     "title": "Stack",
@@ -163,7 +191,8 @@
       "delivery": "Delivery & tooling"
     },
     "builtWith": "Built with",
-    "statusUnknown": "unknown"
+    "statusUnknown": "unknown",
+    "temporalNote": "{{running}} running · {{completed}} done"
   },
   "behavior": {
     "funnelTitle": "Conversion funnel",
@@ -179,6 +208,7 @@
     },
     "noPageViews": "No page views yet — browse around and come back.",
     "noEvents": "No events yet.",
-    "noData": "No data yet."
+    "noData": "No data yet.",
+    "loadFailed": "Couldn't load this data."
   }
 }

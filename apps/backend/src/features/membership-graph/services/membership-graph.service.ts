@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { AppError } from '../../../common/errors';
-import type { TenantId } from '../../../common/keyspace';
+import { AppError } from '../../../kernel/errors';
+import type { TenantId } from '../../../kernel/keyspace';
 import {
   GRAPH,
   type GraphPort,
@@ -39,42 +39,43 @@ export class MembershipGraphService {
     return (await this.graph.health()).status !== 'disabled';
   }
 
-  /** False when the user was already removed; nothing is written then. */
+  /**
+   * Makes every node this projection merges unique on (tenantId, id). Runs
+   * before the projection subscribes, so no MERGE runs unconstrained.
+   */
+  ensureSchema(): Promise<void> {
+    return this.graph.ensureUniqueNodes([TENANT_LABEL, USER_LABEL]);
+  }
+
+  /**
+   * False when the user was already removed; nothing is written then. One
+   * query is one transaction: the tombstone check, both nodes and both edges
+   * commit together, so a failure leaves no half-written membership and a
+   * removal cannot land between the check and the writes.
+   */
   async recordMember(
     tenantId: TenantId,
     facts: MembershipFacts,
   ): Promise<boolean> {
-    const [existing] = await this.graph.read<{ removed: unknown }>(
+    const invitedBy =
+      facts.invitedBy && facts.invitedBy !== facts.userId
+        ? facts.invitedBy
+        : null;
+    // FOREACH over a zero- or one-element list is Cypher's conditional write.
+    const rows = await this.graph.write<{ recorded: number }>(
       tenantId,
-      `MATCH (u:User {tenantId: $tenantId, id: $userId})
-       RETURN u.removed AS removed`,
-      { userId: facts.userId },
+      `MERGE (u:${USER_LABEL} {tenantId: $tenantId, id: $userId})
+       WITH u WHERE coalesce(u.removed, false) = false
+       SET u.removed = false
+       MERGE (t:${TENANT_LABEL} {tenantId: $tenantId, id: $tenantId})
+       MERGE (u)-[:${MEMBER_OF} {tenantId: $tenantId}]->(t)
+       FOREACH (inviterId IN CASE WHEN $invitedBy IS NULL THEN [] ELSE [$invitedBy] END |
+         MERGE (i:${USER_LABEL} {tenantId: $tenantId, id: inviterId})
+         MERGE (i)-[:${INVITED} {tenantId: $tenantId}]->(u))
+       RETURN count(u) AS recorded`,
+      { userId: facts.userId, invitedBy },
     );
-    if (existing?.removed === true) return false;
-    await this.graph.mergeNode(tenantId, TENANT_LABEL, tenantId);
-    await this.graph.mergeNode(tenantId, USER_LABEL, facts.userId, {
-      removed: false,
-    });
-    await this.graph.mergeEdge(
-      tenantId,
-      USER_LABEL,
-      facts.userId,
-      MEMBER_OF,
-      TENANT_LABEL,
-      tenantId,
-    );
-    if (facts.invitedBy && facts.invitedBy !== facts.userId) {
-      await this.graph.mergeNode(tenantId, USER_LABEL, facts.invitedBy);
-      await this.graph.mergeEdge(
-        tenantId,
-        USER_LABEL,
-        facts.invitedBy,
-        INVITED,
-        USER_LABEL,
-        facts.userId,
-      );
-    }
-    return true;
+    return Number(rows[0]?.recorded ?? 0) > 0;
   }
 
   /**

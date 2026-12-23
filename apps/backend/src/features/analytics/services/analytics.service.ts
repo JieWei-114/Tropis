@@ -1,10 +1,11 @@
 import { Injectable, Inject } from '@nestjs/common';
+import { createLogger } from '../../../kernel/observability/logger';
 import {
   DOCUMENTS,
   type DocumentsPort,
 } from '../../../infrastructure/documents/documents.port';
 import { randomUUID } from 'crypto';
-import type { TenantId } from '../../../common/keyspace';
+import type { TenantId } from '../../../kernel/keyspace';
 import {
   CACHE,
   type CachePort,
@@ -22,8 +23,13 @@ import {
 } from '../constants/analytics.constants';
 import { OutboxService } from '../../../infrastructure/outbox/outbox.service';
 
+/** Window of GetStats. */
+const STATS_WINDOW_MS = 24 * 60 * 60 * 1000;
+
 @Injectable()
 export class AnalyticsService {
+  private readonly logger = createLogger('analytics');
+
   constructor(
     private readonly eventLogRepo: EventLogRepository,
     private readonly analyticsRepo: AnalyticsRepository,
@@ -34,89 +40,122 @@ export class AnalyticsService {
 
   // ── Create ─────────────────────────────────────────────────────────
   /**
-   * Full event pipeline:
-   *   1. Save EventLog + outbox entry in one MongoDB transaction (atomic, at-least-once)
-   *   2. Outbox relay publishes to Pulsar  (AnalyticsProcessor → ClickHouse, Flink)
-   *   3. Bust the stats cache              (next GET /stats fetches fresh from OLAP)
+   * Saves the EventLog and its outbox row in one MongoDB transaction; the
+   * outbox relay publishes it (AnalyticsProcessor → ClickHouse and the live
+   * feed, or Flink). Nothing runs after the commit, so a successful write
+   * never answers with an error the client would retry.
    *
-   * Live delivery to browsers is handled downstream: AnalyticsProcessor broadcasts
-   * over the WebSocket gateway once the event lands in ClickHouse.
+   * A request with an idempotency key is recorded once per tenant: a repeat
+   * (or a retry racing the first attempt, which loses on the unique index)
+   * answers with the event first recorded under that key.
    */
-  async create(tenantId: TenantId, dto: CreateEventDto): Promise<IEventLog> {
+  async create(
+    tenantId: TenantId,
+    dto: CreateEventDto & { idempotencyKey?: string },
+  ): Promise<IEventLog> {
+    if (dto.idempotencyKey) {
+      const prior = await this.priorCreate(tenantId, dto.idempotencyKey);
+      if (prior) return prior;
+    }
+
     const eventId = randomUUID();
     const timestamp = Date.now();
 
     let doc: Awaited<ReturnType<typeof this.eventLogRepo.create>>;
 
-    await this.documents.withTransaction(async (tx) => {
-      doc = await this.eventLogRepo.create(
-        tenantId,
-        {
-          eventId,
-          eventType: dto.eventType,
-          userId: dto.userId,
-          metadata: dto.metadata ?? {},
-          timestamp,
-        },
-        tx,
-      );
-      await this.outboxService.write(
-        {
-          topic: ANALYTICS_TOPIC,
-          aggregateId: eventId,
-          id: eventId,
-          type: ANALYTICS_EVENT_RECORDED,
+    try {
+      await this.documents.withTransaction(async (tx) => {
+        doc = await this.eventLogRepo.create(
           tenantId,
-          data: {
+          {
             eventId,
             eventType: dto.eventType,
             userId: dto.userId,
             metadata: dto.metadata ?? {},
             timestamp,
-            tenantId,
+            ...(dto.idempotencyKey
+              ? { idempotencyKey: dto.idempotencyKey }
+              : {}),
           },
-        },
-        tx,
-      );
-    });
+          tx,
+        );
+        await this.outboxService.write(
+          {
+            topic: ANALYTICS_TOPIC,
+            aggregateId: eventId,
+            id: eventId,
+            type: ANALYTICS_EVENT_RECORDED,
+            tenantId,
+            data: {
+              eventId,
+              eventType: dto.eventType,
+              userId: dto.userId,
+              metadata: dto.metadata ?? {},
+              timestamp,
+              tenantId,
+            },
+          },
+          tx,
+        );
+      });
+    } catch (err) {
+      if (dto.idempotencyKey && isDuplicateKey(err)) {
+        const prior = await this.priorCreate(tenantId, dto.idempotencyKey);
+        if (prior) return prior;
+      }
+      throw err;
+    }
 
-    const event = AnalyticsTransformer.toResponse(doc!);
+    return AnalyticsTransformer.toResponse(doc!);
+  }
 
-    await this.cache.del(ANALYTICS_STATS_CACHE.forTenant(tenantId));
-
-    return event;
+  /** The event an earlier request with this idempotency key recorded. */
+  private async priorCreate(
+    tenantId: TenantId,
+    idempotencyKey: string,
+  ): Promise<IEventLog | undefined> {
+    const prior = await this.eventLogRepo.findByIdempotencyKey(
+      tenantId,
+      idempotencyKey,
+    );
+    if (!prior) return undefined;
+    this.logger.info(
+      'create-repeated',
+      'Repeated CreateEvent answered with the event it recorded',
+      { tenantId, 'analytics.event_id': prior.eventId },
+    );
+    return AnalyticsTransformer.toResponse(prior);
   }
 
   // ── Stats (cached OLAP query) ──────────────────────────────────────
   /**
-   * Read path:
-   *   cache hit  → return immediately (fromCache: true)
-   *   cache miss → query OLAP → cache 30s → return (fromCache: false)
-   *
-   * This is the classic cache-aside pattern — also called lazy caching.
-   * The write path (create) invalidates the cache so reads are never stale > 30s.
+   * Per-type counts of the last 24 h, cached per tenant for
+   * ANALYTICS_CACHE_TTL_SEC: up to that much staleness is the contract, so
+   * writes do not invalidate it (under traffic every write would, and the
+   * cache would never hit). Concurrent misses share one OLAP query
+   * (getOrLoad). A failed query throws: nothing is cached, and the caller
+   * gets UNAVAILABLE instead of zero counts.
    */
   async getStats(tenantId: TenantId): Promise<IAnalyticsStats> {
-    const cacheKey = ANALYTICS_STATS_CACHE.forTenant(tenantId);
-    const cached = await this.cache.get<IAnalyticsStats>(cacheKey);
-    if (cached) {
-      return { ...cached, fromCache: true };
-    }
-
-    const from = Date.now() - 24 * 60 * 60 * 1000;
-    const byType = await this.analyticsRepo.getStatsByType(from, tenantId);
-    const total = byType.reduce((sum, r) => sum + r.count, 0);
-
-    const stats: IAnalyticsStats = {
-      totalEvents: total,
-      byType,
-      cachedAt: Date.now(),
-      fromCache: false,
-    };
-
-    await this.cache.set(cacheKey, stats, ANALYTICS_CACHE_TTL_SEC);
-
-    return stats;
+    let loaded = false;
+    const stats = await this.cache.getOrLoad<IAnalyticsStats>(
+      ANALYTICS_STATS_CACHE.forTenant(tenantId),
+      ANALYTICS_CACHE_TTL_SEC,
+      async () => {
+        loaded = true;
+        const byType = await this.analyticsRepo.getStatsByType(
+          Date.now() - STATS_WINDOW_MS,
+          tenantId,
+        );
+        return {
+          totalEvents: byType.reduce((sum, r) => sum + r.count, 0),
+          byType,
+          cachedAt: Date.now(),
+          fromCache: false,
+        };
+      },
+    );
+    return { ...stats, fromCache: !loaded };
   }
 
   // ── Recent events from MongoDB ─────────────────────────────────────
@@ -128,4 +167,9 @@ export class AnalyticsService {
   async getMinutelyStats(tenantId: TenantId, minutes = 60) {
     return this.analyticsRepo.getMinutelyStats(minutes, tenantId);
   }
+}
+
+/** A unique-index violation (MongoDB E11000). */
+function isDuplicateKey(err: unknown): boolean {
+  return (err as { code?: unknown } | null)?.code === 11000;
 }

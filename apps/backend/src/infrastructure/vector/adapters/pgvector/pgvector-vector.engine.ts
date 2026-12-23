@@ -1,7 +1,7 @@
 import { OnModuleInit } from '@nestjs/common';
 import { probeCapability, type CapabilityHealth } from '../../../capability';
-import type { TenantId } from '../../../../common/keyspace';
-import { createLogger } from '../../../../common/observability/logger';
+import type { TenantId } from '../../../../kernel/keyspace';
+import { createLogger } from '../../../../kernel/observability/logger';
 import type { RelationalPort } from '../../../relational/relational.port';
 import {
   VECTOR_DIMENSIONS,
@@ -19,6 +19,19 @@ interface SchemaRow {
   rls: boolean;
   forced: boolean;
   policy: boolean;
+  /** The installed pgvector version (`extversion`). */
+  version: string | null;
+}
+
+/** pgvector release that added iterative index scans (hnsw.iterative_scan). */
+const MIN_PGVECTOR = [0, 8, 0];
+
+function versionAtLeast(version: string, min: readonly number[]): boolean {
+  const parts = version.split('.').map((p) => Number.parseInt(p, 10) || 0);
+  for (let i = 0; i < min.length; i += 1) {
+    if ((parts[i] ?? 0) !== min[i]) return (parts[i] ?? 0) > min[i];
+  }
+  return true;
 }
 
 const toPgVector = (embedding: number[]): string => `[${embedding.join(',')}]`;
@@ -42,6 +55,9 @@ function schemaProblem(row: SchemaRow | undefined): string | undefined {
     return `${TABLE} is not under forced row-level security`;
   }
   if (!row.policy) return `${TABLE} has no ${POLICY} policy`;
+  if (!row.version || !versionAtLeast(row.version, MIN_PGVECTOR)) {
+    return `pgvector ${row.version ?? 'is not installed'}; similarity search needs ${MIN_PGVECTOR.join('.')} or newer (ALTER EXTENSION vector UPDATE)`;
+  }
   return undefined;
 }
 
@@ -73,9 +89,14 @@ export class PgvectorVectorEngine implements VectorEngine, OnModuleInit {
     try {
       const problem = await this.verifySchema();
       if (problem) {
-        this.logger.warn(
+        // Loud, but not fatal: vector is an optional capability (no role
+        // requires it for readiness), so the pod serves everything else,
+        // reports `vector` down in /api/health, and turns it up without a
+        // restart once the migrations ran.
+        this.logger.error(
           'schema-missing',
           `Vector schema not ready: ${problem}; ${MIGRATE_HINT}`,
+          undefined,
           { 'db.collection.name': TABLE },
         );
         return;
@@ -101,7 +122,9 @@ export class PgvectorVectorEngine implements VectorEngine, OnModuleInit {
                WHERE  a.attrelid = c.oid AND a.attname = 'embedding'
                  AND  NOT a.attisdropped) AS dim,
               EXISTS (SELECT 1 FROM pg_policy p
-                      WHERE p.polrelid = c.oid AND p.polname = $2) AS policy
+                      WHERE p.polrelid = c.oid AND p.polname = $2) AS policy,
+              (SELECT extversion FROM pg_extension
+               WHERE  extname = 'vector') AS version
        FROM   pg_class c
        WHERE  c.oid = to_regclass($1)`,
       [TABLE, POLICY],
@@ -159,22 +182,31 @@ export class PgvectorVectorEngine implements VectorEngine, OnModuleInit {
     k: number,
     excludeIds: string[],
   ): Promise<VectorMatch[]> {
-    // ORDER BY a constant probe vector keeps the query index-eligible; a
-    // self-join comparing two columns cannot use the ivfflat index.
-    const rows = await this.db.withTenant(tenantId, (tx) =>
-      tx.query<{
+    // ORDER BY a constant probe vector keeps the query on the HNSW index; a
+    // self-join comparing two columns cannot use it. The tenant, collection
+    // and exclusion predicates are applied after the index scan, so
+    // iterative scans keep reading the index until k rows pass them
+    // (otherwise a tenant's rows outside the first ef_search candidates
+    // would be missed). relaxed_order may return the k rows slightly out of
+    // order, so the outer query sorts them exactly.
+    const rows = await this.db.withTenant(tenantId, async (tx) => {
+      await tx.query(`SET LOCAL hnsw.iterative_scan = relaxed_order`);
+      return tx.query<{
         id: string;
         distance: string | number;
         metadata: VectorMetadata | null;
       }>(
-        `SELECT id, (embedding <=> $1::vector) AS distance, metadata
-         FROM   ${TABLE}
-         WHERE  tenant_id = $2 AND collection = $3 AND NOT (id = ANY($4::text[]))
-         ORDER  BY embedding <=> $1::vector
-         LIMIT  $5`,
+        `WITH nearest AS MATERIALIZED (
+           SELECT id, (embedding <=> $1::vector) AS distance, metadata
+           FROM   ${TABLE}
+           WHERE  tenant_id = $2 AND collection = $3 AND NOT (id = ANY($4::text[]))
+           ORDER  BY embedding <=> $1::vector
+           LIMIT  $5
+         )
+         SELECT id, distance, metadata FROM nearest ORDER BY distance`,
         [toPgVector(embedding), tenantId, collection, excludeIds, k],
-      ),
-    );
+      );
+    });
     return rows.map((r) => ({
       id: r.id,
       distance: Number(r.distance),

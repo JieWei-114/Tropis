@@ -1,0 +1,63 @@
+syntax = "proto3";
+
+package tropis.events.v1;
+
+import "events/v1/options.proto";
+
+option java_multiple_files = true;
+option java_package = "dev.tropis.contracts.events.v1";
+
+// The user events: published by the user unit through the outbox, consumed
+// by the user projection and the membership graph. Data is the protojson of
+// these messages with every field written (unset optional fields left out),
+// which is the JSON the publisher wrote before the proto existed.
+//
+// Evolution is add-only (buf breaking, FILE): a new field gets a new number,
+// a removed one is reserved; consumers ignore fields they do not know.
+
+// A user was created.
+message UserCreated {
+  option (event) = {
+    type: "identity.user.created"
+    topic: "user-events"
+  };
+
+  string user_id = 1;
+  string tenant_id = 2;
+  string name = 3;
+  string email = 4;
+  // The member who invited this user, when the sign-up came from an invitation.
+  optional string invited_by = 5;
+}
+
+// A user changed: the full current profile, not the patch, so a consumer can
+// re-index from the event alone.
+message UserUpdated {
+  option (event) = {
+    type: "identity.user.updated"
+    topic: "user-events"
+  };
+
+  string user_id = 1;
+  string tenant_id = 2;
+  string name = 3;
+  string email = 4;
+  optional int32 age = 5;
+  int32 login_count = 6;
+  // The user's roles after the change.
+  repeated string roles = 7;
+  // The user's status after the change.
+  optional string status = 8;
+}
+
+// A user was deleted (soft delete; the retention job anonymizes it later).
+message UserDeleted {
+  option (event) = {
+    type: "identity.user.deleted"
+    topic: "user-events"
+  };
+
+  string user_id = 1;
+  string tenant_id = 2;
+  string email = 3;
+}

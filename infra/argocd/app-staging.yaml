@@ -15,7 +15,7 @@
 #   #             add `tropis-staging` to its destinations before syncing.
 #   source:
 #     repoURL: https://github.com/tropis/tropis.git # ← placeholder — replace
-#     targetRevision: main
+#     targetRevision: master
 #     path: infra/k8s/overlays/staging
 #   destination:
 #     server: https://kubernetes.default.svc
@@ -41,7 +41,7 @@
 #         - /spec/replicas
 #     - group: apps
 #       kind: Deployment
-#       name: frontend
+#       name: helm
 #       jsonPointers:
 #         - /spec/replicas
 #   revisionHistoryLimit: 10

@@ -1,0 +1,66 @@
+# cargo-deny policy for the Tauri desktop shell (its own Cargo workspace).
+# The root workspace's policy is /deny.toml. CI runs
+# `cargo deny --locked check advisories bans licenses sources` here on every
+# push and pull request (ci.yml, job `rust-deny`) and nightly (audit.yml).
+#
+# Every `ignore` entry names its reason and the condition that removes it;
+# an entry whose advisory no longer matches makes cargo-deny warn
+# (`advisory-not-detected`), which is the signal to delete it.
+
+[graph]
+all-features = true
+
+[advisories]
+unmaintained = "all"
+yanked = "deny"
+ignore = [
+  # gtk-rs 0.18 (glib-macros, gtk3-macros) depends on proc-macro-error; it is
+  # pulled in by tauri/wry/tao on Linux only and runs at compile time. No
+  # release of tauri 2 avoids it. Remove when tauri moves to gtk-rs >= 0.19
+  # (gtk4) or drops proc-macro-error; review by 2027-06-30.
+  { id = "RUSTSEC-2024-0370", reason = "transitive via tauri's gtk-rs 0.18 on Linux; build-time only; remove when tauri leaves gtk-rs 0.18 (review by 2027-06-30)" },
+  # zvariant, zvariant_derive and zbus_names were folded into zbus 6. zbus 5
+  # still uses them, and keyring's secret-service store, tauri-plugin-opener
+  # and tauri-plugin-single-instance all pin zbus 5 (Linux only). Unmaintained,
+  # no known vulnerability. Remove when those crates move to zbus >= 6;
+  # review by 2027-06-30.
+  { id = "RUSTSEC-2026-0370", reason = "zvariant: transitive via zbus 5 (keyring, tauri plugins); remove at zbus >= 6 (review by 2027-06-30)" },
+  { id = "RUSTSEC-2026-0371", reason = "zbus_names: transitive via zbus 5 (keyring, tauri plugins); remove at zbus >= 6 (review by 2027-06-30)" },
+  { id = "RUSTSEC-2026-0372", reason = "zvariant_derive: transitive via zbus 5 (keyring, tauri plugins); remove at zbus >= 6 (review by 2027-06-30)" },
+]
+
+[licenses]
+# Permissive licenses, plus MPL-2.0: a file-level copyleft that applies only
+# to modified MPL files (cssparser, selectors, dtoa-short, option-ext are used
+# unmodified), so it does not reach the app's own code.
+allow = [
+  "0BSD",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-3-Clause",
+  "CC0-1.0",
+  "MIT",
+  "MIT-0",
+  "MPL-2.0",
+  "Unicode-3.0",
+  "Unlicense",
+  "Zlib",
+]
+confidence-threshold = 0.9
+
+[licenses.private]
+# tropis-desktop is not published (publish = false), so it carries no license gate.
+ignore = true
+
+[bans]
+# Tauri pulls several majors of common crates (windows-sys, bitflags, syn);
+# a build cost, not a risk. Wildcard requirements are not allowed.
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

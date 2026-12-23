@@ -5,7 +5,7 @@ import {
   type LogLevel,
   type LogMetadata,
 } from '@temporalio/worker';
-import { createLogger, toKebab } from '../../../../common/observability/logger';
+import { createLogger, toKebab } from '../../../../kernel/observability/logger';
 
 const logger = createLogger('workflow');
 
@@ -64,12 +64,19 @@ let installed = false;
  * Installs the Temporal runtime once per process, before the first worker
  * connection, with the SDK's logs (and the native core's, forwarded at
  * WARN and above) going through the logger port instead of stderr.
+ *
+ * `shutdownSignals: []`: the runtime does not react to SIGTERM/SIGINT on
+ * its own. The role's shutdown (roles/shared/bootstrap.ts) stops the
+ * workers from onModuleDestroy, after the inbound surfaces drained and
+ * before the connections they need are closed; a runtime that shut the
+ * workers down at the signal would cancel activities ahead of that order.
  */
 export function installTemporalRuntime(): void {
   if (installed) return;
   installed = true;
   try {
     Runtime.install({
+      shutdownSignals: [],
       logger: new TemporalLogger(),
       telemetryOptions: {
         logging: {

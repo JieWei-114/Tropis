@@ -1,0 +1,29 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+# `backend-secret` from Vault through External Secrets Operator, for the
+# environments whose secrets must not live in git (staging, prod).
+resources:
+  - external-secret.yaml
+
+patches:
+  # Restart the pods that read backend-secret when ESO rewrites it, so a
+  # rotated secret is live after one refresh instead of at the next deploy.
+  # A strategic merge adds the one annotation and keeps the others (a JSON
+  # patch `add /metadata/annotations` replaced them all, OPA's sync wave
+  # among them). Every backend role by its label, so a role added to
+  # apps/backend/roles.json is covered without editing this list.
+  - target:
+      kind: Deployment
+      labelSelector: component=backend
+    patch: &reload |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: reads-backend-secret
+        annotations:
+          secret.reloader.stakater.com/reload: backend-secret
+  - target:
+      kind: Deployment
+      name: opa
+    patch: *reload

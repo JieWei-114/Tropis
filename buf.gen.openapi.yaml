@@ -1,0 +1,35 @@
+# The partner API's OpenAPI document (D-06): every public method with a
+# google.api.http annotation, and only those. Generated into docs/api/ and
+# committed, so a partner reads it from the repository; CI regenerates it and
+# fails when it differs (docs/api-conventions.md#rest-mapping-for-partners).
+#   packages/sdk/node_modules/.bin/buf generate --template buf.gen.openapi.yaml
+version: v2
+# The generator needs a go_package on every file; managed mode supplies one
+# here, so the protos themselves stay free of Go options.
+managed:
+  enabled: true
+  override:
+    - file_option: go_package_prefix
+      value: github.com/tropis/tropis/gen/go
+plugins:
+  # grpc-gateway's OpenAPI v2 generator, run by the Buf Schema Registry (no
+  # Go toolchain needed here).
+  - remote: buf.build/grpc-ecosystem/openapiv2:v2.27.3
+    out: docs/api
+    opt:
+      - allow_merge=true
+      - merge_file_name=partner-api
+      - output_format=yaml
+      - json_names_for_fields=true
+      # Methods without an annotation are not part of the partner API.
+      - generate_unbound_methods=false
+      - disable_default_errors=false
+inputs:
+  - directory: .
+    # The internal tier, the signing service and the vendored infrastructure
+    # contracts are never exposed to partners.
+    exclude_paths:
+      - proto/user/internal
+      - proto/signing
+      - proto/grpc
+      - proto/google

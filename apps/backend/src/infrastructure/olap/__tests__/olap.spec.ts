@@ -1,4 +1,4 @@
-import { toTenantId } from '../../../common/keyspace';
+import { toTenantId } from '../../../kernel/keyspace';
 import { CapabilityDisabledError } from '../../capability';
 import { ClickHouseOlapEngine } from '../adapters/clickhouse/clickhouse-olap.engine';
 import { DisabledOlapAdapter } from '../adapters/disabled/disabled-olap.adapter';

@@ -1,5 +1,5 @@
 import type Redis from 'ioredis';
-import { toTenantId } from '../../../common/keyspace';
+import { toTenantId } from '../../../kernel/keyspace';
 import { RedisRealtimeAdapter } from '../adapters/redis/redis-realtime.adapter';
 
 describe('RedisRealtimeAdapter', () => {

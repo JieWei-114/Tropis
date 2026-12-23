@@ -14,16 +14,19 @@ const redelivery = {
 
 describeMessagingPort('in-memory fake', {
   redelivery,
-  make: () => new InMemoryBroker(redelivery),
+  make: () => new InMemoryBroker(redelivery, 500),
   deliveryTimeoutMs: 1_000,
+  handlerTimeoutMs: 500,
 });
 
 describe('toPulsarTopic', () => {
-  it('maps a logical topic into the default namespace', () => {
-    expect(toPulsarTopic('user-events')).toBe(
-      'persistent://public/default/user-events',
+  it("maps a logical topic into the environment's namespace", () => {
+    expect(toPulsarTopic('user-events', 'tropis/staging')).toBe(
+      'persistent://tropis/staging/user-events',
     );
-    expect(toPulsarTopic('persistent://t/ns/x')).toBe('persistent://t/ns/x');
+    expect(toPulsarTopic('persistent://t/ns/x', 'tropis/staging')).toBe(
+      'persistent://t/ns/x',
+    );
   });
 });
 

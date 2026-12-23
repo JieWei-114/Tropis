@@ -1,5 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument } from 'mongoose';
+import { indexOptions } from '../documents/indexes';
+import { OUTBOX_HEAD_DUE_INDEX, OUTBOX_INDEXES } from './outbox.indexes';
 
 export type OutboxDocument = HydratedDocument<Outbox>;
 
@@ -74,6 +76,16 @@ export class Outbox {
   @Prop({ required: true })
   aggregateId: string;
 
+  /**
+   * Position in its aggregate: the head's `v` after this write's increment,
+   * taken in the write's transaction, so the order is the commit order of
+   * the business writes, not any pod's clock. Absent on rows written before
+   * it existed; those sort first (null orders below numbers), and they were
+   * the aggregate's oldest.
+   */
+  @Prop({ type: Number })
+  seq?: number;
+
   @Prop({ required: true })
   topic: string;
 
@@ -84,7 +96,7 @@ export class Outbox {
   @Prop({ type: OutboxEventSchema, required: true })
   event: OutboxEvent;
 
-  @Prop({ enum: OutboxStatus, default: OutboxStatus.PENDING, index: true })
+  @Prop({ enum: OutboxStatus, default: OutboxStatus.PENDING })
   status: OutboxStatus;
 
   @Prop({ default: 0 })
@@ -122,9 +134,11 @@ export class Outbox {
 }
 
 export const OutboxSchema = SchemaFactory.createForClass(Outbox);
-OutboxSchema.index({ status: 1, aggregateId: 1 }); // repairHeads: aggregates with open rows; operator filters
-OutboxSchema.index({ aggregateId: 1, createdAt: 1, _id: 1 }); // headOf: an aggregate's rows in insertion order
-OutboxSchema.index({ expireAt: 1 }, { expireAfterSeconds: 0 }); // retention of terminal rows
+// Each index is declared, with the query it serves, in outbox.indexes.ts;
+// the Mongo migrations build them (migrations-mongo/0002-outbox.ts).
+for (const spec of OUTBOX_INDEXES) {
+  OutboxSchema.index({ ...spec.key }, indexOptions(spec));
+}
 
 /**
  * One document per aggregate with open rows: when its head row is next due
@@ -148,4 +162,7 @@ export class OutboxHead {
 
 export type OutboxHeadDocument = HydratedDocument<OutboxHead>;
 export const OutboxHeadSchema = SchemaFactory.createForClass(OutboxHead);
-OutboxHeadSchema.index({ dueAt: 1 }); // dueAggregates
+OutboxHeadSchema.index(
+  { ...OUTBOX_HEAD_DUE_INDEX.key },
+  indexOptions(OUTBOX_HEAD_DUE_INDEX),
+);

@@ -1,0 +1,328 @@
+swagger: "2.0"
+info:
+  title: Tropis partner API
+  description: REST mapping of the public RPCs that carry a google.api.http annotation (docs/api-conventions.md#rest-mapping-for-partners).
+  version: v1
+tags:
+  - name: AnalyticsService
+  - name: AuthService
+  - name: HealthService
+  - name: TrackingService
+  - name: UserService
+schemes:
+  - https
+consumes:
+  - application/json
+produces:
+  - application/json
+paths:
+  /v1/me:
+    get:
+      operationId: UserService_GetMe
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1UserResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      tags:
+        - UserService
+  /v1/users/{id}:
+    get:
+      summary: |-
+        The google.api.http annotation is the method's REST mapping for partners
+        (D-06, docs/api-conventions.md#rest-mapping-for-partners): the gateway
+        transcodes it to this RPC, and CI generates the OpenAPI from it. Only
+        annotated methods are part of the partner API.
+      operationId: UserService_FindById
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1UserResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          type: string
+      tags:
+        - UserService
+definitions:
+  protobufAny:
+    type: object
+    properties:
+      '@type':
+        type: string
+    additionalProperties: {}
+  rpcStatus:
+    type: object
+    properties:
+      code:
+        type: integer
+        format: int32
+      message:
+        type: string
+      details:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/protobufAny'
+  v1CurrentUserResponse:
+    type: object
+    properties:
+      userId:
+        type: string
+      email:
+        type: string
+  v1DailyUnique:
+    type: object
+    properties:
+      day:
+        type: string
+        title: YYYY-MM-DD
+      uniques:
+        type: integer
+        format: int32
+        title: uniq(anonymous_id)
+  v1DeleteResponse:
+    type: object
+    properties:
+      success:
+        type: boolean
+  v1EventCount:
+    type: object
+    properties:
+      eventName:
+        type: string
+      count:
+        type: integer
+        format: int32
+  v1EventResponse:
+    type: object
+    properties:
+      eventId:
+        type: string
+      eventType:
+        type: string
+      userId:
+        type: string
+      metadata:
+        type: string
+        title: JSON string
+      timestamp:
+        type: string
+        format: int64
+        title: epoch ms; use event_time
+      eventTime:
+        type: string
+        format: date-time
+  v1EventStat:
+    type: object
+    properties:
+      eventType:
+        type: string
+      count:
+        type: integer
+        format: int32
+      lastSeen:
+        type: string
+        format: int64
+        title: epoch ms; use last_seen_time
+      lastSeenTime:
+        type: string
+        format: date-time
+  v1FunnelStep:
+    type: object
+    properties:
+      step:
+        type: string
+        title: event name for this step, e.g. page.view
+      users:
+        type: integer
+        format: int32
+        title: anonymous users who reached this step within the window
+  v1HealthCheckResponse:
+    type: object
+    properties:
+      status:
+        type: string
+      timestamp:
+        type: string
+  v1InsightsResponse:
+    type: object
+    properties:
+      topPages:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1PageCount'
+      eventsByName:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1EventCount'
+      dailyUniques:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1DailyUnique'
+      recent:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1RecentTrackEvent'
+      funnel:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1FunnelStep'
+  v1LoginResponse:
+    type: object
+    properties:
+      accessToken:
+        type: string
+  v1MinutelyStat:
+    type: object
+    properties:
+      windowMs:
+        type: string
+        format: int64
+        title: window start, epoch ms; use window_start_time
+      eventType:
+        type: string
+      count:
+        type: integer
+        format: int32
+      windowStartTime:
+        type: string
+        format: date-time
+  v1MinutelyStatsResponse:
+    type: object
+    properties:
+      stats:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1MinutelyStat'
+  v1PageCount:
+    type: object
+    properties:
+      page:
+        type: string
+      count:
+        type: integer
+        format: int32
+  v1RecentResponse:
+    type: object
+    properties:
+      events:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1EventResponse'
+  v1RecentTrackEvent:
+    type: object
+    properties:
+      eventId:
+        type: string
+      eventName:
+        type: string
+      anonymousId:
+        type: string
+      userId:
+        type: string
+      sessionId:
+        type: string
+      page:
+        type: string
+      props:
+        type: string
+        title: JSON string
+      timestamp:
+        type: string
+        format: int64
+        title: epoch ms; use event_time
+      eventTime:
+        type: string
+        format: date-time
+  v1StatsResponse:
+    type: object
+    properties:
+      totalEvents:
+        type: integer
+        format: int32
+      byType:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1EventStat'
+      cachedAt:
+        type: string
+        format: int64
+        title: epoch ms; use cache_time
+      fromCache:
+        type: boolean
+      cacheTime:
+        type: string
+        format: date-time
+  v1UserResponse:
+    type: object
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      email:
+        type: string
+      age:
+        type: integer
+        format: int32
+      status:
+        type: string
+      loginCount:
+        type: integer
+        format: int32
+      createdAt:
+        type: string
+        format: date-time
+      updatedAt:
+        type: string
+        format: date-time
+  v1UsersResponse:
+    type: object
+    properties:
+      users:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1UserResponse'
+      total:
+        type: integer
+        format: int32
+        title: use total_size
+      page:
+        type: integer
+        format: int32
+      limit:
+        type: integer
+        format: int32
+      totalPages:
+        type: integer
+        format: int32
+      nextPageToken:
+        type: string
+        title: empty on the last page
+      totalSize:
+        type: integer
+        format: int32
+        title: total matching users across all pages
+    description: |-
+      total, page, limit and total_pages are deprecated in favour of
+      next_page_token and total_size (AIP-158).

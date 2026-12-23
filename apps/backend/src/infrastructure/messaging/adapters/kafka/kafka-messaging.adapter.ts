@@ -1,5 +1,5 @@
 import { OnModuleDestroy } from '@nestjs/common';
-import { createLogger } from '../../../../common/observability/logger';
+import { createLogger } from '../../../../kernel/observability/logger';
 import {
   Kafka,
   logLevel,
@@ -9,17 +9,23 @@ import {
   type LogEntry,
   type Producer,
 } from 'kafkajs';
-import { probeCapability, type CapabilityHealth } from '../../../capability';
+import {
+  CapabilityUnavailableError,
+  isInfraFailure,
+  probeCapability,
+  type CapabilityHealth,
+} from '../../../capability';
 import {
   deadLetterSubscription,
   deadLetterTopic,
   DEFAULT_REDELIVERY,
-  redeliveryDelay,
+  MESSAGING_PUBLISH_TIMEOUT_MS,
   type MessagingAdapter,
   type MessageHandler,
   type MessageSubscription,
   type PublishOptions,
   type RedeliveryOptions,
+  type SubscribeOptions,
 } from '../../messaging.port';
 import {
   consumeEnveloped,
@@ -27,12 +33,18 @@ import {
   headersToStrings,
   publishEnveloped,
 } from '../../messaging.envelope';
+import { deliver, SubscriptionProgress } from '../../messaging.delivery';
+import { DEFAULT_CONSUMER_CONCURRENCY } from '../../messaging.concurrency';
 import { consumerLabels, consumerMetrics } from '../../messaging.metrics';
 
 export interface KafkaMessagingOptions {
   brokers: string[];
   clientId: string;
   redelivery?: RedeliveryOptions;
+  /** Defaults to MESSAGING_HANDLER_TIMEOUT_MS; shorter only in tests. */
+  handlerTimeoutMs?: number;
+  /** Partitions settled at once per subscription (MESSAGING_CONSUMER_CONCURRENCY). */
+  concurrency?: number;
 }
 
 const TOPIC_PATTERN = /^[A-Za-z0-9._-]{1,249}$/;
@@ -97,6 +109,14 @@ export function kafkaLogCreator(): (entry: LogEntry) => void {
   };
 }
 
+/** A broker that is unreachable or not ready, as CapabilityUnavailableError. */
+export function kafkaFailure(err: unknown): unknown {
+  return (err as { retriable?: boolean } | null)?.retriable === true ||
+    isInfraFailure(err)
+    ? new CapabilityUnavailableError('messaging', { cause: err })
+    : err;
+}
+
 class SubscriptionClosedError extends Error {
   constructor() {
     super('Subscription closed during redelivery');
@@ -112,15 +132,19 @@ class SubscriptionClosedError extends Error {
  *   `exclusive`/`failover` also map to a plain group (Kafka cannot refuse a
  *   second member). A published key is the record key, so one key stays on
  *   one partition and in order, which is what `key_shared` promises.
- * - nack → the adapter redelivers in-process: it waits (doubling the delay
- *   per attempt, heartbeating the group meanwhile so the member is not
- *   evicted) and calls the handler again, up to maxRedeliveries, then
- *   publishes the
- *   message (value and headers, plus x-dlq-* headers) to `<topic>-DLQ` and
- *   commits. While a message is retrying its partition does not advance
- *   (Pulsar keeps delivering other messages). The retry count lives in
- *   memory: if the process dies mid-retry the offset is uncommitted, the
- *   message is redelivered to another member and its count starts again.
+ * - a failed message is settled in place by deliver()
+ *   (messaging.delivery.ts), as in the Pulsar adapter: retried with a
+ *   doubling delay (heartbeating the group meanwhile so the member is not
+ *   evicted), a dependency outage without spending redeliveries; a poison
+ *   or exhausted message is published (value and headers, plus x-dlq-*
+ *   headers) to `<topic>-DLQ` and committed. While a message is retrying
+ *   its partition does not advance. Up to `concurrency` assigned partitions
+ *   are settled at once, each in offset order, so parallelism is bounded by
+ *   the partitions a member holds. The retry count lives in memory: if the
+ *   process dies mid-retry the offset is uncommitted, the message is
+ *   redelivered to another member and its count starts again.
+ * - publish errors kafkajs marks retriable (a broker or coordinator that is
+ *   unreachable or moving) surface as CapabilityUnavailableError.
  * - a new group starts at the end of the topic, pinned when subscribe()
  *   resolves (like a new Pulsar subscription at Latest), so messages
  *   published after subscribe() are never skipped while the group joins.
@@ -137,6 +161,8 @@ export class KafkaMessagingAdapter
   private readonly logger = createLogger('messaging');
   private readonly kafka: Kafka;
   private readonly redelivery: RedeliveryOptions;
+  private readonly handlerTimeoutMs?: number;
+  private readonly concurrency: number;
   private producer: Promise<Producer> | null = null;
   private admin: Promise<Admin> | null = null;
   private readonly knownTopics = new Map<string, Promise<void>>();
@@ -150,6 +176,8 @@ export class KafkaMessagingAdapter
       logCreator: kafkaLogCreator,
     });
     this.redelivery = options.redelivery ?? DEFAULT_REDELIVERY;
+    this.handlerTimeoutMs = options.handlerTimeoutMs;
+    this.concurrency = options.concurrency ?? DEFAULT_CONSUMER_CONCURRENCY;
   }
 
   async publish(
@@ -159,12 +187,16 @@ export class KafkaMessagingAdapter
   ): Promise<void> {
     const kafkaTopic = toKafkaTopic(topic);
     await publishEnveloped('kafka', topic, payload, opts, async (message) => {
-      await this.ensureTopics([kafkaTopic]);
-      await this.send(kafkaTopic, {
-        key: opts?.key ? Buffer.from(opts.key) : null,
-        value: message.data,
-        headers: message.properties,
-      });
+      try {
+        await this.ensureTopics([kafkaTopic]);
+        await this.send(kafkaTopic, {
+          key: opts?.key ? Buffer.from(opts.key) : null,
+          value: message.data,
+          headers: message.properties,
+        });
+      } catch (err) {
+        throw kafkaFailure(err);
+      }
     });
   }
 
@@ -172,6 +204,7 @@ export class KafkaMessagingAdapter
     topic: string,
     subscription: string,
     handler: MessageHandler,
+    opts?: SubscribeOptions,
   ): Promise<MessageSubscription> {
     const kafkaTopic = toKafkaTopic(topic);
     const dlqTopic = toKafkaTopic(deadLetterTopic(topic));
@@ -186,37 +219,14 @@ export class KafkaMessagingAdapter
       destinationName(topic),
       subscription,
     );
-    let closing = false;
-    let wake: (() => void) | null = null;
+    const closing = new AbortController();
     let reportStopped: (err: unknown) => void = () => undefined;
     const stopped = new Promise<unknown>((resolve) => {
       reportStopped = resolve;
     });
 
-    const sleep = (ms: number) =>
-      new Promise<void>((resolve) => {
-        const timer = setTimeout(done, ms);
-        function done() {
-          clearTimeout(timer);
-          wake = null;
-          resolve();
-        }
-        wake = done;
-      });
-
-    const waitBeforeRetry = async (
-      attempt: number,
-      heartbeat: () => Promise<void>,
-    ) => {
-      const until = Date.now() + redeliveryDelay(this.redelivery, attempt);
-      while (!closing && Date.now() < until) {
-        await sleep(Math.min(RETRY_HEARTBEAT_MS, until - Date.now()));
-        if (!closing) await heartbeat();
-      }
-    };
-
     consumer.on(consumer.events.CRASH, ({ payload }) => {
-      if (payload.restart || closing) return;
+      if (payload.restart || closing.signal.aborted) return;
       this.logger.error(
         'consumer-crashed',
         'Kafka consumer crashed and will not restart; the subscription stops and is resubscribed',
@@ -233,46 +243,61 @@ export class KafkaMessagingAdapter
     await consumer.connect();
     try {
       await consumer.subscribe({ topics: [kafkaTopic], fromBeginning: false });
+      const metrics = consumerMetrics();
+      const progress = new SubscriptionProgress();
       await consumer.run({
+        partitionsConsumedConcurrently: opts?.concurrency ?? this.concurrency,
         eachMessage: async (payload) => {
           const { partition, message } = payload;
-          const heartbeat = () => payload.heartbeat();
-          for (let attempt = 0; ; attempt += 1) {
-            if (closing) throw new SubscriptionClosedError();
-            try {
-              await consumeEnveloped(
-                'kafka',
-                kafkaTopic,
-                subscription,
-                message.value ?? Buffer.alloc(0),
-                headersToStrings(message.headers),
-                handler,
-              );
-              return;
-            } catch (err) {
-              if (attempt >= this.redelivery.maxRedeliveries) {
-                await this.deadLetter(
-                  dlqTopic,
+          const published = Number(message.timestamp);
+          if (published > 0) {
+            metrics.lag.observe(
+              labels,
+              Math.max(0, (Date.now() - published) / 1000),
+            );
+          }
+          metrics.inFlight.inc(labels);
+          try {
+            const outcome = await deliver({
+              progress,
+              attempt: (signal) =>
+                consumeEnveloped(
+                  'kafka',
                   kafkaTopic,
-                  partition,
-                  message,
-                  err,
-                );
-                consumerMetrics().deadLettered.inc(labels);
-                return;
-              }
-              this.logger.warn(
-                'handler-failed',
-                'Message handler failed; retrying before dead-lettering',
-                {
-                  'messaging.system': 'kafka',
-                  'messaging.destination.name': kafkaTopic,
-                  'messaging.retry.attempt': attempt,
-                },
-                err,
+                  subscription,
+                  message.value ?? Buffer.alloc(0),
+                  headersToStrings(message.headers),
+                  handler,
+                  signal,
+                ),
+              redelivery: this.redelivery,
+              handlerTimeoutMs: this.handlerTimeoutMs,
+              closed: closing.signal,
+              heartbeat: () => payload.heartbeat(),
+              heartbeatEveryMs: RETRY_HEARTBEAT_MS,
+              labels,
+              fields: {
+                'messaging.system': 'kafka',
+                'messaging.destination.name': kafkaTopic,
+                'messaging.consumer.group.name': subscription,
+                'messaging.kafka.offset': message.offset,
+              },
+            });
+            // Throwing out of eachMessage (not returning) keeps the offset
+            // uncommitted, so the message is redelivered, not lost.
+            if (outcome.kind === 'closed') throw new SubscriptionClosedError();
+            if (outcome.kind === 'dead-letter') {
+              await this.deadLetter(
+                dlqTopic,
+                kafkaTopic,
+                partition,
+                message,
+                outcome,
               );
-              await waitBeforeRetry(attempt, heartbeat);
+              metrics.deadLettered.inc(labels);
             }
+          } finally {
+            metrics.inFlight.dec(labels);
           }
         },
       });
@@ -284,11 +309,10 @@ export class KafkaMessagingAdapter
     const handle: MessageSubscription = {
       stopped,
       close: async () => {
-        if (closing) return;
-        // Throwing out of eachMessage (not returning) keeps the in-flight
-        // offset uncommitted, so the message is redelivered, not lost.
-        closing = true;
-        (wake as (() => void) | null)?.();
+        if (closing.signal.aborted) return;
+        // A message waiting to be retried stops waiting; its offset stays
+        // uncommitted, so it is redelivered, not lost.
+        closing.abort();
         this.subscriptions.delete(handle);
         await consumer.disconnect().catch(() => undefined);
       },
@@ -325,16 +349,20 @@ export class KafkaMessagingAdapter
     sourceTopic: string,
     partition: number,
     message: KafkaMessage,
-    err: unknown,
+    outcome: { reason: 'poison' | 'exhausted'; error: unknown },
   ): Promise<void> {
+    const err = outcome.error;
     this.logger.error(
       'message-dead-lettered',
-      'Message handler failed after all redeliveries; routing to the dead-letter topic',
+      outcome.reason === 'poison'
+        ? 'Message can never be handled (poison); routing it to the dead-letter topic'
+        : 'Message handler failed after all redeliveries; routing it to the dead-letter topic',
       err,
       {
         'messaging.system': 'kafka',
         'messaging.destination.name': sourceTopic,
         'messaging.dlq.name': dlqTopic,
+        'messaging.dlq.reason': outcome.reason,
         'messaging.retry.max': this.redelivery.maxRedeliveries,
       },
     );
@@ -343,6 +371,7 @@ export class KafkaMessagingAdapter
       'x-dlq-original-topic': sourceTopic,
       'x-dlq-original-partition': String(partition),
       'x-dlq-original-offset': message.offset,
+      'x-dlq-reason': outcome.reason,
       'x-dlq-error': err instanceof Error ? err.message : String(err),
     };
     await this.send(dlqTopic, {
@@ -357,7 +386,11 @@ export class KafkaMessagingAdapter
     message: { key?: Buffer | null; value: Buffer | null; headers?: IHeaders },
   ): Promise<void> {
     const producer = await this.getProducer();
-    await producer.send({ topic, messages: [message] });
+    await producer.send({
+      topic,
+      messages: [message],
+      timeout: MESSAGING_PUBLISH_TIMEOUT_MS,
+    });
   }
 
   /**

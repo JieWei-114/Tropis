@@ -1,6 +1,7 @@
 # Network policies for the "tropis" namespace — template, adjust labels to your
-# cluster. Assumes the ingress controller runs in a namespace labelled
-# kubernetes.io/metadata.name=ingress-nginx (standard for ingress-nginx).
+# cluster. Assumes the gateway's Envoy proxies run in Envoy Gateway's
+# namespace, labelled kubernetes.io/metadata.name=envoy-gateway-system (its
+# default; docs/deployment.md#gateway).
 ---
 # 1. Default-deny all ingress traffic to every pod in the namespace.
 #    Anything not explicitly allowed below is blocked.
@@ -14,28 +15,28 @@ spec:
   policyTypes:
     - Ingress
 ---
-# 2. Allow the ingress controller to reach the frontend (nginx on 8080).
+# 2. Allow the gateway to reach helm, the console (nginx on 8080).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: allow-frontend-from-ingress
+  name: allow-helm-from-ingress
   namespace: tropis
 spec:
   podSelector:
     matchLabels:
-      app: frontend
+      app: helm
   policyTypes:
     - Ingress
   ingress:
     - from:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: ingress-nginx
+              kubernetes.io/metadata.name: envoy-gateway-system
       ports:
         - protocol: TCP
           port: 8080 # nginx runs as non-root, listens on 8080
 ---
-# 2b. Allow the ingress controller to reach harbor (the public Next.js site).
+# 2b. Allow the gateway to reach harbor (the public Next.js site).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -51,17 +52,17 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: ingress-nginx
+              kubernetes.io/metadata.name: envoy-gateway-system
       ports:
         - protocol: TCP
           port: 4000 # Next.js standalone server
 ---
-# 3. The public backend role: the ingress controller reaches its HTTP (3100)
+# 3. The public backend role: the gateway reaches its HTTP (3100)
 #    and public RPC (50051) ports (api.<domain> -> 3100, rpc.<domain> ->
 #    50051; the browser calls the RPC listener directly over the Connect
 #    protocol). helm and harbor pods get no path here: helm is a static SPA
 #    and harbor renders without calling the backend, so their browsers go
-#    through the ingress. No other backend role accepts traffic from outside
+#    through the gateway. No other backend role accepts traffic from outside
 #    the namespace.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -78,7 +79,7 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: ingress-nginx
+              kubernetes.io/metadata.name: envoy-gateway-system
       ports:
         - protocol: TCP
           port: 3100
@@ -87,7 +88,7 @@ spec:
 ---
 # 3b. Internal RPC tier (port 50061, the private backend role) — reachable
 #     ONLY from pods labelled tropis.io/internal-rpc-client: "true", never from
-#     the ingress controller, helm or harbor. Give the label to a pod that calls
+#     the gateway, helm or harbor. Give the label to a pod that calls
 #     the internal tier (policy 5b then lets it out). No backend role calls it
 #     today, so none carries the label. Callers must still present a valid
 #     x-service-token (zero-trust — network posture is not identity).
@@ -112,7 +113,8 @@ spec:
           port: 50061
 ---
 # 3b2. OPA (8181) — reachable only from the backend roles, which call it for
-#      every authorization; it opens no outbound connection (policies are
+#      every authorization; its diagnostic port (8282) only from the
+#      monitoring namespace. It opens no outbound connection (policies are
 #      baked into its image), so the namespace-wide DNS policy is all it gets.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -133,6 +135,14 @@ spec:
       ports:
         - protocol: TCP
           port: 8181
+    # Its diagnostic listener (/health, /metrics only) for Prometheus.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - protocol: TCP
+          port: 8282
 ---
 # 3c. Ops port (9464: /livez, /readyz, /metrics) on every backend role —
 #     reachable only from the monitoring namespace (Prometheus). Kubelet
@@ -162,7 +172,7 @@ spec:
 #    namespace egress-isolated: a pod may only send traffic that some egress
 #    policy allows. This policy allows DNS for all of them; policies 5 to 6
 #    add the backend's, internal RPC callers' and the backup jobs' outbound
-#    paths. helm (frontend) and harbor can resolve names but open no other
+#    paths. helm and harbor can resolve names but open no other
 #    connection.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -183,7 +193,7 @@ spec:
           port: 53
 ---
 # 5. Backend egress (every role). Its datastores and services run outside this namespace
-#    (managed services, or host datastores in local-kind), so their addresses
+#    (managed services, or host datastores in overlays/local-kind), so their addresses
 #    are not known here: egress is allowed to any destination, restricted to
 #    the ports the backend uses (defaults in
 #    apps/backend/src/config/env.validation.ts). Tighten `to:` with ipBlock
@@ -205,7 +215,7 @@ spec:
         - protocol: TCP
           port: 27017 # MongoDB
         - protocol: TCP
-          port: 27018 # MongoDB host-mapped port (local-kind/host-datastores.yaml)
+          port: 27018 # MongoDB host-mapped port (overlays/local-kind)
         - protocol: TCP
           port: 6379 # Redis (cache, BullMQ, Socket.io adapter)
         - protocol: TCP
@@ -310,3 +320,5 @@ spec:
           port: 5432 # PostgreSQL
         - protocol: TCP
           port: 8123 # ClickHouse HTTP
+        - protocol: TCP
+          port: 443 # the off-site backup bucket (S3 API over HTTPS)

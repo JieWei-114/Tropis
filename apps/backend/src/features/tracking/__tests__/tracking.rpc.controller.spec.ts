@@ -1,19 +1,19 @@
 import { Code } from '@connectrpc/connect';
 import { TrackingRpcController } from '../controllers/tracking.rpc.controller';
 import { TrackingService } from '../services/tracking.service';
-import { RpcAuthzService } from '../../../infrastructure/rpc/rpc-authz.service';
+import { RpcAuthzService } from '../../../transport/rpc/rpc-authz.service';
 import {
   bearer,
   rpcTestContext,
   withAuthorization,
   type RpcCalls,
-} from '../../../infrastructure/rpc/testing/rpc-test-context';
-import { AuthorizationService } from '../../../common/authz/authorization.service';
+} from '../../../transport/rpc/testing/rpc-test-context';
+import { AuthorizationService } from '../../../transport/http/authz/authorization.service';
 import type { PolicyPort } from '../../../infrastructure/policy/policy.port';
 import {
   signAccessToken,
   testTokenVerifier,
-} from '../../../modules/auth/__tests__/token-fixtures';
+} from '../../../foundation/auth/__tests__/token-fixtures';
 
 describe('TrackingRpcController', () => {
   let controller: RpcCalls<TrackingRpcController>;

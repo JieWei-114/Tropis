@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { TenantId } from '../../../common/keyspace';
-import { createLogger } from '../../../common/observability/logger';
+import type { TenantId } from '../../../kernel/keyspace';
+import { createLogger } from '../../../kernel/observability/logger';
 import {
   REALTIME,
   type RealtimePort,
@@ -8,6 +8,7 @@ import {
 import { ANALYTICS_LIVE_FEED_ROLES } from '../constants/analytics.constants';
 import type { IEventLog } from '../interfaces/analytics.interface';
 import { AnalyticsRepository } from '../repositories/analytics.repository';
+import { REALTIME_EVENTS } from '@tropis/shared';
 
 /** The OLAP write and live feed of one recorded analytics event. */
 @Injectable()
@@ -40,7 +41,7 @@ export class AnalyticsSinkService {
       .publishToRoles(
         tenantId,
         ANALYTICS_LIVE_FEED_ROLES,
-        'analytics.event',
+        REALTIME_EVENTS.ANALYTICS_EVENT,
         event,
       )
       .catch((err: unknown) =>

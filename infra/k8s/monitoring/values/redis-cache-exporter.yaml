@@ -1,0 +1,10 @@
+# prometheus-community/prometheus-redis-exporter for the cache Redis (job
+# `redis`, redis_role=cache in prometheus-k8s.yml). Its password is in the
+# Secret `redis-cache-exporter` (key password).
+fullnameOverride: redis-cache-exporter
+redisAddress: redis://redis-cache-svc.tropis.svc:6379 # ← replace with REDIS_CACHE_HOST
+auth:
+  enabled: true
+  secret:
+    name: redis-cache-exporter
+    key: password

@@ -13,24 +13,37 @@ namespace: tropis-staging
 resources:
   - ../../base
   - hpa.yaml
-  - ingress.yaml
+  - gateway.yaml
+  - vault-path.yaml
 
-# Image tag is set by CI, same mechanism as prod:
-# kustomize edit set image ghcr.io/tropis/backend-<role>=ghcr.io/tropis/backend-<role>:<tag>
-# for each role (public, private, worker, scheduler)
+# backend-secret from Vault (secret/tropis-staging), never from git.
+components:
+  - ../../components/external-secrets
+  # Nightly off-site backup (needs the BACKUP_S3_* keys in Vault).
+  - ../../components/backup
+
+# Images: `set-by-deploy` is no tag a registry has, so nothing runs until a
+# deploy pins each image to the digest CI pushed and signed
+# (.github/scripts/pin-images.sh: deploy-prod.yml for prod; for staging,
+# docs/deployment.md#overlays).
 images:
   - name: ghcr.io/tropis/backend-public
-    newTag: latest
+    newTag: set-by-deploy
   - name: ghcr.io/tropis/backend-private
-    newTag: latest
+    newTag: set-by-deploy
   - name: ghcr.io/tropis/backend-worker
-    newTag: latest
+    newTag: set-by-deploy
   - name: ghcr.io/tropis/backend-scheduler
-    newTag: latest
-  - name: ghcr.io/tropis/frontend
-    newTag: latest
+    newTag: set-by-deploy
+  - name: ghcr.io/tropis/helm
+    newTag: set-by-deploy
+  - name: ghcr.io/tropis/harbor
+    newTag: set-by-deploy
   - name: ghcr.io/tropis/opa
-    newTag: latest
+    newTag: set-by-deploy
+  # Used only when components/signing is listed in `components:`.
+  - name: ghcr.io/tropis/signing
+    newTag: set-by-deploy
 
 # Staging-specific config overrides (merged on top of base ConfigMap)
 configMapGenerator:
@@ -43,15 +56,26 @@ configMapGenerator:
       - LOG_LEVEL=info
       - CORS_ORIGIN=https://staging.yourdomain.com # ← replace with your domain
       - KEYSPACE_ENV=staging
+      # This environment's own Pulsar namespace (docs/deployment.md#pulsar-namespaces).
+      - PULSAR_NAMESPACE=tropis/staging
       - GOOGLE_CALLBACK_URL=https://api.staging.yourdomain.com/api/auth/google/callback # ← replace
       - GITHUB_CALLBACK_URL=https://api.staging.yourdomain.com/api/auth/github/callback # ← replace
 
 patches:
+  # Staging's own Vault role, so it never reads prod's secrets (its Vault
+  # path is set once, by the replacement below).
+  - target:
+      kind: SecretStore
+      name: vault-backend
+    patch: |-
+      - op: replace
+        path: /spec/provider/vault/auth/kubernetes/role
+        value: tropis-staging-eso
   # HPA targets (hpa.yaml) carry no replica count, so an apply never resets
   # the HPA's choice. The base keeps one for clusters without an HPA.
   - target:
       kind: Deployment
-      name: backend-public|backend-worker|frontend
+      name: backend-public|backend-worker|helm
     patch: |-
       - op: remove
         path: /spec/replicas
@@ -66,7 +90,7 @@ patches:
       spec:
         replicas: 1
   # Halve base resource requests (base backend public/worker: 100m/256Mi,
-  # frontend: 50m/64Mi)
+  # helm: 50m/64Mi)
   - patch: |-
       apiVersion: apps/v1
       kind: Deployment
@@ -101,14 +125,28 @@ patches:
       apiVersion: apps/v1
       kind: Deployment
       metadata:
-        name: frontend
+        name: helm
         namespace: tropis
       spec:
         template:
           spec:
             containers:
-              - name: frontend
+              - name: helm
                 resources:
                   requests:
                     cpu: "25m"
                     memory: "32Mi"
+
+# Staging's Vault path, written once (vault-path.yaml) into every key of
+# every ExternalSecret. Patching keys by index missed any key added later, and one
+# key left on prod's path failed the whole sync.
+replacements:
+  - source:
+      kind: ConfigMap
+      name: vault-path
+      fieldPath: data.key
+    targets:
+      - select:
+          kind: ExternalSecret
+        fieldPaths:
+          - spec.data.*.remoteRef.key

@@ -1,8 +1,8 @@
-import type { EventEnvelope } from '@tropis/shared';
-import { toTenantId } from '../../../common/keyspace';
+import type { EventEnvelope } from '@tropis/contracts-events';
+import { toTenantId } from '../../../kernel/keyspace';
 import { InMemoryDedupAdapter } from '../../../infrastructure/dedup/__tests__/in-memory-dedup.adapter';
 import { consumerHarness } from '../../../infrastructure/messaging/__tests__/consumer-harness';
-import { USER_EVENTS } from '../../../modules/user/constants/user.constants';
+import { USER_EVENTS } from '../../../foundation/user/constants/user.constants';
 import { MembershipGraphProcessor } from '../processors/membership-graph.processor';
 import type { MembershipGraphService } from '../services/membership-graph.service';
 
@@ -22,7 +22,10 @@ const envelope = (type: string, id: string): EventEnvelope => ({
 
 describe('MembershipGraphProcessor', () => {
   let membership: jest.Mocked<
-    Pick<MembershipGraphService, 'isEnabled' | 'recordMember' | 'removeMember'>
+    Pick<
+      MembershipGraphService,
+      'isEnabled' | 'ensureSchema' | 'recordMember' | 'removeMember'
+    >
   >;
   let broker: { subscribe: jest.Mock };
   let deliver: ReturnType<typeof consumerHarness>['deliver'];
@@ -31,6 +34,7 @@ describe('MembershipGraphProcessor', () => {
   beforeEach(() => {
     membership = {
       isEnabled: jest.fn().mockResolvedValue(true),
+      ensureSchema: jest.fn().mockResolvedValue(undefined),
       recordMember: jest.fn().mockResolvedValue(true),
       removeMember: jest.fn().mockResolvedValue(undefined),
     };
@@ -51,7 +55,45 @@ describe('MembershipGraphProcessor', () => {
   it('does not subscribe when the graph capability is disabled', async () => {
     membership.isEnabled.mockResolvedValue(false);
     await processor.onModuleInit();
+    expect(membership.ensureSchema).not.toHaveBeenCalled();
     expect(broker.subscribe).not.toHaveBeenCalled();
+  });
+
+  it('creates the uniqueness constraints before it subscribes', async () => {
+    await processor.onModuleInit();
+    expect(membership.ensureSchema.mock.invocationCallOrder[0]).toBeLessThan(
+      broker.subscribe.mock.invocationCallOrder[0],
+    );
+  });
+
+  // Reproduces the gap: a graph that was down at boot threw out of init and
+  // put the whole worker in a crash loop.
+  it('keeps the worker up and subscribes once the constraints can be created', async () => {
+    jest.useFakeTimers();
+    try {
+      membership.ensureSchema.mockRejectedValueOnce(new Error('neo4j down'));
+      await expect(processor.onModuleInit()).resolves.toBeUndefined();
+      expect(broker.subscribe).not.toHaveBeenCalled();
+
+      await jest.advanceTimersByTimeAsync(1000);
+      expect(membership.ensureSchema).toHaveBeenCalledTimes(2);
+      expect(broker.subscribe).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('stops retrying once the module is destroyed', async () => {
+    jest.useFakeTimers();
+    try {
+      membership.ensureSchema.mockRejectedValue(new Error('neo4j down'));
+      await processor.onModuleInit();
+      await processor.onModuleDestroy();
+      await jest.advanceTimersByTimeAsync(120_000);
+      expect(membership.ensureSchema).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('subscribes to user events on its own subscription when enabled', async () => {

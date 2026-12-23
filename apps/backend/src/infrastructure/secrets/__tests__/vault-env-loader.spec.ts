@@ -22,6 +22,7 @@ function fakeVault(secrets: Record<string, unknown>) {
 describe('loadVaultSecretsIntoEnv', () => {
   it('supplies keys the environment does not set, and never overrides it', async () => {
     const env: NodeJS.ProcessEnv = {
+      SECRETS_ADAPTER: 'vault',
       VAULT_ADDR: 'http://vault:8200',
       VAULT_TOKEN: 'root',
       API_KEYS: '{"from":"env"}',
@@ -43,6 +44,7 @@ describe('loadVaultSecretsIntoEnv', () => {
 
   it('logs in with AppRole when a role id and secret id are set', async () => {
     const env: NodeJS.ProcessEnv = {
+      SECRETS_ADAPTER: 'vault',
       VAULT_ADDR: 'http://vault:8200',
       VAULT_ROLE_ID: 'r',
       VAULT_SECRET_ID: 's',
@@ -59,9 +61,17 @@ describe('loadVaultSecretsIntoEnv', () => {
     expect(vault.reads).toEqual(['secret/data/other']);
   });
 
-  it('does nothing without VAULT_ADDR or with SECRETS_ADAPTER=env', async () => {
+  it('does nothing by default, without VAULT_ADDR or with SECRETS_ADAPTER=env', async () => {
     const vault = fakeVault({ JWT_SECRET: 'x' });
-    await expect(loadVaultSecretsIntoEnv({}, vault.factory)).resolves.toBe(0);
+    await expect(
+      loadVaultSecretsIntoEnv(
+        { VAULT_ADDR: 'http://v', VAULT_TOKEN: 't' },
+        vault.factory,
+      ),
+    ).resolves.toBe(0);
+    await expect(
+      loadVaultSecretsIntoEnv({ SECRETS_ADAPTER: 'vault' }, vault.factory),
+    ).resolves.toBe(0);
     await expect(
       loadVaultSecretsIntoEnv(
         { SECRETS_ADAPTER: 'env', VAULT_ADDR: 'http://v', VAULT_TOKEN: 't' },
@@ -71,8 +81,28 @@ describe('loadVaultSecretsIntoEnv', () => {
     expect(vault.calls).toEqual([]);
   });
 
+  it('refuses to boot in production when the vault adapter has no VAULT_ADDR', async () => {
+    const vault = fakeVault({ JWT_SECRET: 'x' });
+    await expect(
+      loadVaultSecretsIntoEnv(
+        { NODE_ENV: 'production', SECRETS_ADAPTER: 'vault' },
+        vault.factory,
+      ),
+    ).rejects.toThrow(/VAULT_ADDR is not set/);
+    await expect(
+      loadVaultSecretsIntoEnv(
+        { NODE_ENV: 'production', SECRETS_ADAPTER: 'env' },
+        vault.factory,
+      ),
+    ).resolves.toBe(0);
+  });
+
   it('falls back to the environment when Vault is unreachable', async () => {
-    const env: NodeJS.ProcessEnv = { VAULT_ADDR: 'http://v', VAULT_TOKEN: 't' };
+    const env: NodeJS.ProcessEnv = {
+      SECRETS_ADAPTER: 'vault',
+      VAULT_ADDR: 'http://v',
+      VAULT_TOKEN: 't',
+    };
     const factory: VaultClientFactory = () => ({
       read: () => Promise.reject(new Error('ECONNREFUSED')),
       write: () => Promise.reject(new Error('ECONNREFUSED')),
@@ -81,28 +111,19 @@ describe('loadVaultSecretsIntoEnv', () => {
     expect(env.JWT_SECRET).toBeUndefined();
   });
 
-  it('refuses to boot in production when Vault is configured but unreachable', async () => {
+  // Reproduces the gap: production had two paths for every static secret,
+  // ESO and this KV merge, and the merge needed an AppRole secret-id nothing
+  // in the cluster provides.
+  it('never reads Vault KV in production: static secrets come from ESO', async () => {
+    const vault = fakeVault({ JWT_SECRET: 'from-vault' });
     const env: NodeJS.ProcessEnv = {
       NODE_ENV: 'production',
+      SECRETS_ADAPTER: 'vault',
       VAULT_ADDR: 'http://v',
       VAULT_TOKEN: 't',
     };
-    const factory: VaultClientFactory = () => ({
-      read: () => Promise.reject(new Error('ECONNREFUSED')),
-      write: () => Promise.reject(new Error('ECONNREFUSED')),
-    });
-    await expect(loadVaultSecretsIntoEnv(env, factory)).rejects.toThrow(
-      'ECONNREFUSED',
-    );
-  });
-
-  it('refuses to boot in production when Vault has no credentials', async () => {
-    const vault = fakeVault({});
-    await expect(
-      loadVaultSecretsIntoEnv(
-        { NODE_ENV: 'production', VAULT_ADDR: 'http://v' },
-        vault.factory,
-      ),
-    ).rejects.toThrow('no Vault credentials');
+    await expect(loadVaultSecretsIntoEnv(env, vault.factory)).resolves.toBe(0);
+    expect(vault.calls).toEqual([]);
+    expect(env.JWT_SECRET).toBeUndefined();
   });
 });

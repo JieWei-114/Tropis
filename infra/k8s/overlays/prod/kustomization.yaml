@@ -5,26 +5,36 @@ kind: Kustomization
 resources:
   - ../../base
   - hpa.yaml
-  - ingress.yaml
+  - gateway.yaml
 
-# Image tag is set by CI to the git tag (e.g. v1.2.3)
-# Run, for each backend role (public, private, worker, scheduler):
-#   kustomize edit set image ghcr.io/tropis/backend-<role>=ghcr.io/tropis/backend-<role>:$(git describe --tags)
+# backend-secret from Vault (secret/tropis), never from git.
+components:
+  - ../../components/external-secrets
+  # Nightly off-site backup (needs the BACKUP_S3_* keys in Vault).
+  - ../../components/backup
+
+# Images: `set-by-deploy` is no tag a registry has, so nothing runs until a
+# deploy pins each image to the digest CI pushed and signed
+# (.github/scripts/pin-images.sh: deploy-prod.yml for prod; for staging,
+# docs/deployment.md#overlays).
 images:
   - name: ghcr.io/tropis/backend-public
-    newTag: latest # overwritten by CI: kustomize edit set image ...
+    newTag: set-by-deploy
   - name: ghcr.io/tropis/backend-private
-    newTag: latest # overwritten by CI: kustomize edit set image ...
+    newTag: set-by-deploy
   - name: ghcr.io/tropis/backend-worker
-    newTag: latest # overwritten by CI: kustomize edit set image ...
+    newTag: set-by-deploy
   - name: ghcr.io/tropis/backend-scheduler
-    newTag: latest # overwritten by CI: kustomize edit set image ...
-  - name: ghcr.io/tropis/frontend
-    newTag: latest # overwritten by CI: kustomize edit set image ...
+    newTag: set-by-deploy
+  - name: ghcr.io/tropis/helm
+    newTag: set-by-deploy
   - name: ghcr.io/tropis/harbor
-    newTag: latest # overwritten by CI: kustomize edit set image ...
+    newTag: set-by-deploy
   - name: ghcr.io/tropis/opa
-    newTag: latest # overwritten by CI: kustomize edit set image ...
+    newTag: set-by-deploy
+  # Used only when components/signing is listed in `components:`.
+  - name: ghcr.io/tropis/signing
+    newTag: set-by-deploy
 
 # Prod-specific config overrides (merged on top of base ConfigMap)
 configMapGenerator:
@@ -33,11 +43,24 @@ configMapGenerator:
     behavior: merge
     literals:
       - NODE_ENV=production
-      - LOG_LEVEL=warn
+      # info: handler entries, state changes and decision branches are
+      # info-level, and CS/on-call triage reads them; a noisy line is cut at
+      # its call site, not by raising the level.
+      - LOG_LEVEL=info
+      # One trace in ten, following the caller's decision when there is one.
+      # Unsampled requests keep their trace id, so their logs still join up.
+      - OTEL_TRACES_SAMPLER=parentbased_traceidratio
+      - OTEL_TRACES_SAMPLER_ARG=0.1
       # Browser origins allowed to call the API: a comma-separated list of
       # absolute URLs (validated in env.validation.ts, split in cors.constants.ts).
       - CORS_ORIGIN=https://app.yourdomain.com # ← replace
       - KEYSPACE_ENV=production
+      # This environment's own Pulsar namespace (docs/deployment.md#pulsar-namespaces).
+      - PULSAR_NAMESPACE=tropis/prod
+      # Two Redis instances (D-23, docs/deployment.md#redis): state persists
+      # (AOF), never evicts and has a replica; cache may evict.
+      - REDIS_STATE_HOST=redis-state-svc # ← replace
+      - REDIS_CACHE_HOST=redis-cache-svc # ← replace
       # Set by deploy-prod.yml to the released image tag.
       - SERVICE_VERSION=unreleased
 
@@ -47,7 +70,7 @@ patches:
   # the HPA's choice. The base keeps one for clusters without an HPA.
   - target:
       kind: Deployment
-      name: backend-public|backend-worker|frontend
+      name: backend-public|backend-worker|helm
     patch: |-
       - op: remove
         path: /spec/replicas

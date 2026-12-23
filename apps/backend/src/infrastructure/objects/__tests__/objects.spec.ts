@@ -1,11 +1,11 @@
 import { CapabilityDisabledError } from '../../capability';
 import { DisabledObjectsAdapter } from '../adapters/disabled/disabled-objects.adapter';
-import { MinioObjectsAdapter } from '../adapters/minio/minio-objects.adapter';
-import { toTenantId } from '../../../common/keyspace';
+import { S3ObjectsAdapter } from '../adapters/s3/s3-objects.adapter';
+import { toTenantId } from '../../../kernel/keyspace';
 
 const T = toTenantId('acme');
 
-describe('MinioObjectsAdapter', () => {
+describe('S3ObjectsAdapter', () => {
   const client = {
     bucketExists: jest.fn(),
     makeBucket: jest.fn().mockResolvedValue(undefined),
@@ -13,7 +13,7 @@ describe('MinioObjectsAdapter', () => {
     presignedGetObject: jest.fn().mockResolvedValue('http://signed'),
     removeObject: jest.fn().mockResolvedValue(undefined),
   };
-  const adapter = new MinioObjectsAdapter(
+  const adapter = new S3ObjectsAdapter(
     {
       endPoint: 'localhost',
       port: 9000,
@@ -92,7 +92,7 @@ describe('MinioObjectsAdapter', () => {
     client.bucketExists.mockRejectedValue(new Error('down'));
     await expect(adapter.health()).resolves.toMatchObject({
       status: 'down',
-      adapter: 'minio',
+      adapter: 's3',
     });
   });
 });

@@ -1,5 +1,9 @@
 import { Types } from 'mongoose';
-import { CapabilityDisabledError } from '../../capability';
+import {
+  CapabilityDisabledError,
+  CapabilityUnavailableError,
+  PermanentFailureError,
+} from '../../capability';
 import type { Gauge } from 'prom-client';
 import { InMemoryLockAdapter } from '../../lock/__tests__/in-memory-lock.adapter';
 import type { LockPort } from '../../lock/lock.port';
@@ -10,6 +14,7 @@ import type {
 import {
   AGGREGATE_LEASE_TTL_MS,
   AGGREGATES_PER_POLL,
+  BROKER_DOWN_MAX_DELAY_MS,
   CANDIDATES_PER_POLL,
   LEASE_RENEW_INTERVAL_MS,
   OUTBOX_AGGREGATE_LEASE,
@@ -97,14 +102,28 @@ class FakeOutbox {
     return Promise.resolve();
   });
 
-  markFailed = jest.fn((ref: Row, _err: string, max: number) => {
-    const row = this.rows.find((r) => r._id.equals(ref._id))!;
-    row.attempts += 1;
-    row.status = row.attempts >= max ? OutboxStatus.DEAD : OutboxStatus.FAILED;
-    row.nextAttemptAt =
-      row.status === OutboxStatus.FAILED ? new Date(Date.now() + 60_000) : null;
-    return Promise.resolve(row.status);
-  });
+  markFailed = jest.fn(
+    (
+      ref: Row,
+      _err: string,
+      max: number,
+      options: { permanent?: boolean } = {},
+    ) => {
+      const row = this.rows.find((r) => r._id.equals(ref._id))!;
+      row.attempts += 1;
+      row.status =
+        options.permanent || row.attempts >= max
+          ? OutboxStatus.DEAD
+          : OutboxStatus.FAILED;
+      row.nextAttemptAt =
+        row.status === OutboxStatus.FAILED
+          ? new Date(Date.now() + 60_000)
+          : null;
+      return Promise.resolve(row.status);
+    },
+  );
+
+  assertIndexes = jest.fn().mockResolvedValue(undefined);
 
   settleHead = jest.fn<Promise<void>, [string]>().mockResolvedValue(undefined);
   repairHeads = jest.fn().mockResolvedValue(0);
@@ -171,11 +190,10 @@ describe('OutboxRelay', () => {
 
     await relayWith(lock).relay();
 
-    expect(published.map((p) => p.payload)).toEqual([
-      { n: 1 },
-      { n: 3 },
-      { n: 2 },
-    ]);
+    const of = (key: string) =>
+      published.filter((p) => p.opts?.key === key).map((p) => p.payload);
+    expect(of('a')).toEqual([{ n: 1 }, { n: 3 }]);
+    expect(of('b')).toEqual([{ n: 2 }]);
     expect(acquire).toHaveBeenCalledWith(
       OUTBOX_AGGREGATE_LEASE.global('a'),
       AGGREGATE_LEASE_TTL_MS,
@@ -300,7 +318,7 @@ describe('OutboxRelay', () => {
 
   it('drains the in-flight poll on shutdown and polls no more', async () => {
     outbox.add('a');
-    outbox.add('b');
+    outbox.add('a');
     let finish!: () => void;
     broker.publish.mockImplementationOnce(
       () => new Promise<void>((r) => (finish = r)),
@@ -360,18 +378,101 @@ describe('OutboxRelay', () => {
     }
   });
 
-  it('fails a publish that exceeds the publish timeout', async () => {
+  // Reproduces #4: a publish that hung to the timeout spent an attempt, so a
+  // broker outage of a few minutes turned every pending aggregate DEAD.
+  it('treats a publish timeout as a broker outage: no attempt spent, poll stopped', async () => {
     jest.useFakeTimers();
     try {
       outbox.add('a');
+      outbox.add('b');
       broker.publish.mockImplementationOnce(() => new Promise(() => undefined));
       const poll = relayWith(new InMemoryLockAdapter()).relay();
       await jest.advanceTimersByTimeAsync(OUTBOX_PUBLISH_TIMEOUT_MS + 1);
-      await poll;
-      expect(outbox.rows[0].status).toBe(OutboxStatus.FAILED);
+      await expect(poll).resolves.toEqual({ full: false, brokerDown: true });
+      expect(outbox.rows[0]).toMatchObject({
+        status: OutboxStatus.PENDING,
+        attempts: 0,
+      });
+      expect(outbox.markFailed).not.toHaveBeenCalled();
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it('keeps every row through a long broker outage and backs the relay off', async () => {
+    jest.useFakeTimers();
+    try {
+      const row = outbox.add('a');
+      broker.publish.mockRejectedValue(
+        new CapabilityUnavailableError('messaging', {
+          cause: new Error('ConnectError'),
+        }),
+      );
+      const relay = relayWith(new InMemoryLockAdapter());
+      await relay.onApplicationBootstrap();
+      // Ten minutes of outage: far past MAX_ATTEMPTS backoffs.
+      await jest.advanceTimersByTimeAsync(10 * 60_000);
+      const polls = outbox.dueAggregates.mock.calls.length;
+      expect(row).toMatchObject({ status: OutboxStatus.PENDING, attempts: 0 });
+      // Backed off to BROKER_DOWN_MAX_DELAY_MS, not every 5 s.
+      expect(polls).toBeLessThan(20);
+
+      broker.publish.mockResolvedValue(undefined);
+      await jest.advanceTimersByTimeAsync(BROKER_DOWN_MAX_DELAY_MS);
+      expect(row.status).toBe(OutboxStatus.DISPATCHED);
+      await relay.onModuleDestroy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('moves a row the broker rejects to DEAD at once', async () => {
+    outbox.add('a');
+    broker.publish.mockRejectedValueOnce(
+      new PermanentFailureError('MessageTooBig'),
+    );
+    await relayWith(new InMemoryLockAdapter()).relay();
+    expect(outbox.rows[0]).toMatchObject({
+      status: OutboxStatus.DEAD,
+      attempts: 1,
+    });
+  });
+
+  it('stops between rows of an aggregate once shutdown starts', async () => {
+    outbox.add('a');
+    outbox.add('a');
+    let finish!: () => void;
+    broker.publish.mockImplementationOnce(
+      () => new Promise<void>((r) => (finish = r)),
+    );
+    const relay = relayWith(new InMemoryLockAdapter());
+    const poll = relay.relay();
+    await new Promise((r) => setImmediate(r));
+    const shutdown = relay.onModuleDestroy();
+    finish();
+    await Promise.all([poll, shutdown]);
+    expect(broker.publish).toHaveBeenCalledTimes(1);
+    expect(outbox.rows[1].status).toBe(OutboxStatus.PENDING);
+  });
+
+  it('relays different aggregates at the same time', async () => {
+    outbox.add('a');
+    outbox.add('b');
+    const gates: Array<() => void> = [];
+    broker.publish.mockImplementation(
+      () => new Promise<void>((r) => gates.push(r)),
+    );
+    const poll = relayWith(new InMemoryLockAdapter()).relay();
+    for (let i = 0; i < 10 && gates.length < 2; i += 1) {
+      await new Promise((r) => setImmediate(r));
+    }
+    expect(gates).toHaveLength(2);
+    gates.forEach((open) => open());
+    await poll;
+    expect(outbox.rows.map((r) => r.status)).toEqual([
+      OutboxStatus.DISPATCHED,
+      OutboxStatus.DISPATCHED,
+    ]);
   });
 
   it('asks for a wider candidate window than it relays', async () => {
@@ -399,7 +500,7 @@ describe('OutboxRelay', () => {
     try {
       for (let i = 0; i < AGGREGATES_PER_POLL + 5; i += 1) outbox.add(`g-${i}`);
       const relay = relayWith(new InMemoryLockAdapter());
-      relay.onApplicationBootstrap();
+      await relay.onApplicationBootstrap();
       await jest.advanceTimersByTimeAsync(OUTBOX_POLL_INTERVAL_MS);
       expect(outbox.dueAggregates).toHaveBeenCalledTimes(1);
       await jest.advanceTimersByTimeAsync(100);

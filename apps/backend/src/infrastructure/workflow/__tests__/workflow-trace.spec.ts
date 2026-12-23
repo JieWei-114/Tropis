@@ -1,5 +1,5 @@
-import { AppError } from '../../../common/errors/app-error';
-import { currentRequestContext } from '../../../common/observability/request-context';
+import { AppError } from '../../../kernel/errors/app-error';
+import { currentRequestContext } from '../../../kernel/observability/request-context';
 import { SpanKind, trace } from '@opentelemetry/api';
 import { defaultPayloadConverter } from '@temporalio/client';
 import type { Context as ActivityContext } from '@temporalio/activity';
@@ -7,8 +7,8 @@ import {
   installTracing,
   TRACE_ID,
   TRACEPARENT,
-} from '../../../common/observability/__tests__/harness';
-import { runInExtractedSpan } from '../../../common/observability/propagation';
+} from '../../../kernel/observability/__tests__/harness';
+import { runInExtractedSpan } from '../../../kernel/observability/propagation';
 import {
   carrierFromHeaders,
   tenantOfWorkflowId,

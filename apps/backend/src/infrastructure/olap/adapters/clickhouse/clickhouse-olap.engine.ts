@@ -8,6 +8,8 @@ export interface ClickHouseOptions {
   username: string;
   password: string;
   database: string;
+  /** Sockets kept open (CLICKHOUSE_MAX_OPEN_CONNECTIONS). */
+  maxOpenConnections?: number;
 }
 
 /**
@@ -26,7 +28,15 @@ export class ClickHouseOlapEngine implements OlapEngine, OnApplicationShutdown {
   private readonly inFlight = new Set<Promise<unknown>>();
 
   constructor(options: ClickHouseOptions, client?: ClickHouseClient) {
-    this.ch = client ?? createClient(options);
+    this.ch =
+      client ??
+      createClient({
+        url: options.url,
+        username: options.username,
+        password: options.password,
+        database: options.database,
+        max_open_connections: options.maxOpenConnections,
+      });
   }
 
   async insert(table: string, rows: readonly object[]): Promise<void> {

@@ -1,4 +1,4 @@
-import type { TenantId } from '../../common/keyspace';
+import type { TenantId } from '../../kernel/keyspace';
 import type { CapabilityHealth } from '../capability';
 import type {
   GraphAccessMode,
@@ -80,6 +80,21 @@ export class GraphClient implements GraphPort {
       { fromId, toId, props },
     );
     return Number(rows[0]?.merged ?? 0) > 0;
+  }
+
+  async ensureUniqueNodes(labels: readonly string[]): Promise<void> {
+    for (const label of labels) {
+      assertLabel(label);
+      // A composite property uniqueness constraint, which Neo4j Community
+      // has; a node key would also require the properties to exist, but that
+      // is Enterprise only.
+      await this.engine.run(
+        'write',
+        `CREATE CONSTRAINT \`${label}_tenant_id\` IF NOT EXISTS
+         FOR (n:\`${label}\`) REQUIRE (n.tenantId, n.id) IS UNIQUE`,
+        {},
+      );
+    }
   }
 
   health(): Promise<CapabilityHealth> {

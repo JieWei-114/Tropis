@@ -20,18 +20,44 @@ tonic-health = "0.14"
 tonic-prost-build = "0.14"
 tonic-types = "0.14"
 prost = "0.14"
-tokio = { version = "1.47", features = ["macros", "rt-multi-thread", "signal"] }
+tokio = { version = "1.47", features = ["macros", "rt-multi-thread", "signal", "time", "net", "sync"] }
 tokio-stream = { version = "0.1", features = ["net"] }
+tokio-util = "0.7"
+tower = "0.5"
+futures-util = "0.3"
+http = "1"
+axum = { version = "0.8", default-features = false, features = ["tokio", "http1"] }
+prometheus = { version = "0.14", default-features = false }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+opentelemetry = "0.32"
+opentelemetry_sdk = "0.32"
+opentelemetry-otlp = { version = "0.32", default-features = false, features = ["trace", "http-proto", "reqwest-blocking-client"] }
+tracing-opentelemetry = "0.33"
 hmac = "0.12"
 sha2 = "0.10"
 hex = "0.4"
 subtle = "2.6"
 serde_json = "1.0"
+# The event contracts (services/rust/contracts-events): prost messages with
+# their protojson serde, generated from proto/events/v1.
+prost-build = "0.14"
+pbjson = "0.9"
+pbjson-build = "0.9"
+serde = "1.0"
 
 # Release profile applies workspace-wide (Cargo only honours profiles at the
-# workspace root).
+# workspace root). Thin LTO keeps nearly all of fat LTO's gain at a fraction
+# of its build time and memory; one codegen unit lets it optimise across the
+# whole crate. Only debug info is stripped: the symbol table stays, so a
+# production panic backtrace or a profile names its functions.
 [profile.release]
-lto = true
-strip = true
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"
+
+# Integer overflow panics instead of wrapping, in our own crates: arithmetic
+# on untrusted input (a request timestamp) must never wrap silently. Kept off
+# for dependencies, whose hot loops rely on the release default.
+[profile.release.package.signing]
+overflow-checks = true

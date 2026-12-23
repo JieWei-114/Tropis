@@ -1,6 +1,7 @@
 import { Code, ConnectError, createRouterTransport } from '@connectrpc/connect';
+import { HEADERS } from '@tropis/shared';
 import { ErrorInfoSchema } from '../../../gen/google/rpc/error_details_pb';
-import { AppError } from '../../../common/errors';
+import { AppError } from '../../../kernel/errors';
 import { SigningService } from '../../../gen/signing/v1/signing_pb';
 import { InprocessSigningAdapter } from '../adapters/inprocess/inprocess-signing.adapter';
 import { NativeSigningAdapter } from '../adapters/native/native-signing.adapter';
@@ -8,12 +9,14 @@ import { buildCanonicalString, computeSignature } from '../signing.canonical';
 import type { SigningPort } from '../signing.port';
 import { describeSigningPort, SIGNING_VECTOR } from './signing.conformance';
 
+const TOKEN = 'service-token-for-unit-tests-32chars';
+
 describeSigningPort('inprocess', { make: () => new InprocessSigningAdapter() });
 
 /**
  * The native adapter against an in-memory SigningService that implements the
  * service contract with the same canonical builder (the real Rust service
- * runs in test/integration/signing.conformance.spec.ts).
+ * runs in test/conformance/signing.conformance.spec.ts).
  */
 describeSigningPort('native (in-memory transport)', {
   make: () => {
@@ -49,7 +52,7 @@ describeSigningPort('native (in-memory transport)', {
         },
       });
     });
-    return new NativeSigningAdapter('http://unused', transport);
+    return new NativeSigningAdapter('http://unused', TOKEN, transport);
   },
 });
 
@@ -67,6 +70,7 @@ describe('NativeSigningAdapter', () => {
     });
     const adapter: SigningPort = new NativeSigningAdapter(
       'http://unused',
+      TOKEN,
       transport,
     );
 
@@ -90,8 +94,49 @@ describe('NativeSigningAdapter', () => {
     ).not.toContain('client-side-secret');
   });
 
+  it('identifies itself with x-service-token on every call', async () => {
+    const seen: (string | null)[] = [];
+    const transport = createRouterTransport(({ service }) => {
+      service(SigningService, {
+        computeSignature: (_req, ctx) => {
+          seen.push(ctx.requestHeader.get(HEADERS.SERVICE_TOKEN));
+          return { signature: 'abc' };
+        },
+        verifySignature: (_req, ctx) => {
+          seen.push(ctx.requestHeader.get(HEADERS.SERVICE_TOKEN));
+          return { valid: true, reason: 'OK' };
+        },
+      });
+    });
+    const adapter: SigningPort = new NativeSigningAdapter(
+      'http://unused',
+      TOKEN,
+      transport,
+    );
+    const input = {
+      method: 'POST',
+      path: '/p',
+      timestamp: '1700000000',
+      nonce: 'n',
+      body: Buffer.alloc(0),
+      keyId: 'svc',
+    };
+
+    await adapter.sign(input, 's');
+    await adapter.verify(input, 'sig', 's');
+    await adapter.health();
+
+    expect(seen).toEqual([TOKEN, TOKEN, TOKEN]);
+  });
+
+  it('refuses to start without a service token', () => {
+    expect(() => new NativeSigningAdapter('http://unused', '')).toThrow(
+      /SERVICE_TOKEN/,
+    );
+  });
+
   it('reports down when the service is unreachable', async () => {
-    const adapter = new NativeSigningAdapter('http://127.0.0.1:1');
+    const adapter = new NativeSigningAdapter('http://127.0.0.1:1', TOKEN);
     await expect(adapter.health()).resolves.toMatchObject({
       status: 'down',
       adapter: 'native',
@@ -99,7 +144,10 @@ describe('NativeSigningAdapter', () => {
   });
 
   it('rejects a timestamp that is not integer seconds', async () => {
-    const adapter: SigningPort = new NativeSigningAdapter('http://127.0.0.1:1');
+    const adapter: SigningPort = new NativeSigningAdapter(
+      'http://127.0.0.1:1',
+      TOKEN,
+    );
     await expect(
       adapter.sign(
         {
@@ -134,6 +182,7 @@ describe('NativeSigningAdapter error mapping', () => {
   ): SigningPort =>
     new NativeSigningAdapter(
       'http://unused',
+      TOKEN,
       createRouterTransport(({ service }) => {
         service(SigningService, { computeSignature, verifySignature });
       }),
@@ -214,7 +263,10 @@ describe('NativeSigningAdapter error mapping', () => {
   );
 
   it('reports an unreachable service as SERVICE_UNAVAILABLE', async () => {
-    const adapter: SigningPort = new NativeSigningAdapter('http://127.0.0.1:1');
+    const adapter: SigningPort = new NativeSigningAdapter(
+      'http://127.0.0.1:1',
+      TOKEN,
+    );
     await expect(codeOf(adapter.sign(input, 's'))).resolves.toBe(
       'SERVICE_UNAVAILABLE',
     );

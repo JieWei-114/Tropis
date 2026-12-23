@@ -1,7 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 import { corsOriginFromEnv } from '../../config/cors.constants';
 import { grpcReflectionEnabled } from '../../config/grpc-reflection';
-import { RpcServer } from '../../infrastructure/rpc/rpc-server.service';
+import { RpcServer } from '../../transport/rpc/rpc-server.service';
 import type { Surface } from './bootstrap';
 
 /**
@@ -30,6 +30,12 @@ export function rpcSurface(tiers: {
         : undefined,
       reflection,
       corsOrigins: corsOriginFromEnv(),
+      maxInFlight: config.getOrThrow<number>('RPC_MAX_IN_FLIGHT'),
+      maxStreams: config.getOrThrow<number>('RPC_MAX_STREAMS'),
+      maxStreamsPerAddress: config.getOrThrow<number>(
+        'RPC_MAX_STREAMS_PER_ADDRESS',
+      ),
+      streamLifetimeMs: config.getOrThrow<number>('RPC_STREAM_MAX_LIFETIME_MS'),
     });
     listening.rpcPublicPort = rpc.publicPort;
     listening.rpcInternalPort = rpc.internalPort;

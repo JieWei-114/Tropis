@@ -16,6 +16,8 @@ COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY apps/frontend/helm/package.json ./apps/frontend/helm/
 COPY apps/backend/package.json ./apps/backend/
 COPY packages/shared/package.json ./packages/shared/
+COPY packages/contracts-errors/package.json ./packages/contracts-errors/
+COPY packages/contracts-events/package.json ./packages/contracts-events/
 COPY packages/sdk/package.json ./packages/sdk/
 COPY e2e/package.json ./e2e/
 
@@ -25,10 +27,12 @@ RUN pnpm install --frozen-lockfile --filter @tropis/helm...
 COPY apps/frontend/helm/ ./apps/frontend/helm/
 COPY packages/sdk/ ./packages/sdk/
 COPY packages/shared/ ./packages/shared/
+COPY packages/contracts-errors/ ./packages/contracts-errors/
 
 # Vite inlines these at build time, so each image is bound to the endpoints it
-# was built with. No defaults here: an unset or empty value makes
-# src/lib/env.ts fall back to its local-dev default and log a warning.
+# was built with. Every one is required: src/lib/env.ts falls back to the
+# local dev stack when a value is missing, which is right for `vite dev` and
+# the CI test builds but would ship a console that talks to localhost.
 ARG VITE_API_BASE_URL
 ARG VITE_RPC_URL
 ARG VITE_WS_URL
@@ -40,8 +44,17 @@ ENV VITE_API_BASE_URL=$VITE_API_BASE_URL \
     VITE_SITE_URL=$VITE_SITE_URL \
     VITE_TENANT_ID=$VITE_TENANT_ID
 
-# `tsc -b` resolves @tropis/shared's types from its build output.
-RUN pnpm --filter @tropis/shared build
+RUN for key in VITE_API_BASE_URL VITE_RPC_URL VITE_WS_URL VITE_SITE_URL VITE_TENANT_ID; do \
+      eval "value=\${$key}"; \
+      if [ -z "$value" ]; then \
+        echo "build arg $key is empty: pass --build-arg $key=... (CI: the PROD_* repository variable, see ci.yml)" >&2; \
+        exit 1; \
+      fi; \
+    done
+
+# `tsc -b` resolves @tropis/shared's and the error catalog's types from
+# their build output.
+RUN pnpm --filter @tropis/shared --filter @tropis/contracts-errors build
 RUN pnpm --filter @tropis/helm build
 # The CSP's connect-src names the same endpoints the bundle was built with,
 # and the build fails if the inline-script hash in nginx.conf is stale.

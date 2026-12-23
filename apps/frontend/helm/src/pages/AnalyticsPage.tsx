@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { ErrorBoundary } from '../features/errors';
 import { Seo } from '../features/seo';
-import {
-  fetchStats,
-  fetchRecent,
-  fetchMinutelyStats,
-  type AnalyticsEvent,
-  type AnalyticsStats,
-  type MinutelyStat,
-} from '../lib/api';
+import { errorMessage } from '../lib/error';
 import { connectWs } from '../lib/websocket';
+import { queryKeys } from '../state/tanstack/queryClient';
+import {
+  pushRecentEvent,
+  useAnalyticsStats,
+  useMinutelyStats,
+  useRecentEvents,
+} from '../state/tanstack/useAnalyticsQuery';
 import { useTrackingInsights } from '../state/tanstack/useTrackingQuery';
 import {
   StatsCards,
@@ -25,18 +27,14 @@ import {
   FunnelChart,
 } from '../features/behavior';
 
-const MAX_FEED = 30;
-
 export function AnalyticsPage() {
   const { t } = useTranslation();
+  const qc = useQueryClient();
 
   // Analytics events (ClickHouse) — top metrics, per-type + per-minute charts, live feed.
-  const [stats, setStats] = useState<AnalyticsStats | null>(null);
-  const [liveEvents, setLiveEvents] = useState<AnalyticsEvent[]>([]);
-  const [minutelyData, setMinutelyData] = useState<MinutelyStat[]>([]);
-  const [statsLoading, setStatsLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
-
+  const stats = useAnalyticsStats();
+  const minutely = useMinutelyStats();
+  const recent = useRecentEvents();
   // Tracking insights (7-day) — top pages, funnel, daily uniques.
   const insights = useTrackingInsights(7);
 
@@ -45,61 +43,30 @@ export function AnalyticsPage() {
   const lastInsightRefetch = useRef(0);
   const lastStatsRefetch = useRef(0);
 
-  // `silent` skips the loading skeleton: WebSocket-driven refreshes would
-  // otherwise flash the stat cards into skeletons on every incoming event.
-  const refreshStats = useCallback(async (silent = false) => {
-    if (!silent) setStatsLoading(true);
-    try {
-      const [s, m] = await Promise.all([fetchStats(), fetchMinutelyStats(60)]);
-      setStats(s);
-      setMinutelyData(m);
-      setLoadError('');
-    } catch (err) {
-      // Without this the `void refreshStats()` call sites produce unhandled
-      // rejections and the page just shows empty charts forever.
-      setLoadError((err as Error).message);
-    } finally {
-      if (!silent) setStatsLoading(false);
-    }
-  }, []);
-
-  // `insights` is a fresh object each render; keep only a stable ref to its
-  // refetch so the WebSocket effect below doesn't tear down and re-handshake
-  // the socket on every render.
-  const refetchInsights = insights.refetch;
-  const refetchInsightsRef = useRef(refetchInsights);
-  refetchInsightsRef.current = refetchInsights;
+  // A refetch keeps the data on screen while it runs, so a push-driven
+  // refresh does not flash the cards into skeletons.
+  const refreshStats = useCallback(() => {
+    void qc.invalidateQueries({ queryKey: queryKeys.analytics.stats() });
+    void qc.invalidateQueries({ queryKey: ['analytics', 'minutely'] });
+  }, [qc]);
 
   const refreshAll = useCallback(() => {
-    void refreshStats();
-    void refetchInsightsRef.current();
-  }, [refreshStats]);
-
-  useEffect(() => {
-    void fetchRecent()
-      .then((events) => setLiveEvents(events.slice(0, MAX_FEED)))
-      .catch((err: Error) => setLoadError(err.message));
-    void refreshStats();
-  }, [refreshStats]);
+    void qc.invalidateQueries({ queryKey: queryKeys.analytics.all() });
+    void qc.invalidateQueries({ queryKey: ['tracking'] });
+  }, [qc]);
 
   useEffect(() => {
     // One WebSocket stream feeds both stories: 'analytics.event' pushes the live
     // feed + stats, 'tracking.event' throttle-refreshes the behavior insights.
     const unsubscribe = connectWs((e) => {
       if (e.name === 'analytics.event') {
-        // The push carries the analytics event itself, so its eventId is the
-        // one fetchRecent() returns and dedupes against.
-        const event = e.data as unknown as AnalyticsEvent;
-        setLiveEvents((prev) => {
-          if (prev.some((ev) => ev.eventId === event.eventId)) return prev;
-          return [event, ...prev].slice(0, MAX_FEED);
-        });
+        pushRecentEvent(qc, e.data);
         // Throttled like the tracking branch — a burst of events would
         // otherwise fire two RPCs per message.
         const now = Date.now();
         if (now - lastStatsRefetch.current > 2000) {
           lastStatsRefetch.current = now;
-          void refreshStats(true);
+          refreshStats();
         }
       } else if (e.name === 'tracking.event') {
         setLive(true);
@@ -108,7 +75,7 @@ export function AnalyticsPage() {
         const now = Date.now();
         if (now - lastInsightRefetch.current > 3000) {
           lastInsightRefetch.current = now;
-          void refetchInsightsRef.current();
+          void qc.invalidateQueries({ queryKey: ['tracking'] });
         }
       }
     });
@@ -116,7 +83,9 @@ export function AnalyticsPage() {
       clearTimeout(liveTimer.current);
       unsubscribe();
     };
-  }, [refreshStats]);
+  }, [qc, refreshStats]);
+
+  const loadError = stats.error ?? minutely.error ?? recent.error;
 
   return (
     <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-8 pt-8 pb-12 max-md:px-4">
@@ -131,7 +100,7 @@ export function AnalyticsPage() {
             {live && (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-success/30 bg-success/10 px-2.5 py-0.5 text-[11px] font-medium text-success">
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-success" />
-                live
+                {t('analytics.live')}
               </span>
             )}
           </div>
@@ -146,41 +115,73 @@ export function AnalyticsPage() {
       </header>
 
       {loadError && (
-        <p className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
-          {loadError}
+        <p
+          role="alert"
+          className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger"
+        >
+          {errorMessage(loadError)}
         </p>
       )}
 
-      <StatsCards stats={stats} loading={statsLoading} />
+      <ErrorBoundary name="stats-cards" variant="panel">
+        <StatsCards stats={stats.data ?? null} loading={stats.isPending} />
+      </ErrorBoundary>
 
       {/* Main column + activity rail — not a single stacked ribbon. */}
       <div className="grid grid-cols-[minmax(0,1fr)_336px] gap-6 max-[1100px]:grid-cols-1">
         <div className="flex min-w-0 flex-col gap-6">
-          <EventChart data={stats?.byType ?? []} />
-          <MinutelyChart data={minutelyData} />
-          <FunnelChart data={insights.data} isLoading={insights.isLoading} />
+          <ErrorBoundary name="chart.events" variant="panel">
+            <EventChart data={stats.data?.byType ?? []} />
+          </ErrorBoundary>
+          <ErrorBoundary name="chart.minutely" variant="panel">
+            <MinutelyChart data={minutely.data ?? []} />
+          </ErrorBoundary>
+          <ErrorBoundary name="chart.funnel" variant="panel">
+            <FunnelChart
+              data={insights.data}
+              isLoading={insights.isLoading}
+              error={insights.error}
+              onRetry={() => void insights.refetch()}
+            />
+          </ErrorBoundary>
           <div className="grid grid-cols-2 gap-6 max-[720px]:grid-cols-1">
-            <TopPagesTable
-              data={insights.data}
-              isLoading={insights.isLoading}
-            />
-            <EventsByNameChart
-              data={insights.data}
-              isLoading={insights.isLoading}
-            />
+            <ErrorBoundary name="table.top-pages" variant="panel">
+              <TopPagesTable
+                data={insights.data}
+                isLoading={insights.isLoading}
+                error={insights.error}
+                onRetry={() => void insights.refetch()}
+              />
+            </ErrorBoundary>
+            <ErrorBoundary name="chart.events-by-name" variant="panel">
+              <EventsByNameChart
+                data={insights.data}
+                isLoading={insights.isLoading}
+                error={insights.error}
+                onRetry={() => void insights.refetch()}
+              />
+            </ErrorBoundary>
           </div>
-          <DailyUniquesTable
-            data={insights.data}
-            isLoading={insights.isLoading}
-          />
+          <ErrorBoundary name="table.daily-uniques" variant="panel">
+            <DailyUniquesTable
+              data={insights.data}
+              isLoading={insights.isLoading}
+              error={insights.error}
+              onRetry={() => void insights.refetch()}
+            />
+          </ErrorBoundary>
         </div>
 
         <aside className="flex min-w-0 flex-col gap-6 self-start max-[1100px]:flex-row max-[720px]:flex-col">
           <div className="min-w-0 flex-1">
-            <FireEventPanel onEventFired={() => void refreshStats()} />
+            <ErrorBoundary name="fire-event" variant="panel">
+              <FireEventPanel onEventFired={refreshStats} />
+            </ErrorBoundary>
           </div>
           <div className="min-w-0 flex-1 max-[1100px]:min-w-0">
-            <LiveFeed events={liveEvents} />
+            <ErrorBoundary name="live-feed" variant="panel">
+              <LiveFeed events={recent.data ?? []} />
+            </ErrorBoundary>
           </div>
         </aside>
       </div>

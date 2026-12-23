@@ -2,13 +2,14 @@ import {
   IsIn,
   IsInt,
   IsString,
+  Matches,
   MaxLength,
   Min,
   ValidateBy,
   type ValidationOptions,
 } from 'class-validator';
 import { ANALYTICS_EVENT_TYPES } from '@tropis/shared';
-import { ProtoOptional } from '../../../infrastructure/rpc/rpc-validate.decorator';
+import { ProtoOptional } from '../../../transport/rpc/rpc-validate.decorator';
 
 const EVENT_TYPE_VALUES = Object.values(ANALYTICS_EVENT_TYPES);
 
@@ -60,6 +61,14 @@ export class CreateEventRpcDto {
   @MaxLength(METADATA_MAX_LENGTH)
   @IsJsonObjectText()
   metadata!: string;
+
+  @ProtoOptional()
+  @IsString()
+  @MaxLength(128)
+  @Matches(/^[\x21-\x7e]+$/, {
+    message: 'idempotencyKey must be printable ASCII without spaces',
+  })
+  idempotencyKey!: string;
 }
 
 /** tropis.analytics.v1.AnalyticsService GetMinutelyStats; clamped to MAX_MINUTES. */

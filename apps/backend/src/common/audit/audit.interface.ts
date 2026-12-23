@@ -1,4 +1,4 @@
-import type { TenantId } from '../keyspace';
+import type { TenantId } from '../../kernel/keyspace';
 import { AuditOutcome } from './audit.constants';
 
 /** One security-relevant event, as written to ClickHouse logs.audit_log. */
