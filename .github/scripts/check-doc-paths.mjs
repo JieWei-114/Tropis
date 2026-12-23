@@ -46,8 +46,7 @@ const PATH =
   /^\.?\.?\/?[A-Za-z0-9_.@-]+(\/[A-Za-z0-9_.@[\]-]+)+(\/|\.[A-Za-z0-9]+)$/;
 
 // Produced by a build, a test run or a native toolchain, never committed.
-const GENERATED =
-  /(^|\/)(dist|target|coverage|backups|ios|android)\/|\/gen\/|\.app$/;
+const GENERATED = /(^|\/)(dist|target|coverage|backups|ios|android)\/|\/gen\//;
 
 const docs = files.filter(
   (f) =>
@@ -67,7 +66,7 @@ for (const doc of docs) {
     if (/[*<>{}$]|:\/\/|^\/|^~/.test(token)) continue;
     const path = token.replace(/:\d+(-\d+)?$/, '').replace(/#.*$/, '');
     if (!PATH.test(path)) continue;
-    if (GENERATED.test(path)) continue;
+    if (GENERATED.test(path) || path.endsWith('.app')) continue;
     checked++;
     const ok = /^\.\.?\//.test(path)
       ? existsSync(join(root, normalize(join(dirname(doc), path))))

@@ -39,7 +39,9 @@ function csp(conf: string): string[] {
 
 describe('helm Content-Security-Policy', () => {
   it('allows the inline theme script of index.html by its hash', () => {
-    const scripts = [...read(HTML).matchAll(/<script>([\s\S]*?)<\/script>/g)];
+    const scripts = [
+      ...read(HTML).matchAll(/<script>([\s\S]*?)<\/script[^>]*>/gi),
+    ];
     expect(scripts).toHaveLength(1);
     const hash = createHash('sha256').update(scripts[0][1]).digest('base64');
     const policies = csp(read(CONF));

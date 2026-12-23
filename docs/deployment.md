@@ -35,6 +35,27 @@ of these, so moving up needs no rewrite:
 The larger cost of full GitOps is operation, not the bill: certificates,
 backups, alerting and on-call.
 
+## Going live
+
+The project is a showcase and is not deployed. Everything on the way to
+production is in the repository and checked by CI (the images are built and
+scanned, the manifests rendered, the policies and alerts tested), and one
+switch keeps it from acting: the repository variable `DEPLOY_ENABLED`
+(Settings → Variables → Actions). While it is unset, a push or a release tag
+publishes no image, `deploy-prod.yml` is skipped, and helm and harbor build
+against `example.test`, so no domain, cluster or secret is needed.
+
+To go live:
+
+1. Work through the [deploy checklist](#deploy-checklist): the real domain in
+   place of `yourdomain.com`, the cluster, Vault and its secrets.
+2. Set the six `PROD_*` repository variables and the `production`
+   environment ([Placeholders](#placeholders-to-replace-before-the-first-deploy)).
+3. Set `DEPLOY_ENABLED` to `true`. From then on a missing `PROD_*` value fails
+   the image build, instead of shipping a console that calls the wrong host.
+
+To go back, delete the variable: what runs keeps running, nothing new ships.
+
 ## Prerequisites
 
 - Docker, `kubectl` (kustomize is built in: `kubectl apply -k`), access to the target cluster
@@ -1380,6 +1401,7 @@ result written in the on-call log (the time taken is the real RTO):
 
 - [ ] Placeholders replaced ([list](#placeholders-to-replace-before-the-first-deploy)), including the `rpc.` host
 - [ ] GHCR pull secret attached to the namespace's `default` ServiceAccount if the packages are private ([Tags and registry](#tags-and-registry))
+- [ ] Last, once everything below is done: repository variable `DEPLOY_ENABLED` = `true` ([Going live](#going-live))
 - [ ] GitHub environment `production` with required reviewers, deployment tags `v*` and the `KUBE_CONFIG` environment secret ([Placeholders](#placeholders-to-replace-before-the-first-deploy)); `PROD_API_BASE_URL`, `PROD_WS_URL`, `PROD_RPC_URL`, `PROD_CONSOLE_URL`, `PROD_SITE_URL` and `PROD_TENANT_ID` set as repository variables
 - [ ] Every tenant registered and active in the tenant directory, including `PROD_TENANT_ID` and `OAUTH_TENANT_ID` ([Before a rollout](#before-a-rollout))
 - [ ] PostgreSQL and MongoDB migrations applied to the target databases before the rollout ([Before a rollout](#before-a-rollout))

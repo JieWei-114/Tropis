@@ -20,10 +20,10 @@ const PLACEHOLDER = '__CSP_CONNECT_SRC__';
 export function inlineScriptHashes(html) {
   const hashes = [];
   for (const match of html.matchAll(
-    /<script(\s[^>]*)?>([\s\S]*?)<\/script>/g,
+    /<script(\s[^>]*)?>([\s\S]*?)<\/script[^>]*>/gi,
   )) {
     const attrs = match[1] ?? '';
-    if (/\ssrc\s*=/.test(attrs)) continue;
+    if (/\ssrc\s*=/i.test(attrs)) continue;
     const digest = createHash('sha256')
       .update(match[2], 'utf8')
       .digest('base64');

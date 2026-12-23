@@ -603,14 +603,6 @@ describe('UserRpcController', () => {
   // ── AIP-158 pagination ───────────────────────────────────────────────────
 
   describe('page_size and page_token', () => {
-    const page = (p: number, totalPages: number, total = 0, rows = 2) => ({
-      data: Array.from({ length: rows }, () => mockUser()),
-      total,
-      page: p,
-      limit: 2,
-      totalPages,
-    });
-
     const keyset = (
       ids: string[],
       total: number,

@@ -124,9 +124,10 @@ export class UserAvatarService {
     objectName: string | undefined,
   ): Promise<AvatarUrl> {
     await this.assertCanManage(userId, actor);
-    if (!objectName) {
+    // A repeated or nested query param reaches here as an array or an object.
+    if (typeof objectName !== 'string' || !objectName) {
       throw AppError.validation([
-        { field: 'key', description: 'Query param ?key= is required' },
+        { field: 'key', description: 'One ?key= query param is required' },
       ]);
     }
     if (

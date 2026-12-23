@@ -22,8 +22,10 @@ jobs:
   deploy:
     name: Deploy ${{ github.event.workflow_run.head_branch }}
     # head_branch is the tag name for a tag push. CI on a branch or a pull
-    # request also completes here; only a successful tag run deploys.
+    # request also completes here; only a successful tag run deploys, and
+    # only once the project is live (docs/deployment.md#going-live).
     if: >-
+      vars.DEPLOY_ENABLED == 'true' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       startsWith(github.event.workflow_run.head_branch, 'v')

@@ -84,17 +84,15 @@ const RETRY_DELAY_MS = 2000;
 // ── Helpers (all defensive: storage may be unavailable) ──────────────────────
 
 function uuid(): string {
-  try {
-    if (typeof crypto !== 'undefined' && crypto.randomUUID)
-      return crypto.randomUUID();
-  } catch {
-    /* fall through */
-  }
-  // RFC4122-ish fallback
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0;
-    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
-  });
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  // A page served over plain HTTP has no randomUUID, but getRandomValues
+  // works there: the same v4 id from the same source, so ids never collide
+  // the way Math.random ones can.
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const hex = Array.from(b, (n) => n.toString(16).padStart(2, '0')).join('');
+  return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
 }
 
 function getAnonymousId(): string {

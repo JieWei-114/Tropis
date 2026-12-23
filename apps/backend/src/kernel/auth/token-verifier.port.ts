@@ -29,6 +29,9 @@ export function bearerFromHeader(
   raw: string | undefined | null,
 ): string | undefined {
   if (!raw) return undefined;
-  const match = /^Bearer\s+(.+)$/i.exec(raw.trim());
-  return match?.[1].trim() || undefined;
+  // Scheme, then the rest: no pattern that backtracks over the blanks, since
+  // this runs on whatever an unauthenticated caller sends.
+  const value = raw.trim();
+  if (!/^Bearer\s/i.test(value)) return undefined;
+  return value.slice('Bearer'.length).trim() || undefined;
 }

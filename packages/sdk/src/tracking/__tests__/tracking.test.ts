@@ -117,6 +117,26 @@ describe('tracker delivery', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  // A page on plain HTTP: crypto without randomUUID.
+  it('makes v4 event ids without crypto.randomUUID', () => {
+    const real = globalThis.crypto;
+    vi.stubGlobal('crypto', {
+      getRandomValues: (a: Uint8Array<ArrayBuffer>) => real.getRandomValues(a),
+    });
+    const tracker = createTracker({
+      endpoint: 'http://api/track',
+      maxBatch: 2,
+    });
+    tracker.track('a');
+    tracker.track('b');
+    const [, init] = fetchMock.mock.calls[0] as [string, { body: string }];
+    const { events } = JSON.parse(init.body) as { events: TrackedEvent[] };
+    const v4 =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+    for (const event of events) expect(event.eventId).toMatch(v4);
+    expect(events[0].eventId).not.toBe(events[1].eventId);
+  });
+
   it('hands the buffer to sendBeacon when the page is hidden away', () => {
     const sendBeacon = vi.fn(() => true);
     vi.stubGlobal('navigator', { sendBeacon });

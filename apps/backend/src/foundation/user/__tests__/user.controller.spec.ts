@@ -146,6 +146,22 @@ describe('UserController avatars', () => {
     );
   });
 
+  // Express parses `?key=a&key=b` as an array and `?key[x]=a` as an object:
+  // a TypeError (500) before, a refused request now.
+  it.each([[['a', 'b']], [{ x: 'a' }], ['']])(
+    'refuses a key that is not one string (%p)',
+    async (key) => {
+      await expect(
+        controller.getAvatarUrl(
+          OWN_ID,
+          { userId: OWN_ID, roles: [] },
+          key as unknown as string,
+        ),
+      ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+      expect(objects.presignedGet).not.toHaveBeenCalled();
+    },
+  );
+
   // Reproduces the gap: an admin could manage the avatar of any user id,
   // including users of other tenants.
   it('refuses an admin acting on a user outside their tenant', async () => {

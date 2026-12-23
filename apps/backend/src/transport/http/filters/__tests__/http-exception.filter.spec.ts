@@ -335,7 +335,7 @@ describe('HTTP errors, trace ids and RED metrics', () => {
       ]),
     );
     for (const labels of routes) {
-      expect(String(labels.route)).not.toMatch(/missing|boom|gone|ok$/);
+      expect(String(labels.route)).not.toMatch(/missing|boom|gone|ok/);
     }
     expect(register.getSingleMetric(HTTP_DURATION_METRIC)).toBeDefined();
   });
