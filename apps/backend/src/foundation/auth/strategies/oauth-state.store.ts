@@ -5,7 +5,7 @@ import { AppError } from '../../../kernel/errors';
 import { readCookie } from '../cookies/refresh-cookie';
 import {
   OAUTH_STATE_COOKIE,
-  OAUTH_STATE_TTL_SECONDS,
+  SIGN_IN_STATE_TTL_SECONDS,
 } from '../constants/auth.constants';
 
 const COOKIE_PATH = '/api/auth';
@@ -108,12 +108,12 @@ export class SignedOAuthStateStore {
       return;
     }
     const nonce = randomBytes(16).toString('base64url');
-    const exp = Math.floor(this.now() / 1000) + OAUTH_STATE_TTL_SECONDS;
+    const exp = Math.floor(this.now() / 1000) + SIGN_IN_STATE_TTL_SECONDS;
     const payload =
       typeof redirect === 'string'
         ? `${nonce}.${exp}.${challenge}.${Buffer.from(redirect).toString('base64url')}`
         : `${nonce}.${exp}.${challenge}`;
-    setCookie(req, nonce, OAUTH_STATE_TTL_SECONDS);
+    setCookie(req, nonce, SIGN_IN_STATE_TTL_SECONDS);
     this.hmac.tag('oauth-state', payload).then(
       (tag) => callback(null, `${payload}.${tag}`),
       (err: Error) => callback(err),

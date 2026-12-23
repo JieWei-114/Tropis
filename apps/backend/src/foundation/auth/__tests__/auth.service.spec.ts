@@ -14,6 +14,7 @@ import {
 } from '../../../infrastructure/crypto/token.port';
 import { KEYED_HMAC } from '../../../infrastructure/crypto/keyed-hmac.port';
 import { createHash } from 'crypto';
+import { captureLogs } from '../../../kernel/observability/__tests__/harness';
 import { toTenantId } from '../../../kernel/keyspace';
 import { InMemoryKvAdapter } from '../../../infrastructure/kv/__tests__/in-memory-kv.adapter';
 import { KV } from '../../../infrastructure/kv/kv.port';
@@ -321,6 +322,29 @@ describe('AuthService', () => {
       });
 
       expect(userService.recordLogin).toHaveBeenCalledWith(TENANT, 'user-123');
+    });
+
+    it('logs in even when recording the login fails, and logs why', async () => {
+      const { records } = captureLogs();
+      userService.recordLogin.mockRejectedValue(new Error('mongo down'));
+      userService.findAccountByEmail.mockResolvedValue(
+        asUserWithPassword({
+          ...mockUserWithPassword,
+          passwordHash: await bcrypt.hash('correct-password', 4),
+        }),
+      );
+      await expect(
+        service.login(TENANT, {
+          email: 'alice@example.com',
+          password: 'correct-password',
+        }),
+      ).resolves.toHaveProperty('accessToken');
+      expect(records).toContainEqual(
+        expect.objectContaining({
+          event: 'auth.record-login-failed',
+          'user.id': 'user-123',
+        }),
+      );
     });
 
     it('checks lockout before password verification and rejects when locked', async () => {

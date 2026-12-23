@@ -26,9 +26,10 @@ plugins:
       - disable_default_errors=false
 inputs:
   - directory: .
-    # The internal tier and the vendored infrastructure
+    # The admin and internal tiers and the vendored infrastructure
     # contracts are never exposed to partners.
     exclude_paths:
+      - proto/apikey/admin
       - proto/user/internal
       - proto/keys
       - proto/signing

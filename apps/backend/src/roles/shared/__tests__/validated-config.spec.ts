@@ -74,6 +74,36 @@ describe('validatedConfigModule', () => {
       validatedConfigModule(() => Promise.resolve(0)),
     ).rejects.toThrow(/JWT_PRIVATE_KEY is a development placeholder/);
   });
+
+  // The scheduler signs no tokens; a pod still handed that key would leak it
+  // when compromised. Named, never printed. Locally one .env serves all.
+  it.each([
+    ['production', true],
+    ['test', false],
+  ])(
+    'in %s, warns about credentials the role does not use: %s',
+    async (env, warns) => {
+      process.env.NODE_ENV = env;
+      process.env.SERVICE_ROLE = 'scheduler';
+      process.env.KEYSPACE_ENV = 'staging';
+      process.env.LOG_HASH_KEY = 'l'.repeat(32);
+      process.env.REDIS_HOST = 'redis.example.com';
+      process.env.REDIS_STATE_HOST = 'state.example.com';
+      process.env.REDIS_CACHE_HOST = 'cache.example.com';
+      process.env.JWT_PRIVATE_KEY = VAULT_KEY;
+      const { records } = captureLogs();
+
+      await validatedConfigModule(() => Promise.resolve(0));
+
+      // A local .env may add more keys, so not the exact list.
+      const named = records
+        .filter((r) => r.event === 'config.needless-secrets')
+        .flatMap((r) => String(r['config.keys']).split(','));
+      expect(named.includes('JWT_PRIVATE_KEY')).toBe(warns);
+      expect(named).not.toContain('LOG_HASH_KEY');
+      expect(JSON.stringify(records)).not.toContain(VAULT_KEY);
+    },
+  );
 });
 
 describe('nearMisses', () => {

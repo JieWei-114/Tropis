@@ -11,7 +11,6 @@ import { rpcEnv } from './env/rpc.env';
 import { signInEnv } from './env/sign-in.env';
 
 export { LOCAL_ENVS } from './env/rules';
-export { mongoUriAuthenticates } from './env/domain.env';
 
 export const ROLES = ['public', 'private', 'worker', 'scheduler'] as const;
 export type Role = (typeof ROLES)[number];

@@ -81,6 +81,13 @@ definitions:
         type: string
       email:
         type: string
+      roles:
+        type: array
+        items:
+          type: string
+        description: |-
+          The caller's roles in the tenant, read now. Access tokens carry none, so
+          this is how a client learns what to show; the server decides regardless.
   v1DailyUnique:
     type: object
     properties:

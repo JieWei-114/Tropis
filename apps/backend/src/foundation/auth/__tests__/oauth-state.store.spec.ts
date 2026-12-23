@@ -104,6 +104,17 @@ describe('SignedOAuthStateStore', () => {
     );
   });
 
+  // The HMAC may be a call to the keys service, so it can fail; the sign-in
+  // then fails too, instead of hanging or passing an unchecked state.
+  it('fails the sign-in when the state cannot be signed or checked', async () => {
+    const { state, cookie } = await begin(new SignedOAuthStateStore(HMAC));
+    const down = () =>
+      Promise.reject(Object.assign(new Error('down'), { code: 'KEYS_DOWN' }));
+    const store = new SignedOAuthStateStore({ tag: down, verify: down });
+    await expect(begin(store)).rejects.toThrow('down');
+    await expect(finish(store, state, cookie)).resolves.toBe('KEYS_DOWN');
+  });
+
   it('rejects an expired state', async () => {
     let now = 1_000_000;
     const store = new SignedOAuthStateStore(HMAC, () => now);

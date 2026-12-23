@@ -17,7 +17,12 @@ const KEY: IApiKey = {
 };
 
 describe('ApiKeyAdminRpcController', () => {
-  const keys = { list: jest.fn(), create: jest.fn() };
+  const keys = {
+    list: jest.fn(),
+    create: jest.fn(),
+    rotate: jest.fn(),
+    revoke: jest.fn(),
+  };
   const controller = new ApiKeyAdminRpcController(
     keys as unknown as ApiKeyService,
     {
@@ -45,6 +50,20 @@ describe('ApiKeyAdminRpcController', () => {
       'admin-1',
     );
     expect(res).toMatchObject({ key: { id: 'ak_1' }, secret: 's' });
+  });
+
+  it("rotates and revokes in the caller's tenant, as the caller", async () => {
+    keys.rotate.mockResolvedValue({ key: KEY, secret: 's2' });
+    keys.revoke.mockResolvedValue({ ...KEY, status: 'revoked' });
+    const rotated = await controller.rotateApiKey(
+      { id: 'ak_0', overlapHours: 24 } as never,
+      ctx,
+    );
+    const revoked = await controller.revokeApiKey({ id: 'ak_0' } as never, ctx);
+    expect(keys.rotate).toHaveBeenCalledWith('acme', 'ak_0', 24, 'admin-1');
+    expect(keys.revoke).toHaveBeenCalledWith('acme', 'ak_0', 'admin-1');
+    expect(rotated).toMatchObject({ key: { id: 'ak_1' }, secret: 's2' });
+    expect(revoked.status).toBe('revoked');
   });
 
   it.each([
