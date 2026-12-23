@@ -9,9 +9,10 @@ metadata:
   labels:
     app: backend-admin
     component: backend
+  annotations:
+    argocd.argoproj.io/sync-wave: '2'
 spec:
   replicas: 2
-  revisionHistoryLimit: 10
   selector:
     matchLabels:
       app: backend-admin
@@ -20,10 +21,6 @@ spec:
       labels:
         app: backend-admin
         component: backend
-      annotations:
-        prometheus.io/scrape: 'true'
-        prometheus.io/port: '9464'
-        prometheus.io/path: /metrics
     spec:
       # Two-stage drain: preStop (10s) keeps serving while the endpoint
       # removal reaches every proxy (kube-proxy, the gateway's Envoy); SIGTERM then
@@ -33,13 +30,6 @@ spec:
       # preStop 10s + deadline 20s + 5s margin, so the app always exits on
       # its own before a SIGKILL.
       terminationGracePeriodSeconds: 35
-      automountServiceAccountToken: false
-      securityContext:
-        runAsNonRoot: true
-        runAsUser: 1001 # matches the numeric uid baked into the backend images
-        runAsGroup: 1001
-        seccompProfile:
-          type: RuntimeDefault
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: topology.kubernetes.io/zone
@@ -56,12 +46,6 @@ spec:
       containers:
         - name: backend
           image: ghcr.io/tropis/backend-admin:latest # docker build --target role --build-arg ROLE=admin
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop:
-                - ALL
           ports:
             - containerPort: 50071
               name: grpc-admin
@@ -82,28 +66,6 @@ spec:
             # components/keys takes this one away too.
             - secretRef:
                 name: api-keys-secret
-          # Readiness: this role's dependency probes. Liveness: the process
-          # only, so a dependency outage never restarts the pod.
-          # The ops listener opens first, so /livez answers at once and the
-          # startup probe passes early; /readyz stays 503 ("starting") until
-          # boot finishes (connection retries can take minutes), and the
-          # process exits on its own if boot passes BOOT_TIMEOUT_MS.
-          startupProbe:
-            httpGet:
-              path: /livez
-              port: ops
-            periodSeconds: 5
-            failureThreshold: 36
-          readinessProbe:
-            httpGet:
-              path: /readyz
-              port: ops
-            periodSeconds: 10
-          livenessProbe:
-            httpGet:
-              path: /livez
-              port: ops
-            periodSeconds: 20
           # No CPU limit, memory limited: see deployment-public.yaml.
           resources:
             requests:

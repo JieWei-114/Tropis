@@ -13,6 +13,7 @@ namespace: tropis-staging
 resources:
   - ../../base
   - hpa.yaml
+  - quota.yaml
   - gateway.yaml
   - vault-path.yaml
 
@@ -21,6 +22,15 @@ components:
   - ../../components/external-secrets
   # Nightly off-site backup (needs the BACKUP_S3_* keys in Vault).
   - ../../components/backup
+
+# Who pays for it: OpenCost and the cloud bill group by these (docs/deployment.md#capacity-and-cost).
+# On the pods too, not on the selectors, which cannot change.
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: tropis
+      environment: staging
+      cost-center: tropis # ← replace
+    includeTemplates: true
 
 # Images: `set-by-deploy` is no tag a registry has, so nothing runs until a
 # deploy pins each image to the digest CI pushed and signed
@@ -64,6 +74,16 @@ configMapGenerator:
       - GITHUB_CALLBACK_URL=https://api.staging.yourdomain.com/api/auth/github/callback # ← replace
 
 patches:
+  # Routes last (the rollout order: base/kustomization.yaml).
+  - target:
+      kind: HTTPRoute
+    patch: |-
+      apiVersion: gateway.networking.k8s.io/v1
+      kind: HTTPRoute
+      metadata:
+        name: any
+        annotations:
+          argocd.argoproj.io/sync-wave: '5'
   # Staging's own Vault role, so it never reads prod's secrets (its Vault
   # path is set once, by the replacement below).
   - target:

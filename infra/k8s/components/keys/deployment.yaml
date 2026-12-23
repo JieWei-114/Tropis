@@ -6,11 +6,12 @@ metadata:
   labels:
     app: keys
   annotations:
+    # Before the backend, which calls it (rollout order: base/kustomization.yaml).
+    argocd.argoproj.io/sync-wave: '0'
     # Restarts on a rotated key (components/external-secrets).
     reloader.stakater.com/auto: 'true'
 spec:
   replicas: 2
-  revisionHistoryLimit: 10
   selector:
     matchLabels:
       app: keys
@@ -27,13 +28,9 @@ spec:
       # kube-proxy) + the service's own shutdown delay 10s (health
       # NOT_SERVING, still serving) + drain 10s (DRAIN_TIMEOUT_MS) + 5s.
       terminationGracePeriodSeconds: 35
-      automountServiceAccountToken: false
       securityContext:
-        runAsNonRoot: true
         runAsUser: 65532 # distroless `nonroot`
         runAsGroup: 65532
-        seccompProfile:
-          type: RuntimeDefault
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
@@ -44,11 +41,6 @@ spec:
       containers:
         - name: keys
           image: ghcr.io/tropis/keys:latest
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop: ['ALL']
           ports:
             - name: grpc
               containerPort: 50052

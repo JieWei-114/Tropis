@@ -46,6 +46,7 @@ if [[ -z "$TEMPLATE" ]]; then
   kubectl -n "$NS" create configmap prometheus-config \
     --from-file=prometheus.yml="$PROMETHEUS_DIR/prometheus-k8s.yml" \
     --from-file=alerts.yml="$PROMETHEUS_DIR/alerts.yml" \
+    --from-file=slo.yml="$PROMETHEUS_DIR/slo.yml" \
     --from-file=alerts-k8s.yml="$PROMETHEUS_DIR/alerts-k8s.yml" \
     --dry-run=client -o yaml | kubectl apply -f -
 fi

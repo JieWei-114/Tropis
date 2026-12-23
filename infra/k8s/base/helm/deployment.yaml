@@ -6,12 +6,9 @@ metadata:
   labels:
     app: helm
   annotations:
-    # Argo CD syncs and waits for this wave before the rest (wave 0), so the
-    # console's route (wave 0) never points at a Service with no ready pod.
-    argocd.argoproj.io/sync-wave: '-1'
+    argocd.argoproj.io/sync-wave: '4'
 spec:
   replicas: 2
-  revisionHistoryLimit: 10
   selector:
     matchLabels:
       app: helm
@@ -20,12 +17,8 @@ spec:
       labels:
         app: helm
     spec:
-      automountServiceAccountToken: false
       securityContext:
-        runAsNonRoot: true
         runAsUser: 101 # "nginx" user in nginx:alpine
-        seccompProfile:
-          type: RuntimeDefault
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: topology.kubernetes.io/zone
@@ -42,12 +35,6 @@ spec:
       containers:
         - name: helm
           image: ghcr.io/tropis/helm:latest # replace with your image
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop:
-                - ALL
           ports:
             - containerPort: 8080 # non-root nginx listens on 8080
           # Lets the endpoint removal reach the ingress before nginx stops

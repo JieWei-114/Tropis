@@ -13,6 +13,9 @@ resources:
   - pdb.yaml
   - networkpolicy.yaml
 
+components:
+  - ../pod-defaults
+
 configMapGenerator:
   - name: backend-config
     namespace: tropis

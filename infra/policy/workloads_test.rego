@@ -1,0 +1,49 @@
+package main
+
+import rego.v1
+
+good := {
+	"kind": "Deployment",
+	"metadata": {"name": "app"},
+	"spec": {"template": {"spec": {
+		"automountServiceAccountToken": false,
+		"securityContext": {"runAsNonRoot": true},
+		"containers": [{
+			"name": "app",
+			"image": "ghcr.io/tropis/app:v1.2.3",
+			"securityContext": {"readOnlyRootFilesystem": true, "capabilities": {"drop": ["ALL"]}},
+			"resources": {"requests": {"cpu": "50m", "memory": "64Mi"}, "limits": {"memory": "128Mi"}},
+			"readinessProbe": {},
+			"livenessProbe": {},
+		}],
+	}}},
+}
+
+broken(path, value) := json.patch(good, [{"op": "replace", "path": path, "value": value}])
+
+container := "/spec/template/spec/containers/0"
+
+test_a_complete_deployment_passes if count(deny) == 0 with input as good
+
+test_each_gap_is_named if {
+	cases := {
+		"Deployment/app: runs as root": broken("/spec/template/spec/securityContext", {}),
+		"Deployment/app: mounts a Kubernetes API token nothing uses": broken("/spec/template/spec/automountServiceAccountToken", true),
+		"Deployment/app: container app sets no memory limit": broken(concat("/", [container, "resources/limits"]), {}),
+		"Deployment/app: container app runs ghcr.io/tropis/app:latest; name a version": broken(concat("/", [container, "image"]), "ghcr.io/tropis/app:latest"),
+		"Deployment/app: container app runs localhost:5000/app; name a version": broken(concat("/", [container, "image"]), "localhost:5000/app"),
+	}
+	every message, object in cases {
+		deny == {message} with input as object
+	}
+}
+
+test_a_missing_probe_is_named if {
+	object := json.remove(good, [concat("/", [container, "livenessProbe"])])
+	deny == {"Deployment/app: container app has no livenessProbe"} with input as object
+}
+
+test_secrets_and_the_development_switch_are_refused if {
+	count(deny) == 1 with input as {"kind": "Secret", "metadata": {"name": "s"}}
+	count(deny) == 1 with input as {"kind": "ConfigMap", "metadata": {"name": "c"}, "data": {"ALLOW_DEV_SECRETS": "true"}}
+}

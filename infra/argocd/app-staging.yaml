@@ -41,6 +41,11 @@
 #         - /spec/replicas
 #     - group: apps
 #       kind: Deployment
+#       name: backend-realtime
+#       jsonPointers:
+#         - /spec/replicas
+#     - group: apps
+#       kind: Deployment
 #       name: helm
 #       jsonPointers:
 #         - /spec/replicas

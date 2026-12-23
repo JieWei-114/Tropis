@@ -1,0 +1,121 @@
+# Service level objectives (docs/runbooks.md#service-levels), loaded with
+# alerts.yml in Compose and in the cluster.
+#
+# An objective allows a share of bad events over 30 days: the error budget.
+# The alerts ask how fast that budget burns (1 = just used up in 30 days), not
+# whether a number crossed a line for a moment, so a short blip wakes nobody
+# and a slow leak is still seen. Each looks at a long window (is it real?) and
+# a short one (is it still going on?).
+#
+# To add an objective: its bad and total events per second, and its target,
+# all with a `slo` label of its own. The rest works for every `slo`.
+# `namespace` keeps staging and production apart; Compose has none.
+groups:
+  - name: slo-events
+    rules:
+      # API calls that failed on our side: HTTP 5xx and the Connect codes that
+      # blame the server. The realtime role is left out: its requests are
+      # connections that stay open, not calls.
+      - record: slo:events_bad:rate5m
+        labels: { slo: api-availability }
+        expr: |
+          sum by (namespace) (
+            rate(tropis_http_server_requests_total{job="nestjs", role!="realtime", status_class="5xx"}[5m])
+            or rate(tropis_rpc_server_requests_total{job="nestjs", code=~"unknown|internal|unavailable|data_loss|deadline_exceeded|unimplemented"}[5m])
+          )
+          or 0 * sum by (namespace) (rate({__name__=~"tropis_http_server_requests_total|tropis_rpc_server_requests_total", job="nestjs", role!="realtime"}[5m]))
+      - record: slo:events_total:rate5m
+        labels: { slo: api-availability }
+        expr: sum by (namespace) (rate({__name__=~"tropis_http_server_requests_total|tropis_rpc_server_requests_total", job="nestjs", role!="realtime"}[5m]))
+
+      # API calls slower than half a second.
+      - record: slo:events_bad:rate5m
+        labels: { slo: api-latency }
+        expr: |
+          sum by (namespace) (rate({__name__=~"tropis_http_server_duration_seconds_count|tropis_rpc_server_duration_seconds_count", job="nestjs", role!="realtime"}[5m]))
+            -
+          sum by (namespace) (rate({__name__=~"tropis_http_server_duration_seconds_bucket|tropis_rpc_server_duration_seconds_bucket", job="nestjs", role!="realtime", le="0.5"}[5m]))
+      - record: slo:events_total:rate5m
+        labels: { slo: api-latency }
+        expr: sum by (namespace) (rate({__name__=~"tropis_http_server_duration_seconds_count|tropis_rpc_server_duration_seconds_count", job="nestjs", role!="realtime"}[5m]))
+
+      # Messages that reached their consumer more than 30 s after they were
+      # published: what a user sees as a dashboard or a search that is behind.
+      - record: slo:events_bad:rate5m
+        labels: { slo: event-freshness }
+        expr: |
+          sum by (namespace) (rate(tropis_messaging_consume_lag_seconds_count{job="nestjs"}[5m]))
+            -
+          sum by (namespace) (rate(tropis_messaging_consume_lag_seconds_bucket{job="nestjs", le="30"}[5m]))
+      - record: slo:events_total:rate5m
+        labels: { slo: event-freshness }
+        expr: sum by (namespace) (rate(tropis_messaging_consume_lag_seconds_count{job="nestjs"}[5m]))
+
+      # The error budgets: the share of events that may be bad.
+      - record: slo:error_budget:ratio
+        labels: { slo: api-availability }
+        expr: vector(0.001) # 99.9 %
+      - record: slo:error_budget:ratio
+        labels: { slo: api-latency }
+        expr: vector(0.01) # 99 %
+      - record: slo:error_budget:ratio
+        labels: { slo: event-freshness }
+        expr: vector(0.01) # 99 %
+
+  # Share of bad events over a window, in units of the budget. Averaging the
+  # 5-minute rates instead of reading the raw counters over three days is what
+  # keeps the long windows cheap.
+  - name: slo-burn-rate
+    rules:
+      - record: slo:burn_rate:5m
+        expr: (slo:events_bad:rate5m / (slo:events_total:rate5m > 0)) / on (slo) group_left () slo:error_budget:ratio
+      - record: slo:burn_rate:30m
+        expr: (sum_over_time(slo:events_bad:rate5m[30m]) / (sum_over_time(slo:events_total:rate5m[30m]) > 0)) / on (slo) group_left () slo:error_budget:ratio
+      - record: slo:burn_rate:1h
+        expr: (sum_over_time(slo:events_bad:rate5m[1h]) / (sum_over_time(slo:events_total:rate5m[1h]) > 0)) / on (slo) group_left () slo:error_budget:ratio
+      - record: slo:burn_rate:2h
+        expr: (sum_over_time(slo:events_bad:rate5m[2h]) / (sum_over_time(slo:events_total:rate5m[2h]) > 0)) / on (slo) group_left () slo:error_budget:ratio
+      - record: slo:burn_rate:6h
+        expr: (sum_over_time(slo:events_bad:rate5m[6h]) / (sum_over_time(slo:events_total:rate5m[6h]) > 0)) / on (slo) group_left () slo:error_budget:ratio
+      - record: slo:burn_rate:1d
+        expr: (sum_over_time(slo:events_bad:rate5m[1d]) / (sum_over_time(slo:events_total:rate5m[1d]) > 0)) / on (slo) group_left () slo:error_budget:ratio
+      - record: slo:burn_rate:3d
+        expr: (sum_over_time(slo:events_bad:rate5m[3d]) / (sum_over_time(slo:events_total:rate5m[3d]) > 0)) / on (slo) group_left () slo:error_budget:ratio
+
+  - name: slo-alerts
+    rules:
+      # 2 % of the month's budget in an hour, or 5 % in six. At least 0.05
+      # events a second (180 an hour): below that a single failure is a high
+      # rate, and nobody should be woken for it.
+      - alert: ErrorBudgetBurnFast
+        expr: |
+          (
+            (slo:burn_rate:1h > 14.4 and slo:burn_rate:5m > 14.4)
+              or
+            (slo:burn_rate:6h > 6 and slo:burn_rate:30m > 6)
+          )
+          and avg_over_time(slo:events_total:rate5m[1h]) > 0.05
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#errorbudgetburnfast'
+          summary: '{{ $labels.slo }} burns its error budget fast {{ with $labels.namespace }}({{ . }}){{ end }}'
+          description: 'At {{ $value | humanize }} times the rate the objective allows, the budget of 30 days is gone within days. Users notice this now.'
+
+      # 10 % of the budget in a day, or 10 % in three.
+      - alert: ErrorBudgetBurnSlow
+        expr: |
+          (
+            (slo:burn_rate:1d > 3 and slo:burn_rate:2h > 3)
+              or
+            (slo:burn_rate:3d > 1 and slo:burn_rate:6h > 1)
+          )
+          and avg_over_time(slo:events_total:rate5m[1d]) > 0.05
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#errorbudgetburnslow'
+          summary: '{{ $labels.slo }} will miss its objective {{ with $labels.namespace }}({{ . }}){{ end }}'
+          description: 'At {{ $value | humanize }} times the rate the objective allows, the budget runs out before the 30 days do. Not urgent tonight; it needs an owner this week.'

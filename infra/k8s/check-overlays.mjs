@@ -1,0 +1,159 @@
+// Checks what no single manifest shows, on the rendered prod and staging
+// overlays: does it all fit at full scale, and do the two share nothing?
+//
+//   kubectl kustomize infra/k8s/overlays/prod    | yq ea -o=json '[.]' > prod.json
+//   kubectl kustomize infra/k8s/overlays/staging | yq ea -o=json '[.]' > staging.json
+//   node infra/k8s/check-overlays.mjs prod.json staging.json
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// What each environment's databases accept (`maxIncomingConnections`,
+// `max_connections`, or the plan of a managed one). ← replace with yours.
+const DATABASE_CONNECTIONS = {
+  prod: { mongodb: 16000, postgres: 1000 },
+  staging: { mongodb: 4000, postgres: 400 },
+};
+
+// Defaults of apps/backend/src/config/env (one pool per process).
+const POOLS = {
+  mongodb: ['MONGODB_MAX_POOL_SIZE', 256],
+  postgres: ['POSTGRES_POOL_MAX', 20],
+};
+
+const UNITS = { m: 1e-3, Ki: 2 ** 10, Mi: 2 ** 20, Gi: 2 ** 30 };
+const quantity = (text = '0') => {
+  const [, number, unit] = /^([\d.]+)(m|Ki|Mi|Gi)?$/.exec(String(text)) ?? [];
+  if (number === undefined) throw new Error(`cannot read quantity ${text}`);
+  return Number(number) * (UNITS[unit] ?? 1);
+};
+const mi = (bytes) => `${Math.ceil(bytes / UNITS.Mi)}Mi`;
+
+const problems = [];
+const configs = {};
+
+function check(env, objects) {
+  const of = (kind) => objects.filter((o) => o.kind === kind);
+  const config = of('ConfigMap').find((c) =>
+    c.metadata.name.startsWith('backend-config'),
+  ).data;
+  configs[env] = config;
+
+  // Pods of a Deployment at its HPA's maximum, plus those a rolling update
+  // adds (maxSurge, 25 % rounded up unless it is recreated).
+  const maximum = new Map(
+    of('HorizontalPodAutoscaler').map((h) => [
+      h.spec.scaleTargetRef.name,
+      h.spec.maxReplicas,
+    ]),
+  );
+  const workloads = [
+    ...of('Deployment').map((d) => {
+      const pods = maximum.get(d.metadata.name) ?? d.spec.replicas ?? 1;
+      const surge =
+        d.spec.strategy?.type === 'Recreate' ? 0 : Math.ceil(pods / 4);
+      return {
+        name: d.metadata.name,
+        pods: pods + surge,
+        spec: d.spec.template.spec,
+      };
+    }),
+    ...of('CronJob').map((c) => ({
+      name: c.metadata.name,
+      pods: 1,
+      spec: c.spec.jobTemplate.spec.template.spec,
+    })),
+  ];
+
+  const total = (kind, resource) =>
+    workloads.reduce(
+      (sum, w) =>
+        sum +
+        w.pods *
+          w.spec.containers.reduce(
+            (s, c) => s + quantity(c.resources?.[kind]?.[resource]),
+            0,
+          ),
+      0,
+    );
+  const needed = {
+    pods: workloads.reduce((sum, w) => sum + w.pods, 0),
+    'requests.cpu': total('requests', 'cpu'),
+    'requests.memory': total('requests', 'memory'),
+    'limits.memory': total('limits', 'memory'),
+  };
+  const hard = of('ResourceQuota')[0].spec.hard;
+  for (const [key, value] of Object.entries(needed)) {
+    const shown = key.endsWith('memory') ? mi(value) : value.toFixed(2);
+    console.log(`${env}: ${key} at full scale ${shown}, quota ${hard[key]}`);
+    if (value > quantity(hard[key])) {
+      problems.push(`${env}: ${key} needs ${shown}, the quota is ${hard[key]}`);
+    }
+  }
+
+  // Every backend pod may fill its pool. Past the database's limit new
+  // connections are refused, which looks like an outage of the database.
+  const backendPods = workloads
+    .filter((w) => w.name.startsWith('backend-'))
+    .reduce((sum, w) => sum + w.pods, 0);
+  for (const [database, [key, fallback]] of Object.entries(POOLS)) {
+    const pool = Number(config[key] ?? fallback);
+    const limit = DATABASE_CONNECTIONS[env][database];
+    console.log(
+      `${env}: ${database} ${backendPods} pods x ${pool} = ${backendPods * pool} connections, limit ${limit}`,
+    );
+    if (backendPods * pool > limit) {
+      problems.push(
+        `${env}: ${backendPods} backend pods may open ${backendPods * pool} connections to ${database}, which accepts ${limit}`,
+      );
+    }
+  }
+}
+
+const [prodFile, stagingFile] = process.argv.slice(2);
+for (const [env, file] of [
+  ['prod', prodFile],
+  ['staging', stagingFile],
+]) {
+  check(env, JSON.parse(readFileSync(file, 'utf8')));
+}
+
+// Production's data plane is its own (D-12). A name without a dot is a
+// Service in the pod's own namespace, so it cannot be the other one's.
+for (const [key, value] of Object.entries(configs.prod)) {
+  const isEndpoint = /_(HOST|URL|ADDRESS|ENDPOINT)$/.test(key);
+  const host = value.replace(/^\w+:\/\//, '').replace(/[:/].*$/, '');
+  const shared = key === 'OTEL_EXPORTER_OTLP_ENDPOINT'; // one per cluster
+  if (
+    isEndpoint &&
+    !shared &&
+    host.includes('.') &&
+    configs.staging[key] === value
+  ) {
+    problems.push(`prod and staging both use ${key}=${value}`);
+  }
+}
+for (const key of ['KEYSPACE_ENV', 'PULSAR_NAMESPACE', 'CORS_ORIGIN']) {
+  if (configs.prod[key] === configs.staging[key]) {
+    problems.push(`prod and staging have the same ${key}`);
+  }
+}
+
+// The pool defaults above are the backend's.
+const env = join(
+  dirname(fileURLToPath(import.meta.url)),
+  '../../apps/backend/src/config/env',
+);
+const schema = ['domain.env.ts', 'integration.env.ts']
+  .map((f) => readFileSync(join(env, f), 'utf8'))
+  .join('\n');
+for (const [key, fallback] of Object.values(POOLS)) {
+  if (!new RegExp(`${key}:[^;]*?\\.default\\(${fallback}\\)`).test(schema)) {
+    problems.push(`${key} no longer defaults to ${fallback}: update POOLS`);
+  }
+}
+
+if (problems.length) {
+  console.error(problems.join('\n'));
+  process.exit(1);
+}

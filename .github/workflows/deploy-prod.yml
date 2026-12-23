@@ -9,6 +9,13 @@ on:
   workflow_run:
     workflows: [CI]
     types: [completed]
+  # An earlier release again, by hand: the rollback of a release that rolled
+  # out but turned out bad (docs/deployment.md#rollback).
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The release to go back to (vX.Y.Z)
+        required: true
 
 permissions:
   contents: read
@@ -20,17 +27,18 @@ concurrency:
 
 jobs:
   deploy:
-    name: Deploy ${{ github.event.workflow_run.head_branch }}
+    name: Deploy ${{ inputs.version || github.event.workflow_run.head_branch }}
     # head_branch is the tag name for a tag push. CI on a branch or a pull
     # request also completes here; only a successful tag run deploys, and
     # only once the project is live (docs/deployment.md#going-live).
     if: >-
       vars.DEPLOY_ENABLED == 'true' &&
-      github.event.workflow_run.conclusion == 'success' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
-      startsWith(github.event.workflow_run.head_branch, 'v')
+      startsWith(github.event.workflow_run.head_branch, 'v')))
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60 # a failed rollout and the way back
     # Required reviewers and the KUBE_CONFIG secret live on this environment
     # (Settings → Environments → production), so a tag alone never reaches
     # the cluster and no other job can read the credential.
@@ -40,16 +48,22 @@ jobs:
       packages: read # resolve image digests in GHCR
       attestations: read # verify the provenance CI attached
     env:
-      VERSION: ${{ github.event.workflow_run.head_branch }}
+      VERSION: ${{ inputs.version || github.event.workflow_run.head_branch }}
+      GH_TOKEN: ${{ github.token }} # gh attestation verify
 
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ${{ github.event.workflow_run.head_sha }}
-
       - name: Check the release tag
         run: |
           [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a release tag: $VERSION"; exit 1; }
+
+      # The pipeline's own scripts, from the branch this workflow runs from,
+      # and the release's manifests next to them: going back to an old release
+      # must not bring its old pipeline back.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || format('refs/tags/{0}', inputs.version) }}
+          path: release
 
       - name: Log in to GHCR
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
@@ -72,71 +86,55 @@ jobs:
           printf '%s' "$KUBE_CONFIG" | base64 -d > ~/.kube/config
           chmod 600 ~/.kube/config
 
-      # Every image the release tag's CI run pushed as <version>, resolved to
-      # the digest the registry serves, checked against the provenance CI
-      # signed, and pinned in the overlay (.github/scripts/pin-images.sh).
-      # The version tag, not sha-<commit>: a push to master and the release tag
-      # on the same commit both write sha-<commit>, and the deploy must take
-      # the build of the run it follows.
-      - name: Pin verified image digests and SERVICE_VERSION in the overlay
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          .github/scripts/pin-images.sh infra/k8s/overlays/prod "$VERSION"
-          cd infra/k8s/overlays/prod
-          kustomize edit set configmap backend-config --namespace tropis \
-            --from-literal="SERVICE_VERSION=$VERSION"
-
       # ── GitOps alternative (Argo CD) ───────────────────────────────────
-      # For true GitOps, don't kubectl apply from CI. Instead COMMIT the
-      # kustomization image-digest change back to the repo and let Argo CD
-      # (infra/argocd/app-prod.yaml) detect + sync it. To switch:
-      #   1. Uncomment the step below.
-      #   2. Delete/comment the kubectl steps (Set up kubeconfig, Install
-      #      kubectl, Apply prod overlay, Wait for rollout, Rollback).
+      # Argo CD (infra/argocd/app-prod.yaml) syncs the branch `deploy/prod`,
+      # which only this workflow writes: each commit is one release's tree with
+      # its images pinned. So a merge to master never reaches prod by itself.
+      # To switch:
+      #   1. Create the branch once, from the release that runs now.
+      #   2. Uncomment the step below and delete the kubectl steps (Set up
+      #      kubeconfig, Install kubectl, and everything after this comment).
       #   3. Change `contents: read` to `contents: write` in job permissions.
-      # - name: Commit image tag bump (GitOps — Argo CD syncs it)
+      # - name: Put the release on deploy/prod (Argo CD syncs it)
+      #   working-directory: release
       #   run: |
+      #     .github/scripts/pin-images.sh infra/k8s/overlays/prod "$VERSION"
+      #     (cd infra/k8s/overlays/prod && kustomize edit set configmap backend-config \
+      #       --namespace tropis --from-literal="SERVICE_VERSION=$VERSION")
       #     git config user.name  "github-actions[bot]"
       #     git config user.email "github-actions[bot]@users.noreply.github.com"
-      #     git fetch origin master
-      #     git checkout master
       #     git add infra/k8s/overlays/prod/kustomization.yaml
-      #     git commit -m "chore(deploy): pin images to $VERSION [skip ci]"
-      #     git push origin master
+      #     git fetch origin deploy/prod
+      #     commit=$(git commit-tree "$(git write-tree)" -p FETCH_HEAD -m "deploy: $VERSION")
+      #     git push origin "$commit:refs/heads/deploy/prod"
 
-      # ── Fallback: direct kubectl deploy (non-GitOps path) ──────────────
-      # The console goes first, so its route never points at a Service with no
-      # ready pod (the release that renamed `frontend` to `helm` created it
-      # from nothing).
-      - name: Apply the console (helm) first
+      # ── Direct kubectl deploy ──────────────────────────────────────────
+      # Read before anything changes: what to go back to.
+      - name: Note the release that runs now
+        id: before
         run: |
-          kubectl kustomize infra/k8s/overlays/prod | kubectl apply -l app=helm -f -
-          kubectl rollout status deployment/helm -n tropis --timeout=60s
+          release=$(kubectl get namespace tropis --ignore-not-found \
+            -o jsonpath='{.metadata.annotations.tropis\.dev/release}')
+          echo "release=$release" | tee -a "$GITHUB_OUTPUT"
 
-      - name: Apply prod overlay
-        run: kubectl apply -k infra/k8s/overlays/prod
-
-      - name: Wait for rollout
+      # The images the release tag's CI run pushed as <version>, not
+      # sha-<commit>: a push to master and the release tag on the same commit
+      # both write sha-<commit>, and the deploy must take the build of the run
+      # it follows.
+      - name: Roll the release out, role by role
         id: rollout
-        run: |
-          for role in $(jq -r '.roles | keys_unsorted[]' apps/backend/roles.json); do
-            kubectl rollout status "deployment/backend-$role" -n tropis --timeout=180s
-          done
-          kubectl rollout status deployment/helm     -n tropis --timeout=60s
-          kubectl rollout status deployment/harbor   -n tropis --timeout=90s
-          # Only when the overlay includes components/keys.
-          if kubectl get deployment/keys -n tropis >/dev/null 2>&1; then
-            kubectl rollout status deployment/keys -n tropis --timeout=90s
-          fi
+        env:
+          REVERSE: ${{ github.event_name == 'workflow_dispatch' && '--reverse' || '' }}
+        run: .github/scripts/deploy-release.sh release "$VERSION" ${REVERSE:+"$REVERSE"}
 
       # One release only: the console's objects were renamed `frontend` →
       # `helm`, the private role became `internal`, and the policy moved from
       # the OPA service into the backend; kubectl apply never deletes what the
-      # overlay no longer names (Argo CD prunes them itself). Runs after every rollout
-      # succeeded, so a failed release keeps the old ones; drop this step in
-      # the release after.
+      # overlay no longer names (Argo CD prunes them itself). Runs after every
+      # rollout succeeded, so a failed release keeps the old ones; drop this
+      # step in the release after.
       - name: Remove the objects this release renamed or retired
+        if: github.event_name == 'workflow_run'
         run: |
           kubectl -n tropis delete --ignore-not-found \
             deployment/frontend service/frontend-svc poddisruptionbudget/frontend \
@@ -146,34 +144,20 @@ jobs:
             deployment/opa service/opa-svc poddisruptionbudget/opa \
             networkpolicy/allow-opa-from-backend externalsecret/opa-secret
 
-      # If the rollout fails, revert every deployment to the previous
-      # revision and fail the job so the broken tag is flagged.
-      # Each Deployment is rolled back on its own: one that cannot be (no
-      # earlier revision on a first deploy, or a Deployment this release
-      # added) is reported and the others still roll back, instead of the
-      # first failure stopping the loop under `bash -e`. The job fails
-      # either way: the release did not roll out.
-      - name: Rollback on rollout failure
+      # The rollout stops at the first role that does not come up, so the roles
+      # after it still run the old release; this returns the ones before it.
+      # The job fails either way: the release did not roll out.
+      - name: Go back to the release before
         if: failure() && steps.rollout.outcome == 'failure'
+        env:
+          BEFORE: ${{ steps.before.outputs.release }}
         run: |
-          echo "Rollout failed — rolling back to the previous revisions"
-          mapfile -t roles < <(jq -r '.roles | keys_unsorted[]' apps/backend/roles.json)
-          deployments=("${roles[@]/#/backend-}" helm harbor)
-          if kubectl get deployment/keys -n tropis >/dev/null 2>&1; then
-            deployments+=(keys)
+          if [[ ! "$BEFORE" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ || "$BEFORE" == "$VERSION" ]]; then
+            echo "::error::$VERSION did not roll out and no earlier release is recorded: fix it by hand (docs/deployment.md#rollback)"
+            exit 1
           fi
-          rolled=() not_rolled=() unhealthy=()
-          for d in "${deployments[@]}"; do
-            if kubectl rollout undo "deployment/$d" -n tropis; then
-              rolled+=("$d")
-            else
-              not_rolled+=("$d")
-            fi
-          done
-          for d in "${rolled[@]}"; do
-            kubectl rollout status "deployment/$d" -n tropis --timeout=180s || unhealthy+=("$d")
-          done
-          echo "rolled back:        ${rolled[*]:-none}"
-          echo "not rolled back:    ${not_rolled[*]:-none} (no earlier revision: check them by hand)"
-          echo "unhealthy after it: ${unhealthy[*]:-none}"
+          git fetch --depth 1 origin "refs/tags/$BEFORE:refs/tags/$BEFORE"
+          git worktree add --detach before "$BEFORE"
+          .github/scripts/deploy-release.sh before "$BEFORE" --reverse
+          echo "::error::$VERSION did not roll out; $BEFORE runs again"
           exit 1

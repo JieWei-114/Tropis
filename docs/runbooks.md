@@ -1,7 +1,7 @@
 # Runbooks
 
-What to do when an alert fires. Every rule in `infra/prometheus/alerts.yml`
-and `alerts-k8s.yml` links here through its `runbook_url`, and CI fails when a
+What to do when an alert fires. Every rule in `infra/prometheus/alerts.yml`,
+`slo.yml` and `alerts-k8s.yml` links here through its `runbook_url`, and CI fails when a
 rule has no section below (`infra/prometheus/check-runbooks.mjs`).
 
 Each entry: what the alert means, where to look first, how to fix it. The
@@ -16,6 +16,45 @@ Shared first steps for anything on the backend:
   `kubectl -n tropis port-forward pod/<pod> 9464 && curl -s localhost:9464/readyz`.
 - Logs in Grafana (Loki): `{k8s_namespace_name="tropis"} | level="error"`; a
   record's `trace_id` opens its trace in Tempo.
+
+## Service levels
+
+What the product promises, measured by `infra/prometheus/slo.yml` over 30
+days. The part that may go wrong is the error budget.
+
+| Objective          | Promise                                           | Error budget |
+| ------------------ | ------------------------------------------------- | ------------ |
+| `api-availability` | 99.9 % of API calls do not fail on our side       | 0.1 %        |
+| `api-latency`      | 99 % of API calls answer within 0.5 s             | 1 %          |
+| `event-freshness`  | 99 % of messages reach their consumer within 30 s | 1 %          |
+
+The targets are starting values: set them from what users need once there is
+real traffic. `slo:burn_rate:1h` and its neighbours in Prometheus show how
+fast a budget goes (1 = used up in exactly 30 days).
+
+**When a budget is gone**: releases carry only fixes for what used it up,
+until the 30-day window is inside the objective again. That is a rule for
+people; the pipeline does not check it.
+
+Critical alerts outside staging go to the `page` receiver, everything else to
+the channel (`infra/prometheus/alertmanager.yml`).
+
+### ErrorBudgetBurnFast
+
+**Means**: users notice now: the budget of a month would be gone in days.
+**Check**: which objective (`slo`); the threshold alerts firing with it name the role
+(HighHttp5xxRate, HighRpcServerErrorRate, ConsumerFailureRateHigh,
+CapabilityUnavailable); the last release.
+**Fix**: a release that caused it goes back first
+([deployment.md](deployment.md#rollback)); the cause is looked for afterwards.
+
+### ErrorBudgetBurnSlow
+
+**Means**: a small, steady failure that will miss the objective by the end of
+the month. Nobody needs to get up for it.
+**Check**: group the bad events by method or route (`tropis_errors_total` by
+`code`; the latency histograms by `route` and `method`): it is usually one.
+**Fix**: give it an owner this week.
 
 ## Availability
 

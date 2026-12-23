@@ -12,20 +12,43 @@
 
 route:
   receiver: slack
-  # Alerts with the same alertname are batched into one notification.
-  group_by: ['alertname']
+  # One notification per alert, environment and role: staging's trouble never
+  # hides inside production's.
+  group_by: ['alertname', 'namespace', 'role']
   group_wait: 30s # wait for more alerts of the same group before first notify
   group_interval: 5m # min time between updates for an already-firing group
   repeat_interval: 4h # re-notify a still-firing alert every 4h (not every eval)
+  routes:
+    # Pages: critical, anywhere but staging. Everything else is read in the
+    # channel during working hours, so its reminder comes once a day.
+    - receiver: page
+      matchers: ['severity="critical"', 'namespace!="tropis-staging"']
+    - receiver: slack
+      repeat_interval: 24h
 
 receivers:
+  # Whatever wakes someone up. A channel of its own until there is a pager
+  # (PagerDuty, Opsgenie: replace slack_configs with theirs).
+  - name: page
+    slack_configs:
+      # ── placeholder — replace before use ────────────────────────────
+      - api_url: 'https://hooks.slack.com/services/REPLACE/WITH/SLACK_PAGE_WEBHOOK_URL'
+        channel: '#pages'
+        send_resolved: true
+        title: '{{ .Status | toUpper }} {{ .CommonLabels.alertname }} {{ .CommonLabels.namespace }}'
+        text: >-
+          {{ range .Alerts }}{{ .Annotations.summary }}
+          {{ .Annotations.description }}
+          Runbook: {{ .Annotations.runbook_url }}
+          {{ end }}
+
   - name: slack
     slack_configs:
       # ── SLACK_WEBHOOK_URL placeholder — replace before use ──────────
       - api_url: 'https://hooks.slack.com/services/REPLACE/WITH/SLACK_WEBHOOK_URL'
         channel: '#alerts'
         send_resolved: true
-        title: '{{ .Status | toUpper }} {{ .CommonLabels.alertname }}'
+        title: '{{ .Status | toUpper }} {{ .CommonLabels.alertname }} {{ .CommonLabels.namespace }}'
         text: >-
           {{ range .Alerts }}*{{ .Labels.severity | toUpper }}* {{ .Annotations.summary }}
           {{ .Annotations.description }}
@@ -52,4 +75,4 @@ inhibit_rules:
   # A critical alert on an instance silences warnings for the same alertname.
   - source_matchers: ['severity="critical"']
     target_matchers: ['severity="warning"']
-    equal: ['alertname', 'instance']
+    equal: ['alertname', 'namespace', 'instance']

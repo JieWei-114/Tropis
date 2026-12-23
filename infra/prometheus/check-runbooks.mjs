@@ -1,5 +1,5 @@
-// Fails when an alert rule has no runbook: every rule in alerts.yml and
-// alerts-k8s.yml must carry a runbook_url pointing at docs/runbooks.md, and
+// Fails when an alert rule has no runbook: every rule in alerts.yml,
+// slo.yml and alerts-k8s.yml must carry a runbook_url pointing at docs/runbooks.md, and
 // that page must have the section it points at (a `### <AlertName>` heading).
 // Run in CI (Infra job); `node infra/prometheus/check-runbooks.mjs` locally.
 import { readFileSync } from 'node:fs';
@@ -15,7 +15,7 @@ const anchors = new Set(
 
 const problems = [];
 let rules = 0;
-for (const file of ['alerts.yml', 'alerts-k8s.yml']) {
+for (const file of ['alerts.yml', 'slo.yml', 'alerts-k8s.yml']) {
   const text = readFileSync(join(here, file), 'utf8');
   // One chunk per rule: from its `- alert:` line to the next.
   const chunks = text.split(/^\s*- alert:\s*/m).slice(1);

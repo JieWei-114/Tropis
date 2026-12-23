@@ -1,0 +1,29 @@
+# The most this environment may ask of the cluster, so a runaway HPA, a
+# forgotten Job or a wrong number cannot starve its neighbours (or the bill).
+# It has to hold every workload at its HPA maximum while it rolls out;
+# infra/k8s/check-overlays.mjs works that out in CI, so raising a maximum
+# means raising this.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: tropis
+  namespace: tropis
+spec:
+  hard:
+    pods: '30'
+    requests.cpu: '3'
+    requests.memory: 6Gi
+    limits.memory: 16Gi
+---
+# With a quota on them, a container that names no request or limit is
+# refused; this gives it small ones instead.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: tropis
+  namespace: tropis
+spec:
+  limits:
+    - type: Container
+      defaultRequest: { cpu: 50m, memory: 64Mi }
+      default: { memory: 256Mi }
