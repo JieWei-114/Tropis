@@ -1,5 +1,6 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { measured } from '../capability';
 import { BullmqJobsAdapter } from './adapters/bullmq/bullmq-jobs.adapter';
 import { bullmqConnection } from './adapters/bullmq/bullmq-options';
 import { BullmqQueues } from './adapters/bullmq/bullmq-queues';
@@ -39,9 +40,13 @@ export class JobsModule {
             config: ConfigService,
             registry: JobQueueRegistry,
           ): JobsPort =>
-            new BullmqJobsAdapter(
-              registry,
-              new BullmqQueues(bullmqConnection(config)),
+            measured(
+              'jobs',
+              'bullmq',
+              new BullmqJobsAdapter(
+                registry,
+                new BullmqQueues(bullmqConnection(config)),
+              ),
             ),
         },
         JobsHealthIndicator,

@@ -1,6 +1,6 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { selectAdapter } from '../capability';
+import { selectAdapter, measured } from '../capability';
 import { DisabledWorkflowAdapter } from './adapters/disabled/disabled-workflow.adapter';
 import type { TemporalClientHolder } from './adapters/temporal/temporal-client.holder';
 import { TemporalWorkflowAdapter } from './adapters/temporal/temporal-workflow.adapter';
@@ -55,7 +55,11 @@ export class WorkflowModule {
               'temporal',
             );
             if (adapter === 'disabled') return new DisabledWorkflowAdapter();
-            return new TemporalWorkflowAdapter(clients, registry);
+            return measured(
+              'workflow',
+              adapter,
+              new TemporalWorkflowAdapter(clients, registry),
+            );
           },
         },
         WorkflowHealthIndicator,

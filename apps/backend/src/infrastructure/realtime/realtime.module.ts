@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type Redis from 'ioredis';
-import { selectAdapter } from '../capability';
+import { selectAdapter, measured } from '../capability';
 import { importWhenSelected } from '../capability/conditional-import';
 import {
   REDIS_CACHE_CLIENT,
@@ -89,8 +89,16 @@ export class RealtimeModule {
               throw new Error('REALTIME_ADAPTER=redis requires RedisModule');
             const keys = realtimeKeys();
             return {
-              feed: new RedisRealtimeAdapter(redis, keys),
-              presence: new RedisPresenceAdapter(redis, keys),
+              feed: measured(
+                'realtime',
+                adapter,
+                new RedisRealtimeAdapter(redis, keys),
+              ),
+              presence: measured(
+                'presence',
+                adapter,
+                new RedisPresenceAdapter(redis, keys),
+              ),
             };
           },
         },

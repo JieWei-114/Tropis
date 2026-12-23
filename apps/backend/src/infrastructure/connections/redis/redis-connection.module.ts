@@ -9,11 +9,9 @@ import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
 import { createLogger } from '../../../kernel/observability/logger';
 import { REDIS_CACHE_CLIENT, REDIS_CLIENT } from './redis.constants';
+import { redisEndpoint, type RedisRole } from './redis.options';
 
 export { REDIS_CACHE_CLIENT, REDIS_CLIENT };
-
-/** Which of the two connections (redis.constants.ts). */
-export type RedisRole = 'state' | 'cache';
 
 /**
  * A command that has not answered by then rejects, so a hung Redis fails
@@ -137,11 +135,8 @@ export class RedisEvictionPolicyCheck implements OnApplicationBootstrap {
 
 /** The connection of one role, named so `CLIENT LIST` shows which is which. */
 export function createRedis(config: ConfigService, role: RedisRole): Redis {
-  const p = `REDIS_${role.toUpperCase()}_`;
   return new Redis({
-    host: config.getOrThrow<string>(`${p}HOST`),
-    port: config.getOrThrow<number>(`${p}PORT`),
-    password: config.get<string>(`${p}PASSWORD`) || undefined,
+    ...redisEndpoint(config, role),
     connectionName: `tropis-${role}`,
     maxRetriesPerRequest: 3,
     enableReadyCheck: true,

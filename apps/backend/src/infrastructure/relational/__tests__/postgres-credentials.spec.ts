@@ -2,7 +2,7 @@ import {
   PostgresCredentialRotation,
   RENEW_RETRY_MS,
   resolvePostgresCredentials,
-} from '../adapters/typeorm/postgres-credentials';
+} from '../adapters/postgres/postgres-credentials';
 
 const STATIC = { username: 'tropis', password: 'static' };
 

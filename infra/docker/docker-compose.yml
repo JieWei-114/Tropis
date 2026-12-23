@@ -119,6 +119,7 @@ services:
       - ../clickhouse/init-analytics.sql:/docker-entrypoint-initdb.d/01-analytics.sql:ro
       - ../clickhouse/init-tracking.sql:/docker-entrypoint-initdb.d/03-tracking.sql:ro
       - ../clickhouse/init-audit.sql:/docker-entrypoint-initdb.d/04-audit.sql:ro
+      - ../clickhouse/row-policies.sql:/docker-entrypoint-initdb.d/05-row-policies.sql:ro
     environment:
       CLICKHOUSE_DB: logs
       CLICKHOUSE_USER: default

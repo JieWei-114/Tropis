@@ -1,7 +1,7 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type Redis from 'ioredis';
-import { selectAdapter } from '../capability';
+import { selectAdapter, measured } from '../capability';
 import { importWhenSelected } from '../capability/conditional-import';
 import {
   REDIS_CACHE_CLIENT,
@@ -49,7 +49,9 @@ export class CacheModule {
             if (adapter === 'disabled') return new DisabledCacheAdapter();
             if (!redis)
               throw new Error('CACHE_ADAPTER=redis requires RedisModule');
-            return new CacheClient(new RedisCacheStore(redis));
+            return new CacheClient(
+              measured('cache', adapter, new RedisCacheStore(redis)),
+            );
           },
         },
         CacheHealthIndicator,

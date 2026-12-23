@@ -22,6 +22,21 @@ export const integrationEnv = {
     "this environment's Temporal namespace",
     { key: 'WORKFLOW_ADAPTER', is: 'temporal' },
   ),
+  // TLS to Temporal; the server certificate is always verified, against
+  // TEMPORAL_TLS_CA (PEM, `\n` escapes allowed) when set. An API key is a
+  // bearer token, so it is refused without TLS.
+  TEMPORAL_TLS: Joi.string()
+    .valid('true', 'false')
+    .default('false')
+    .when('TEMPORAL_API_KEY', {
+      is: Joi.string().min(1).required(),
+      then: Joi.valid('true').required().messages({
+        'any.only': 'TEMPORAL_API_KEY needs TEMPORAL_TLS=true',
+        'any.required': 'TEMPORAL_API_KEY needs TEMPORAL_TLS=true',
+      }),
+    }),
+  TEMPORAL_TLS_CA: Joi.string().optional().allow(''),
+  TEMPORAL_API_KEY: Joi.string().optional().allow(''),
   // At most 30 days; the workflow's execution timeout is this plus a margin.
   ONBOARDING_FOLLOWUP_DELAY_MS: Joi.number()
     .integer()
@@ -71,12 +86,6 @@ export const integrationEnv = {
     .integer()
     .min(100)
     .default(10000),
-  // Connection retries at boot (a slow-starting Postgres).
-  POSTGRES_RETRY_ATTEMPTS: Joi.number().integer().min(0).default(30),
-  POSTGRES_RETRY_DELAY: Joi.number().integer().min(0).default(3000),
-  // Schema sync from entities. Local experiments only: production schema
-  // comes from the migrations.
-  TYPEORM_SYNC: Joi.boolean().default(false),
   SEARCH_ADAPTER: Joi.string()
     .valid('elasticsearch', 'disabled')
     .default('elasticsearch'),

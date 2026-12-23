@@ -1,7 +1,7 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type Redis from 'ioredis';
-import { selectAdapter } from '../capability';
+import { selectAdapter, measured } from '../capability';
 import { importWhenSelected } from '../capability/conditional-import';
 import {
   REDIS_CLIENT,
@@ -42,7 +42,7 @@ export class LockModule {
             if (adapter === 'disabled') return new DisabledLockAdapter();
             if (!redis)
               throw new Error('LOCK_ADAPTER=redis requires RedisModule');
-            return new RedisLockAdapter(redis);
+            return measured('lock', adapter, new RedisLockAdapter(redis));
           },
         },
         LockHealthIndicator,

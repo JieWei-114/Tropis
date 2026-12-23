@@ -1,7 +1,7 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type Redis from 'ioredis';
-import { selectAdapter } from '../capability';
+import { selectAdapter, measured } from '../capability';
 import { importWhenSelected } from '../capability/conditional-import';
 import {
   REDIS_CLIENT,
@@ -42,7 +42,7 @@ export class DedupModule {
             if (adapter === 'disabled') return new DisabledDedupAdapter();
             if (!redis)
               throw new Error('DEDUP_ADAPTER=redis requires RedisModule');
-            return new RedisDedupAdapter(redis);
+            return measured('dedup', adapter, new RedisDedupAdapter(redis));
           },
         },
         DedupHealthIndicator,

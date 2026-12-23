@@ -20,3 +20,4 @@ export {
   isInfraFailure,
   type FailureClass,
 } from './failure-class';
+export { measured } from './capability-metrics';

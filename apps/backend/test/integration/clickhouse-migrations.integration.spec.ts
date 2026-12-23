@@ -68,7 +68,10 @@ describeWithDocker('ClickHouse migrations')('ClickHouse migrations', () => {
       image: 'clickhouse/clickhouse-server:24',
       label: 'clickhouse-migrations',
       ports: [8123],
-      env: { CLICKHOUSE_PASSWORD: PASSWORD },
+      env: {
+        CLICKHOUSE_PASSWORD: PASSWORD,
+        CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: '1',
+      },
     });
     ch = createClient({
       url: `http://${container.host}:${container.port(8123)}`,
@@ -301,6 +304,64 @@ describeWithDocker('ClickHouse migrations')('ClickHouse migrations', () => {
       expect(await countsByTenant('logs.analytics_events_v2')).toEqual({
         acme: 1,
       });
+    });
+  });
+
+  describe('row-policies', () => {
+    const tables = [
+      'analytics_events_v2',
+      'analytics_minutely_v2_agg',
+      'user_behavior_v2',
+      'audit_log',
+    ];
+
+    it('fences every tenant table of the init scripts, and is safe to run again', async () => {
+      // Arrange
+      for (const file of ['analytics', 'tracking', 'audit']) {
+        runFile(join(INIT, `init-${file}.sql`));
+      }
+      runFile(join(INIT, 'row-policies.sql'));
+      runFile(join(INIT, 'row-policies.sql'));
+
+      // Act: writes go through the policies and the materialized view
+      const ts = Date.now();
+      for (const tenant_id of ['acme', 'globex']) {
+        await ch.insert({
+          table: 'logs.analytics_events_v2',
+          values: [
+            { tenant_id, event_id: `e-${tenant_id}`, event_type: 'x', ts },
+          ],
+          format: 'JSONEachRow',
+        });
+      }
+
+      // Assert
+      const fenced = await rows<{ table: string }>(
+        `SELECT table FROM system.row_policies
+         WHERE database = 'logs' AND short_name = 'tenant_fence' ORDER BY table`,
+      );
+      const tenantTables = await rows<{ table: string }>(
+        `SELECT table FROM system.columns
+         WHERE database = 'logs' AND name = 'tenant_id'
+           AND table NOT IN (SELECT name FROM system.tables
+                             WHERE database = 'logs' AND engine = 'MaterializedView')
+         ORDER BY table`,
+      );
+      expect(fenced.map((r) => r.table)).toEqual([...tables].sort());
+      expect(fenced).toEqual(tenantTables);
+      for (const table of tables.slice(0, 2)) {
+        const visible = async (setting: string) =>
+          (
+            await rows<{ tenant_id: string }>(
+              `SELECT DISTINCT tenant_id FROM logs.${table} ORDER BY tenant_id ${setting}`,
+            )
+          ).map((r) => r.tenant_id);
+        expect(await visible(`SETTINGS SQL_tenant_id = 'acme'`)).toEqual([
+          'acme',
+        ]);
+        // Backups and operators send no tenant.
+        expect(await visible('')).toEqual(['acme', 'globex']);
+      }
     });
   });
 

@@ -4,6 +4,7 @@ import { Client, Connection } from '@temporalio/client';
 import { selectAdapter } from '../../../capability';
 import { WORKFLOW_ADAPTERS } from '../../workflow.port';
 import { TemporalClientHolder } from './temporal-client.holder';
+import { temporalEndpoint } from './temporal-connection';
 import { TEMPORAL_CLIENT } from './temporal.constants';
 import { traceClientInterceptor } from './temporal-trace-headers';
 
@@ -27,11 +28,10 @@ export const temporalClientProvider: FactoryProvider<
     );
     if (adapter === 'disabled') return new TemporalClientHolder(null);
 
-    const address = config.getOrThrow<string>('TEMPORAL_ADDRESS');
     const namespace = config.getOrThrow<string>('TEMPORAL_NAMESPACE');
     const holder = new TemporalClientHolder(async () => {
       const connection = await Connection.connect({
-        address,
+        ...temporalEndpoint(config),
         connectTimeout: '3s',
       });
       return new Client({

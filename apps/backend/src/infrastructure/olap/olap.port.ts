@@ -12,9 +12,15 @@ import type { HealthCheckable } from '../capability';
  *   - query() takes a TenantId, binds it as the `tenant_id` parameter
  *     (callers cannot pass it), and rejects SQL without a
  *     `tenant_id = {tenant_id:String}` predicate outside comments and
- *     string literals.
+ *     string literals. That check reads text, so it cannot see an `OR 1 = 1`
+ *     or an unfiltered UNION branch; the fence is the database's: the query
+ *     carries the tenant as the setting OLAP_TENANT_SETTING, and a row policy
+ *     on every tenant table (infra/clickhouse/row-policies.sql) then shows
+ *     that tenant's rows only.
  *   - insertGlobal() / queryGlobal() are the explicit opt-out for tables
- *     without tenant data and platform-scope rows.
+ *     without tenant data and platform-scope rows. They run only inside
+ *     runGlobal(), so a request handler cannot reach every tenant's rows by
+ *     calling the wrong method.
  *
  * Parameters use the `{name:Type}` placeholder syntax and are bound by the
  * adapter, never interpolated into the SQL text.
@@ -23,6 +29,9 @@ export const OLAP = Symbol('OLAP');
 
 /** Parameter the port binds on every tenant-scoped query. */
 export const OLAP_TENANT_PARAM = 'tenant_id';
+
+/** Setting the row policies read; only the port sets it. */
+export const OLAP_TENANT_SETTING = 'SQL_tenant_id';
 
 export type OlapRow = Record<string, unknown>;
 export type OlapParams = Record<string, unknown>;
@@ -34,7 +43,7 @@ export interface OlapPort extends HealthCheckable {
     table: string,
     rows: readonly object[],
   ): Promise<void>;
-  /** Appends rows that belong to no tenant. */
+  /** Appends rows that belong to no tenant; only inside runGlobal(). */
   insertGlobal(table: string, rows: readonly object[]): Promise<void>;
   /** Tenant-scoped query; see the tenancy rule above. */
   query<T extends OlapRow = OlapRow>(
@@ -42,7 +51,7 @@ export interface OlapPort extends HealthCheckable {
     sql: string,
     params?: OlapParams,
   ): Promise<T[]>;
-  /** Query over tables that hold no tenant data. */
+  /** Query across tenants, or of no tenant's data; only inside runGlobal(). */
   queryGlobal<T extends OlapRow = OlapRow>(
     sql: string,
     params?: OlapParams,
@@ -52,7 +61,12 @@ export interface OlapPort extends HealthCheckable {
 /** Adapter-facing contract; tenancy checks live once in OlapClient. */
 export interface OlapEngine extends HealthCheckable {
   insert(table: string, rows: readonly object[]): Promise<void>;
-  query(sql: string, params: OlapParams): Promise<OlapRow[]>;
+  /** With `tenantId`, the database shows the query that tenant's rows only. */
+  query(
+    sql: string,
+    params: OlapParams,
+    tenantId?: TenantId,
+  ): Promise<OlapRow[]>;
   /** Columns of the table's sorting key, in order; empty when it has none. */
   sortingKey(table: string): Promise<string[]>;
 }

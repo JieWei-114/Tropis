@@ -1,6 +1,6 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { selectAdapter } from '../capability';
+import { selectAdapter, measured } from '../capability';
 import { ClickHouseOlapEngine } from './adapters/clickhouse/clickhouse-olap.engine';
 import { DisabledOlapAdapter } from './adapters/disabled/disabled-olap.adapter';
 import { OlapClient } from './olap.client';
@@ -27,16 +27,22 @@ export class OlapModule {
               'clickhouse',
             );
             if (adapter === 'disabled') return new DisabledOlapAdapter();
-            return new OlapClient(
-              new ClickHouseOlapEngine({
-                url: config.getOrThrow<string>('CLICKHOUSE_HOST'),
-                username: config.getOrThrow<string>('CLICKHOUSE_USER'),
-                password: config.get<string>('CLICKHOUSE_PASSWORD', ''),
-                database: config.getOrThrow<string>('CLICKHOUSE_DATABASE'),
-                maxOpenConnections: Number(
-                  config.getOrThrow<number>('CLICKHOUSE_MAX_OPEN_CONNECTIONS'),
-                ),
-              }),
+            return measured(
+              'olap',
+              adapter,
+              new OlapClient(
+                new ClickHouseOlapEngine({
+                  url: config.getOrThrow<string>('CLICKHOUSE_HOST'),
+                  username: config.getOrThrow<string>('CLICKHOUSE_USER'),
+                  password: config.get<string>('CLICKHOUSE_PASSWORD', ''),
+                  database: config.getOrThrow<string>('CLICKHOUSE_DATABASE'),
+                  maxOpenConnections: Number(
+                    config.getOrThrow<number>(
+                      'CLICKHOUSE_MAX_OPEN_CONNECTIONS',
+                    ),
+                  ),
+                }),
+              ),
             );
           },
         },

@@ -1,8 +1,10 @@
 import type { OnApplicationShutdown } from '@nestjs/common';
 import { isTenantId, type TenantId } from '../../kernel/keyspace';
+import { isGlobalScope } from '../../kernel/tenant/tenant.context';
 import type { CapabilityHealth } from '../capability';
 import {
   OLAP_TENANT_PARAM,
+  OLAP_TENANT_SETTING,
   type OlapEngine,
   type OlapParams,
   type OlapPort,
@@ -31,6 +33,20 @@ export function assertTenantScopedSql(sql: string): void {
   if (typeof sql !== 'string' || !TENANT_PREDICATE.test(stripNonCode(sql))) {
     throw new OlapTenancyError(
       'Tenant-scoped OLAP query must filter tenant_id = {tenant_id:String} (outside comments and strings)',
+    );
+  }
+  // A SETTINGS clause would replace the tenant the row policies compare with.
+  if (sql.includes(OLAP_TENANT_SETTING)) {
+    throw new OlapTenancyError(
+      `'${OLAP_TENANT_SETTING}' is set by the OLAP port; do not name it in the SQL`,
+    );
+  }
+}
+
+function assertGlobalScope(operation: string): void {
+  if (!isGlobalScope()) {
+    throw new OlapTenancyError(
+      `${operation} reaches every tenant's rows, so it runs only inside runGlobal()`,
     );
   }
 }
@@ -65,9 +81,10 @@ export class OlapClient implements OlapPort, OnApplicationShutdown {
     await this.engine.insert(table, stamped);
   }
 
-  insertGlobal(table: string, rows: readonly object[]): Promise<void> {
-    if (rows.length === 0) return Promise.resolve();
-    return this.engine.insert(table, rows);
+  async insertGlobal(table: string, rows: readonly object[]): Promise<void> {
+    assertGlobalScope('insertGlobal');
+    if (rows.length === 0) return;
+    await this.engine.insert(table, rows);
   }
 
   async query<T extends OlapRow = OlapRow>(
@@ -82,16 +99,18 @@ export class OlapClient implements OlapPort, OnApplicationShutdown {
         `'${OLAP_TENANT_PARAM}' is bound by the OLAP port; do not pass it in params`,
       );
     }
-    return (await this.engine.query(sql, {
-      ...params,
-      [OLAP_TENANT_PARAM]: tenantId,
-    })) as T[];
+    return (await this.engine.query(
+      sql,
+      { ...params, [OLAP_TENANT_PARAM]: tenantId },
+      tenantId,
+    )) as T[];
   }
 
   async queryGlobal<T extends OlapRow = OlapRow>(
     sql: string,
     params: OlapParams = {},
   ): Promise<T[]> {
+    assertGlobalScope('queryGlobal');
     return (await this.engine.query(sql, params)) as T[];
   }
 

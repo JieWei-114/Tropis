@@ -1,7 +1,7 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type Pulsar from 'pulsar-client';
-import { selectAdapter } from '../capability';
+import { selectAdapter, measured } from '../capability';
 import { importWhenSelected } from '../capability/conditional-import';
 import {
   PULSAR_CLIENT,
@@ -98,27 +98,35 @@ export class MessagingModule {
               case 'disabled':
                 return new DisabledMessagingAdapter();
               case 'kafka':
-                return new KafkaMessagingAdapter({
-                  brokers: config
-                    .getOrThrow<string>('KAFKA_BROKERS')
-                    .split(',')
-                    .map((b) => b.trim())
-                    .filter(Boolean),
-                  clientId: config.getOrThrow<string>('KAFKA_CLIENT_ID'),
-                  redelivery: redeliveryFrom(config),
-                  concurrency: concurrencyFrom(config),
-                });
+                return measured(
+                  'messaging',
+                  adapter,
+                  new KafkaMessagingAdapter({
+                    brokers: config
+                      .getOrThrow<string>('KAFKA_BROKERS')
+                      .split(',')
+                      .map((b) => b.trim())
+                      .filter(Boolean),
+                    clientId: config.getOrThrow<string>('KAFKA_CLIENT_ID'),
+                    redelivery: redeliveryFrom(config),
+                    concurrency: concurrencyFrom(config),
+                  }),
+                );
               case 'pulsar':
                 if (!pulsar) {
                   throw new Error(
                     'MESSAGING_ADAPTER=pulsar requires PulsarConnectionModule',
                   );
                 }
-                return new PulsarMessagingAdapter(pulsar, {
-                  namespace: config.getOrThrow<string>('PULSAR_NAMESPACE'),
-                  redelivery: redeliveryFrom(config),
-                  concurrency: concurrencyFrom(config),
-                });
+                return measured(
+                  'messaging',
+                  adapter,
+                  new PulsarMessagingAdapter(pulsar, {
+                    namespace: config.getOrThrow<string>('PULSAR_NAMESPACE'),
+                    redelivery: redeliveryFrom(config),
+                    concurrency: concurrencyFrom(config),
+                  }),
+                );
             }
           },
         },

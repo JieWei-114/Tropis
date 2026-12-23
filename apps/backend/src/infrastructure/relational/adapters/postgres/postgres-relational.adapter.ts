@@ -1,4 +1,4 @@
-import type { DataSource } from 'typeorm';
+import type { Pool, PoolClient } from 'pg';
 import { isTenantId, type TenantId } from '../../../../kernel/keyspace';
 import { probeCapability, type CapabilityHealth } from '../../../capability';
 import {
@@ -54,14 +54,23 @@ export function tenantIsolationStatements(table: string): string[] {
   ];
 }
 
-export class TypeOrmRelationalAdapter implements RelationalPort {
-  constructor(private readonly dataSource: DataSource) {}
+async function rows<T>(
+  on: Pool | PoolClient,
+  sql: string,
+  params?: unknown[],
+): Promise<T[]> {
+  return (await on.query(sql, params)).rows as T[];
+}
+
+/** RelationalPort over a node-postgres pool. */
+export class PostgresRelationalAdapter implements RelationalPort {
+  constructor(private readonly pool: Pool) {}
 
   query<T extends RelationalRow = RelationalRow>(
     sql: string,
     params?: unknown[],
   ): Promise<T[]> {
-    return this.dataSource.query(sql, params);
+    return rows<T>(this.pool, sql, params);
   }
 
   async withTenant<T>(
@@ -73,13 +82,13 @@ export class TypeOrmRelationalAdapter implements RelationalPort {
         `Invalid tenant id ${JSON.stringify(tenantId)}`,
       );
     }
-    const runner = this.dataSource.createQueryRunner();
-    await runner.connect();
+    const client = await this.pool.connect();
+    let broken: Error | undefined;
     try {
-      await runner.startTransaction();
+      await client.query('BEGIN');
       // Tenant setting and role in one round trip; set_config('role', …,
       // true) is SET LOCAL ROLE, ended by the transaction like the setting.
-      await runner.query(
+      await client.query(
         `SELECT set_config($1, $2, true), set_config('role', $3, true)`,
         [RELATIONAL_TENANT_SETTING, tenantId, RELATIONAL_TENANT_ROLE],
       );
@@ -87,27 +96,29 @@ export class TypeOrmRelationalAdapter implements RelationalPort {
         query: <R extends RelationalRow = RelationalRow>(
           sql: string,
           params?: unknown[],
-        ) => runner.query(sql, params) as Promise<R[]>,
+        ) => rows<R>(client, sql, params),
       });
-      await runner.commitTransaction();
+      await client.query('COMMIT');
       return result;
     } catch (err) {
-      if (runner.isTransactionActive) {
-        await runner.rollbackTransaction().catch(() => undefined);
-      }
+      await client.query('ROLLBACK').catch((failure: Error) => {
+        broken = failure;
+      });
       throw err;
     } finally {
-      await runner.release();
+      // A connection that could not roll back may still be inside the
+      // tenant's transaction: it is closed, never handed to the next caller.
+      client.release(broken);
     }
   }
 
   async enableTenantIsolation(table: string): Promise<void> {
     for (const sql of tenantIsolationStatements(table)) {
-      await this.dataSource.query(sql);
+      await this.pool.query(sql);
     }
   }
 
   health(): Promise<CapabilityHealth> {
-    return probeCapability('postgres', () => this.dataSource.query('SELECT 1'));
+    return probeCapability('postgres', () => this.pool.query('SELECT 1'));
   }
 }

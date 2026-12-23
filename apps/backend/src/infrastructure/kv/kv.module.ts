@@ -1,7 +1,7 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type Redis from 'ioredis';
-import { selectAdapter } from '../capability';
+import { selectAdapter, measured } from '../capability';
 import { importWhenSelected } from '../capability/conditional-import';
 import {
   AEROSPIKE_CLIENT,
@@ -69,11 +69,15 @@ export class KvModule {
               case 'disabled':
                 return new DisabledKvAdapter();
               case 'aerospike':
-                return new AerospikeKvAdapter(aerospike ?? null);
+                return measured(
+                  'kv',
+                  adapter,
+                  new AerospikeKvAdapter(aerospike ?? null),
+                );
               case 'redis':
                 if (!redis)
                   throw new Error('KV_ADAPTER=redis requires RedisModule');
-                return new RedisKvAdapter(redis);
+                return measured('kv', adapter, new RedisKvAdapter(redis));
             }
           },
         },

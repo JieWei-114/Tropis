@@ -1,6 +1,6 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { selectAdapter } from '../capability';
+import { selectAdapter, measured } from '../capability';
 import { DisabledGraphAdapter } from './adapters/disabled/disabled-graph.adapter';
 import { Neo4jGraphEngine } from './adapters/neo4j/neo4j-graph.engine';
 import { GraphClient } from './graph.client';
@@ -30,12 +30,16 @@ export class GraphModule {
               'disabled',
             );
             if (adapter === 'disabled') return new DisabledGraphAdapter();
-            return new GraphClient(
-              new Neo4jGraphEngine({
-                uri: config.getOrThrow<string>('NEO4J_URI'),
-                user: config.getOrThrow<string>('NEO4J_USER'),
-                password: config.get<string>('NEO4J_PASSWORD', ''),
-              }),
+            return measured(
+              'graph',
+              adapter,
+              new GraphClient(
+                new Neo4jGraphEngine({
+                  uri: config.getOrThrow<string>('NEO4J_URI'),
+                  user: config.getOrThrow<string>('NEO4J_USER'),
+                  password: config.get<string>('NEO4J_PASSWORD', ''),
+                }),
+              ),
             );
           },
         },
