@@ -1,0 +1,13 @@
+[
+  {
+    "action": "user.update",
+    "actorUserId": "64b7f0c2a1b2c3d4e5f60718",
+    "caller": "",
+    "resource": "UserAdminRpcController.updateUser",
+    "transport": "rpc",
+    "outcome": "success",
+    "error": "",
+    "traceId": "0af7651916cd43dd8448eb211c80319c",
+    "timestamp": 1767225600000
+  }
+]

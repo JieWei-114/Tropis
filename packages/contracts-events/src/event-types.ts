@@ -11,6 +11,7 @@ export const EVENT_TYPES = {
   USER_DELETED: 'identity.user.deleted',
   ANALYTICS_EVENT_RECORDED: 'analytics.event.recorded',
   TRACKING_BATCH_RECEIVED: 'tracking.batch.received',
+  AUDIT_ENTRY_RECORDED: 'audit.entry.recorded',
   /** A message whose publisher named no type. */
   MESSAGE_PUBLISHED: 'tropis.message.published',
 } as const;

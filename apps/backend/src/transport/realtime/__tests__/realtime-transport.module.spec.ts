@@ -15,6 +15,8 @@ jest.mock('ioredis', () => ({
 import { Global, Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
+import { AuditLogService } from '../../../common/audit/audit-log.service';
+import { AuditModule } from '../../../common/audit/audit.module';
 import { TOKEN_VERIFIER } from '../../../kernel/auth/token-verifier.port';
 import { PresenceGateway } from '../gateways/presence.gateway';
 import { RealtimeTransportModule } from '../realtime-transport.module';
@@ -26,6 +28,13 @@ import { RealtimeTransportModule } from '../realtime-transport.module';
   exports: [TOKEN_VERIFIER],
 })
 class GlobalTokenVerifierModule {}
+
+/** Audit entries go to the outbox, in MongoDB; no database here. */
+@Module({
+  providers: [{ provide: AuditLogService, useValue: { record: jest.fn() } }],
+  exports: [AuditLogService],
+})
+class NoAuditModule {}
 
 describe('RealtimeTransportModule', () => {
   // A transport never imports a business module (D-08): the gateway's token
@@ -40,8 +49,8 @@ describe('RealtimeTransportModule', () => {
           ignoreEnvFile: true,
           // Connection modules are imported by process.env at import (so the
           // Redis ones load, on the mock above); the adapters themselves are
-          // chosen from this config: rate limit and audit storage off, the
-          // policy client only constructed.
+          // chosen from this config: rate limit off, the policy client
+          // only constructed.
           load: [
             () => ({
               REDIS_CACHE_HOST: 'localhost',
@@ -53,7 +62,6 @@ describe('RealtimeTransportModule', () => {
               RATE_LIMIT_DEFAULT: 100,
               RATE_LIMIT_AUTH: 5,
               RATE_LIMIT_REFRESH: 30,
-              OLAP_ADAPTER: 'disabled',
               REALTIME_MAX_CONNECTIONS: 10,
               REALTIME_MAX_CONNECTIONS_PER_USER: 5,
             }),
@@ -62,7 +70,10 @@ describe('RealtimeTransportModule', () => {
         GlobalTokenVerifierModule,
         RealtimeTransportModule,
       ],
-    }).compile();
+    })
+      .overrideModule(AuditModule)
+      .useModule(NoAuditModule)
+      .compile();
 
     expect(moduleRef.get(PresenceGateway)).toBeInstanceOf(PresenceGateway);
     await moduleRef.close();

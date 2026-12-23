@@ -371,7 +371,7 @@ module.exports = {
           TEST_FILES,
           '^src/(foundation|features)/[^/]+/(repositories|schemas)/',
           '^src/(foundation|features)/[^/]+/[^/]+\\.module\\.ts$',
-          '^src/infrastructure/outbox/outbox\\.(schema|service|module)\\.ts$',
+          '^src/infrastructure/outbox/(outbox\\.(schema|service|module|leases)|outbox-relay\\.module)\\.ts$',
         ],
       },
       to: { path: MONGOOSE, dependencyTypesNot: ['type-only'] },

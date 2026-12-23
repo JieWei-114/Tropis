@@ -23,6 +23,10 @@ import {
   USER_PROFILE_CACHE,
 } from '../constants/user.constants';
 import { UserStatus } from '../constants/user.enums';
+import {
+  USER_EFFECTS,
+  type UserEffect,
+} from '../constants/user-effects.constants';
 import { UserProcessor } from '../processors/user.processor';
 import type { UserRepository } from '../repositories/user.repository';
 import { OnboardingService } from '../../onboarding/services/onboarding.service';
@@ -34,10 +38,9 @@ import { PoisonMessageError } from '../../../infrastructure/messaging/messaging.
 import { deliveryDecision } from '../../../infrastructure/messaging/messaging.delivery';
 
 /**
- * The created-user fan-out is the app's most consequential handler: it owns
- * the search index, the similarity vectors, the welcome email and the
- * onboarding workflow. A throw anywhere in it costs all four, so its contract
- * is pinned through the real consumer, projection and services.
+ * What follows from a user event: the search index, the similarity vectors, the
+ * profile cache, the welcome email and the onboarding workflow, each on its own
+ * subscription, through the real consumer, projection and services.
  */
 describe('UserProcessor', () => {
   let dedup: {
@@ -109,10 +112,11 @@ describe('UserProcessor', () => {
       repo,
       new UserSearchService(
         search as unknown as SearchPort,
-        vector as unknown as UserSimilarityService,
+        {} as UserSimilarityService,
         {} as UserService,
         new TenantContext(),
       ),
+      vector as unknown as UserSimilarityService,
       // The real notifier over a mocked queue: the job id and job data
       // below are the contract with the notification worker.
       new NotifierService(
@@ -135,8 +139,9 @@ describe('UserProcessor', () => {
     new UserProcessor(h.consumer, projection).onModuleInit();
   });
 
-  /** One delivery: `data` is the body, the envelope as the adapter builds it. */
-  const handle = (
+  /** One delivery to one effect: `data` is the body, the envelope as the adapter builds it. */
+  const handleFor = (
+    effect: UserEffect,
     data: Record<string, unknown>,
     attrs: Partial<EventEnvelope> = {},
   ) => {
@@ -156,13 +161,28 @@ describe('UserProcessor', () => {
         ...attrs,
       },
       tenant,
+      USER_EFFECTS[effect],
     );
+  };
+
+  /** One delivery to every effect, as the broker makes it; the failures. */
+  const handle = async (
+    data: Record<string, unknown>,
+    attrs: Partial<EventEnvelope> = {},
+  ): Promise<Partial<Record<UserEffect, unknown>>> => {
+    const failed: Partial<Record<UserEffect, unknown>> = {};
+    for (const effect of Object.keys(USER_EFFECTS) as UserEffect[]) {
+      await handleFor(effect, data, attrs).catch((err: unknown) => {
+        failed[effect] = err;
+      });
+    }
+    return failed;
   };
 
   it('acks an event that names no user without touching any sink', async () => {
     await expect(
       handle({ name: 'Ada' }, { tenantid: 'acme' }),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({});
     expect(dedup.claimMany).not.toHaveBeenCalled();
     expect(search.index).not.toHaveBeenCalled();
   });
@@ -179,7 +199,7 @@ describe('UserProcessor', () => {
     );
 
     expect(dedup.claimMany).toHaveBeenCalledWith(
-      [USER_EVENT_SEEN.global('evt-7')],
+      [USER_EVENT_SEEN.global('user-search', 'evt-7')],
       30,
       expect.any(String),
     );
@@ -218,7 +238,7 @@ describe('UserProcessor', () => {
     expect(jobs.enqueue).toHaveBeenCalledTimes(1);
     expect(workflows.start).toHaveBeenCalledTimes(1);
     expect(dedup.claimMany).toHaveBeenCalledWith(
-      [USER_EVENT_SEEN.global('evt-1')],
+      [USER_EVENT_SEEN.global('user-welcome-email', 'evt-1')],
       30,
       expect.any(String),
     );
@@ -242,9 +262,9 @@ describe('UserProcessor', () => {
 
   it('has no fallback tenant: an event without one is rejected, not filed elsewhere', async () => {
     // Poison: dead-lettered at once, never retried into another tenant.
-    await expect(handle(created('user-1', null))).rejects.toBeInstanceOf(
-      PoisonMessageError,
-    );
+    await expect(
+      handleFor('user-search', created('user-1', null)),
+    ).rejects.toBeInstanceOf(PoisonMessageError);
     expect(search.index).not.toHaveBeenCalled();
   });
 
@@ -281,31 +301,44 @@ describe('UserProcessor', () => {
     expect(opts.jobId).toBe('welcome-user-42');
   });
 
-  it('releases the dedup claim and rethrows when a sink fails, so the broker retries', async () => {
+  it('releases the dedup claim and rethrows when an effect fails, so the broker retries', async () => {
     search.index.mockRejectedValue(new Error('search down'));
 
-    await expect(handle(created())).rejects.toThrow('search down');
+    await expect(handleFor('user-search', created())).rejects.toThrow(
+      'search down',
+    );
     expect(dedup.releaseMany).toHaveBeenCalled(); // claim released for the retry
     expect(dedup.extendMany).not.toHaveBeenCalled(); // never committed
   });
 
-  it('retries a sink outage without spending redeliveries, but a sink bug within the budget', async () => {
-    // Arrange: one sink's dependency is unreachable.
-    search.index.mockRejectedValueOnce(
+  // Reproduces A-061: one subscription ran them all, so while Elasticsearch
+  // was down no later user got a welcome email or an onboarding.
+  it('holds back only the effect whose store is down', async () => {
+    search.index.mockRejectedValue(
       Object.assign(new Error('connect ECONNREFUSED'), {
         code: 'ECONNREFUSED',
       }),
     );
 
-    // Act / Assert: an outage is deferred (retried without counting).
-    const outage = await handle(created()).catch((e: unknown) => e);
-    expect(deliveryDecision(outage)).toBe('defer');
+    const failed = await handle(created());
 
-    // A sink that rejects for any other reason is an ordinary failure, so
-    // it cannot stall the subscription forever.
+    expect(Object.keys(failed)).toEqual(['user-search']);
+    // An outage is waited out, without spending a redelivery.
+    expect(deliveryDecision(failed['user-search'])).toBe('defer');
+    expect(vector.upsert).toHaveBeenCalledTimes(1);
+    expect(jobs.enqueue).toHaveBeenCalledTimes(1);
+    expect(workflows.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries a bug in an effect within the budget', async () => {
     search.index.mockRejectedValueOnce(new Error('mapping conflict'));
-    const bug = await handle(created()).catch((e: unknown) => e);
-    expect(deliveryDecision(bug)).toBe('retry');
+    const failed = await handle(created());
+    expect(deliveryDecision(failed['user-search'])).toBe('retry');
+  });
+
+  it('gives every effect a subscription of its own', () => {
+    const names = Object.values(USER_EFFECTS);
+    expect(new Set(names).size).toBe(names.length);
   });
 
   it('skips an event whose id was already claimed', async () => {
@@ -323,17 +356,9 @@ describe('UserProcessor', () => {
     workflows.start.mockRejectedValueOnce(
       new CapabilityUnavailableError('workflow'),
     );
-    const err = await handle(created()).catch((e: unknown) => e);
-    expect(deliveryDecision(err)).toBe('defer');
-    expect(dedup.extendMany).not.toHaveBeenCalled(); // not committed
-  });
-
-  it('commits when the workflow capability is switched off', async () => {
-    workflows.start.mockRejectedValueOnce(
-      new CapabilityDisabledError('workflow', 'start'),
-    );
-    await expect(handle(created())).resolves.toBeUndefined();
-    expect(dedup.extendMany).toHaveBeenCalled();
+    const failed = await handle(created());
+    expect(Object.keys(failed)).toEqual(['user-onboarding']);
+    expect(deliveryDecision(failed['user-onboarding'])).toBe('defer');
   });
 
   it('an update redelivered after the delete purges instead of resurrecting', async () => {
@@ -406,9 +431,11 @@ describe('UserProcessor', () => {
     expect(JSON.stringify(data)).not.toMatch(/ada@example\.com|Ada/);
   });
 
-  it('treats a disabled capability sink as nothing to project', async () => {
+  it('has nothing to do for a capability that is switched off', async () => {
     search.index.mockRejectedValue(new CapabilityDisabledError('search'));
-    await expect(handle(created())).resolves.toBeUndefined();
-    expect(dedup.extendMany).toHaveBeenCalled();
+    workflows.start.mockRejectedValue(
+      new CapabilityDisabledError('workflow', 'start'),
+    );
+    await expect(handle(created())).resolves.toEqual({});
   });
 });

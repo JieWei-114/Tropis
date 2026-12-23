@@ -13,6 +13,6 @@ import { UserModule } from '../user/user.module';
 @Module({
   imports: [UserModule, SearchModule.forRoot(), VectorModule.forRoot()],
   providers: [UserSearchService, UserSimilarityService],
-  exports: [UserSearchService],
+  exports: [UserSearchService, UserSimilarityService],
 })
 export class UserDirectoryModule {}

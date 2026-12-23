@@ -131,6 +131,15 @@ export interface SubscribeOptions {
    */
   type?: 'shared' | 'key_shared' | 'exclusive' | 'failover';
   /**
+   * Where a subscription begins the first time it exists; an existing one goes
+   * on where it was.
+   * 'new'      — messages published from now on (default).
+   * 'retained' — everything the broker still holds. For a consumer that must
+   *              not miss what was published before it first ran, and whose
+   *              effect is safe to repeat.
+   */
+  start?: 'new' | 'retained';
+  /**
    * Messages settled at once by this subscriber (see the delivery
    * contract); the adapter's MESSAGING_CONSUMER_CONCURRENCY when unset. A
    * handler that holds a scarce resource per message (a pool connection)

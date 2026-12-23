@@ -6,8 +6,8 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DiscoveryService, Reflector } from '@nestjs/core';
-import { UnrecoverableError, Worker, type Job } from 'bullmq';
-import { isPermanentFailure } from '../../../capability/permanent-failure';
+import { DelayedError, UnrecoverableError, Worker, type Job } from 'bullmq';
+import { classifyFailure } from '../../../capability';
 import { createLogger } from '../../../../kernel/observability/logger';
 import { JOB_HANDLER_METADATA } from '../../job-handler.decorator';
 import { jobMetrics } from '../../job-metrics';
@@ -39,6 +39,17 @@ const UNFINISHED_STATES = [
   'paused',
   'waiting-children',
 ] as const;
+
+/** The wait before a job is tried again while its dependency is down: doubles. */
+export const OUTAGE_RETRY_BASE_MS = 5_000;
+export const OUTAGE_RETRY_MAX_MS = 5 * 60_000;
+
+/**
+ * How long after it was queued a job may wait out an outage. Past it, failures
+ * spend attempts again, so a dependency that is gone for good (a host name that
+ * no longer resolves) ends in the dead-letter queue and is seen.
+ */
+export const OUTAGE_MAX_MS = 24 * 3600_000;
 
 /** An attempt that outlived its queue's timeoutMs. */
 export class JobTimeoutError extends Error {
@@ -79,8 +90,10 @@ export async function withJobTimeout<T>(
  * holds unfinished jobs under BullMQ's default `bull` prefix, from before
  * queues were namespaced, also gets a worker there until those are done.
  *
- * A permanent failure (isPermanentFailure: the input is wrong) is not
- * retried. When a job of a `deadLetter` queue fails its last attempt, or
+ * A failure is handled by its class (capability/failure-class.ts). While a
+ * dependency is unreachable the job waits, without spending an attempt, for up
+ * to OUTAGE_MAX_MS; only that job waits, since the next one in the queue may
+ * need something else. A permanent failure (the input is wrong) is not retried. When a job of a `deadLetter` queue fails its last attempt, or
  * fails permanently, it is copied to
  * QUEUE_DLQ with `__sourceQueue`, `__sourceJobId`, `__sourceOpts` and
  * `__failReason`, where DeadLetterJob logs it and an operator replays it with
@@ -178,7 +191,7 @@ export class BullmqWorkersService
     const definition = this.registry.get(queue);
     const worker = new Worker(
       queue,
-      (job: Job) => {
+      (job: Job, token?: string) => {
         const attempt = {
           id: job.id,
           name: job.name,
@@ -189,11 +202,17 @@ export class BullmqWorkersService
           withJobTimeout(queue, processing.timeoutMs, (signal) =>
             handler.process({ ...attempt, data, signal }),
           ),
-        ).catch((err: unknown) => {
+        ).catch(async (err: unknown) => {
+          const kind = classifyFailure(err);
           // Retrying cannot fix a permanent failure: fail it now, and the
           // failed handler dead-letters it.
-          if (isPermanentFailure(err)) {
+          if (kind === 'permanent') {
             throw new UnrecoverableError((err as Error).message);
+          }
+          if (kind === 'infra' && Date.now() - job.timestamp < OUTAGE_MAX_MS) {
+            await this.postpone(queue, job, token, err);
+            // Tells BullMQ the job was moved, not failed.
+            throw new DelayedError();
           }
           throw err;
         });
@@ -224,6 +243,34 @@ export class BullmqWorkersService
       'job.prefix': prefix,
       'job.concurrency': processing.concurrency,
     });
+  }
+
+  /** Puts the job back to run later, its attempts untouched. */
+  private async postpone(
+    queue: string,
+    job: Job,
+    token: string | undefined,
+    err: unknown,
+  ): Promise<void> {
+    const waits = Math.max(1, job.attemptsStarted - job.attemptsMade);
+    const delayMs = Math.min(
+      OUTAGE_RETRY_BASE_MS * 2 ** (waits - 1),
+      OUTAGE_RETRY_MAX_MS,
+    );
+    await job.moveToDelayed(Date.now() + delayMs, token);
+    jobMetrics().postponed.inc({ queue });
+    this.logger.warn(
+      'job-postponed',
+      'A dependency is unreachable; the job waits without spending an attempt',
+      {
+        'messaging.destination.name': queue,
+        'messaging.message.id': job.id,
+        'job.attempts_made': job.attemptsMade,
+        'job.waits': waits,
+        'job.delay_ms': delayMs,
+      },
+      err,
+    );
   }
 
   /** After all retries are exhausted, move the job to the DLQ. */

@@ -39,8 +39,8 @@ export const USER_PROFILE_CACHE = defineKey({
 export const USER_PROFILE_CACHE_TTL_SECONDS = 300;
 
 /**
- * Consumer dedup per event id: global(eventId). The event id is the outbox
- * event id (envelope `id`), unique across tenants.
+ * Consumer dedup, one mark per effect and event: global(effect, eventId). The
+ * event id is the outbox event id (envelope `id`), unique across tenants.
  */
 export const USER_EVENT_SEEN = defineKey({
   capability: 'dedup',

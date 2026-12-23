@@ -8,6 +8,7 @@ import {
   type JsonValue,
 } from '@bufbuild/protobuf';
 import { AnalyticsEventRecordedSchema } from './gen/events/v1/analytics_pb';
+import { AuditEntryRecordedSchema } from './gen/events/v1/audit_pb';
 import { event as EVENT_OPTION } from './gen/events/v1/options_pb';
 import { TrackingBatchReceivedSchema } from './gen/events/v1/tracking_pb';
 import {
@@ -35,6 +36,7 @@ const SCHEMAS: readonly DescMessage[] = [
   UserDeletedSchema,
   AnalyticsEventRecordedSchema,
   TrackingBatchReceivedSchema,
+  AuditEntryRecordedSchema,
 ];
 
 function contractOf(schema: DescMessage): EventContract {

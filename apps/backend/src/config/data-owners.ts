@@ -65,10 +65,9 @@ export const DATA_OWNERS = {
     keys: ['tracking'],
     olap: ['logs.user_behavior_v2'],
   },
-  'common/audit': { olap: ['logs.audit_log'] },
+  'common/audit': { keys: ['audit'], olap: ['logs.audit_log'] },
   'infrastructure/outbox': {
-    mongo: ['outbox', 'outbox_heads'],
-    keys: ['outbox'],
+    mongo: ['outbox', 'outbox_heads', 'outbox_leases'],
   },
   // One table for every vector collection, each row scoped by (tenant,
   // collection); the collections themselves belong to their units above.

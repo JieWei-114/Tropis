@@ -214,6 +214,8 @@ export class PulsarMessagingAdapter
       topic: this.topicName(topic),
       subscription,
       subscriptionType: SUBSCRIPTION_TYPE_MAP[type],
+      subscriptionInitialPosition:
+        opts?.start === 'retained' ? 'Earliest' : 'Latest',
       // Backstop only: deliver() settles every message it receives, so the
       // broker redelivers a message only when its consumer went away
       // unacked. One that keeps taking the process down with it is

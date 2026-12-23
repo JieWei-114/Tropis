@@ -1,48 +1,84 @@
-import { Injectable, Inject } from '@nestjs/common';
+import { randomUUID } from 'crypto';
+import { Injectable, type OnModuleDestroy } from '@nestjs/common';
+import {
+  EVENT_TYPES,
+  topicOf,
+  type AuditEntryRecordedData,
+} from '@tropis/contracts-events';
+import { OutboxService } from '../../infrastructure/outbox/outbox.service';
 import { createLogger } from '../../kernel/observability/logger';
-import { OLAP, type OlapPort } from '../../infrastructure/olap/olap.port';
-import { AUDIT_LOG_TABLE, PLATFORM_SCOPE_TENANT } from './audit.constants';
 import { IAuditEntry } from './audit.interface';
 
+export const AUDIT_TOPIC = topicOf(EVENT_TYPES.AUDIT_ENTRY_RECORDED);
+
 /**
- * Fire-and-forget audit writer. Entries with a tenant go through the
- * tenant-scoped insert; an entry without one (an unauthenticated request
- * that named no tenant) is a platform-scope row with tenant_id ''.
- * Called by the AuditInterceptor — never
- * awaited on the request path, and never throws: a broken OLAP store must
- * not take down mutating endpoints (log-and-continue, like analytics).
+ * Records audit entries through the outbox: once the row is written, no outage
+ * of the broker or of ClickHouse loses it (AuditProcessor writes it there).
+ *
+ * The caller does not wait, and a failure never reaches it: an audit store
+ * must not take the API down. What it could not store it logs whole, so the
+ * entry is still somewhere; shutdown waits for the writes in flight. An entry
+ * is not part of the business transaction on purpose: a refused or failed call
+ * is audited too, and it has none.
  */
 @Injectable()
-export class AuditLogService {
+export class AuditLogService implements OnModuleDestroy {
   private readonly logger = createLogger('audit');
+  private readonly pending = new Set<Promise<void>>();
 
-  constructor(@Inject(OLAP) private readonly olap: OlapPort) {}
+  constructor(private readonly outbox: OutboxService) {}
 
-  /** Queue an audit entry for insertion. Returns immediately. */
   record(entry: IAuditEntry): void {
-    const row = {
-      timestamp: entry.timestamp.getTime(),
+    const write = this.write(entry).finally(() => this.pending.delete(write));
+    this.pending.add(write);
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    await Promise.all(this.pending);
+  }
+
+  private async write(entry: IAuditEntry): Promise<void> {
+    const data: AuditEntryRecordedData = {
       action: entry.action,
-      actor_user_id: entry.actorUserId,
+      actorUserId: entry.actorUserId,
       caller: entry.caller ?? '',
       resource: entry.resource,
       transport: entry.transport,
       outcome: entry.outcome,
       error: entry.error ?? '',
-      trace_id: entry.traceId,
+      traceId: entry.traceId,
+      timestamp: entry.timestamp.getTime(),
     };
-    const write = entry.tenantId
-      ? this.olap.insert(entry.tenantId, AUDIT_LOG_TABLE, [row])
-      : this.olap.insertGlobal(AUDIT_LOG_TABLE, [
-          { ...row, tenant_id: PLATFORM_SCOPE_TENANT },
-        ]);
-    void write.catch((err: unknown) => {
-      this.logger.warn(
-        'insert-failed',
-        'Audit entry insert failed',
-        { 'audit.action': entry.action },
+    const id = randomUUID();
+    try {
+      await this.outbox.write({
+        topic: AUDIT_TOPIC,
+        // An aggregate of its own: entries need no order among themselves, and
+        // one that cannot be published must not hold back the others.
+        aggregateId: `audit-${id}`,
+        id,
+        type: EVENT_TYPES.AUDIT_ENTRY_RECORDED,
+        tenantId: entry.tenantId ?? null,
+        data: { ...data },
+      });
+    } catch (err) {
+      this.logger.error(
+        'entry-not-stored',
+        'Audit entry not stored; this record is its only copy',
         err,
+        {
+          tenantId: entry.tenantId,
+          'audit.action': data.action,
+          'audit.actor_user_id': data.actorUserId,
+          'audit.caller': data.caller,
+          'audit.resource': data.resource,
+          'audit.transport': data.transport,
+          'audit.outcome': data.outcome,
+          'audit.error': data.error,
+          'audit.trace_id': data.traceId,
+          'audit.timestamp': data.timestamp,
+        },
       );
-    });
+    }
   }
 }

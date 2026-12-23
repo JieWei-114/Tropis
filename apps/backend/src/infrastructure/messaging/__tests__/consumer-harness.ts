@@ -91,18 +91,20 @@ function withClaimStates<
 }
 
 /**
- * A real EventConsumer over a messaging fake that captures the subscription
- * handler; deliver() hands it one decoded message inside the envelope's
+ * A real EventConsumer over a messaging fake that captures each subscription's
+ * handler; deliver() hands one (the last started, unless named) one decoded message inside the envelope's
  * tenant, as the adapters do.
  */
 export function consumerHarness<
   D extends Pick<DedupPort, 'claimMany' | 'extendMany' | 'releaseMany'> =
     ReturnType<typeof inMemoryDedup>,
 >(dedup: D = inMemoryDedup() as unknown as D) {
-  let handler: MessageHandler | undefined;
+  const handlers = new Map<string, MessageHandler>();
+  let latest = '';
   const subscribe = jest.fn(
-    (_topic: string, _sub: string, fn: MessageHandler) => {
-      handler = fn;
+    (_topic: string, sub: string, fn: MessageHandler) => {
+      handlers.set(sub, fn);
+      latest = sub;
       return Promise.resolve({ close: jest.fn() });
     },
   );
@@ -116,7 +118,9 @@ export function consumerHarness<
     data: unknown,
     envelope: Partial<EventEnvelope> = {},
     tenant: string | null = 'acme',
+    subscription = latest,
   ): Promise<void> => {
+    const handler = handlers.get(subscription);
     if (!handler) throw new Error('not subscribed');
     const full = {
       specversion: '1.0',
@@ -131,7 +135,7 @@ export function consumerHarness<
     } as EventEnvelope;
     const raw = Buffer.from(JSON.stringify(data));
     const run = () =>
-      Promise.resolve(handler!(raw, full, new AbortController().signal));
+      Promise.resolve(handler(raw, full, new AbortController().signal));
     return tenant ? runInTenant(toTenantId(tenant), run) : run();
   };
   return { consumer, dedup, subscribe, deliver, started };

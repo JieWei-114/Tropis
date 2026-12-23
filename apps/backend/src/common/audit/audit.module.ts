@@ -1,15 +1,15 @@
 import { Module } from '@nestjs/common';
-import { OlapModule } from '../../infrastructure/olap/olap.module';
+import { OutboxModule } from '../../infrastructure/outbox/outbox.module';
 import { AuditLogService } from './audit-log.service';
 import { AuditInterceptor } from './audit.interceptor';
 
 /**
- * The security audit trail: AuditLogService writes logs.audit_log through
- * the OLAP capability. The RPC server records every @Audited call; a role
+ * The security audit trail: AuditLogService records through the outbox,
+ * AuditWorkerModule writes logs.audit_log. The RPC server records every @Audited call; a role
  * with an HTTP surface registers AuditInterceptor as an APP_INTERCEPTOR.
  */
 @Module({
-  imports: [OlapModule.forRoot()],
+  imports: [OutboxModule.forRoot()],
   providers: [AuditLogService, AuditInterceptor],
   exports: [AuditLogService, AuditInterceptor],
 })

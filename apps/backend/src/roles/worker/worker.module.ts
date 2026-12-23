@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AnalyticsWorkerModule } from '../../features/analytics/analytics-worker.module';
 import { MembershipGraphWorkerModule } from '../../features/membership-graph/membership-graph-worker.module';
 import { TrackingWorkerModule } from '../../features/tracking/tracking-worker.module';
+import { AuditWorkerModule } from '../../common/audit/audit-worker.module';
 import { JobsWorkersModule } from '../../infrastructure/jobs/jobs-workers.module';
 import { OutboxRelayModule } from '../../infrastructure/outbox/outbox-relay.module';
 import { WorkflowWorkerModule } from '../../infrastructure/workflow/workflow-worker.module';
@@ -19,6 +20,7 @@ import { CoreModule } from '../shared/core.module';
     CoreModule,
     JobsWorkersModule,
     OutboxRelayModule,
+    AuditWorkerModule,
     WorkflowWorkerModule.forRoot(),
     NotificationModule,
     UserWorkerModule,

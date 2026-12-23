@@ -32,6 +32,11 @@ service OpsAdminService {
   // the ones that had handled an event recognise its id and skip it.
   rpc RedriveMessages (RedriveMessagesRequest) returns (RedriveMessagesResponse);
 
+  // Writes a read model again from the users in the database, a page at a time
+  // in the background: after its store was lost, restored from an old backup or
+  // given a new mapping. Safe while the platform runs, and safe to repeat.
+  rpc RebuildProjection (RebuildProjectionRequest) returns (RebuildProjectionResponse);
+
   // Each capability of the answering process: the adapter in use and whether it
   // is up. Any admin may ask.
   rpc GetStack (GetStackRequest) returns (Stack);
@@ -131,6 +136,15 @@ message RedriveMessagesRequest {
 
 message RedriveMessagesResponse {
   int32 count = 1;
+}
+
+message RebuildProjectionRequest {
+  string projection = 1; // user-search | user-similarity
+  string tenant_id = 2;  // empty: every tenant
+}
+
+message RebuildProjectionResponse {
+  int32 tenant_count = 1; // tenants whose rebuild was queued
 }
 
 message GetStackRequest {}

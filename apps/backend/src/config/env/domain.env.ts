@@ -35,7 +35,7 @@ const authenticatingMongoUri = mongoUri
       'MONGODB_URI has no credentials: production needs an authenticating URI (user:password@host, or authMechanism=MONGODB-X509 / MONGODB-AWS / MONGODB-OIDC); ALLOW_DEV_SECRETS=true accepts one without on a throwaway dev cluster only',
   });
 
-/** What every role that runs domain code needs: the documents store, analytics reads, coordination on Redis, sign-up limits. */
+/** What every role that runs domain code needs: the documents store, coordination on Redis, sign-up limits. */
 export const domainEnv = {
   // MongoDB. In production the URI must authenticate (mongoUriAuthenticates):
   // a Mongo with auth off lets anything that reaches it read and write every
@@ -62,27 +62,6 @@ export const domainEnv = {
   DEDUP_ADAPTER: Joi.string().valid('redis', 'disabled').default('redis'),
   // `local` delivers only to sockets of the publishing process (single node).
   REALTIME_ADAPTER: Joi.string().valid('redis', 'local').default('redis'),
-  OLAP_ADAPTER: Joi.string()
-    .valid('clickhouse', 'disabled')
-    .default('clickhouse'),
-
-  // ClickHouse
-  CLICKHOUSE_HOST: connection(
-    Joi.string(),
-    'http://localhost:8123',
-    'the ClickHouse HTTP URL',
-    { key: 'OLAP_ADAPTER', is: 'clickhouse' },
-  ),
-  CLICKHOUSE_USER: connection(Joi.string(), 'default', 'the ClickHouse user', {
-    key: 'OLAP_ADAPTER',
-    is: 'clickhouse',
-  }),
-  CLICKHOUSE_PASSWORD: Joi.string().optional().allow(''),
-  CLICKHOUSE_DATABASE: Joi.string().default('logs'),
-  // Open sockets of the ClickHouse client. Every analytics and tracking
-  // message holds one insert until the async-insert flush, so it covers both
-  // subscriptions' MESSAGING_CONSUMER_CONCURRENCY plus the dashboard reads.
-  CLICKHOUSE_MAX_OPEN_CONNECTIONS: Joi.number().integer().min(1).default(40),
 
   // Self sign-up (UserService/SignUp without a token): per client address
   // and per tenant, in one window.

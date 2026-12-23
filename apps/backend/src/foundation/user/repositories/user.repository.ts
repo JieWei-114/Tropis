@@ -196,6 +196,21 @@ export class UserRepository
     return this.findOneAndDelete(tenantId, { _id: id }).exec();
   }
 
+  /** Ids after `after`, in id order, deleted users included (a rebuild purges them). */
+  async idsAfter(
+    tenantId: TenantId,
+    after: string | undefined,
+    limit: number,
+  ): Promise<string[]> {
+    const rows = await this.find(tenantId, after ? { _id: { $gt: after } } : {})
+      .select('_id')
+      .sort({ _id: 1 })
+      .limit(limit)
+      .lean()
+      .exec();
+    return rows.map((row) => String(row._id));
+  }
+
   findByIds(tenantId: TenantId, ids: string[]): Promise<UserDocument[]> {
     if (!ids.length) return Promise.resolve([]);
     return this.find(tenantId, { _id: { $in: ids }, ...LIVE }).exec();

@@ -306,6 +306,33 @@ export function describeMessagingPort(
       });
     }
 
+    // An effect split off to a subscription of its own must also get the
+    // events still queued when it first runs.
+    it('gives a new subscription what the broker still holds, when it asks', async () => {
+      const topic = newTopic();
+      const bodies = (into: string[]) => (data: Buffer) => {
+        into.push(data.toString());
+      };
+      await subscribe(topic, 'existing', () => undefined);
+      await broker.publish(topic, { n: 1 });
+      const retained: string[] = [];
+      const fresh: string[] = [];
+
+      await subscribe(topic, 'retained', bodies(retained), {
+        start: 'retained',
+      });
+      await subscribe(topic, 'fresh', bodies(fresh));
+      await broker.publish(topic, { n: 2 });
+
+      await waitFor(
+        () => retained.length === 2 && fresh.length === 1,
+        timeout,
+        'both subscriptions',
+      );
+      expect(retained.sort()).toEqual(['{"n":1}', '{"n":2}']);
+      expect(fresh).toEqual(['{"n":2}']);
+    });
+
     it('fans out across subscriptions and shares within one', async () => {
       const topic = newTopic();
       const a: string[] = [];

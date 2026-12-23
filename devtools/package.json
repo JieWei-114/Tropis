@@ -8,6 +8,7 @@
     "outbox-status": "tsx src/outbox-status.ts",
     "outbox-dead": "tsx src/outbox-dead.ts",
     "jobs-dlq": "tsx src/jobs-dlq.ts",
+    "projection-rebuild": "tsx src/projection-rebuild.ts",
     "messaging-dlq": "tsx src/messaging-dlq.ts",
     "auth-keys": "tsx src/auth-keys.ts",
     "sdk-repl": "tsx src/sdk-repl.ts",

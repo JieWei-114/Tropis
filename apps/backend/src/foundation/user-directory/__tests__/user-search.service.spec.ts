@@ -85,12 +85,11 @@ describe('UserSearchService', () => {
   it('indexes the profile fields it is given and nothing else', async () => {
     const { service, search } = setup();
 
-    const sinks = service.indexSinks(TENANT, ADA, {
+    await service.index(TENANT, ADA, {
       name: 'Ada',
       email: 'ada@x',
       status: 'active',
     });
-    await Promise.all(sinks.map((s) => s.run));
 
     expect(search.index).toHaveBeenCalledWith(TENANT, 'users', ADA, {
       id: ADA,

@@ -46,7 +46,7 @@ owned := {
 role_permissions := {
   "operator": object.union(own_account, {
     "tenant": {"list", "read", "create", "update"},
-    "ops":    {"list", "redrive", "skip"},
+    "ops":    {"list", "redrive", "skip", "rebuild"},
     "stack":  {"read"},
   }),
   "admin": object.union(own_account, {

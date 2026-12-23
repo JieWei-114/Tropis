@@ -66,7 +66,7 @@ export class DeleteUserHandler implements ICommandHandler<
           aggregateId: cmd.id,
           type: USER_EVENTS.DELETED,
           tenantId: tenant,
-          data: { userId: cmd.id, tenantId: tenant, email: user.email },
+          data: { userId: cmd.id, tenantId: tenant },
         },
         tx,
       );

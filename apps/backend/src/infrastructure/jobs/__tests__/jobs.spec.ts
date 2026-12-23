@@ -2,10 +2,12 @@ import type { ConfigService } from '@nestjs/config';
 import type { DiscoveryService, Reflector } from '@nestjs/core';
 import { BullmqJobsAdapter } from '../adapters/bullmq/bullmq-jobs.adapter';
 import type { BullmqQueues } from '../adapters/bullmq/bullmq-queues';
-import { Worker } from 'bullmq';
+import { DelayedError, UnrecoverableError, Worker } from 'bullmq';
 import {
   BullmqWorkersService,
   JobTimeoutError,
+  OUTAGE_MAX_MS,
+  OUTAGE_RETRY_MAX_MS,
   withJobTimeout,
 } from '../adapters/bullmq/bullmq-workers.service';
 import { bullmqPrefix } from '../adapters/bullmq/bullmq-options';
@@ -17,6 +19,8 @@ import {
   OUTBOX_MAINTENANCE_QUEUE,
   QUEUE_OUTBOX_MAINTENANCE,
 } from '../../outbox/outbox.constants';
+import { CapabilityUnavailableError } from '../../capability';
+import { AppError } from '../../../kernel/errors';
 import { toTenantId } from '../../../kernel/keyspace';
 import { runGlobal, runInTenant } from '../../../kernel/tenant/tenant.context';
 import { JOB_TENANT_FIELD } from '../job-tenant';
@@ -29,6 +33,8 @@ import {
 const workerHandlers: Record<string, (...args: unknown[]) => unknown> = {};
 const createdQueues: Record<string, ReturnType<typeof mockQueue>> = {};
 jest.mock('bullmq', () => ({
+  DelayedError: class DelayedError extends Error {},
+  UnrecoverableError: class UnrecoverableError extends Error {},
   Queue: jest.fn().mockImplementation((name: string) => {
     createdQueues[name] ??= mockQueue();
     return createdQueues[name];
@@ -270,6 +276,71 @@ describe('BullmqWorkersService', () => {
     await failed;
     expect(signal?.aborted).toBe(true);
     jest.useRealTimers();
+  });
+
+  describe('an attempt that fails', () => {
+    /** Runs one attempt as the worker does; how BullMQ is told it went. */
+    const attempt = async (
+      failure: Error,
+      over: { attemptsStarted?: number; ageMs?: number } = {},
+    ) => {
+      (Worker as unknown as jest.Mock).mockClear();
+      const { handler } = start(QUEUE_NOTIFICATION);
+      handler.process.mockRejectedValue(failure);
+      const [, run] = (Worker as unknown as jest.Mock).mock.calls[0] as [
+        string,
+        (job: unknown, token: string) => Promise<unknown>,
+      ];
+      const moveToDelayed = jest.fn().mockResolvedValue(undefined);
+      const now = Date.now();
+      const outcome: unknown = await run(
+        {
+          ...job(0),
+          data: { userId: 'u1', [JOB_TENANT_FIELD]: ACME },
+          timestamp: now - (over.ageMs ?? 0),
+          attemptsStarted: over.attemptsStarted ?? 1,
+          moveToDelayed,
+        },
+        'token-1',
+      ).catch((err: unknown) => err);
+      const [until, token] = (moveToDelayed.mock.calls[0] ?? []) as [
+        number?,
+        string?,
+      ];
+      return {
+        outcome,
+        token,
+        delayMs: until === undefined ? undefined : until - now,
+      };
+    };
+    const down = new CapabilityUnavailableError('mail');
+
+    it('waits, longer each time, while a dependency is unreachable', async () => {
+      const first = await attempt(down);
+      const fourth = await attempt(down, { attemptsStarted: 4 });
+      const late = await attempt(down, { attemptsStarted: 40 });
+
+      expect(first.outcome).toBeInstanceOf(DelayedError);
+      expect(first.token).toBe('token-1');
+      expect(first.delayMs).toBeLessThan(6_000);
+      expect(fourth.delayMs).toBeGreaterThanOrEqual(40_000);
+      expect(late.delayMs).toBeLessThan(OUTAGE_RETRY_MAX_MS + 1_000);
+    });
+
+    it('spends attempts again once the outage outlasts the limit, so it is seen', async () => {
+      const { outcome, delayMs } = await attempt(down, {
+        ageMs: OUTAGE_MAX_MS,
+      });
+      expect(outcome).toBe(down);
+      expect(delayMs).toBeUndefined();
+    });
+
+    it('is not retried when the job itself is wrong, and is retried otherwise', async () => {
+      const wrong = await attempt(new AppError('VALIDATION_FAILED'));
+      const bug = new Error('bug');
+      expect(wrong.outcome).toBeInstanceOf(UnrecoverableError);
+      expect((await attempt(bug)).outcome).toBe(bug);
+    });
   });
 
   it('refuses a queue whose lock would not outlast its timeout', () => {

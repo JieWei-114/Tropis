@@ -81,9 +81,15 @@ export interface ConsumerSpec<T> {
   topic: string;
   subscription: string;
   type?: SubscribeOptions['type'];
+  start?: SubscribeOptions['start'];
   /** Log module of the consumer. */
   module: string;
   handle(event: ConsumedEvent<T>): Promise<void>;
+  /**
+   * Handles an event that belongs to no tenant. Without it such an event is
+   * poison, as one that lost its tenant would be.
+   */
+  handlePlatform?(event: Omit<ConsumedEvent<T>, 'tenantId'>): Promise<void>;
 }
 
 /** First resubscribe delay; doubles per failed attempt up to the cap. */
@@ -130,7 +136,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  *   any started consumer is not running, which the worker role's readiness
  *   requires (the `consumers` probe). Each message has its JSON body decoded
  *   and runs in the envelope's tenant; a body that is not a JSON object or
- *   an envelope without a tenant is poison (PoisonMessageError) and is
+ *   an envelope without a tenant (unless the
+ *   consumer takes platform events) is poison (PoisonMessageError) and is
  *   dead-lettered at once; an event whose data names another tenant than
  *   its envelope is dropped (acked, with a warning);
  * - once() / onceEach(): claim-then-commit on dedup keys. Each key is
@@ -180,6 +187,10 @@ export class EventConsumer implements HealthCheckable, OnModuleDestroy {
           cause: err,
         });
       }
+      if (spec.handlePlatform && !envelope.tenantid) {
+        await spec.handlePlatform({ data: data as T, envelope, signal });
+        return;
+      }
       if (!currentTenant()) {
         throw new PoisonMessageError(
           `Message ${envelope.id} carries no valid tenant`,
@@ -200,6 +211,7 @@ export class EventConsumer implements HealthCheckable, OnModuleDestroy {
       () =>
         this.messaging.subscribe(spec.topic, spec.subscription, handler, {
           type: spec.type ?? 'shared',
+          ...(spec.start && { start: spec.start }),
         }),
       { topic: spec.topic, subscription: spec.subscription },
       logger,

@@ -1,7 +1,11 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument } from 'mongoose';
 import { indexOptions } from '../documents/indexes';
-import { OUTBOX_HEAD_DUE_INDEX, OUTBOX_INDEXES } from './outbox.indexes';
+import {
+  OUTBOX_HEAD_DUE_INDEX,
+  OUTBOX_LEASE_EXPIRY_INDEX,
+  OUTBOX_INDEXES,
+} from './outbox.indexes';
 
 export type OutboxDocument = HydratedDocument<Outbox>;
 
@@ -45,8 +49,9 @@ export class OutboxEvent {
   @Prop({ type: String })
   subject?: string;
 
-  @Prop({ required: true })
-  tenantId: string;
+  /** Absent on a platform event: one that belongs to no tenant. */
+  @Prop({ type: String })
+  tenantId?: string;
 
   @Prop({ type: Date, required: true })
   time: Date;
@@ -159,6 +164,27 @@ export class OutboxHead {
   @Prop({ type: Number, default: 0 })
   v: number;
 }
+
+/** Which relay may publish an aggregate's rows, and until when (outbox.leases.ts). */
+@Schema({ collection: 'outbox_leases', versionKey: false })
+export class OutboxLease {
+  /** The aggregate id. */
+  @Prop({ type: String, required: true })
+  _id: string;
+
+  @Prop({ type: String, required: true })
+  owner: string;
+
+  @Prop({ type: Date, required: true })
+  until: Date;
+}
+
+export type OutboxLeaseDocument = HydratedDocument<OutboxLease>;
+export const OutboxLeaseSchema = SchemaFactory.createForClass(OutboxLease);
+OutboxLeaseSchema.index(
+  { ...OUTBOX_LEASE_EXPIRY_INDEX.key },
+  indexOptions(OUTBOX_LEASE_EXPIRY_INDEX),
+);
 
 export type OutboxHeadDocument = HydratedDocument<OutboxHead>;
 export const OutboxHeadSchema = SchemaFactory.createForClass(OutboxHead);

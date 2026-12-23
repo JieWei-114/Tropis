@@ -149,7 +149,8 @@ class SubscriptionClosedError extends Error {
  *   unreachable or moving) surface as CapabilityUnavailableError.
  * - a new group starts at the end of the topic, pinned when subscribe()
  *   resolves (like a new Pulsar subscription at Latest), so messages
- *   published after subscribe() are never skipped while the group joins.
+ *   published after subscribe() are never skipped while the group joins;
+ *   with `start: 'retained'` it starts at the oldest record kept.
  * - topics (and their DLQ) are created on first use with broker defaults;
  *   the dead-letter group deadLetterSubscription(<sub>) is pinned to the DLQ
  *   end at subscribe, so it reads every message dead-lettered since.
@@ -211,7 +212,8 @@ export class KafkaMessagingAdapter
     const kafkaTopic = toKafkaTopic(topic);
     const dlqTopic = toKafkaTopic(deadLetterTopic(topic));
     await this.ensureTopics([kafkaTopic, dlqTopic]);
-    await this.pinNewGroupToEnd(subscription, kafkaTopic);
+    const retained = opts?.start === 'retained';
+    if (!retained) await this.pinNewGroupToEnd(subscription, kafkaTopic);
 
     await this.pinNewGroupToEnd(deadLetterSubscription(subscription), dlqTopic);
 
@@ -244,7 +246,10 @@ export class KafkaMessagingAdapter
 
     await consumer.connect();
     try {
-      await consumer.subscribe({ topics: [kafkaTopic], fromBeginning: false });
+      await consumer.subscribe({
+        topics: [kafkaTopic],
+        fromBeginning: retained,
+      });
       const metrics = consumerMetrics();
       const progress = new SubscriptionProgress();
       await consumer.run({
