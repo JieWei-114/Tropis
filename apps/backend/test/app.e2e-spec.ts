@@ -18,6 +18,8 @@ import { RpcServer } from '../src/transport/rpc/rpc-server.service';
 import { OpsServer } from '../src/foundation/health/ops-server';
 import { AuthService } from '../src/gen/auth/v1/auth_pb';
 import { ApiKeyAdminService } from '../src/gen/apikey/admin/v1/api_key_admin_pb';
+import { OpsAdminService } from '../src/gen/ops/admin/v1/ops_admin_pb';
+import { UserAdminService } from '../src/gen/user/admin/v1/user_admin_pb';
 import { UserService } from '../src/gen/user/v1/user_pb';
 import { Health } from '../src/gen/grpc/health/v1/health_pb';
 import {
@@ -48,6 +50,9 @@ describe('Application (e2e)', () => {
   let ops: string;
   let auth: Client<typeof AuthService>;
   let users: Client<typeof UserService>;
+  let usersAdmin: Client<typeof UserAdminService>;
+  let opsAdmin: Client<typeof OpsAdminService>;
+  let onPublic: Client<typeof UserAdminService>;
   let health: Client<typeof Health>;
   let apiKeys: Client<typeof ApiKeyAdminService>;
   let adminToken: string;
@@ -81,8 +86,9 @@ describe('Application (e2e)', () => {
     ops = `http://127.0.0.1:${opsPort}`;
 
     rpc = app.get(RpcServer);
-    const { publicPort } = await rpc.start({
+    const { publicPort, adminPort } = await rpc.start({
       publicPort: 0,
+      adminPort: 0,
       internalPort: 0,
       host: '127.0.0.1',
       reflection: false,
@@ -95,10 +101,16 @@ describe('Application (e2e)', () => {
     auth = createClient(AuthService, transport);
     users = createClient(UserService, transport);
     health = createClient(Health, transport);
-    apiKeys = createClient(ApiKeyAdminService, transport);
+    onPublic = createClient(UserAdminService, transport);
+    const adminTransport = createGrpcTransport({
+      baseUrl: `http://127.0.0.1:${adminPort}`,
+    });
+    usersAdmin = createClient(UserAdminService, adminTransport);
+    opsAdmin = createClient(OpsAdminService, adminTransport);
+    apiKeys = createClient(ApiKeyAdminService, adminTransport);
 
     // Sign-up and login need a registered, active tenant open to self
-    // sign-up; FindAll is admin-only (OPA `list`) and the token verifier
+    // sign-up; the admin tier needs a role, and the token verifier
     // reads roles from the member record, so register a real user, grant
     // admin, and log in.
     await app.get<TenantDirectory>(TENANT_DIRECTORY).register({
@@ -108,7 +120,7 @@ describe('Application (e2e)', () => {
     });
     const email = `e2e-admin-${randomUUID()}@example.com`;
     const password = 'Password123!';
-    await users.create(
+    await users.signUp(
       { name: 'E2E Admin', email, password },
       { headers: tenantHeaders },
     );
@@ -218,11 +230,11 @@ describe('Application (e2e)', () => {
     });
   });
 
-  describe('UserService/Create', () => {
+  describe('UserService/SignUp', () => {
     it('refuses self sign-up in a tenant that is not registered', async () => {
       expect(
         await codeOf(
-          users.create(
+          users.signUp(
             {
               name: 'Intruder',
               email: `intruder-${randomUUID()}@example.com`,
@@ -235,20 +247,35 @@ describe('Application (e2e)', () => {
     });
   });
 
-  describe('UserService/FindAll', () => {
-    it('rejects a call without a token', async () => {
-      expect(await codeOf(users.findAll({ page: 1, limit: 10 }))).toBe(
-        Code.Unauthenticated,
-      );
+  describe('the admin tier', () => {
+    const admin = () => ({
+      headers: { authorization: `Bearer ${adminToken}` },
     });
 
-    it('returns a paginated users list for an admin', async () => {
-      const res = await users.findAll(
-        { page: 1, limit: 10 },
-        { headers: { authorization: `Bearer ${adminToken}` } },
+    it('is not on the public listener, whoever asks', async () => {
+      expect(await codeOf(onPublic.listUsers({}, admin()))).toBe(
+        Code.Unimplemented,
       );
-      expect(Array.isArray(res.users)).toBe(true);
-      expect(res.page).toBe(1);
+      expect(await codeOf(users.findAll({}, admin()))).toBe(Code.Unimplemented);
+    });
+
+    it('rejects a call without a token', async () => {
+      expect(await codeOf(usersAdmin.listUsers({}))).toBe(Code.Unauthenticated);
+    });
+
+    it('lists the users of the tenant for an admin', async () => {
+      const res = await usersAdmin.listUsers({ pageSize: 10 }, admin());
+      expect(res.users.length).toBeGreaterThan(0);
+      expect(res.totalSize).toBeGreaterThan(0);
+    });
+
+    // An admin rules one tenant; dead work belongs to all of them.
+    it('shows an admin the stack but no dead work', async () => {
+      const stack = await opsAdmin.getStack({}, admin());
+      expect(stack.capabilities.map((c) => c.name)).toContain('documents');
+      expect(await codeOf(opsAdmin.listDeadOutbox({}, admin()))).toBe(
+        Code.PermissionDenied,
+      );
     });
   });
 
@@ -314,7 +341,7 @@ describe('Application (e2e)', () => {
     it('is for admins only', async () => {
       const email = `e2e-member-${randomUUID()}@example.com`;
       const password = 'Password123!';
-      await users.create(
+      await users.signUp(
         { name: 'E2E Member', email, password },
         { headers: tenantHeaders },
       );

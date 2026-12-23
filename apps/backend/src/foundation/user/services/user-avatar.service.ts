@@ -6,14 +6,7 @@ import {
   OBJECTS,
   type ObjectsPort,
 } from '../../../infrastructure/objects/objects.port';
-import { UserRole } from '../constants/user.enums';
 import { UserService } from './user.service';
-
-/** Who acts on an avatar: the principal the JWT guard attached. */
-export interface AvatarActor {
-  userId: string;
-  roles: string[];
-}
 
 export interface AvatarFile {
   buffer: Buffer;
@@ -66,7 +59,7 @@ const avatarPrefix = (userId: string) => `avatars/${userId}/`;
 /** Served as a download when opened directly, never rendered as a page. */
 const AVATAR_DISPOSITION = 'attachment; filename="avatar"';
 
-/** User avatars in the objects capability, owner-or-admin only. */
+/** User avatars in the objects capability. Who may act on whose: policy/authz.rego. */
 @Injectable()
 export class UserAvatarService {
   constructor(
@@ -78,10 +71,11 @@ export class UserAvatarService {
   /** Stores the image under a server-generated key; returns a presigned URL. */
   async upload(
     userId: string,
-    actor: AvatarActor,
     file: AvatarFile | undefined,
   ): Promise<AvatarUrl> {
-    await this.assertCanManage(userId, actor);
+    // A member of the caller's tenant, else USER_NOT_FOUND: an admin acts on
+    // their own tenant only.
+    await this.users.findById(userId);
     if (!file) {
       throw AppError.validation([
         { field: 'file', description: 'No file provided' },
@@ -120,10 +114,9 @@ export class UserAvatarService {
   /** A fresh presigned URL for an avatar of this user. */
   async url(
     userId: string,
-    actor: AvatarActor,
     objectName: string | undefined,
   ): Promise<AvatarUrl> {
-    await this.assertCanManage(userId, actor);
+    await this.users.findById(userId);
     // A repeated or nested query param reaches here as an array or an object.
     if (typeof objectName !== 'string' || !objectName) {
       throw AppError.validation([
@@ -145,24 +138,5 @@ export class UserAvatarService {
       { contentDisposition: AVATAR_DISPOSITION },
     );
     return { url, objectName };
-  }
-
-  /**
-   * Owner or admin, and the target must be a member of the caller's tenant
-   * (USER_NOT_FOUND otherwise), so an admin acts on their own tenant only.
-   */
-  private async assertCanManage(
-    targetUserId: string,
-    actor: AvatarActor,
-  ): Promise<void> {
-    if (
-      actor.userId !== targetUserId &&
-      !actor.roles?.includes(UserRole.ADMIN)
-    ) {
-      throw new AppError('FORBIDDEN', {
-        detail: 'You may only manage your own avatar',
-      });
-    }
-    await this.users.findById(targetUserId);
   }
 }

@@ -22,6 +22,7 @@ const shell = nativeShell();
 
 export const api = createApi({
   rpcBaseUrl: env.VITE_RPC_URL,
+  adminRpcBaseUrl: env.VITE_ADMIN_RPC_URL,
   restBaseUrl: env.VITE_API_BASE_URL,
   tenantId: env.VITE_TENANT_ID,
   secureTokenStore: shell ? secureTokenStore(shell) : undefined,
@@ -63,9 +64,10 @@ export type {
   MinutelyStat,
   CreateUserPayload,
   ReplaceUserPayload,
+  PatchUserPayload,
   EventType,
-  HealthStatus,
-  HealthCheck,
+  Stack,
+  StackCapability,
   OAuthProvider,
   OnboardingWorkflow,
   OnboardingWorkflows,
@@ -80,22 +82,20 @@ export const completeOAuthSignIn = api.completeOAuthSignIn;
 export const logout = api.logout;
 export const fetchCurrentUser = api.fetchCurrentUser;
 
-// Users
-export const listUsers = api.listUsers;
-export const createUser = api.createUser;
-export const replaceUser = api.replaceUser;
-export const deleteUser = api.deleteUser;
-export const searchUsers = api.searchUsers;
-export const findSimilarUsers = api.findSimilarUsers;
+// Own account
+export const signUp = api.signUp;
 export const uploadAvatar = api.uploadAvatar;
-export const getUserRoles = api.getUserRoles;
-export const setUserRoles = api.setUserRoles;
 
-// Workflows
-export const listOnboardingWorkflows = api.listOnboardingWorkflows;
-
-// Health
-export const getHealth = api.getHealth;
+// Admin tier: the people of the tenant, and what the stack runs on
+export const listUsers = api.admin.listUsers;
+export const createUser = api.admin.createUser;
+export const updateUser = api.admin.updateUser;
+export const deleteUser = api.admin.deleteUser;
+export const searchUsers = api.admin.searchUsers;
+export const findSimilarUsers = api.admin.findSimilarUsers;
+export const setUserRoles = api.admin.setUserRoles;
+export const listOnboardingWorkflows = api.admin.listOnboardingWorkflows;
+export const getStack = api.admin.getStack;
 
 // Analytics
 export const fireEvent = api.fireEvent;

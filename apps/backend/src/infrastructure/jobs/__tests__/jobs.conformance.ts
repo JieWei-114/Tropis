@@ -241,6 +241,35 @@ export function describeJobsPort(
       });
     });
 
+    it('lists a dead job, and redrives it once with its data and a fresh budget', async () => {
+      // Arrange
+      const name = `redrive-${uniqueId()}`;
+      let fixed = false;
+      notification.on(name, () =>
+        fixed ? Promise.resolve() : Promise.reject(new Error('bad\nstack')),
+      );
+      deadLetter.on(name);
+      const { id } = await inTenant(() =>
+        jobs.enqueue(QUEUE_RETRY, name, { userId: 'u7' }, { attempts: 1 }),
+      );
+      await deadLetter.until(name, 1);
+      const dead = (await jobs.deadJobs(100)).find((j) => j.name === name)!;
+
+      // Act
+      fixed = true;
+      const redriven = await jobs.redriveDeadJob(dead.id);
+      const attempts = await notification.until(name, 2);
+
+      // Assert
+      expect(dead).toMatchObject({ queue: QUEUE_RETRY, failReason: 'bad' });
+      expect(dead.failedAt).toBeInstanceOf(Date);
+      expect(redriven).toEqual({ queue: QUEUE_RETRY, id });
+      expect(attempts[1].job.data).toEqual({ userId: 'u7' });
+      expect(attempts[1].tenant).toBe(TENANT_A);
+      expect((await jobs.deadJobs(100)).map((j) => j.name)).not.toContain(name);
+      await expect(jobs.redriveDeadJob(dead.id)).resolves.toBeNull();
+    });
+
     it('does not dead-letter a queue registered without deadLetter', async () => {
       const name = `kept-${uniqueId()}`;
       maintenance.on(name, () => Promise.reject(new Error('boom')));

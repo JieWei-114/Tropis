@@ -84,7 +84,7 @@ export const domainEnv = {
   // subscriptions' MESSAGING_CONSUMER_CONCURRENCY plus the dashboard reads.
   CLICKHOUSE_MAX_OPEN_CONNECTIONS: Joi.number().integer().min(1).default(40),
 
-  // Self sign-up (UserService/Create without a token): per client address
+  // Self sign-up (UserService/SignUp without a token): per client address
   // and per tenant, in one window.
   SIGNUP_RATE_LIMIT_IP: Joi.number().integer().min(1).default(10),
   SIGNUP_RATE_LIMIT_TENANT: Joi.number().integer().min(1).default(200),

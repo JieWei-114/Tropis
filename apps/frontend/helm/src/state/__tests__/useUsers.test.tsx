@@ -14,6 +14,7 @@ const user = (id: string) => ({
   age: 30,
   status: 'active' as const,
   loginCount: 0,
+  roles: ['member'],
 });
 
 describe('useUsers', () => {

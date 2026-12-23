@@ -10,20 +10,15 @@ patches:
   # Restart the pods whose Secrets ESO rewrites (`auto`: every Secret the
   # pod template names), so a rotated secret is live after one refresh instead of at the next deploy.
   # A strategic merge adds the one annotation and keeps the others (a JSON
-  # patch `add /metadata/annotations` replaced them all, OPA's sync wave
-  # among them). Every backend role by its label, so a role added to
+  # patch `add /metadata/annotations` replaced them all). Every backend role by its label, so a role added to
   # apps/backend/roles.json is covered without editing this list.
   - target:
       kind: Deployment
       labelSelector: component=backend
-    patch: &reload |-
+    patch: |-
       apiVersion: apps/v1
       kind: Deployment
       metadata:
         name: reads-secrets
         annotations:
           reloader.stakater.com/auto: 'true'
-  - target:
-      kind: Deployment
-      name: opa
-    patch: *reload

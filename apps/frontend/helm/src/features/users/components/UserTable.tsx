@@ -20,10 +20,7 @@ interface Props {
   users: User[];
   avatarUrls?: Record<string, string>;
   onboardingByUser?: Map<string, { status: string }>;
-  rolesByUser?: Record<string, string[]>;
   canManageRoles?: boolean;
-  /** True while the roles map is loading — the selector stays inert. */
-  rolesLoading?: boolean;
   /** True while a role change is in flight — prevents racing updates. */
   roleUpdating?: boolean;
   onChangeRole?: (user: User, role: string) => void;
@@ -39,9 +36,7 @@ export function UserTable({
   users,
   avatarUrls = {},
   onboardingByUser,
-  rolesByUser,
   canManageRoles = false,
-  rolesLoading = false,
   roleUpdating = false,
   onChangeRole,
   onEdit,
@@ -147,14 +142,15 @@ export function UserTable({
               <TableCell>{u.loginCount}</TableCell>
               <TableCell>
                 {(() => {
-                  // Roles may be genuinely absent, still loading, or forbidden
-                  // (the endpoint is admin-only) — all three must read as "no
-                  // data", never as a concrete role we did not receive.
-                  const roles = rolesByUser?.[u.id];
-                  const role = roles?.[0] ?? '';
-                  // A single-select cannot represent multiple roles, and PATCH
-                  // REPLACES the array — so show, never silently collapse.
-                  if (roles && roles.length > 1)
+                  // None on a row still being created: "no data", never a
+                  // role the user might not have.
+                  const { roles } = u;
+                  const role = roles[0] ?? '';
+                  // A single-select cannot show several roles, nor one it
+                  // does not offer (operator), and setting a role REPLACES
+                  // them all — so show, never silently collapse.
+                  const offered = (ROLES as readonly string[]).includes(role);
+                  if (roles.length > 1 || (role && !offered))
                     return (
                       <span className="text-xs text-body">
                         {roles.join(', ')}
@@ -174,7 +170,7 @@ export function UserTable({
                       // fires a change event; a preselected option cannot be
                       // assigned by choosing it.
                       value={proposed?.userId === u.id ? proposed.role : role}
-                      disabled={pending || rolesLoading || roleUpdating}
+                      disabled={pending || roleUpdating}
                       onChange={(e) =>
                         setProposed({ userId: u.id, role: e.target.value })
                       }
@@ -247,7 +243,7 @@ export function UserTable({
                   >
                     <span>
                       {u.id === me &&
-                      rolesByUser?.[u.id]?.includes('admin') &&
+                      u.roles.includes('admin') &&
                       proposed.role !== 'admin'
                         ? t('users.roleSelfDemote', { role: proposed.role })
                         : t('users.roleConfirm', {

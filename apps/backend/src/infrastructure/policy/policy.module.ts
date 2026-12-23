@@ -1,12 +1,12 @@
 import { DynamicModule, Module } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { OpaPolicyAdapter } from './adapters/opa/opa-policy.adapter';
+import { OpaWasmPolicyAdapter } from './adapters/opa-wasm/opa-wasm-policy.adapter';
 import { PolicyHealthIndicator } from './policy.health';
 import { POLICY, type PolicyPort } from './policy.port';
 
 /**
- * Provides POLICY (PolicyPort) over OPA. There is deliberately no `disabled`
- * adapter: switching authorization off is not a configuration choice.
+ * Provides POLICY (PolicyPort): the compiled OPA policy, in process. There is
+ * deliberately no `disabled` adapter: switching authorization off is not a
+ * configuration choice.
  */
 @Module({})
 export class PolicyModule {
@@ -18,12 +18,7 @@ export class PolicyModule {
       providers: [
         {
           provide: POLICY,
-          inject: [ConfigService],
-          useFactory: (config: ConfigService): PolicyPort =>
-            new OpaPolicyAdapter(
-              config.getOrThrow<string>('OPA_URL'),
-              config.get<string>('OPA_TOKEN') || undefined,
-            ),
+          useFactory: (): Promise<PolicyPort> => OpaWasmPolicyAdapter.load(),
         },
         PolicyHealthIndicator,
       ],

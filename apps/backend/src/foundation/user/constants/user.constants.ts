@@ -17,8 +17,14 @@ export const USER_EVENTS = {
 
 export const USER_TOPIC = USER_EVENTS_TOPIC;
 
-/** Authorization resource of user records (infra/opa/authz.rego). */
+/** Authorization resource (policy/authz.rego): any user of the tenant. */
 export const USER_RESOURCE = 'user';
+
+/** The caller's own user record. */
+export const ACCOUNT_RESOURCE = 'account';
+
+/** A user's picture: their own, or anyone's for an admin. */
+export const AVATAR_RESOURCE = 'avatar';
 
 export const USER_SUBSCRIPTION = 'user-processor-sub';
 

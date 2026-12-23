@@ -1,4 +1,3 @@
-import { ServiceUnavailableException } from '@nestjs/common';
 import { HealthController } from '../controllers/health.controller';
 import type {
   HealthProbesService,
@@ -22,16 +21,16 @@ describe('HealthController', () => {
       report: () => Promise.resolve(r),
     } as unknown as HealthProbesService);
 
-  it('answers 200 with degraded optional probes and no probe messages', async () => {
-    const body = await controller(report('ok')).check();
-    expect(body.degraded).toEqual(['clickhouse']);
-    expect(body.error.clickhouse).toEqual({ status: 'down' });
-    expect(JSON.stringify(body)).not.toContain('10.0.0.5');
+  // Anyone may ask, so it must not say what the system is built from.
+  it('says only that the API can serve', async () => {
+    await expect(controller(report('ok')).check()).resolves.toEqual({
+      status: 'ok',
+    });
   });
 
   it('answers 503 through the error filter when a required probe is down', async () => {
-    await expect(controller(report('error')).check()).rejects.toBeInstanceOf(
-      ServiceUnavailableException,
-    );
+    await expect(controller(report('error')).check()).rejects.toMatchObject({
+      code: 'HEALTH_CHECK_FAILED',
+    });
   });
 });

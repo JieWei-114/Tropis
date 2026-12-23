@@ -1,4 +1,5 @@
 import { OnModuleDestroy } from '@nestjs/common';
+import { AppError } from '../../../../kernel/errors';
 import { createLogger } from '../../../../kernel/observability/logger';
 import {
   Kafka,
@@ -20,6 +21,7 @@ import {
   deadLetterTopic,
   DEFAULT_REDELIVERY,
   MESSAGING_PUBLISH_TIMEOUT_MS,
+  type DeadMessage,
   type MessagingAdapter,
   type MessageHandler,
   type MessageSubscription,
@@ -335,6 +337,27 @@ export class KafkaMessagingAdapter
 
   async onModuleDestroy() {
     await this.close();
+  }
+
+  /**
+   * Not offered on Kafka: its dead-letter topic is one log shared by every
+   * consumer group, so "this subscription's, minus those redriven" is a
+   * group's offset, which only moves past a message in order. The broker's
+   * own tools read and replay it.
+   */
+  deadMessages(): Promise<DeadMessage[]> {
+    return Promise.reject(this.noDeadLetterActions());
+  }
+
+  redriveDeadMessages(): Promise<number> {
+    return Promise.reject(this.noDeadLetterActions());
+  }
+
+  private noDeadLetterActions(): AppError {
+    return new AppError('FAILED_PRECONDITION', {
+      detail:
+        'Dead messages cannot be listed or redriven with MESSAGING_ADAPTER=kafka; use the Kafka tools on <topic>-DLQ',
+    });
   }
 
   health(): Promise<CapabilityHealth> {

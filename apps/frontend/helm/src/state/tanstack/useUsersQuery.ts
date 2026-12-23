@@ -24,13 +24,14 @@ import {
 import {
   listUsers,
   createUser,
-  replaceUser,
+  updateUser,
   deleteUser,
   searchUsers,
   findSimilarUsers,
   uploadAvatar,
   type User,
   type UserPage,
+  type CreateUserPayload,
   type ReplaceUserPayload,
 } from '../../lib/api';
 import { useTranslation } from 'react-i18next';
@@ -118,7 +119,8 @@ export function useCreateUser() {
   const { t } = useTranslation();
 
   return useMutation({
-    mutationFn: createUser,
+    // Wrapped: a mutation passes its own context as a second argument.
+    mutationFn: (body: CreateUserPayload) => createUser(body),
 
     // Optimistic update — show the new user before the server answers. The
     // row takes only what the table shows: the payload also holds the
@@ -134,6 +136,7 @@ export function useCreateUser() {
         age: newUser.age ?? 0,
         status: 'active',
         loginCount: 0,
+        roles: [],
       };
       editListedUsers(qc, (users, i) => (i === 0 ? [row, ...users] : users), 1);
       return { pendingId };
@@ -173,7 +176,8 @@ export function useReplaceUser() {
 
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: ReplaceUserPayload }) =>
-      replaceUser(id, data),
+      // An age left empty clears it, so it is always sent.
+      updateUser(id, { ...data, age: data.age ?? 0 }),
 
     onSuccess: (user) => {
       // Update both the list and the individual detail cache
@@ -194,7 +198,7 @@ export function useDeleteUser() {
   const { t } = useTranslation();
 
   return useMutation({
-    mutationFn: deleteUser,
+    mutationFn: (id: string) => deleteUser(id),
 
     onSuccess: (_data, id) => {
       // Remove from list cache immediately without re-fetch

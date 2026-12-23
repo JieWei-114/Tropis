@@ -3,10 +3,8 @@ import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { createApi } from '../api';
 import {
-  FindAllRequestSchema,
   UpdateUserRequestSchema,
   UserResponseSchema,
-  UsersResponseSchema,
 } from '../gen/user/v1/user_pb';
 import {
   CreateEventRequestSchema,
@@ -31,39 +29,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('api pagination', () => {
-  it('pages users with page_size and page_token, not page and limit', async () => {
-    const fetchMock = vi.fn(async () =>
-      proto(
-        toBinary(
-          UsersResponseSchema,
-          create(UsersResponseSchema, {
-            users: [{ id: 'u1', name: 'A', email: 'a@b.co' }],
-            nextPageToken: 'next',
-            totalSize: 3,
-          }),
-        ),
-      ),
-    );
-    vi.stubGlobal('fetch', fetchMock);
-
-    const page = await api().listUsers({ pageSize: 1, pageToken: 'tok' });
-
-    expect(page.nextPageToken).toBe('next');
-    expect(page.totalSize).toBe(3);
-    expect(page.users.map((u) => u.id)).toEqual(['u1']);
-    const calls = fetchMock.mock.calls as unknown as Array<
-      [string, RequestInit]
-    >;
-    const req = fromBinary(FindAllRequestSchema, await bodyOf(calls[0]![1]));
-    expect(req).toMatchObject({
-      pageSize: 1,
-      pageToken: 'tok',
-      page: 0,
-      limit: 0,
-    });
-  });
-
+describe('api own account', () => {
   it('sends the current password on update', async () => {
     const fetchMock = vi.fn(async () =>
       proto(

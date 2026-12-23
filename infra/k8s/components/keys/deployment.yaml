@@ -81,12 +81,12 @@ spec:
             - name: API_KEY_SEAL_KEY
               valueFrom:
                 secretKeyRef:
-                  name: session-keys-secret
+                  name: api-keys-secret
                   key: API_KEY_SEAL_KEY
             - name: API_KEY_SEAL_KEY_PREVIOUS
               valueFrom:
                 secretKeyRef:
-                  name: session-keys-secret
+                  name: api-keys-secret
                   key: API_KEY_SEAL_KEY_PREVIOUS
                   optional: true
             - name: KEYS_SERVICE_TOKEN

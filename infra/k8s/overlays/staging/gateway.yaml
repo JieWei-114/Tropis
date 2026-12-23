@@ -49,6 +49,14 @@ spec:
         mode: Terminate
         certificateRefs:
           - name: rpc-tls
+    - name: admin-rpc
+      protocol: HTTPS
+      port: 443
+      hostname: admin-rpc.staging.yourdomain.com # ← replace (the console's RPC endpoint)
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: admin-rpc-tls
 ---
 # Every plain-HTTP request is redirected to HTTPS, path and query kept.
 apiVersion: gateway.networking.k8s.io/v1
@@ -82,8 +90,8 @@ spec:
         - name: helm-svc
           port: 80
 ---
-# Backend REST API + WebSocket (Socket.io): the public role only. The other
-# roles and every ops port (9464: health, metrics) have no route here.
+# Backend REST API + WebSocket (Socket.io): the public role only. The
+# internal, worker and scheduler roles and every ops port (9464: health, metrics) have no route here.
 # Envoy cuts a request at 15 s unless the route says otherwise; a WebSocket
 # is one long request, so this route allows an hour (as the ingress did).
 apiVersion: gateway.networking.k8s.io/v1
@@ -122,6 +130,47 @@ spec:
           port: 50051
       timeouts:
         request: 960s
+---
+# Admin RPC → the admin role (:50071): the services the console calls to
+# manage users, tenants and the stack. Unary only, so Envoy's default 15 s
+# covers the server's 10 s deadline.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: admin-rpc
+  namespace: tropis
+spec:
+  parentRefs:
+    - name: public
+      sectionName: admin-rpc
+  rules:
+    - backendRefs:
+        - name: backend-admin-svc
+          port: 50071
+---
+# Who reaches that route at all: the networks listed, everyone else is
+# refused by the gateway. The placeholder is a private range, so until it is
+# replaced nobody on the internet gets in. An admin still signs in and is
+# still held to the policy; a stolen admin session is just no use from
+# outside.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: admin-rpc
+  namespace: tropis
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: admin-rpc
+  authorization:
+    defaultAction: Deny
+    rules:
+      - name: admin-networks
+        action: Allow
+        principal:
+          clientCIDRs:
+            - 10.0.0.0/8 # ← replace (office or VPN egress addresses)
 ---
 # Envoy Gateway's client-side settings for this Gateway: an idle connection
 # (an open WebSocket between messages) is kept an hour, and the client

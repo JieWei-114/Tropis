@@ -20,7 +20,9 @@ components:
 images:
   - name: ghcr.io/tropis/backend-public
     newTag: set-by-deploy
-  - name: ghcr.io/tropis/backend-private
+  - name: ghcr.io/tropis/backend-admin
+    newTag: set-by-deploy
+  - name: ghcr.io/tropis/backend-internal
     newTag: set-by-deploy
   - name: ghcr.io/tropis/backend-worker
     newTag: set-by-deploy
@@ -29,8 +31,6 @@ images:
   - name: ghcr.io/tropis/helm
     newTag: set-by-deploy
   - name: ghcr.io/tropis/harbor
-    newTag: set-by-deploy
-  - name: ghcr.io/tropis/opa
     newTag: set-by-deploy
   # Used only when components/keys is listed in `components:`.
   - name: ghcr.io/tropis/keys
@@ -78,7 +78,15 @@ patches:
       apiVersion: apps/v1
       kind: Deployment
       metadata:
-        name: backend-private
+        name: backend-admin
+        namespace: tropis
+      spec:
+        replicas: 2
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: backend-internal
         namespace: tropis
       spec:
         replicas: 2

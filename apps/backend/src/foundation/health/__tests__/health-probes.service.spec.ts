@@ -10,7 +10,7 @@ import {
   PROBE_TIMEOUT_MS,
   READINESS_PROBES,
   requiredProbes,
-} from '../health.probes';
+} from '../constants/health.probes';
 import { HealthProbesService } from '../services/health-probes.service';
 
 type Behaviour = 'up' | 'down' | 'hang';

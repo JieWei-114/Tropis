@@ -1,7 +1,7 @@
 /**
- * Minimal RPC plumbing for the seeder (scripts/seed.ts) and the workflow demo
- * (scripts/create-demo-user.ts): Connect clients over the buf-generated
- * service types in src/gen, calling the backend's public RPC listener.
+ * Minimal RPC plumbing for the scripts here: Connect clients over the
+ * buf-generated service types in src/gen, calling the backend's public and
+ * admin RPC listeners.
  *
  * Kept intentionally to only what those scripts need; the dev tools
  * (ws-listen, outbox-status, sdk-repl) live in devtools/ with their own helper.
@@ -17,6 +17,8 @@ import type { DescService } from '@bufbuild/protobuf';
 export const HEALTH_URL =
   process.env.HEALTH_URL ?? 'http://localhost:3100/api/health';
 export const RPC_URL = process.env.RPC_URL ?? 'http://localhost:50051';
+export const ADMIN_RPC_URL =
+  process.env.ADMIN_RPC_URL ?? 'http://localhost:50071';
 /** The tenant every script call runs in; matches helm's VITE_TENANT_ID default. */
 export const TENANT_ID = process.env.TENANT_ID ?? 'dev';
 
@@ -25,14 +27,20 @@ const withTenant: Interceptor = (next) => (req) => {
   return next(req);
 };
 
-const transport = createConnectTransport({
-  baseUrl: RPC_URL,
-  httpVersion: '1.1',
-  interceptors: [withTenant],
-});
+const transportTo = (baseUrl: string) =>
+  createConnectTransport({
+    baseUrl,
+    httpVersion: '1.1',
+    interceptors: [withTenant],
+  });
 
 export function rpcClient<T extends DescService>(service: T): Client<T> {
-  return createClient(service, transport);
+  return createClient(service, transportTo(RPC_URL));
+}
+
+/** A client of the admin listener; each call needs `bearer(token)`. */
+export function adminRpcClient<T extends DescService>(service: T): Client<T> {
+  return createClient(service, transportTo(ADMIN_RPC_URL));
 }
 
 /**

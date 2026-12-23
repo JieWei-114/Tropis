@@ -11,11 +11,25 @@ const DECLARED = new Set(envKeysOf('all'));
  * anything else a role reaches must be in its table.
  */
 const REACHED_NOT_USED: Partial<Record<Role, string[]>> = {
-  // rpc.surface.ts and rpc-server.service.ts serve both tiers.
-  public: ['RPC_INTERNAL_PORT', 'SERVICE_TOKEN', 'SERVICE_CALLER_TOKENS'],
-  // It verifies tokens with JWT_PUBLIC_KEYS, which it requires.
-  private: [
+  // rpc.surface.ts and rpc-server.service.ts serve every tier.
+  public: [
+    'RPC_ADMIN_PORT',
+    'RPC_INTERNAL_PORT',
+    'SERVICE_TOKEN',
+    'SERVICE_CALLER_TOKENS',
+  ],
+  // Both verify tokens with JWT_PUBLIC_KEYS, which they require.
+  admin: [
     'RPC_PUBLIC_PORT',
+    'RPC_INTERNAL_PORT',
+    'SERVICE_TOKEN',
+    'SERVICE_CALLER_TOKENS',
+    'JWT_PRIVATE_KEY',
+  ],
+  internal: [
+    'RPC_PUBLIC_PORT',
+    'RPC_ADMIN_PORT',
+    'CORS_ORIGIN',
     'JWT_PRIVATE_KEY',
     'KEYS_SERVICE_URL',
     'KEYS_SERVICE_TOKEN',

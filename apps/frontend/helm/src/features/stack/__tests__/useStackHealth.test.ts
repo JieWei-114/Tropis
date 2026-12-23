@@ -7,12 +7,24 @@ import {
 } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 
-vi.mock('../../../lib/api', () => ({ getHealth: vi.fn() }));
+vi.mock('../../../lib/api', () => ({ getStack: vi.fn() }));
 
+import { Code, ConnectError } from '@tropis/sdk';
 import * as api from '../../../lib/api';
 import { useStackHealth } from '../hooks/useStackHealth';
 
-const getHealth = api.getHealth as Mock;
+const getStack = api.getStack as Mock;
+
+const stack = (...capabilities: [string, string, string][]) => ({
+  role: 'all',
+  status: 'ok',
+  capabilities: capabilities.map(([name, adapter, status]) => ({
+    name,
+    adapter,
+    status,
+    required: false,
+  })),
+});
 
 function wrapper({ children }: { children: ReactNode }) {
   const client = new QueryClient();
@@ -29,46 +41,56 @@ describe('useStackHealth', () => {
     vi.clearAllMocks();
   });
 
-  it('reads capability checks and requires the adapter a card names', async () => {
-    getHealth.mockResolvedValue({
-      status: 'ok',
-      degraded: [],
-      checks: [
-        { name: 'documents', status: 'up', adapter: 'mongo' },
-        { name: 'cache', status: 'up', adapter: 'redis' },
-        { name: 'messaging', status: 'up', adapter: 'kafka' },
-        { name: 'graph', status: 'up', adapter: 'disabled', disabled: true },
-        { name: 'search', status: 'down', adapter: 'elasticsearch' },
-      ],
-    });
+  it('reads capabilities and requires the adapter a card names', async () => {
+    getStack.mockResolvedValue(
+      stack(
+        ['documents', 'mongodb', 'up'],
+        ['cache', 'redis', 'up'],
+        ['messaging', 'kafka', 'up'],
+        ['vector', 'disabled', 'disabled'],
+        ['search', 'elasticsearch', 'down'],
+        // The card says MinIO; the adapter is the S3 API it speaks. It asked
+        // for `minio`, so the card was down whatever the server said.
+        ['objects', 's3', 'up'],
+      ),
+    );
     const { result } = renderHook(() => useStackHealth(), { wrapper });
     await waitFor(() => expect(result.current.lastChecked).not.toBeNull());
     const s = result.current.services;
     expect(statusOf(s, 'backend')).toBe('up');
     expect(statusOf(s, 'mongo')).toBe('up');
     expect(statusOf(s, 'redis')).toBe('up');
+    expect(statusOf(s, 'minio')).toBe('up');
     expect(statusOf(s, 'pulsar')).toBe('down');
+    expect(statusOf(s, 'pgvector')).toBe('down');
     expect(statusOf(s, 'elasticsearch')).toBe('down');
   });
 
-  it('reads the checks[] of a failing server, which name no adapters', async () => {
-    getHealth.mockResolvedValue({
-      status: 'error',
-      degraded: [],
-      checks: [
-        { name: 'documents', status: 'down' },
-        { name: 'cache', status: 'up' },
-      ],
-    });
+  it('does not call a capability down that the answering role does not load', async () => {
+    getStack.mockResolvedValue(stack(['documents', 'mongodb', 'up']));
     const { result } = renderHook(() => useStackHealth(), { wrapper });
-    await waitFor(() => expect(result.current.lastChecked).not.toBeNull());
-    const s = result.current.services;
-    expect(statusOf(s, 'mongo')).toBe('down');
-    expect(statusOf(s, 'redis')).toBe('up');
+    await waitFor(() =>
+      expect(statusOf(result.current.services, 'minio')).toBe('unknown'),
+    );
+  });
+
+  it('tells a user who may not ask apart from an outage, and stops asking', async () => {
+    vi.useFakeTimers();
+    getStack.mockRejectedValue(new ConnectError('no', Code.PermissionDenied));
+    try {
+      const { result } = renderHook(() => useStackHealth(), { wrapper });
+      await vi.advanceTimersByTimeAsync(35_000);
+      expect(result.current.forbidden).toBe(true);
+      expect(statusOf(result.current.services, 'backend')).toBe('up');
+      expect(statusOf(result.current.services, 'redis')).toBe('unknown');
+      expect(getStack).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('marks everything unreachable when the backend cannot be reached', async () => {
-    getHealth.mockRejectedValue(new TypeError('Failed to fetch'));
+    getStack.mockRejectedValue(new TypeError('Failed to fetch'));
     const { result } = renderHook(() => useStackHealth(), { wrapper });
     await waitFor(() =>
       expect(statusOf(result.current.services, 'redis')).toBe('unreachable'),
@@ -78,13 +100,13 @@ describe('useStackHealth', () => {
   // Reproduces the gap: the 10 s poll kept running in a hidden tab.
   it('stops polling while the tab is in the background', async () => {
     vi.useFakeTimers();
-    getHealth.mockResolvedValue({ status: 'ok', degraded: [], checks: [] });
+    getStack.mockResolvedValue(stack());
     try {
       renderHook(() => useStackHealth(), { wrapper });
       await vi.advanceTimersByTimeAsync(0); // the first probe, on mount
       focusManager.setFocused(false);
       await vi.advanceTimersByTimeAsync(35_000);
-      expect(getHealth).toHaveBeenCalledTimes(1);
+      expect(getStack).toHaveBeenCalledTimes(1);
     } finally {
       focusManager.setFocused(undefined);
       vi.useRealTimers();

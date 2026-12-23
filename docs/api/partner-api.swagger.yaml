@@ -302,6 +302,10 @@ definitions:
       updatedAt:
         type: string
         format: date-time
+      roles:
+        type: array
+        items:
+          type: string
   v1UsersResponse:
     type: object
     properties:

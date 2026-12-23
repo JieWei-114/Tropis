@@ -9,7 +9,8 @@ groups:
       - alert: BackendRoleNotScraped
         expr: |
           absent(up{job="nestjs", role="public"})
-            or absent(up{job="nestjs", role="private"})
+            or absent(up{job="nestjs", role="admin"})
+            or absent(up{job="nestjs", role="internal"})
             or absent(up{job="nestjs", role="worker"})
             or absent(up{job="nestjs", role="scheduler"})
         for: 5m
@@ -21,7 +22,7 @@ groups:
           description: 'No pod of backend-{{ $labels.role }} has been scraped for 5 minutes: the Deployment has no running pod, or its pods lost the prometheus.io annotations. Its own alerts are silent meanwhile.'
 
       - alert: DeploymentUnavailable
-        expr: kube_deployment_status_replicas_available{namespace=~"tropis.*", deployment=~"backend-.*|opa|helm|harbor|keys"} == 0
+        expr: kube_deployment_status_replicas_available{namespace=~"tropis.*", deployment=~"backend-.*|helm|harbor|keys"} == 0
         for: 2m
         labels:
           severity: critical

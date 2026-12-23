@@ -18,11 +18,16 @@ import {
   ConnectError,
   type Client,
   type Interceptor,
+  type Transport,
 } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-web';
 import { AuthService } from '../gen/auth/v1/auth_pb';
 import { UserService } from '../gen/user/v1/user_pb';
 import { AnalyticsService } from '../gen/analytics/v1/analytics_pb';
+import { ApiKeyAdminService } from '../gen/apikey/admin/v1/api_key_admin_pb';
+import { OpsAdminService } from '../gen/ops/admin/v1/ops_admin_pb';
+import { TenantAdminService } from '../gen/tenant/admin/v1/tenant_admin_pb';
+import { UserAdminService } from '../gen/user/admin/v1/user_admin_pb';
 import { TrackingService } from '../gen/tracking/v1/tracking_pb';
 import { HEADERS } from '@tropis/shared';
 import type { Refresher } from '../auth/refresh';
@@ -59,12 +64,23 @@ export interface Sdk {
   tracking: Client<typeof TrackingService>;
 }
 
+/**
+ * The admin tier (tropis.<domain>.admin.v1): its own listener and hostname,
+ * so its own `baseUrl`. Every call needs a signed-in admin or operator.
+ */
+export interface AdminSdk {
+  users: Client<typeof UserAdminService>;
+  tenants: Client<typeof TenantAdminService>;
+  apiKeys: Client<typeof ApiKeyAdminService>;
+  ops: Client<typeof OpsAdminService>;
+}
+
 const DEFAULT_TIMEOUT_MS = 10_000;
 
 /** Header naming the caller's tenant (docs/api-conventions.md). */
 export const TENANT_HEADER = HEADERS.TENANT;
 
-export function createSdk(options: SdkOptions): Sdk {
+function transportOf(options: SdkOptions): Transport {
   const {
     baseUrl,
     getToken,
@@ -106,7 +122,7 @@ export function createSdk(options: SdkOptions): Sdk {
     }
   };
 
-  const transport = createConnectTransport({
+  return createConnectTransport({
     baseUrl,
     useBinaryFormat: true,
     interceptors: refresh
@@ -114,11 +130,25 @@ export function createSdk(options: SdkOptions): Sdk {
       : [traceInterceptor, authInterceptor],
     defaultTimeoutMs: timeoutMs,
   });
+}
 
+export function createSdk(options: SdkOptions): Sdk {
+  const transport = transportOf(options);
   return {
     auth: createClient(AuthService, transport),
     users: createClient(UserService, transport),
     analytics: createClient(AnalyticsService, transport),
     tracking: createClient(TrackingService, transport),
+  };
+}
+
+/** Clients of the admin tier; `options.baseUrl` is the admin RPC endpoint. */
+export function createAdminSdk(options: SdkOptions): AdminSdk {
+  const transport = transportOf(options);
+  return {
+    users: createClient(UserAdminService, transport),
+    tenants: createClient(TenantAdminService, transport),
+    apiKeys: createClient(ApiKeyAdminService, transport),
+    ops: createClient(OpsAdminService, transport),
   };
 }

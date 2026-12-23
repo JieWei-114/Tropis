@@ -192,6 +192,7 @@
     },
     "builtWith": "技术构成",
     "statusUnknown": "未知",
+    "adminOnly": "只有管理员能看到实时状态。",
     "temporalNote": "{{running}} 个进行中 · {{completed}} 个已完成"
   },
   "behavior": {

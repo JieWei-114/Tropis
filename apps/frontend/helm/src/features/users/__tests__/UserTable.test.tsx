@@ -16,6 +16,7 @@ describe('UserTable', () => {
     age: 28,
     status: 'active' as const,
     loginCount: 5,
+    roles: ['viewer'],
   };
 
   it('renders users and shows empty state when no rows exist', () => {
@@ -80,7 +81,6 @@ describe('UserTable', () => {
         onEdit={vi.fn()}
         onDelete={vi.fn()}
         canManageRoles
-        rolesByUser={{ [user.id]: ['viewer'] }}
         onChangeRole={onChangeRole}
       />,
     );
@@ -97,15 +97,32 @@ describe('UserTable', () => {
     const ui = userEvent.setup();
     render(
       <UserTable
-        users={[user]}
+        users={[{ ...user, roles: ['admin'] }]}
         onEdit={vi.fn()}
         onDelete={vi.fn()}
         canManageRoles
-        rolesByUser={{ [user.id]: ['admin'] }}
         onChangeRole={vi.fn()}
       />,
     );
     await ui.selectOptions(screen.getByLabelText(/role/i), 'viewer');
     expect(screen.getByRole('alert')).toHaveTextContent(/your own admin role/i);
   });
+
+  // Setting a role replaces them all, so a role the list cannot offer must
+  // not look like an empty choice.
+  it.each([[['operator']], [['admin', 'editor']]])(
+    'shows %j as text, with no selector',
+    (roles) => {
+      render(
+        <UserTable
+          users={[{ ...user, roles }]}
+          onEdit={vi.fn()}
+          onDelete={vi.fn()}
+          canManageRoles
+        />,
+      );
+      expect(screen.getByText(roles.join(', '))).toBeInTheDocument();
+      expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    },
+  );
 });

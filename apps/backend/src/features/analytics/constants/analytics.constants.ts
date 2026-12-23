@@ -11,7 +11,7 @@ export const ANALYTICS_SUBSCRIPTION = 'analytics-processor-sub';
 /** CloudEvents type of every analytics event; the analytics type is in `data.eventType`. */
 export const ANALYTICS_EVENT_RECORDED = EVENT_TYPES.ANALYTICS_EVENT_RECORDED;
 
-/** Authorization resource of this feature (infra/opa/authz.rego). */
+/** Authorization resource of this feature (policy/authz.rego). */
 export const ANALYTICS_RESOURCE = 'analytics';
 
 /** Cached 24 h stats per tenant: forTenant(tenantId). */
@@ -48,7 +48,7 @@ export const ANALYTICS_MINUTELY_TABLE = 'logs.analytics_minutely_v2_agg';
 
 /**
  * Roles whose sockets receive the live analytics feed: the roles
- * infra/opa/authz.rego grants `analytics:read`. Self-registered members hold
+ * policy/authz.rego grants `analytics:read`. Self-registered members hold
  * none of them, so the feed never reaches them.
  */
 export const ANALYTICS_LIVE_FEED_ROLES = ['admin', 'editor', 'viewer'] as const;

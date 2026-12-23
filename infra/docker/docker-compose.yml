@@ -1,7 +1,7 @@
 name: tropis
 
 # Tiers. Services without a profile form the core: what the foundation needs
-# to authenticate a user and publish an event (MongoDB, Redis, Pulsar, OPA,
+# to authenticate a user and publish an event (MongoDB, Redis, Pulsar,
 # the mail sink). Every other capability sits behind a profile named after its
 # responsibility, so a stack starts only what it uses:
 #   relational  PostgreSQL            graph     Neo4j
@@ -580,29 +580,6 @@ services:
       - ../prometheus/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
     command:
       - '--config.file=/etc/alertmanager/alertmanager.yml'
-    restart: unless-stopped
-
-  # ── OPA (Open Policy Agent) ───────────────────────────────────────
-  # Centralised policy engine — NestJS asks OPA "can role X do action Y?"
-  # instead of hardcoding rules in application code.
-  # REST API → http://localhost:8181. Token authentication: every call but
-  # GET /health and GET /metrics needs `Authorization: Bearer $OPA_TOKEN`
-  # (infra/opa/system_authz.rego); the backend sends its OPA_TOKEN, which
-  # must match. :8282 is the diagnostic listener (/health, /metrics only)
-  # that Prometheus scrapes.
-  opa:
-    build:
-      context: ../..
-      dockerfile: infra/opa/Dockerfile
-    image: tropis/opa:dev
-    container_name: tropis_opa
-    ports:
-      - '127.0.0.1:8181:8181' # OPA REST API
-    environment:
-      OPA_TOKEN: '${OPA_TOKEN:-tropis-dev-opa-token}'
-    volumes:
-      - ../opa:/policies:ro
-    command: run --server --addr 0.0.0.0:8181 --diagnostic-addr 0.0.0.0:8282 --authentication=token --authorization=basic --log-format=json --log-level=info /policies
     restart: unless-stopped
 
   # ── Temporal (workflow orchestration) ────────────────────────────

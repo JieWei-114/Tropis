@@ -45,7 +45,7 @@ apps/desktop/
    capability entry. Native sessions (keyring, OAuth deep link):
    docs/deployment.md#native-sessions.
 3. **Capabilities are deny-by-default** — treat `capabilities/*.json` like the
-   backend's OPA policies: the narrowest permission, reviewed in PR.
+   backend's authorization policy: the narrowest permission, reviewed in PR.
 4. **API endpoints are baked at web build time** (`VITE_*`): a desktop build
    talks to whatever backend the frontend build was pointed at — set
    `apps/frontend/helm/.env` before `make desktop` (see docs/deployment.md#build-time-endpoints).

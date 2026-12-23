@@ -5,16 +5,14 @@
  */
 
 import { timestampMs, type Timestamp } from '@bufbuild/protobuf/wkt';
-import { createSdk, type Sdk } from './client/index';
+import { createAdminApi, type AdminApi } from './admin';
+import { createAdminSdk, createSdk, type Sdk } from './client/index';
 import {
   createRestClient,
   type HealthStatus,
   type OAuthProvider,
-  type OnboardingWorkflows,
   type RequestOptions,
   type RestClient,
-  type UserRolesOptions,
-  type UserRolesPage,
 } from './rest/index';
 import {
   clearLegacyTokens,
@@ -40,6 +38,8 @@ export interface User {
   age: number;
   status: 'active' | 'inactive';
   loginCount: number;
+  /** admin | editor | viewer | member | operator */
+  roles: string[];
 }
 
 export interface AnalyticsEvent {
@@ -85,7 +85,13 @@ export interface ReplaceUserPayload {
   currentPassword?: string;
 }
 /** The fields a PATCH can write; each is an update_mask path. */
-const PATCHABLE = ['name', 'email', 'password', 'age', 'status'] as const;
+export const PATCHABLE = [
+  'name',
+  'email',
+  'password',
+  'age',
+  'status',
+] as const;
 
 export interface PatchUserPayload {
   name?: string;
@@ -183,6 +189,7 @@ function toUser(u: UserResponse): User {
     age: u.age,
     status: (u.status || 'active') as User['status'],
     loginCount: u.loginCount,
+    roles: u.roles,
   };
 }
 
@@ -208,6 +215,11 @@ function toEvent(e: EventResponse): AnalyticsEvent {
 export interface ApiOptions {
   /** Backend RPC endpoint (Connect protocol), e.g. http://localhost:50051. */
   rpcBaseUrl: string;
+  /**
+   * Admin RPC endpoint, e.g. http://localhost:50071. Only an app for admins
+   * sets it; the api then has `admin`.
+   */
+  adminRpcBaseUrl?: string;
   /** REST API origin (avatar upload etc.). */
   restBaseUrl: string;
   /**
@@ -277,14 +289,9 @@ export interface Api {
   /** Revokes the session server-side, then clears it locally and in other tabs. */
   logout: () => Promise<void>;
 
-  // Users
-  /** First page of users. */
-  fetchUsers: (pageSize?: number, request?: RequestOptions) => Promise<User[]>;
-  listUsers: (
-    options?: ListUsersOptions,
-    request?: RequestOptions,
-  ) => Promise<UserPage>;
-  fetchUser: (id: string, request?: RequestOptions) => Promise<User>;
+  // Own account (other people's accounts: `admin`)
+  /** Registers the caller in the configured tenant, where it is open to it. */
+  signUp: (body: CreateUserPayload) => Promise<User>;
   fetchMe: (request?: RequestOptions) => Promise<User>;
   /**
    * Who the caller is and their roles in the tenant, as they are now. The
@@ -292,36 +299,9 @@ export interface Api {
    * server decides what is allowed on every call.
    */
   fetchCurrentUser: (request?: RequestOptions) => Promise<CurrentUser>;
-  createUser: (body: CreateUserPayload) => Promise<User>;
   replaceUser: (id: string, body: ReplaceUserPayload) => Promise<User>;
   patchUser: (id: string, body: PatchUserPayload) => Promise<User>;
-  deleteUser: (id: string) => Promise<void>;
-  searchUsers: (
-    query: string,
-    size?: number,
-    request?: RequestOptions,
-  ) => Promise<User[]>;
-  findSimilarUsers: (
-    userId: string,
-    limit?: number,
-    request?: RequestOptions,
-  ) => Promise<User[]>;
   uploadAvatar: (userId: string, file: File) => Promise<string>;
-  /** One page of user roles in the tenant (admin only). */
-  getUserRoles: (
-    options?: UserRolesOptions,
-    request?: RequestOptions,
-  ) => Promise<UserRolesPage>;
-  /** Replaces a user's roles (admin only). */
-  setUserRoles: (
-    id: string,
-    roles: string[],
-  ) => Promise<{ id: string; roles: string[] }>;
-
-  // Workflows
-  listOnboardingWorkflows: (
-    request?: RequestOptions,
-  ) => Promise<OnboardingWorkflows>;
 
   // Health
   getHealth: (request?: RequestOptions) => Promise<HealthStatus>;
@@ -366,7 +346,14 @@ function authChannel(): BroadcastChannel | undefined {
   }
 }
 
-export function createApi(options: ApiOptions): Api {
+/** The api of an app for admins, which names the admin endpoint. */
+export type ApiWithAdmin = Api & { admin: AdminApi };
+
+export function createApi(
+  options: ApiOptions & { adminRpcBaseUrl: string },
+): ApiWithAdmin;
+export function createApi(options: ApiOptions): Api;
+export function createApi(options: ApiOptions): Api | ApiWithAdmin {
   const getToken = options.getToken ?? getStoredToken;
   const store = options.secureTokenStore;
   const nativeSession = store !== undefined;
@@ -379,14 +366,14 @@ export function createApi(options: ApiOptions): Api {
   channel?.addEventListener('message', (e: MessageEvent) => {
     if (e.data === 'logout') clearToken();
   });
-  const clients = createSdk({
-    baseUrl: options.rpcBaseUrl,
+  const rpc = {
     getToken,
     timeoutMs: options.timeoutMs,
     tenantId: options.tenantId,
     traceparent: options.traceparent,
     refresh,
-  });
+  };
+  const clients = createSdk({ ...rpc, baseUrl: options.rpcBaseUrl });
   const rest = createRestClient({
     baseUrl: options.restBaseUrl,
     getToken,
@@ -412,21 +399,6 @@ export function createApi(options: ApiOptions): Api {
     setToken(accessToken);
   };
 
-  const listUsers = async (
-    { pageSize = 0, pageToken = '' }: ListUsersOptions = {},
-    request: RequestOptions = {},
-  ): Promise<UserPage> => {
-    const res = await clients.users.findAll(
-      { pageSize, pageToken },
-      { signal: request.signal },
-    );
-    return {
-      users: res.users.map(toUser),
-      nextPageToken: res.nextPageToken,
-      totalSize: res.totalSize,
-    };
-  };
-
   const fetchRecent = async (
     request: RequestOptions = {},
   ): Promise<AnalyticsEvent[]> => {
@@ -437,7 +409,7 @@ export function createApi(options: ApiOptions): Api {
     return res.events.map(toEvent);
   };
 
-  return {
+  const api: Api = {
     clients,
     rest,
 
@@ -503,18 +475,6 @@ export function createApi(options: ApiOptions): Api {
       channel?.postMessage('logout');
     },
 
-    async fetchUsers(pageSize = 20, request) {
-      return (await listUsers({ pageSize }, request)).users;
-    },
-
-    listUsers,
-
-    async fetchUser(id, request) {
-      return toUser(
-        await clients.users.findById({ id }, { signal: request?.signal }),
-      );
-    },
-
     async fetchMe(request) {
       return toUser(await clients.users.getMe({}, { signal: request?.signal }));
     },
@@ -527,9 +487,9 @@ export function createApi(options: ApiOptions): Api {
       return { userId, email, roles };
     },
 
-    async createUser(body) {
+    async signUp(body) {
       return toUser(
-        await clients.users.create({
+        await clients.users.signUp({
           name: body.name,
           email: body.email,
           password: body.password,
@@ -570,30 +530,7 @@ export function createApi(options: ApiOptions): Api {
       );
     },
 
-    async deleteUser(id) {
-      await clients.users.delete({ id });
-    },
-
-    async searchUsers(query, size = 10, request) {
-      const res = await clients.users.search(
-        { query, pageSize: size },
-        { signal: request?.signal },
-      );
-      return res.users.map(toUser);
-    },
-
-    async findSimilarUsers(userId, limit = 5, request) {
-      const res = await clients.users.findSimilar(
-        { userId, pageSize: limit },
-        { signal: request?.signal },
-      );
-      return res.users.map(toUser);
-    },
-
     uploadAvatar: (userId, file) => rest.uploadAvatar(userId, file),
-    getUserRoles: (options, request) => rest.getUserRoles(options, request),
-    setUserRoles: (id, roles) => rest.setUserRoles(id, roles),
-    listOnboardingWorkflows: (request) => rest.listOnboardingWorkflows(request),
     getHealth: (request) => rest.getHealth(request),
 
     async fireEvent(eventType, userId, metadata, idempotencyKey) {
@@ -674,4 +611,10 @@ export function createApi(options: ApiOptions): Api {
       };
     },
   };
+
+  if (!options.adminRpcBaseUrl) return api;
+  const admin = createAdminApi(
+    createAdminSdk({ ...rpc, baseUrl: options.adminRpcBaseUrl }),
+  );
+  return { ...api, admin };
 }

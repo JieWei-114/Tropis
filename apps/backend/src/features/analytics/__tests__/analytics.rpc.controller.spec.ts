@@ -1,3 +1,4 @@
+import { AuditLogService } from '../../../common/audit/audit-log.service';
 import { Test, TestingModule } from '@nestjs/testing';
 import { create } from '@bufbuild/protobuf';
 import { Code, ConnectError, type HandlerContext } from '@connectrpc/connect';
@@ -25,6 +26,11 @@ import {
   RecentRequestSchema,
   StatsRequestSchema,
 } from '../../../gen/analytics/v1/analytics_pb';
+import {
+  DENIED,
+  policyMock,
+  type PolicyMock,
+} from '../../../infrastructure/policy/__tests__/policy-doubles';
 
 const tokenFor = (tenantId = 'tenant-a') =>
   signAccessToken({ sub: 'user-1', tenantId });
@@ -75,7 +81,7 @@ interface AnalyticsServiceMock {
 describe('AnalyticsRpcController', () => {
   let controller: RpcCalls<AnalyticsRpcController>;
   let analyticsService: AnalyticsServiceMock;
-  let opa: { allow: jest.Mock };
+  let policy: PolicyMock;
 
   const ctx = (headers: Record<string, string> = bearer(tokenFor())) =>
     rpcContextFor(
@@ -90,7 +96,7 @@ describe('AnalyticsRpcController', () => {
       getRecent: jest.fn(),
       getMinutelyStats: jest.fn(),
     };
-    opa = { allow: jest.fn().mockResolvedValue(true) };
+    policy = policyMock();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -98,7 +104,8 @@ describe('AnalyticsRpcController', () => {
         RpcAuthzService,
         AuthorizationService,
         { provide: AnalyticsService, useValue: analyticsService },
-        { provide: POLICY, useValue: opa },
+        { provide: AuditLogService, useValue: { record: jest.fn() } },
+        { provide: POLICY, useValue: policy },
         { provide: TOKEN_VERIFIER, useValue: {} },
       ],
     }).compile();
@@ -150,7 +157,7 @@ describe('AnalyticsRpcController', () => {
     });
 
     it('rejects a valid token whose role OPA denies', async () => {
-      opa.allow.mockResolvedValue(false);
+      policy.decide.mockResolvedValue(DENIED);
 
       const err = await controller
         .getStats(stats, ctx())
@@ -164,13 +171,19 @@ describe('AnalyticsRpcController', () => {
       analyticsService.getStats.mockResolvedValue(mockStats());
 
       await controller.createEvent(event(), ctx());
-      expect(opa.allow).toHaveBeenCalledWith(
-        expect.objectContaining({ resource: 'analytics', action: 'write' }),
+      expect(policy.decide).toHaveBeenCalledWith(
+        expect.objectContaining({
+          resource: { type: 'analytics' },
+          action: 'write',
+        }),
       );
 
       await controller.getStats(stats, ctx());
-      expect(opa.allow).toHaveBeenCalledWith(
-        expect.objectContaining({ resource: 'analytics', action: 'read' }),
+      expect(policy.decide).toHaveBeenCalledWith(
+        expect.objectContaining({
+          resource: { type: 'analytics' },
+          action: 'read',
+        }),
       );
     });
   });

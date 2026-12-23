@@ -35,16 +35,18 @@ COPY packages/contracts-errors/ ./packages/contracts-errors/
 # the CI test builds but would ship a console that talks to localhost.
 ARG VITE_API_BASE_URL
 ARG VITE_RPC_URL
+ARG VITE_ADMIN_RPC_URL
 ARG VITE_WS_URL
 ARG VITE_SITE_URL
 ARG VITE_TENANT_ID
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL \
     VITE_RPC_URL=$VITE_RPC_URL \
+    VITE_ADMIN_RPC_URL=$VITE_ADMIN_RPC_URL \
     VITE_WS_URL=$VITE_WS_URL \
     VITE_SITE_URL=$VITE_SITE_URL \
     VITE_TENANT_ID=$VITE_TENANT_ID
 
-RUN for key in VITE_API_BASE_URL VITE_RPC_URL VITE_WS_URL VITE_SITE_URL VITE_TENANT_ID; do \
+RUN for key in VITE_API_BASE_URL VITE_RPC_URL VITE_ADMIN_RPC_URL VITE_WS_URL VITE_SITE_URL VITE_TENANT_ID; do \
       eval "value=\${$key}"; \
       if [ -z "$value" ]; then \
         echo "build arg $key is empty: pass --build-arg $key=... (CI: the PROD_* repository variable, see ci.yml)" >&2; \

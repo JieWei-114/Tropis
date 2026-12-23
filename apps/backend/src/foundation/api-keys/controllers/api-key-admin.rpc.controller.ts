@@ -53,7 +53,7 @@ const toIssued = ({ key, secret }: IIssuedApiKey): IssuedShape => ({
 
 /**
  * tropis.apikey.admin.v1.ApiKeyAdminService: the keys of the caller's own
- * tenant, for its admins (infra/opa/authz.rego, resource `api_key`).
+ * tenant, for its admins (policy/authz.rego, resource `api_key`).
  */
 @RpcService(ApiKeyAdminService)
 export class ApiKeyAdminRpcController implements ServiceImpl<

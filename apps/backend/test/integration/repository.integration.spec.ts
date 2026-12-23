@@ -99,7 +99,7 @@ describeWithDocker('UserRepository (integration)')(
       // filtered out of all normal reads
       expect(await repo.findById(A, id)).toBeNull();
       expect(await repo.findByEmail(A, base.email)).toBeNull();
-      expect((await repo.findAll(A, 1, 10)).total).toBe(0);
+      expect((await repo.findPage(A, 10)).total).toBe(0);
 
       // ... but the raw document survives for audit
       expect(await model.countDocuments({ _id: id, tenantId: A }).exec()).toBe(
@@ -134,7 +134,7 @@ describeWithDocker('UserRepository (integration)')(
       expect(await repo.findByEmail(B, base.email)).toBeNull();
 
       // list is scoped
-      const pageA = await repo.findAll(A, 1, 10);
+      const pageA = await repo.findPage(A, 10);
       expect(pageA.total).toBe(1);
       expect(pageA.data[0].email).toBe(base.email);
 
@@ -169,34 +169,6 @@ describeWithDocker('UserRepository (integration)')(
       await expect(
         runGlobal(() => model.countDocuments({}).exec()),
       ).resolves.toBe(1);
-    });
-
-    // #24: the total was counted on every page.
-    it('counts the total only when an offset page cannot tell it', async () => {
-      const tenant = toTenantId('tenant-count');
-      for (let i = 0; i < 5; i++) {
-        await repo.create(tenant, { ...base, email: `count-${i}@example.com` });
-      }
-      const count = jest.spyOn(model, 'countDocuments');
-      try {
-        const full = await repo.findAll(tenant, 1, 2);
-        expect(full).toMatchObject({ total: 5, totalPages: 3 });
-        expect(count).toHaveBeenCalledTimes(1);
-
-        count.mockClear();
-        const last = await repo.findAll(tenant, 3, 2);
-        expect(last.data).toHaveLength(1);
-        expect(last).toMatchObject({ total: 5, totalPages: 3 });
-        const single = await repo.findAll(tenant, 1, 10);
-        expect(single.total).toBe(5);
-        expect(count).not.toHaveBeenCalled();
-
-        // Past the end: nothing on the page says how many there are.
-        expect((await repo.findAll(tenant, 9, 2)).total).toBe(5);
-        expect(count).toHaveBeenCalledTimes(1);
-      } finally {
-        count.mockRestore();
-      }
     });
 
     it('pages by keyset, newest first, stable and without overlap, counting only full pages', async () => {

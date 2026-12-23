@@ -78,10 +78,13 @@ spec:
                 name: backend-config
             - secretRef:
                 name: backend-public-secret
-            # The private keys that open sessions. components/keys takes
-            # this one away: the keys service then holds them.
+            # The private keys that open sessions, and what partner API keys
+            # are sealed with. components/keys takes both away: the keys
+            # service then holds them.
             - secretRef:
                 name: session-keys-secret
+            - secretRef:
+                name: api-keys-secret
           # Readiness: this role's dependency probes. Liveness: the process
           # only, so a dependency outage never restarts the pod.
           # The ops listener opens first, so /livez answers at once and the

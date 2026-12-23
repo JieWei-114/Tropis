@@ -51,7 +51,6 @@ describe('UserService', () => {
     queryBus = { execute: jest.fn() } as unknown as MethodMocks<QueryBus>;
 
     repo = {
-      findAll: jest.fn(),
       findById: jest.fn(),
       findByEmail: jest.fn(),
       findAccess: jest.fn(),
@@ -174,18 +173,6 @@ describe('UserService', () => {
       expect(commandBus.execute).not.toHaveBeenCalled();
       expect(queryBus.execute).not.toHaveBeenCalled();
     });
-
-    it.each([
-      [0, 20],
-      [-1, 20],
-      [1.5, 20],
-      [1, 0],
-    ])('findAll(%p, %p) answers VALIDATION_FAILED', async (page, limit) => {
-      await expect(service.findAll(page, limit)).rejects.toMatchObject({
-        code: 'VALIDATION_FAILED',
-      });
-      expect(queryBus.execute).not.toHaveBeenCalled();
-    });
   });
 
   // ── findMember ─────────────────────────────────────────────────────
@@ -235,28 +222,6 @@ describe('UserService', () => {
         expect.objectContaining({ id: USER_ID }),
       );
       expect(result.id).toBe(USER_ID);
-    });
-  });
-
-  // ── findAll ────────────────────────────────────────────────────────
-
-  describe('findAll', () => {
-    it('dispatches ListUsersQuery with page + limit', async () => {
-      const paginated = {
-        data: [mockUser()],
-        total: 1,
-        page: 1,
-        limit: 20,
-        totalPages: 1,
-      };
-      queryBus.execute.mockResolvedValue(paginated);
-
-      const result = await service.findAll(1, 20);
-
-      expect(queryBus.execute).toHaveBeenCalledWith(
-        expect.objectContaining({ page: 1, limit: 20 }),
-      );
-      expect(result.total).toBe(1);
     });
   });
 
@@ -321,56 +286,6 @@ describe('UserService', () => {
   });
 
   // ── roles ──────────────────────────────────────────────────────────
-
-  describe('listRoles', () => {
-    const rows = (ids: string[]) =>
-      ids.map((id) => ({
-        _id: id,
-        roles: [UserRole.MEMBER],
-      })) as unknown as Awaited<
-        ReturnType<UserRepository['findRolesPage']>
-      >['data'];
-
-    it('returns one AIP page with a token for the next', async () => {
-      repo.findRolesPage.mockResolvedValue({
-        data: rows(['a', 'b']),
-        total: 5,
-      });
-
-      const page = await service.listRoles(2);
-
-      expect(repo.findRolesPage).toHaveBeenCalledWith(TENANT, 0, 2);
-      expect(page.items).toEqual([
-        { userId: 'a', roles: [UserRole.MEMBER] },
-        { userId: 'b', roles: [UserRole.MEMBER] },
-      ]);
-      expect(page.totalSize).toBe(5);
-      expect(page.nextPageToken).not.toBe('');
-
-      repo.findRolesPage.mockResolvedValue({
-        data: rows(['c', 'd']),
-        total: 5,
-      });
-      await service.listRoles(2, page.nextPageToken);
-      expect(repo.findRolesPage).toHaveBeenCalledWith(TENANT, 2, 2);
-    });
-
-    it('ends with an empty token and clamps the page size', async () => {
-      repo.findRolesPage.mockResolvedValue({ data: rows(['a']), total: 1 });
-
-      const page = await service.listRoles(1000);
-
-      expect(repo.findRolesPage).toHaveBeenCalledWith(TENANT, 0, 100);
-      expect(page.nextPageToken).toBe('');
-    });
-
-    it('rejects a token this server did not issue', async () => {
-      await expect(service.listRoles(10, 'garbage!')).rejects.toMatchObject({
-        code: 'VALIDATION_FAILED',
-      });
-      expect(repo.findRolesPage).not.toHaveBeenCalled();
-    });
-  });
 
   describe('updateRoles', () => {
     it('dispatches UpdateRolesCommand', async () => {

@@ -123,7 +123,7 @@ export class CreateUserHandler implements ICommandHandler<
         // authentication (self-service registration), so granting a role from
         // request data would be a privilege-escalation hole. New users get the
         // schema default (member); admins grant more through the admin-only
-        // roles endpoint or `scripts/promote-admin.ts`.
+        // roles endpoint or `make promote-admin`.
         user = await this.userRepo.create(
           tenantId,
           {

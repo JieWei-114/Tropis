@@ -20,10 +20,7 @@ import { UpdateUserHandler } from './commands/update-user.command';
 import { DeleteUserHandler } from './commands/delete-user.command';
 import { UpdateRolesHandler } from './commands/update-roles.command';
 import { GetUserHandler } from './queries/get-user.query';
-import {
-  ListUsersHandler,
-  ListUsersPageHandler,
-} from './queries/list-users.query';
+import { ListUsersPageHandler } from './queries/list-users.query';
 
 const CommandHandlers = [
   CreateUserHandler,
@@ -31,11 +28,12 @@ const CommandHandlers = [
   DeleteUserHandler,
   UpdateRolesHandler,
 ];
-const QueryHandlers = [GetUserHandler, ListUsersHandler, ListUsersPageHandler];
+const QueryHandlers = [GetUserHandler, ListUsersPageHandler];
 
 /**
  * Users without any transport: services, CQRS handlers and storage. The
- * endpoints are UserApiModule (public) and UserInternalModule (private); the
+ * endpoints are UserApiModule (public), UserAdminModule (admin) and
+ * UserInternalModule (internal); the
  * event consumer is UserWorkerModule; search and similarity are
  * UserDirectoryModule, the onboarding follow-up OnboardingModule.
  */

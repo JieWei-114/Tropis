@@ -18,16 +18,13 @@ import { HttpTenantInterceptor } from '../../transport/http/interceptors/http-te
 import { TenantMiddleware } from '../../kernel/tenant/tenant.middleware';
 import { AnalyticsApiModule } from '../../features/analytics/analytics-api.module';
 import { TrackingApiModule } from '../../features/tracking/tracking-api.module';
-import { JobsDashboardModule } from '../../infrastructure/jobs/jobs-dashboard.module';
 import { RateLimitModule } from '../../infrastructure/ratelimit/ratelimit.module';
 import { RpcModule } from '../../transport/rpc/rpc.module';
-import { ApiKeysApiModule } from '../../foundation/api-keys/api-keys-api.module';
 import { AuthApiModule } from '../../foundation/auth/auth-api.module';
 import { JwtAuthGuard } from '../../foundation/auth/guards/jwt-auth.guard';
 import { HealthApiModule } from '../../foundation/health/health-api.module';
 import { HealthRpcModule } from '../../foundation/health/health-rpc.module';
 import { UserApiModule } from '../../foundation/user/user-api.module';
-import { OnboardingApiModule } from '../../foundation/onboarding/onboarding-api.module';
 import { WebsocketModule } from '../../transport/realtime/websocket.module';
 import { CoreModule } from '../shared/core.module';
 
@@ -61,13 +58,10 @@ import { CoreModule } from '../shared/core.module';
     AuditModule,
     HealthRpcModule,
     WebsocketModule,
-    JobsDashboardModule,
 
     AuthApiModule,
-    ApiKeysApiModule,
     HealthApiModule,
     UserApiModule,
-    OnboardingApiModule,
 
     AnalyticsApiModule,
     TrackingApiModule,

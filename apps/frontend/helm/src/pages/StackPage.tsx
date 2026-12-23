@@ -6,7 +6,8 @@ import { Seo } from '../features/seo';
 
 export function StackPage() {
   const { t } = useTranslation();
-  const { services, lastChecked, checking, checkHealth } = useStackHealth();
+  const { services, forbidden, lastChecked, checking, checkHealth } =
+    useStackHealth();
   const { data: onboarding } = useOnboardingWorkflows();
 
   // Prove Temporal is actually doing work, right on its Stack row.
@@ -47,6 +48,11 @@ export function StackPage() {
         </div>
       </div>
 
+      {forbidden && (
+        <p className="rounded-md border border-border bg-card px-3 py-2 text-xs text-muted">
+          {t('stack.adminOnly')}
+        </p>
+      )}
       <SystemMap services={services} notes={notes} />
       <TechStack />
     </div>

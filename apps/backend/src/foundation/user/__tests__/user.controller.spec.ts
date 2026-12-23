@@ -23,7 +23,6 @@ describe('UserController avatars', () => {
     size: PNG.length,
     mimetype: 'image/png',
   };
-  const admin = { userId: 'admin-1', roles: ['admin'] };
 
   beforeEach(() => {
     userService = {
@@ -39,7 +38,6 @@ describe('UserController avatars', () => {
     };
     const tenantCtx = { tenant: TENANT } as unknown as TenantContext;
     controller = new UserController(
-      userService as unknown as UserService,
       new UserAvatarService(
         objects as unknown as ObjectsPort,
         userService as unknown as UserService,
@@ -49,7 +47,7 @@ describe('UserController avatars', () => {
   });
 
   it("stores the avatar in the caller's tenant object space", async () => {
-    await controller.uploadAvatar(OWN_ID, { userId: OWN_ID, roles: [] }, file);
+    await controller.uploadAvatar(OWN_ID, file);
     expect(objects.put).toHaveBeenCalledWith(
       TENANT,
       expect.stringMatching(new RegExp(`^avatars/${OWN_ID}/.+\\.png$`)),
@@ -85,11 +83,12 @@ describe('UserController avatars', () => {
     ['an empty file', Buffer.alloc(0), 'image/png', 'x.png'],
   ])('refuses %s', async (_label, buffer, mimetype, originalname) => {
     await expect(
-      controller.uploadAvatar(
-        OWN_ID,
-        { userId: OWN_ID, roles: [] },
-        { buffer, mimetype, originalname, size: buffer.length },
-      ),
+      controller.uploadAvatar(OWN_ID, {
+        buffer,
+        mimetype,
+        originalname,
+        size: buffer.length,
+      }),
     ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
     expect(objects.put).not.toHaveBeenCalled();
   });
@@ -110,16 +109,12 @@ describe('UserController avatars', () => {
   ])(
     'stores a %s with the type its bytes show, whatever the client claimed',
     async (_label, buffer, type, ext) => {
-      await controller.uploadAvatar(
-        OWN_ID,
-        { userId: OWN_ID, roles: [] },
-        {
-          buffer,
-          mimetype: 'application/octet-stream',
-          originalname: 'upload.bin',
-          size: buffer.length,
-        },
-      );
+      await controller.uploadAvatar(OWN_ID, {
+        buffer,
+        mimetype: 'application/octet-stream',
+        originalname: 'upload.bin',
+        size: buffer.length,
+      });
       expect(objects.put).toHaveBeenCalledWith(
         TENANT,
         expect.stringMatching(new RegExp(`\\.${ext}$`)),
@@ -131,11 +126,7 @@ describe('UserController avatars', () => {
   );
 
   it('serves a fresh URL as an attachment too', async () => {
-    await controller.getAvatarUrl(
-      OWN_ID,
-      { userId: OWN_ID, roles: [] },
-      `avatars/${OWN_ID}/x.png`,
-    );
+    await controller.getAvatarUrl(OWN_ID, `avatars/${OWN_ID}/x.png`);
     expect(objects.presignedGet).toHaveBeenCalledWith(
       TENANT,
       `avatars/${OWN_ID}/x.png`,
@@ -152,11 +143,7 @@ describe('UserController avatars', () => {
     'refuses a key that is not one string (%p)',
     async (key) => {
       await expect(
-        controller.getAvatarUrl(
-          OWN_ID,
-          { userId: OWN_ID, roles: [] },
-          key as unknown as string,
-        ),
+        controller.getAvatarUrl(OWN_ID, key as unknown as string),
       ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
       expect(objects.presignedGet).not.toHaveBeenCalled();
     },
@@ -166,18 +153,12 @@ describe('UserController avatars', () => {
   // including users of other tenants.
   it('refuses an admin acting on a user outside their tenant', async () => {
     await expect(
-      controller.uploadAvatar(FOREIGN_ID, admin, file),
+      controller.uploadAvatar(FOREIGN_ID, file),
     ).rejects.toMatchObject({ code: 'USER_NOT_FOUND' });
     await expect(
-      controller.getAvatarUrl(FOREIGN_ID, admin, `avatars/${FOREIGN_ID}/x.png`),
+      controller.getAvatarUrl(FOREIGN_ID, `avatars/${FOREIGN_ID}/x.png`),
     ).rejects.toMatchObject({ code: 'USER_NOT_FOUND' });
     expect(objects.put).not.toHaveBeenCalled();
     expect(objects.presignedGet).not.toHaveBeenCalled();
-  });
-
-  it('refuses a non-admin acting on someone else', async () => {
-    await expect(
-      controller.uploadAvatar(OWN_ID, { userId: 'other', roles: [] }, file),
-    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 });

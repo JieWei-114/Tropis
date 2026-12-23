@@ -4,7 +4,7 @@ import type { TFunction } from 'i18next';
 import { z } from 'zod';
 import {
   login,
-  createUser,
+  signUp,
   getToken,
   openOAuthStart,
   startOAuthSignIn,
@@ -98,7 +98,7 @@ export function LoginForm({ onLogin }: Props) {
     setError('');
     try {
       if (mode === 'register') {
-        await createUser({
+        await signUp({
           name,
           email,
           password,
@@ -169,7 +169,7 @@ export function LoginForm({ onLogin }: Props) {
               </>
             ) : (
               <>
-                Creates user via <code>gRPC UserService/Create</code>, then
+                Creates user via <code>RPC UserService/SignUp</code>, then
                 auto-signs in
               </>
             )}

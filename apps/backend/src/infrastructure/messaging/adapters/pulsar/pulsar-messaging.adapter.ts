@@ -12,6 +12,7 @@ import {
   deadLetterTopic,
   DEFAULT_REDELIVERY,
   MESSAGING_PUBLISH_TIMEOUT_MS,
+  type DeadMessage,
   type MessagingAdapter,
   type MessageHandler,
   type MessageSubscription,
@@ -21,6 +22,7 @@ import {
 } from '../../messaging.port';
 import {
   consumeEnveloped,
+  decodeIncoming,
   destinationName,
   publishEnveloped,
 } from '../../messaging.envelope';
@@ -76,6 +78,20 @@ const REJECTED =
 /** Errors after which a cached producer can never send again. */
 const PRODUCER_DEAD =
   /\b(AlreadyClosed|ProducerClosed|ProducerFenced|TopicTerminated)\b/;
+
+/** receive(timeout) rejects with this when nothing arrived in time. */
+const NOTHING_RECEIVED = /TimeOut/;
+
+/**
+ * How long to wait for a dead letter: the first covers opening the
+ * subscription, after which the broker pushes what it holds.
+ */
+const FIRST_DEAD_LETTER_MS = 3_000;
+const NEXT_DEAD_LETTER_MS = 500;
+
+/** What dead-lettering added to a message: deadLetter() below, or the client's own policy. */
+const DEAD_LETTER_PROPERTY =
+  /^(x-dlq-.*|REAL_TOPIC|REAL_SUBSCRIPTION|ORIGIN_MESSAGE_ID)$/;
 
 export function pulsarFailure(err: unknown): unknown {
   const message = err instanceof Error ? err.message : String(err);
@@ -392,6 +408,100 @@ export class PulsarMessagingAdapter
           this.redelivery.maxRedeliveryDelayMs ?? wait * 2,
         );
       }
+    }
+  }
+
+  async deadMessages(
+    topic: string,
+    subscription: string,
+    limit: number,
+  ): Promise<DeadMessage[]> {
+    const found: DeadMessage[] = [];
+    // Never acked: closing the consumer hands them all back.
+    await this.eachDeadLetter(topic, subscription, limit, (msg) => {
+      const properties = msg.getProperties();
+      const { envelope } = decodeIncoming(msg.getData(), properties);
+      found.push({
+        eventId: envelope.id,
+        eventType: envelope.type,
+        tenantId: envelope.tenantid ?? '',
+        reason: properties['x-dlq-reason'] ?? '',
+        error: (properties['x-dlq-error'] ?? '').split('\n')[0],
+      });
+    });
+    return found;
+  }
+
+  async redriveDeadMessages(
+    topic: string,
+    subscription: string,
+    count: number,
+  ): Promise<number> {
+    let sent = 0;
+    await this.eachDeadLetter(
+      topic,
+      subscription,
+      count,
+      async (msg, consumer) => {
+        const key = msg.getPartitionKey();
+        await this.send(topic, {
+          data: msg.getData(),
+          properties: Object.fromEntries(
+            Object.entries(msg.getProperties()).filter(
+              ([name]) => !DEAD_LETTER_PROPERTY.test(name),
+            ),
+          ),
+          ...(key ? { partitionKey: key, orderingKey: key } : {}),
+        });
+        // Only once the broker has it again.
+        await consumer.acknowledge(msg);
+        sent += 1;
+      },
+    );
+    return sent;
+  }
+
+  /**
+   * Runs `visit` on up to `limit` messages of the subscription's dead letters,
+   * one at a time. Subscribing is the client's only way to read a
+   * subscription, and it creates one that is missing: a mistyped name leaves
+   * an empty subscription behind instead of an error.
+   */
+  private async eachDeadLetter(
+    topic: string,
+    subscription: string,
+    limit: number,
+    visit: (
+      msg: Pulsar.Message,
+      consumer: Pulsar.Consumer,
+    ) => void | Promise<void>,
+  ): Promise<void> {
+    let consumer: Pulsar.Consumer;
+    try {
+      consumer = await this.pulsar.subscribe({
+        topic: this.topicName(deadLetterTopic(topic)),
+        subscription: deadLetterSubscription(subscription),
+        subscriptionType: 'Shared',
+        receiverQueueSize: limit,
+      });
+    } catch (err) {
+      throw pulsarFailure(err);
+    }
+    try {
+      for (let seen = 0; seen < limit; seen += 1) {
+        let msg: Pulsar.Message;
+        try {
+          msg = await consumer.receive(
+            seen === 0 ? FIRST_DEAD_LETTER_MS : NEXT_DEAD_LETTER_MS,
+          );
+        } catch (err) {
+          if (NOTHING_RECEIVED.test(String(err))) return;
+          throw pulsarFailure(err);
+        }
+        await visit(msg, consumer);
+      }
+    } finally {
+      await consumer.close().catch(() => undefined);
     }
   }
 

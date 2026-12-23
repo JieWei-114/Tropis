@@ -51,7 +51,7 @@ import { DisabledOlapAdapter } from '../../olap/adapters/disabled/disabled-olap.
 import { OlapClient } from '../../olap/olap.client';
 import { OlapModule } from '../../olap/olap.module';
 import { OLAP } from '../../olap/olap.port';
-import { OpaPolicyAdapter } from '../../policy/adapters/opa/opa-policy.adapter';
+import { OpaWasmPolicyAdapter } from '../../policy/adapters/opa-wasm/opa-wasm-policy.adapter';
 import { PolicyModule } from '../../policy/policy.module';
 import { POLICY } from '../../policy/policy.port';
 import { RELATIONAL } from '../../relational/relational.port';
@@ -334,7 +334,7 @@ describe('capability modules select the configured adapter', () => {
       SearchClient,
     );
     expect(await resolve(PolicyModule.forRoot(), POLICY, {})).toBeInstanceOf(
-      OpaPolicyAdapter,
+      OpaWasmPolicyAdapter,
     );
   });
 

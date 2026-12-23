@@ -219,7 +219,7 @@ export const IssuedApiKeySchema: GenMessage<IssuedApiKey> = /*@__PURE__*/
 /**
  * ── Partner API keys (docs/api-conventions.md, "Request signing") ────────────
  * The keys of the caller's own tenant. Every method needs the admin role.
- * Administration, so it is not in the browser SDK (buf.gen.yaml).
+ * Served on the admin listener only.
  *
  * @generated from service tropis.apikey.admin.v1.ApiKeyAdminService
  */

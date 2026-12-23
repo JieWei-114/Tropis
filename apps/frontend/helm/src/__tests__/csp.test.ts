@@ -21,6 +21,7 @@ const read = (p: string) => readFileSync(p, 'utf8');
 const ENDPOINTS = {
   VITE_API_BASE_URL: 'https://api.example.com',
   VITE_RPC_URL: 'https://rpc.example.com/',
+  VITE_ADMIN_RPC_URL: 'https://admin-rpc.example.com',
   VITE_WS_URL: 'https://api.example.com',
 };
 
@@ -53,12 +54,12 @@ describe('helm Content-Security-Policy', () => {
     }
   });
 
-  it('names the API, RPC and realtime origins of the build in connect-src', () => {
+  it('names the API, RPC, admin RPC and realtime origins of the build in connect-src', () => {
     const out = render(ENDPOINTS);
     expect(out).not.toContain('__CSP_CONNECT_SRC__');
     for (const policy of csp(out)) {
       expect(policy).toContain(
-        "connect-src 'self' https://api.example.com https://rpc.example.com wss://api.example.com;",
+        "connect-src 'self' https://api.example.com https://rpc.example.com https://admin-rpc.example.com wss://api.example.com;",
       );
     }
   });

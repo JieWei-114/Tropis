@@ -11,16 +11,16 @@ workload that exercises those capabilities end to end.
 
 ## What is inside
 
-| Part                    | Location                                      | What it is                                                                                                                                |
-| ----------------------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Backend                 | `apps/backend/`                               | NestJS — RPC first (Connect), REST for the listed exceptions, Socket.IO for realtime; runs as public, private, worker and scheduler roles |
-| helm (the console)      | `apps/frontend/helm/`                         | React + Vite SPA, talks to the backend via `@tropis/sdk`                                                                                  |
-| Public site             | `apps/frontend/harbor/`                       | Next.js App Router, server-rendered, SEO                                                                                                  |
-| Desktop / mobile shells | `apps/desktop/`, helm's `android/` and `ios/` | Tauri and Capacitor wrappers around the console build                                                                                     |
-| Contracts               | `proto/`                                      | Protobuf contracts, add-only, gated by `buf breaking`                                                                                     |
-| Shared code             | `packages/`                                   | `@tropis/shared` (types, events, error codes), `@tropis/sdk` (client)                                                                     |
-| Non-Node services       | `services/`                                   | Non-Node code by runtime: `rust/` (gRPC services, e.g. `keys`), `flink/` (stream jobs, e.g. event bus → analytics store)                  |
-| Infrastructure          | `infra/`                                      | Docker Compose, Kubernetes, and per-tool configuration                                                                                    |
+| Part                    | Location                                      | What it is                                                                                                                                        |
+| ----------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Backend                 | `apps/backend/`                               | NestJS — RPC first (Connect), REST for the listed exceptions, Socket.IO for realtime; runs as public, admin, internal, worker and scheduler roles |
+| helm (the console)      | `apps/frontend/helm/`                         | React + Vite SPA, talks to the backend via `@tropis/sdk`                                                                                          |
+| Public site             | `apps/frontend/harbor/`                       | Next.js App Router, server-rendered, SEO                                                                                                          |
+| Desktop / mobile shells | `apps/desktop/`, helm's `android/` and `ios/` | Tauri and Capacitor wrappers around the console build                                                                                             |
+| Contracts               | `proto/`                                      | Protobuf contracts, add-only, gated by `buf breaking`                                                                                             |
+| Shared code             | `packages/`                                   | `@tropis/shared` (types, events, error codes), `@tropis/sdk` (client)                                                                             |
+| Non-Node services       | `services/`                                   | Non-Node code by runtime: `rust/` (gRPC services, e.g. `keys`), `flink/` (stream jobs, e.g. event bus → analytics store)                          |
+| Infrastructure          | `infra/`                                      | Docker Compose, Kubernetes, and per-tool configuration                                                                                            |
 
 How the pieces fit together: [docs/architecture.md](docs/architecture.md).
 
@@ -34,9 +34,9 @@ shells. Details: [docs/development.md](docs/development.md#setup).
 nvm use                                      # Node version from .nvmrc
 make install                                 # pnpm install + .env files from the examples
 make up                                      # core containers + the capabilities the backend needs
-make dev                                     # backend, every role in one process (:3100 HTTP, :50051 RPC) + console (:5173)
+make dev                                     # backend, every role in one process (:3100 HTTP, :50051 and :50071 RPC) + console (:5173)
 # in a second terminal, once make dev is up:
-make seed                                    # tenant dev, admin@example.com as admin, demo users, sample analytics events
+make seed                                    # tenant dev, admin@example.com as admin, operator@example.com, demo users, sample analytics events
 ```
 
 Open http://localhost:5173 and log in with `admin@example.com` /

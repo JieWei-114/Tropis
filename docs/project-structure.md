@@ -22,7 +22,7 @@ see [development.md](development.md).
 │   ├── shared/            @tropis/shared — cross-app types, error codes, event contracts
 │   └── sdk/               @tropis/sdk — typed client (Connect RPC, REST, realtime,
 │                          tracking, request signing; generated types in src/gen/)
-├── proto/                 The contracts — <domain>/v1/*.proto (+ <domain>/internal/v1/),
+├── proto/                 The contracts — <domain>/v1/*.proto (+ <domain>/{admin,internal}/v1/),
 │                          buf-governed, language-neutral source of truth for every API
 ├── services/              Non-Node code by runtime — services/<runtime>/ (rust/, flink/),
 │                          each hosting many services/jobs; plug in via proto/ only
@@ -31,13 +31,13 @@ see [development.md](development.md).
 ├── devtools/              Local CLI tools that poke the running stack
 │                          (@tropis/devtools — ws-listen, outbox-status, outbox-dead, sdk-repl)
 ├── infra/                 docker-compose, k8s (base + components + overlays), otel,
-│                          prometheus/grafana, vault, opa, temporal, clickhouse, postgres,
+│                          prometheus/grafana, vault, temporal, clickhouse, postgres,
 │                          argocd, backup
 ├── docs/                  Foundation documentation
 ├── .github/               CI workflows, issue/PR templates, release automation
 ├── Makefile               Developer entrypoints — `make help`
 ├── buf.yaml               Proto lint/breaking-change gate
-├── buf.gen.yaml           SDK codegen (public tier only)
+├── buf.gen.yaml           SDK codegen (public and admin tiers)
 └── Cargo.toml             Cargo workspace for the Rust services (Cargo.lock, rustfmt.toml)
 ```
 
@@ -69,7 +69,7 @@ The foundation never names a feature: a feature plugs in by registering
 with the foundation — its queues (`JobsModule.forFeature`), its workflows
 (`WorkflowModule.forFeature`, `WorkflowWorkerModule.forFeature`), its
 authorization resource (`@Authorize('<resource>', …)` plus the policy in
-`infra/opa/authz.rego`), its metrics (metric providers in its own module) —
+`apps/backend/policy/authz.rego`), its metrics (metric providers in its own module) —
 so the foundation boots and passes its tests with every feature removed.
 
 A feature reaches a foundation module only through that module's public
@@ -116,7 +116,7 @@ Two rules for working on a feature:
 
 **Enabling** a feature is importing its NestJS modules in the role roots that
 run them (`apps/backend/src/roles/<role>/<role>.module.ts`: the `-api` module
-in public, `-internal` in private, `-worker` in worker, `-schedule` in
+in public, `-admin` in admin, `-internal` in internal, `-worker` in worker, `-schedule` in
 scheduler) and adding its route and nav entry in helm's `src/app/App.tsx`.
 **Removing** it is the steps in its entry.
 
@@ -144,7 +144,7 @@ per-minute counts), written through the outbox, projected into OLAP by
   and the Pulsar topic.
 - **Remaining coupling:** `ANALYTICS_EVENT_TYPES` and
   `EVENT_TYPES.ANALYTICS_EVENT_RECORDED` in `@tropis/shared` (helm and the SDK
-  consume them); the `analytics` resource in `infra/opa/authz.rego` (shared
+  consume them); the `analytics` resource in `apps/backend/policy/authz.rego` (shared
   with tracking insights); `STREAM_ENGINE` and the Flink job
   (`services/flink/`), which consume this topic; the `tracking-analytics`
   Grafana dashboard; `scripts/seed.ts`; the e2e analytics spec.
@@ -358,7 +358,8 @@ layout:
 ├── <name>.module.ts         # Services and storage, no transport — imported by the modules below;
 │                            #   imports every capability module it injects (CacheModule.forRoot(), …)
 ├── <name>-api.module.ts     # REST + public RPC controllers (public role)
-├── <name>-internal.module.ts # internal-tier RPC controllers (private role)
+├── <name>-admin.module.ts     # admin-tier RPC controllers (admin role)
+├── <name>-internal.module.ts # internal-tier RPC controllers (internal role)
 ├── <name>-worker.module.ts  # processors, job handlers, workflow worker registration (worker role)
 ├── controllers/             # REST + RPC handlers (*.rpc.controller.ts, @RpcService). THIN.
 │                            # No business logic — parse input, call a service, return a DTO.
@@ -387,15 +388,16 @@ connect only to the capabilities that transport needs
 
 Foundation modules:
 
-| Module           | Shape                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `user`           | Every layer except `utils/` and `gateways/`, plus CQRS folders `commands/`, `queries/`, `events/`; the closest live example. Identity and the user store; other units read users through `UserService` (`findRecipient`, `findManyByIds`, `findMember`), never its repository. Module files: `user.module.ts` (users, CQRS, storage; exports `UserService`, and `UserRepository` for this unit's own api and worker modules), `user-api.module.ts`, `user-internal.module.ts`, `user-worker.module.ts` (the user events consumer: directory, cache, welcome email, starting onboarding) |
-| `user-directory` | `services/` (`UserSearchService`, `UserSimilarityService`), `constants/` (`USER_SEARCH_INDEX`, `USER_VECTOR_COLLECTION`); `user-directory.module.ts`. Search and similarity over read models of the user store, indexed from the profile fields the user projection passes (`DirectoryEntry`)                                                                                                                                                                                                                                                                                           |
-| `onboarding`     | `services/` (`OnboardingService`: start, summary), `controllers/` (`GET /api/workflows/onboarding`), `workflows/` (the Temporal workflow, its activities and worker definition), `constants/`; `onboarding.module.ts` (start and read, public and worker), `onboarding-api.module.ts` (public), `onboarding-worker.module.ts` (worker: runs the workflow; the follow-up email through `NOTIFIER`)                                                                                                                                                                                       |
-| `auth`           | `controllers/`, `services/` (including the one `TokenVerifier` for REST, RPC and WebSocket), `dto/`, `interfaces/`, `constants/`, `decorators/` (`@OAuthProvider`), `guards/` (the JWT auth guard, the OAuth-configured guard) and `strategies/` (OAuth providers)                                                                                                                                                                                                                                                                                                                      |
-| `tenant`         | `tenant-directory.module.ts` (imported by auth and user), `services/` (`TenantDirectoryService`, the `TENANT_DIRECTORY` port from `kernel/tenant/`, cached 60 s), `repositories/`, `schemas/` (the `tenants` collection), `constants/`; no controllers: tenants are registered with `make tenant-create`                                                                                                                                                                                                                                                                                |
-| `notification`   | `interfaces/` (`NOTIFIER`, the one thing other modules use: `queueEmail()` and `sendEmailNow()` by template name), `processors/` (the `notification` job handler), `services/` (the email templates, rendered at send time from `UserService.findRecipient()`; delivery through the `MAIL` and `REALTIME` ports), `constants/` (the queue definition, `EMAIL_TEMPLATE`); one `notification.module.ts`, imported by worker modules                                                                                                                                                       |
-| `health`         | `health.module.ts` (probes + `ops-server.ts` on `OPS_PORT`, every role), `health-api.module.ts` + `controllers/health.controller.ts` (`GET /api/health`, public role), `health-rpc.module.ts` + `controllers/health.rpc.controller.ts`, `health.probes.ts` (probe keys and per-role readiness sets), `services/`                                                                                                                                                                                                                                                                        |
+| Module           | Shape                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `user`           | Every layer except `utils/` and `gateways/`, plus CQRS folders `commands/`, `queries/`, `events/`; the closest live example. Identity and the user store; other units read users through `UserService` (`findRecipient`, `findManyByIds`, `findMember`), never its repository. Module files: `user.module.ts` (users, CQRS, storage; exports `UserService`, and `UserRepository` for this unit's own api and worker modules), `user-api.module.ts` (sign-up and one's own account), `user-admin.module.ts` (`UserAdminService`), `user-internal.module.ts`, `user-worker.module.ts` (the user events consumer: directory, cache, welcome email, starting onboarding) |
+| `user-directory` | `services/` (`UserSearchService`, `UserSimilarityService`), `constants/` (`USER_SEARCH_INDEX`, `USER_VECTOR_COLLECTION`); `user-directory.module.ts`. Search and similarity over read models of the user store, indexed from the profile fields the user projection passes (`DirectoryEntry`)                                                                                                                                                                                                                                                                                                                                                                        |
+| `onboarding`     | `services/` (`OnboardingService`: start, summary), `workflows/` (the Temporal workflow, its activities and worker definition), `constants/`; `onboarding.module.ts` (start, in the worker, and read, in the admin role through `UserAdminService/ListOnboarding`), `onboarding-worker.module.ts` (worker: runs the workflow; the follow-up email through `NOTIFIER`)                                                                                                                                                                                                                                                                                                 |
+| `auth`           | `controllers/`, `services/` (including the one `TokenVerifier` for REST, RPC and WebSocket), `dto/`, `interfaces/`, `constants/`, `decorators/` (`@OAuthProvider`), `guards/` (the JWT auth guard, the OAuth-configured guard) and `strategies/` (OAuth providers)                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `tenant`         | `tenant-directory.module.ts` (imported by auth and user), `services/` (`TenantDirectoryService`, the `TENANT_DIRECTORY` port from `kernel/tenant/`, cached 60 s), `repositories/`, `schemas/` (the `tenants` collection), `constants/`; `tenant-admin.module.ts` + `controllers/` and `dto/` (`TenantAdminService`, admin role)                                                                                                                                                                                                                                                                                                                                      |
+| `ops`            | `ops-admin.module.ts` + `controllers/`, `dto/`, `constants/` (`OpsAdminService`, admin role): dead outbox rows, jobs and messages through the `OutboxService`, `JOBS` and `MESSAGING` ports, and the stack report from the health probes                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `notification`   | `interfaces/` (`NOTIFIER`, the one thing other modules use: `queueEmail()` and `sendEmailNow()` by template name), `processors/` (the `notification` job handler), `services/` (the email templates, rendered at send time from `UserService.findRecipient()`; delivery through the `MAIL` and `REALTIME` ports), `constants/` (the queue definition, `EMAIL_TEMPLATE`); one `notification.module.ts`, imported by worker modules                                                                                                                                                                                                                                    |
+| `health`         | `health.module.ts` (probes + `ops-server.ts` on `OPS_PORT`, every role), `health-api.module.ts` + `controllers/health.controller.ts` (`GET /api/health`, public role), `health-rpc.module.ts` + `controllers/health.rpc.controller.ts`, `constants/health.probes.ts` (probe keys and per-role readiness sets), `services/`                                                                                                                                                                                                                                                                                                                                           |
 
 Product features are listed in [Feature documentation](#feature-documentation).
 
@@ -441,10 +443,10 @@ Product features are listed in [Feature documentation](#feature-documentation).
 7. **Authorization is declared, not coded.** A handler that requires a
    permission carries `@Authorize(resource, action)`; the HTTP
    `AuthorizeGuard` and the RPC authorization interceptor enforce it before
-   the handler runs. A handler only calls `AuthorizationService.allows()` (or
-   `RpcAuthzService.allows()`) when it branches on a permission instead of
-   requiring it (`UserService/Create`); record ownership checks stay in the
-   handler.
+   the handler runs. Where a record's owner decides, the handler
+   names the owner (`@Authorize('account', 'read', { field: 'id' })`) and the
+   policy rules on it. A handler only calls `RpcAuthzService.assert()` when part
+   of a request needs a permission of its own (writing `status`).
 
 8. **A unit reads and writes only its own data.** Every Mongo collection,
    keyspace module (`defineKey({ module })`), ClickHouse or Postgres table,
@@ -579,7 +581,10 @@ repo.create(…, tx); outbox.write({…}, tx); })` (see
    `@RpcService(OrderService)` and registered as a provider of the `-api`
    module, implements `tropis.order.v1.OrderService`: `@Authorize('order',
 'create')` on each method that needs a permission, then validate → service →
-   transformer. Add the `order` resource to `infra/opa/authz.rego`. A REST
+   transformer. Add the `order` resource to
+   `apps/backend/policy/authz.rego` and run `make policy`. Operations on other
+   people's records go in `proto/order/admin/v1/`, served by an
+   `order-admin.module.ts`. A REST
    controller only for a REST-only case (upload, OAuth callback, webhook — see
    [api-conventions.md](api-conventions.md)).
 9. **Transformer** — `transformers/order.transformer.ts`: entity → proto/DTO,
@@ -628,7 +633,7 @@ Checklist:
 - [ ] proto in `proto/order/v1/`, buf passes, `make proto` run
 - [ ] one-way layering respected (`pnpm --filter @tropis/backend lint:arch`)
 - [ ] capability modules imported where injected
-- [ ] `@Authorize` on every protected handler, resource in `authz.rego`
+- [ ] `@Authorize` on every protected handler, resource in `authz.rego`, `make policy` run and the module committed
 - [ ] transformer on every outbound shape
 - [ ] constants file, no magic strings
 - [ ] event type in `packages/shared`, published via outbox
@@ -639,36 +644,30 @@ Checklist:
 
 <!-- /doc-paths -->
 
-## `src/common/` layout
+## `src/common/` and `src/kernel/`
 
-Cross-module backend concerns (tier 2). `common/` never imports a module or
-a feature; it may use capability ports.
+`common/` (tier 2) holds cross-module concerns that need a capability port:
+today `audit/` (`AuditModule`, `AuditLogService`, `@Audited()`, the HTTP
+`AuditInterceptor`; the RPC server audits in `transport/rpc/interceptors/`).
+It never imports a module or a feature. `kernel/` holds what needs no
+capability at all:
 
 ```
-common/
-├── audit/             # AuditModule, AuditLogService (logs.audit_log through OLAP),
-│                      #   @Audited(), the HTTP AuditInterceptor (the RPC server
-│                      #   audits through transport/rpc/interceptors/)
+kernel/
 ├── auth/              # TokenVerifier port + request credential extraction (REST, RPC, WS)
-├── authz/             # @Authorize(resource, action), AuthorizationService (POLICY port),
-│                      #   AuthorizeGuard (HTTP), AuthzModule
 ├── errors/            # AppError, normalisation to catalog codes, RFC 9457 problem details,
 │                      #   validation field violations
 ├── keyspace/          # defineKey() builders, branded key and TenantId types
-├── observability/     # logger port, metrics registry module + RED metrics, W3C trace
+├── observability/     # logger port, metrics registry + RED metrics, W3C trace
 │                      #   propagation, request context, PII redaction, service info
-├── tenant/            # tenant resolution + context + middleware + module, the
-│                      #   TenantDirectory port (implemented in foundation/tenant/)
-├── guards/            # signature.guard + api-key.service + throttler-behind-proxy
-│                      #   (the JWT auth guard lives in foundation/auth/guards/)
-├── filters/           # http-exception.filter (HTTP errors; RPC errors are mapped
-│                      #   in transport/rpc/rpc-errors.ts)
-├── interceptors/      # http-tenant.interceptor (binds TenantContext for HTTP)
-├── middleware/        # correlation-id + http-metrics middleware
-├── decorators/        # @CurrentUser(), @Public(), @RequireSignature()
+├── tenant/            # tenant resolution + context, the TenantDirectory port
+│                      #   (implemented in foundation/tenant/)
 ├── circuit-breaker/
-└── utils/             # tier-2 pure helpers (escape-html, object-id)
+└── utils/             # pure helpers (escape-html, object-id)
 ```
+
+Guards, filters, interceptors, middleware and `@Authorize` belong to the
+protocol they serve, in `transport/`.
 
 How these behave at runtime (tenancy, tracing, logging, errors):
 [architecture.md](architecture.md) and
@@ -679,7 +678,7 @@ consumer, because empty folders invite speculative code.
 
 ## `src/roles/` — entry points and role roots
 
-One codebase, four deployable roles, each its own entry point and root module
+One codebase, five deployable roles, each its own entry point and root module
 ([architecture.md](architecture.md#backend-roles)):
 
 ```
@@ -692,7 +691,8 @@ src/roles/
 │   ├── http.surface.ts      Express app + HTTP config (public, all)
 │   └── rpc.surface.ts       RPC listeners per tier
 ├── public/                  role.ts, main.ts, public.module.ts     HTTP, public RPC, WebSocket
-├── private/                 role.ts, main.ts, private.module.ts    internal RPC
+├── admin/      role.ts, main.ts, admin.module.ts      admin RPC
+├── internal/   role.ts, main.ts, internal.module.ts   internal RPC
 ├── worker/                  role.ts, main.ts, worker.module.ts     consumers, relay, job workers, workflow workers
 └── scheduler/               role.ts, main.ts, scheduler.module.ts  cron triggers that enqueue jobs
 ```
@@ -700,13 +700,13 @@ src/roles/
 - `role.ts` is the entry's first import: it sets `SERVICE_ROLE` before tracing
   starts, so every span and log record carries the role.
 - `CoreModule` holds nothing that touches a datastore. A root imports module
-  files by transport (`-api`, `-internal`, `-worker`), foundation modules
+  files by transport (`-api`, `-admin`, `-internal`, `-worker`), foundation modules
   first and product features after them, and the capability-side role
   modules (`infrastructure/jobs/jobs-workers.module.ts`,
   `jobs-dashboard.module.ts`, `outbox/outbox-relay.module.ts`,
   `outbox-schedule.module.ts`, `WorkflowWorkerModule.forRoot()`); the
   capabilities come in with the modules that use them. So the scheduler
-  connects only to the jobs store, the private role only to what the
+  connects only to the jobs store, the internal role only to what the
   internal user RPC needs, and a capability no imported module uses is never
   connected.
 - `esbuild.config.mjs` bundles each role entry from the tsc output into
@@ -815,7 +815,7 @@ The kind suffix says what the file implements:
 | `workflow`   | `WORKFLOW`                                                                          | `temporal` (client, one worker per registered queue), `disabled`                                                                               |
 | `realtime`   | `REALTIME`                                                                          | `redis` (Socket.IO emitter + adapter), `local`                                                                                                 |
 | `secrets`    | `SECRETS`                                                                           | `vault`, `env`                                                                                                                                 |
-| `policy`     | `POLICY`                                                                            | `opa` (behind a circuit breaker)                                                                                                               |
+| `policy`     | `POLICY`                                                                            | `opa-wasm` (the compiled policy, in process)                                                                                                   |
 | `mail`       | `MAIL`                                                                              | `smtp`, `log`                                                                                                                                  |
 | `crypto`     | `PASSWORD_HASHER`, `TOKEN_SIGNER`, `TOKEN_KEYS`, `KEYED_HMAC`, `REQUEST_SIGNATURES` | `local`, `native` (the Rust keys service); one selector, `KEYS_ADAPTER`. Hashing and verifying tokens need no private key and are always local |
 
@@ -1064,7 +1064,7 @@ apps/desktop/                 # Tauri v2 (full rules in apps/desktop/README.md)
 └── src-tauri/
     ├── tauri.conf.json       # window/bundle config, identifier; frontendDist =
     │                         #   apps/frontend/helm/dist; beforeBuildCommand builds helm
-    ├── capabilities/         # deny-by-default permission grants — review like OPA policies
+    ├── capabilities/         # deny-by-default permission grants — review like the authorization policy
     ├── src/lib.rs            # builder wiring; native #[tauri::command]s go here
     ├── src/main.rs
     └── icons/                # generated set (`pnpm tauri icon <1024px.png>`)

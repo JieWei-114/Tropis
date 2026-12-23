@@ -22,12 +22,6 @@ scrape_configs:
           role: all
     metrics_path: /metrics
 
-  # OPA decision latency and counts, from its diagnostic listener (8282:
-  # /health and /metrics only; no token needed, infra/opa/system_authz.rego).
-  - job_name: opa
-    static_configs:
-      - targets: ['opa:8282']
-
   # OTel Collector self-metrics
   - job_name: otel-collector
     static_configs:

@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package tropis.tenant.admin.v1;
+
+import "google/protobuf/field_mask.proto";
+
+// ── The tenant registry, for platform operators ──────────────────────────────
+// Every tenant, not only the caller's, so it needs the `operator` role, which
+// no tenant's admin can grant. Served on the admin listener only.
+service TenantAdminService {
+  rpc ListTenants (ListTenantsRequest) returns (ListTenantsResponse);
+  // Registers a tenant: nobody can sign up or sign in to one that is not.
+  // TENANT_ALREADY_EXISTS when the id is taken.
+  rpc CreateTenant (CreateTenantRequest) returns (Tenant);
+  // Writes the fields update_mask lists. Every process sees it within a minute.
+  rpc UpdateTenant (UpdateTenantRequest) returns (Tenant);
+}
+
+message Tenant {
+  string id = 1;
+  string name = 2;
+  string status = 3;    // active | suspended (nobody can sign in)
+  bool self_signup = 4; // anyone may create an account in it
+}
+
+message ListTenantsRequest {
+  int32 page_size = 1;   // 0: the server default
+  string page_token = 2; // next_page_token of the previous response
+}
+
+// In id order.
+message ListTenantsResponse {
+  repeated Tenant tenants = 1;
+  string next_page_token = 2; // empty on the last page
+}
+
+message CreateTenantRequest {
+  string id = 1;
+  string name = 2;
+  bool self_signup = 3;
+}
+
+message UpdateTenantRequest {
+  string id = 1;
+  string name = 2;
+  string status = 3;
+  bool self_signup = 4;
+  // Paths among name, status, self_signup. Required.
+  google.protobuf.FieldMask update_mask = 5;
+}

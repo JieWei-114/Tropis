@@ -1,6 +1,6 @@
 import { register } from 'prom-client';
 import { OpsServer } from '../ops-server';
-import { READINESS_PROBES } from '../health.probes';
+import { READINESS_PROBES } from '../constants/health.probes';
 import type { HealthProbesService } from '../services/health-probes.service';
 
 describe('OpsServer', () => {

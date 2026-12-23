@@ -2,7 +2,7 @@
 // Every `backticked` token in AGENTS.md, docs/*.md and the READMEs that looks
 // like a path with at least two segments must be a path in the repository,
 // or the end of one: docs often write a path relative to the module they
-// describe (`adapters/opa/opa-policy.adapter.ts`), so any file or directory
+// describe (`adapters/opa-wasm/opa-wasm-policy.adapter.ts`), so any file or directory
 // ending with it counts. One-segment names (`constants/`) are conventions,
 // not paths, and patterns (*, <name>, {a,b}), URLs, absolute paths and build
 // outputs (dist/, target/, coverage/, a generated native project) are

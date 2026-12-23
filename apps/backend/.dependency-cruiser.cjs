@@ -52,6 +52,7 @@ const DRIVER_PACKAGES =
     '@socket.io/redis-emitter',
     // Cryptography: business code uses the ports in infrastructure/crypto.
     'bcrypt',
+    '@open-policy-agent/opa-wasm',
     '@node-rs/argon2',
     'jose',
   ].join('|') +
@@ -107,23 +108,34 @@ const DASHBOARD = [
   '^src/infrastructure/jobs/adapters/bullmq/(bull-board|bullmq-dashboard)',
 ];
 
+/** The RPC handlers of one tier, by file name (`-admin`, `-internal`). */
+const TIER_HANDLERS = {
+  'rpc-admin': '-admin\\.rpc\\.controller\\.ts$',
+  'rpc-internal': '-internal\\.rpc\\.controller\\.ts$',
+};
+
 /**
  * The rule for one role (roles.json): a role without background work may not
  * reach consumers, job or workflow workers or the relay; one without crons no
  * *.schedule.ts; one without a public inbound API no controllers or gateways
- * (an internal-RPC-only role keeps its internal handlers and the RPC server);
- * one without `dashboard` no operator UI.
+ * (an RPC-only role keeps its own tier's handlers and the RPC server); none
+ * another tier's handlers, or the operator UI, which only `all` runs.
  */
 function roleLimits(name, role) {
   const inbound = new Set(role.inbound);
   const publicApi = ['http', 'rpc-public', 'realtime'].some((t) =>
     inbound.has(t),
   );
-  const path = [];
+  const tiers = Object.keys(TIER_HANDLERS).filter((t) => inbound.has(t));
+  const path = [...DASHBOARD];
   let pathNot;
   if (!role.background) path.push(...BACKGROUND_WORK);
   if (!role.crons) path.push('\\.schedule\\.ts$');
-  if (!publicApi && inbound.has('rpc-internal')) {
+  if (publicApi) {
+    for (const [tier, handlers] of Object.entries(TIER_HANDLERS)) {
+      if (!inbound.has(tier)) path.push(handlers);
+    }
+  } else if (tiers.length > 0) {
     path.push(
       '/controllers/',
       '\\.controller\\.ts$',
@@ -131,13 +143,12 @@ function roleLimits(name, role) {
       '\\.gateway\\.ts$',
     );
     pathNot = [
-      '-internal\\.rpc\\.controller\\.ts$',
+      ...tiers.map((t) => TIER_HANDLERS[t]),
       '^src/foundation/health/controllers/health\\.rpc\\.controller\\.ts$',
     ];
-  } else if (!publicApi) {
+  } else {
     path.push(...INBOUND_API);
   }
-  if (!inbound.has('dashboard')) path.push(...DASHBOARD);
   return {
     name: `role-${name}-limits`,
     severity: 'error',

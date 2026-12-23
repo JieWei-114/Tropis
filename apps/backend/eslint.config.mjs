@@ -36,7 +36,7 @@ const MONGO_CONNECTION_IMPORTS = [
 
 export default tseslint.config(
   {
-    ignores: ['eslint.config.mjs', 'src/gen/**'],
+    ignores: ['eslint.config.mjs', 'src/gen/**', '**/authz.wasm.ts'],
   },
   eslint.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,

@@ -85,3 +85,18 @@ export const ED25519_KEYS = Joi.string().pattern(
   /^[A-Za-z0-9_-]{43}(\s*,\s*[A-Za-z0-9_-]{43})*$/,
   'comma-separated 32-byte keys, base64url',
 );
+
+/**
+ * A secret this process needs while it holds the keys itself: with
+ * KEYS_ADAPTER=native the keys service does.
+ */
+export function whereHeld(
+  schema: Joi.StringSchema,
+  key: keyof typeof DEV_SECRETS,
+): Joi.AlternativesSchema {
+  return Joi.when('KEYS_ADAPTER', {
+    is: 'native',
+    then: schema.allow('').optional(),
+    otherwise: notCommitted(schema.required(), key),
+  });
+}

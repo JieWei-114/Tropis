@@ -59,6 +59,8 @@ import {
   type TokenVerifier,
 } from '../../../kernel/auth/token-verifier.port';
 import { Public } from '../../../transport/http/decorators/public.decorator';
+import { Authorize } from '../../../transport/http/authz/authorize.decorator';
+import { ACCOUNT_RESOURCE } from '../../user/constants/user.constants';
 import { Audited } from '../../../common/audit/audited.decorator';
 import { CurrentUser } from '../../../transport/http/decorators/current-user.decorator';
 import { OAuthUserProfile } from '../interfaces/oauth-profile.interface';
@@ -243,6 +245,7 @@ export class AuthController {
 
   @ApiBearerAuth()
   @Get('me')
+  @Authorize(ACCOUNT_RESOURCE, 'read', 'caller')
   @ApiOperation({ summary: 'The signed-in user: id, email, tenant and roles' })
   me(@CurrentUser() user: Principal): CurrentUserDto {
     return {

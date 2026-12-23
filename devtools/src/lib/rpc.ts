@@ -6,10 +6,11 @@
  * Devtools owns this copy; apps/backend/scripts/lib/rpc.ts keeps a minimal
  * variant for the seeder — devtools is never imported by apps.
  */
-import { createSdk } from '@tropis/sdk';
+import { createAdminSdk, createSdk, type AdminSdk } from '@tropis/sdk';
 
 const HEALTH_URL = process.env.HEALTH_URL ?? 'http://localhost:3100/api/health';
 const RPC_URL = process.env.RPC_URL ?? 'http://localhost:50051';
+const ADMIN_RPC_URL = process.env.ADMIN_RPC_URL ?? 'http://localhost:50071';
 export const TENANT_ID = process.env.TENANT_ID ?? 'dev';
 
 /** Exits with a friendly hint when the backend is not up (`make up && make dev`). */
@@ -38,4 +39,32 @@ export async function loginForToken(
   const res = await auth.login({ email, password });
   if (!res.accessToken) throw new Error('login returned no access token');
   return res.accessToken;
+}
+
+/**
+ * The admin tier, signed in as a platform operator: the only way in to dead
+ * work, so every redrive and skip passes the policy and leaves an audit entry.
+ * The default account is the one `make seed` creates.
+ */
+export async function operatorSdk(): Promise<AdminSdk> {
+  await checkHealth();
+  const token = await loginForToken(
+    process.env.OPERATOR_EMAIL ?? 'operator@example.com',
+    process.env.OPERATOR_PASSWORD ?? 'Password123!',
+  );
+  return createAdminSdk({
+    baseUrl: ADMIN_RPC_URL,
+    tenantId: TENANT_ID,
+    getToken: () => token,
+  });
+}
+
+/** Runs a tool's main; a failure is one line and exit code 1. */
+export function run(tool: string, main: () => Promise<void>): void {
+  main().catch((err: unknown) => {
+    console.error(
+      `${tool} failed: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    process.exit(1);
+  });
 }

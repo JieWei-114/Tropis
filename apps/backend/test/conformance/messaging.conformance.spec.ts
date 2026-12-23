@@ -64,6 +64,7 @@ describeWithDocker('Messaging conformance (kafka)')(
     });
 
     describeMessagingPort('kafka', {
+      deadLetterActions: false,
       redelivery,
       deliveryTimeoutMs: 30_000,
       handlerTimeoutMs: 3_000,

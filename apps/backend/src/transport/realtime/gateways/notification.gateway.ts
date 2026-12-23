@@ -51,7 +51,6 @@ import {
   userRoom,
 } from '../../../infrastructure/realtime/realtime.rooms';
 
-/** How often open sockets are re-verified (revocation, account status). */
 /** Connection attempts per client address: global('ip', address). */
 export const REALTIME_CONNECT_KEY = defineKey({
   capability: 'ratelimit',
@@ -63,6 +62,7 @@ export const REALTIME_CONNECT_KEY = defineKey({
 /** Why a handshake was refused, as the audit and the log name it. */
 type Refusal = 'RATE_LIMITED' | 'UNAUTHORIZED' | 'FORBIDDEN' | 'UNAVAILABLE';
 
+/** How often open sockets are re-verified (revocation, account status). */
 const WS_REVALIDATE_INTERVAL_MS = 60_000;
 
 /** Sockets re-verified at once per sweep, so a sweep cannot flood the stores. */
@@ -220,7 +220,7 @@ export class NotificationGateway
    * The handshake runs the transport pipeline's steps in its order
    * (transport/pipeline/README.md): rate limit by client address, before the
    * token costs any store read; authentication; authorization
-   * (realtime/subscribe through OPA, like every RPC); audit of the outcome.
+   * (realtime/subscribe through the policy, like every RPC); audit of the outcome.
    * Any refusal disconnects the socket.
    */
   async handleConnection(client: SessionSocket): Promise<void> {
@@ -264,9 +264,11 @@ export class NotificationGateway
 
     let allowed: boolean;
     try {
-      allowed = await this.authorization.allows(principal.roles, {
+      allowed = await this.authorization.allows({
+        subject: principal,
         resource: 'realtime',
         action: 'subscribe',
+        transport: 'ws',
       });
     } catch (err) {
       // Policy unreachable: refused, as every protected RPC is (fail closed).

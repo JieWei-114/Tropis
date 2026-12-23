@@ -5,8 +5,8 @@
  *   node scripts/render-nginx-conf.mjs <nginx.conf> <dist/index.html> > out.conf
  *
  * - Replaces __CSP_CONNECT_SRC__ in the Content-Security-Policy with the
- *   origins this build calls (VITE_API_BASE_URL, VITE_RPC_URL, VITE_WS_URL
- *   plus its ws:/wss: form), the same variables Vite inlines into the bundle.
+ *   origins this build calls (VITE_API_BASE_URL, VITE_RPC_URL,
+ *   VITE_ADMIN_RPC_URL, VITE_WS_URL plus its ws:/wss: form), the same variables Vite inlines into the bundle.
  * - Fails when an inline script of the built index.html has no matching
  *   'sha256-...' source in the policy, so editing the theme bootstrap
  *   without updating the hash breaks the build instead of the page.
@@ -58,6 +58,7 @@ export function connectSources(env) {
   };
   add(pick('VITE_API_BASE_URL'));
   add(pick('VITE_RPC_URL'));
+  add(pick('VITE_ADMIN_RPC_URL'));
   add(pick('VITE_WS_URL'), true);
   return [...sources];
 }

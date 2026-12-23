@@ -49,7 +49,7 @@ To go live:
 
 1. Work through the [deploy checklist](#deploy-checklist): the real domain in
    place of `yourdomain.com`, the cluster, Vault and its secrets.
-2. Set the six `PROD_*` repository variables and the `production`
+2. Set the seven `PROD_*` repository variables and the `production`
    environment ([Placeholders](#placeholders-to-replace-before-the-first-deploy)).
 3. Set `DEPLOY_ENABLED` to `true`. From then on a missing `PROD_*` value fails
    the image build, instead of shipping a console that calls the wrong host.
@@ -71,19 +71,19 @@ needs the pnpm workspace or the shared `proto/` directory.
 | Image             | Dockerfile                                                           | Runtime                                                   | Port(s)           | User                                 | Published by CI |
 | ----------------- | -------------------------------------------------------------------- | --------------------------------------------------------- | ----------------- | ------------------------------------ | --------------- |
 | backend-public    | `apps/backend/Dockerfile` `--target role --build-arg ROLE=public`    | `node:22-bookworm-slim`, `node dist/role/main.js`         | 3100, 50051, 9464 | uid 1001 (`appuser`)                 | yes             |
-| backend-private   | `apps/backend/Dockerfile` `--target role --build-arg ROLE=private`   | `node:22-bookworm-slim`, `node dist/role/main.js`         | 50061, 9464       | uid 1001 (`appuser`)                 | yes             |
+| backend-admin     | `apps/backend/Dockerfile` `--target role --build-arg ROLE=admin`     | `node:22-bookworm-slim`, `node dist/role/main.js`         | 50071, 9464       | uid 1001 (`appuser`)                 | yes             |
+| backend-internal  | `apps/backend/Dockerfile` `--target role --build-arg ROLE=internal`  | `node:22-bookworm-slim`, `node dist/role/main.js`         | 50061, 9464       | uid 1001 (`appuser`)                 | yes             |
 | backend-worker    | `apps/backend/Dockerfile` `--target role --build-arg ROLE=worker`    | `node:22-bookworm-slim`, `node dist/role/main.js`         | 9464              | uid 1001 (`appuser`)                 | yes             |
 | backend-scheduler | `apps/backend/Dockerfile` `--target role --build-arg ROLE=scheduler` | `node:22-bookworm-slim`, `node dist/role/main.js`         | 9464              | uid 1001 (`appuser`)                 | yes             |
 | helm              | `apps/frontend/helm/Dockerfile`                                      | `nginx:alpine` serving helm (the console)                 | 8080              | uid 101 (`nginx`), set by Kubernetes | yes             |
 | harbor            | `apps/frontend/harbor/Dockerfile`                                    | `node:22-alpine`, Next.js standalone server               | 4000              | uid 1001 (`nextjs`)                  | yes             |
-| opa               | `infra/opa/Dockerfile`                                               | `openpolicyagent/opa`, policies baked in                  | 8181, 8282        | uid 1000                             | yes             |
 | keys              | `services/rust/keys/Dockerfile`                                      | `gcr.io/distroless/cc-debian12:nonroot`, Rust gRPC binary | 50052, 9464       | uid 65532 (`nonroot`)                | yes             |
 
 The backend's roles and their ports are listed once, in `apps/backend/roles.json`: the bundler, the architecture rules, the CI image matrix, the deploy's rollout and rollback and the image pins all read it, so adding or renaming a role is that file plus its `src/roles/<name>/` directory.
 
 ```bash
-for r in public private worker scheduler; do
-  docker build -f apps/backend/Dockerfile --target $r -t tropis/backend-$r:local .
+for r in public admin internal worker scheduler; do
+  docker build -f apps/backend/Dockerfile --target role --build-arg ROLE=$r -t tropis/backend-$r:local .
 done
 docker build -f apps/frontend/helm/Dockerfile    -t tropis/helm:local .
 docker build -f apps/frontend/harbor/Dockerfile  -t tropis/harbor:local .
@@ -100,8 +100,8 @@ role's entry into `dist/<role>/main.js` with only the code that role's root
 module reaches (packages stay external). `deps` installs the production
 dependencies, and `runtime` is a fresh `node:22-bookworm-slim` holding only
 that tree, the `@tropis/shared` build and `libyaml` (the aerospike addon links
-it), with no package manager; each role target (`public`, `private`, `worker`,
-`scheduler`) adds its own bundle to it. The default target is `public`. The
+it), with no package manager; the `role` target adds the bundle of the role its
+`ROLE` build argument names. The
 runtime is Debian (glibc), not Alpine, because `@temporalio/core-bridge` ships
 glibc binaries only and the worker would crash at boot on musl. The user is
 pinned to the numeric uid 1001 so Kubernetes `runAsNonRoot` can verify it.
@@ -118,8 +118,8 @@ binary never needs a newer glibc than the runtime has. Both base images are
 pinned by digest; Dependabot bumps tag and digest together. Ports: 50052 gRPC,
 9464 `/metrics`.
 
-Ports: 3100 HTTP and WebSocket and 50051 the public RPC tier (public); 50061
-the internal RPC tier (private); 9464 the ops port on every role (`/livez`,
+Ports: 3100 HTTP and WebSocket and 50051 the public RPC tier (public); 50071
+the admin RPC tier (admin); 50061 the internal RPC tier (internal); 9464 the ops port on every role (`/livez`,
 `/readyz`, `/metrics`), which no Service or ingress routes.
 
 ```bash
@@ -134,19 +134,20 @@ Compose datastores.
 ### Frontends: endpoints are baked in at build time
 
 helm (the console) is a static SPA; its image and Deployment are named
-`helm`. Its five `VITE_*` values (`apps/frontend/helm/src/lib/env.ts`) are
+`helm`. Its six `VITE_*` values (`apps/frontend/helm/src/lib/env.ts`) are
 inlined by `vite build`, so they are fixed per image:
 
-| Variable            | Value                                                                                       | Local-dev default        | Dockerfile `ARG` | Passed by CI (`docker` job) |
-| ------------------- | ------------------------------------------------------------------------------------------- | ------------------------ | ---------------- | --------------------------- |
-| `VITE_API_BASE_URL` | Bare API origin, **without** `/api` (the SDK appends it), e.g. `https://api.yourdomain.com` | `http://localhost:3100`  | yes              | yes (`PROD_API_BASE_URL`)   |
-| `VITE_WS_URL`       | Socket.io origin, e.g. `https://api.yourdomain.com`                                         | `http://localhost:3100`  | yes              | yes (`PROD_WS_URL`)         |
-| `VITE_RPC_URL`      | Backend public RPC origin (Connect protocol), e.g. `https://rpc.yourdomain.com`             | `http://localhost:50051` | yes              | yes (`PROD_RPC_URL`)        |
-| `VITE_SITE_URL`     | The console's own origin, used for absolute SEO URLs                                        | `http://localhost:5173`  | yes              | yes (`PROD_CONSOLE_URL`)    |
-| `VITE_TENANT_ID`    | The tenant the console signs in to, sent as `X-Tenant-ID`                                   | `dev`                    | yes              | yes (`PROD_TENANT_ID`)      |
+| Variable             | Value                                                                                       | Local-dev default        | Dockerfile `ARG` | Passed by CI (`docker` job) |
+| -------------------- | ------------------------------------------------------------------------------------------- | ------------------------ | ---------------- | --------------------------- |
+| `VITE_API_BASE_URL`  | Bare API origin, **without** `/api` (the SDK appends it), e.g. `https://api.yourdomain.com` | `http://localhost:3100`  | yes              | yes (`PROD_API_BASE_URL`)   |
+| `VITE_WS_URL`        | Socket.io origin, e.g. `https://api.yourdomain.com`                                         | `http://localhost:3100`  | yes              | yes (`PROD_WS_URL`)         |
+| `VITE_RPC_URL`       | Backend public RPC origin (Connect protocol), e.g. `https://rpc.yourdomain.com`             | `http://localhost:50051` | yes              | yes (`PROD_RPC_URL`)        |
+| `VITE_ADMIN_RPC_URL` | Backend admin RPC origin (Connect protocol), e.g. `https://admin-rpc.yourdomain.com`        | `http://localhost:50071` | yes              | yes (`PROD_ADMIN_RPC_URL`)  |
+| `VITE_SITE_URL`      | The console's own origin, used for absolute SEO URLs                                        | `http://localhost:5173`  | yes              | yes (`PROD_CONSOLE_URL`)    |
+| `VITE_TENANT_ID`     | The tenant the console signs in to, sent as `X-Tenant-ID`                                   | `dev`                    | yes              | yes (`PROD_TENANT_ID`)      |
 
 The defaults serve `vite dev` and the builds that only run tests (CI's lint
-and test jobs, the e2e preview, Lighthouse). The image requires all five: its
+and test jobs, the e2e preview, Lighthouse). The image requires all six: its
 Dockerfile stops the build naming the first empty one, because a console
 built without them talks to localhost and signs in to `dev`. The CI `docker`
 job reads them from GitHub repository variables (Settings → Variables →
@@ -155,8 +156,8 @@ those variables are set, the helm and harbor image builds fail.
 
 The image also renders its Content-Security-Policy from the same build args:
 `scripts/render-nginx-conf.mjs` fills the `connect-src` of `nginx.conf` with
-`VITE_API_BASE_URL`, `VITE_RPC_URL` and `VITE_WS_URL` (plus its `ws:`/`wss:`
-form), so the policy names exactly the endpoints the bundle calls, and it fails
+`VITE_API_BASE_URL`, `VITE_RPC_URL`, `VITE_ADMIN_RPC_URL` and `VITE_WS_URL`
+(plus its `ws:`/`wss:` form), so the policy names exactly the endpoints the bundle calls, and it fails
 the build when the hash of the inline theme script in `dist/index.html` is
 missing from the policy.
 
@@ -175,7 +176,7 @@ and `PROD_CONSOLE_URL`.
 
 CI builds every image, scans it with Trivy and generates its SBOM; on a push
 to `master` or a release tag it pushes that same image (retagged, not rebuilt)
-to GHCR as `ghcr.io/<owner>/<repo>/{backend-<role>,helm,harbor,opa}`,
+to GHCR as `ghcr.io/<owner>/<repo>/{backend-<role>,helm,harbor,keys}`,
 tagged `sha-<commit>` and, on a release tag, also with the version (`v1.2.3`).
 `sha-<commit>` is not unique to one run (a push to `master` and a release tag on
 the same commit both write it), so the deploy resolves the version tag, which
@@ -188,7 +189,7 @@ Nothing pushes `latest`. Paths are lowercased first, because registry paths
 must be lowercase and `github.repository` keeps the original case.
 
 The manifests use the placeholder names
-`ghcr.io/tropis/{backend-public,backend-private,backend-worker,backend-scheduler,helm,harbor,opa}`;
+`ghcr.io/tropis/{backend-public,backend-admin,backend-internal,backend-worker,backend-scheduler,helm,harbor}`;
 the overlay `images:` block maps them to the real registry path, so
 `infra/k8s/base` does not need editing. `deploy-prod.yml` pins every image by
 digest (`name@sha256:...`) with `.github/scripts/pin-images.sh` on the runner only,
@@ -201,16 +202,16 @@ runner copy and git is also why CI deploys and Argo CD self-heal conflict
 Manual build and push:
 
 ```bash
-for r in public private worker scheduler; do
-  docker build -f apps/backend/Dockerfile --target $r -t ghcr.io/<owner>/<repo>/backend-$r:v1.2.3 .
+for r in public admin internal worker scheduler; do
+  docker build -f apps/backend/Dockerfile --target role --build-arg ROLE=$r -t ghcr.io/<owner>/<repo>/backend-$r:v1.2.3 .
   docker push ghcr.io/<owner>/<repo>/backend-$r:v1.2.3
 done
 ```
 
 The keys service runs under the Compose `keys` profile locally. In a cluster
 it is the optional `infra/k8s/components/keys` component (two replicas,
-`keys-svc:50052`, a PDB and a NetworkPolicy admitting only backend-public and
-Prometheus); an overlay that lists it in `components:` also sets
+`keys-svc:50052`, a PDB and a NetworkPolicy admitting only backend-public,
+backend-admin and Prometheus); an overlay that lists it in `components:` also sets
 `KEYS_ADAPTER=native` and `KEYS_SERVICE_URL` for the backend. `JWT_PUBLIC_KEYS`
 must list the public half of its `JWT_PRIVATE_KEY`. CI
 builds, scans and publishes its image with the others, and `deploy-prod.yml`
@@ -244,14 +245,13 @@ kubectl get nodes                                  # wait for Ready
 make up                                            # host datastores (Mongo replica set initiated)
 
 # kind has its own image store: build on the host, then load explicitly
-ROLES="public private worker scheduler"
-for r in $ROLES; do docker build -f apps/backend/Dockerfile --target $r -t tropis/backend-$r:local .; done
+ROLES="public admin internal worker scheduler"
+for r in $ROLES; do docker build -f apps/backend/Dockerfile --target role --build-arg ROLE=$r -t tropis/backend-$r:local .; done
 docker build -f apps/frontend/helm/Dockerfile   -t tropis/helm:local .
 docker build -f apps/frontend/harbor/Dockerfile -t tropis/harbor:local .
-docker build -f infra/opa/Dockerfile            -t tropis/opa:local .
-kind load docker-image $(for r in $ROLES; do echo tropis/backend-$r:local; done) tropis/helm:local tropis/harbor:local tropis/opa:local --name tropis
+kind load docker-image $(for r in $ROLES; do echo tropis/backend-$r:local; done) tropis/helm:local tropis/harbor:local --name tropis
 
-kubectl apply -k infra/k8s/overlays/local-kind     # backend, helm, harbor, OPA on the :local images
+kubectl apply -k infra/k8s/overlays/local-kind     # backend, helm, harbor on the :local images
 kubectl -n tropis rollout status deployment/backend-public
 ```
 
@@ -266,11 +266,12 @@ kubectl -n tropis port-forward svc/helm-svc 8088:80     # helm   → http://loca
 kubectl -n tropis port-forward svc/harbor-svc   8089:80     # harbor → http://localhost:8089
 kubectl -n tropis port-forward svc/backend-svc  3100:3100   # REST + WebSocket
 kubectl -n tropis port-forward svc/backend-svc  50051:50051 # RPC (Connect)
+kubectl -n tropis port-forward svc/backend-admin-svc 50071:50071 # admin RPC (Connect)
 ```
 
 The overlay's `config.env` sets `CORS_ORIGIN=http://localhost:8088`, the forwarded
 helm origin. The backend applies that one allow-list to REST, Socket.io and the
-public RPC listener, so the forwarded console's calls pass CORS.
+public and admin RPC listeners, so the forwarded console's calls pass CORS.
 
 A pod turns Ready once boot has finished (`/readyz` answers 503
 `{"status":"starting"}` until then) and every probe its role requires passes
@@ -283,7 +284,7 @@ capabilities as `make up`.
 
 `backend-config` is generated with a content-hash suffix, so applying a config
 change rolls the backend pods by itself. The overlay's Secret holds the dev
-values (`JWT_PRIVATE_KEY`, `OPA_TOKEN`, the Compose Postgres password), public like
+values (`JWT_PRIVATE_KEY`, the Compose Postgres password), public like
 the dev overlay's, so it sets `ALLOW_DEV_SECRETS=true`
 ([Secrets in production](#secrets-in-production)).
 
@@ -302,31 +303,27 @@ Cleanup: `kind delete cluster --name tropis`.
 
 ### Manifest layout
 
-| Path                                     | Contents                                                                                                                                                                                                                                                                                                                   |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `infra/k8s/kustomization.yaml`           | Thin wrapper: `kubectl apply -k infra/k8s` builds `overlays/dev`                                                                                                                                                                                                                                                           |
-| `infra/k8s/base/`                        | `tropis` Namespace (Pod Security `restricted`), NetworkPolicies, backend (one Deployment per role, `backend-svc` over public, `backend-internal-svc` over private, `backend-config` generated from `backend/config.env`, PDBs), OPA, helm (Deployment, `helm-svc`, PDB), harbor (Deployment, `harbor-svc`, PDB). No Secret |
-| `infra/k8s/components/external-secrets/` | ESO `SecretStore` (Vault, Kubernetes auth) + an `ExternalSecret` per workload, and the Reloader annotations; used by staging and prod ([Secrets in production](#secrets-in-production))                                                                                                                                    |
-| `infra/k8s/components/backup/`           | Nightly off-site backup CronJob and its `backup-s3` ExternalSecret; used by staging and prod ([Backups](#backups-and-disaster-recovery))                                                                                                                                                                                   |
-| `infra/k8s/overlays/dev/`                | The base plus placeholder Secrets and `ALLOW_DEV_SECRETS=true`, for a dev cluster                                                                                                                                                                                                                                          |
-| `infra/k8s/overlays/local-kind/`         | The dev overlay pointed at the host's Compose datastores and the `:local` images, for local `kind` only                                                                                                                                                                                                                    |
-| `infra/k8s/overlays/prod/`               | HPAs, Gateway and routes, image pins, ConfigMap overrides, replica counts, Secrets from Vault                                                                                                                                                                                                                              |
-| `infra/k8s/overlays/staging/`            | Same shape as prod, scaled down, namespace `tropis-staging`, its own Vault path                                                                                                                                                                                                                                            |
+| Path                                     | Contents                                                                                                                                                                                                                                                                                                                                               |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `infra/k8s/kustomization.yaml`           | Thin wrapper: `kubectl apply -k infra/k8s` builds `overlays/dev`                                                                                                                                                                                                                                                                                       |
+| `infra/k8s/base/`                        | `tropis` Namespace (Pod Security `restricted`), NetworkPolicies, backend (one Deployment per role, `backend-svc` over public, `backend-admin-svc` over admin, `backend-internal-svc` over internal, `backend-config` generated from `backend/config.env`, PDBs), helm (Deployment, `helm-svc`, PDB), harbor (Deployment, `harbor-svc`, PDB). No Secret |
+| `infra/k8s/components/external-secrets/` | ESO `SecretStore` (Vault, Kubernetes auth) + an `ExternalSecret` per workload, and the Reloader annotations; used by staging and prod ([Secrets in production](#secrets-in-production))                                                                                                                                                                |
+| `infra/k8s/components/backup/`           | Nightly off-site backup CronJob and its `backup-s3` ExternalSecret; used by staging and prod ([Backups](#backups-and-disaster-recovery))                                                                                                                                                                                                               |
+| `infra/k8s/overlays/dev/`                | The base plus placeholder Secrets and `ALLOW_DEV_SECRETS=true`, for a dev cluster                                                                                                                                                                                                                                                                      |
+| `infra/k8s/overlays/local-kind/`         | The dev overlay pointed at the host's Compose datastores and the `:local` images, for local `kind` only                                                                                                                                                                                                                                                |
+| `infra/k8s/overlays/prod/`               | HPAs, Gateway and routes, image pins, ConfigMap overrides, replica counts, Secrets from Vault                                                                                                                                                                                                                                                          |
+| `infra/k8s/overlays/staging/`            | Same shape as prod, scaled down, namespace `tropis-staging`, its own Vault path                                                                                                                                                                                                                                                                        |
 
 The repo ships no datastore manifests. MongoDB, PostgreSQL, Redis, ClickHouse,
 Pulsar, Elasticsearch, object storage (a managed S3 service), Temporal and
 Aerospike run as managed services or are installed separately, and the backend reaches them through its
 ConfigMap and Secret.
 
-OPA is not a datastore: it is stateless and decides every authorization, so it
-ships with the release. `infra/opa/Dockerfile` bakes the policies
-(`authz.rego`, `system_authz.rego`) into `ghcr.io/tropis/opa`, built and
-Trivy-scanned in CI and pinned per release like the backend images; the base
-runs it as the `opa` Deployment behind `opa-svc:8181` (two replicas, a PDB,
-non-root, read-only root filesystem), with `OPA_TOKEN` from `opa-secret`
-and token authentication on. Only backend pods reach it (`allow-opa-from-backend`),
-and it opens no outbound connection. Shipping the policies in the image means a
-release always runs the policies its CI tested.
+The authorization policy is part of the backend images: `apps/backend/policy/`
+compiled to WebAssembly and evaluated in process
+([architecture.md](architecture.md#authentication-and-authorization)). A
+release therefore runs the policy its CI tested, and code and policy roll out
+and roll back together.
 
 Every Deployment runs as non-root with a read-only root filesystem, drops all
 capabilities, uses the `RuntimeDefault` seccomp profile, mounts no
@@ -337,12 +334,12 @@ API server rejects a pod that drops any of these, instead of a reviewer having
 to notice. Every multi-replica Deployment spreads its pods
 across zones and nodes (`topologySpreadConstraints`, `ScheduleAnyway`, so a
 small cluster still schedules). Base replicas: backend-public 2,
-backend-private 2, backend-worker 2, backend-scheduler 1 (strategy `Recreate`),
+backend-admin 2, backend-internal 2, backend-worker 2, backend-scheduler 1 (strategy `Recreate`),
 helm 2, harbor 2. Backend pods carry `prometheus.io/scrape|port|path`
 annotations for the ops port (`9464`, `/metrics`); no Service routes that
 port, so Prometheus scrapes the pods directly. Readiness fails only on a
 dependency the role requires (`READINESS_PROBES` in
-`apps/backend/src/foundation/health/health.probes.ts`); liveness checks only the
+`apps/backend/src/foundation/health/constants/health.probes.ts`); liveness checks only the
 process, so a dependency outage never restarts a pod. The ops port opens
 before anything else boots, so `/livez` answers at once and the startup probe
 on it (every 5 s, up to 180 s) passes early; `/readyz` answers 503
@@ -350,8 +347,8 @@ on it (every 5 s, up to 180 s) passes early; `/readyz` answers 503
 (MongoDB, PostgreSQL) that can take minutes, and a boot that passes
 `BOOT_TIMEOUT_MS` (150 s) exits the process so it is restarted.
 
-Termination is a two-stage drain. backend-public and backend-private sleep
-10 s in `preStop` while still serving, so the endpoint removal reaches every
+Termination is a two-stage drain. backend-public, backend-admin and backend-internal
+sleep 10 s in `preStop` while still serving, so the endpoint removal reaches every
 proxy (kube-proxy, the gateway's Envoy, which can take longer than 5 s) before
 SIGTERM; then `/readyz` flips, the listeners stop accepting and drain
 in-flight calls for at most 10 s (`DRAIN_TIMEOUT_MS`), the modules and
@@ -362,9 +359,9 @@ shutdown deadline + 5 s. backend-worker has no Service and no `preStop`; its
 and job drains. backend-scheduler has 30 s. Each role also ends itself at a
 hard shutdown deadline inside its grace (`SHUTDOWN_TIMEOUT_MS`, default 55 s
 on the worker and 20 s elsewhere), so a close that never settles exits with an
-error code instead of being killed. helm, harbor and OPA sleep 10 s in
-`preStop` for the same endpoint-removal reason (OPA's image has no shell, so
-it uses the kubelet's `sleep` action, Kubernetes ≥ 1.30).
+error code instead of being killed. helm, harbor and the keys service
+sleep 10 s in `preStop` for the same endpoint-removal reason (the keys image
+has no shell, so it uses the kubelet's `sleep` action, Kubernetes ≥ 1.30).
 
 No Node container has a CPU limit: CFS throttling stalls the whole event loop,
 so every in-flight request waits out the throttle period long before the pod
@@ -374,35 +371,33 @@ on; memory keeps a limit, because it is not compressible.
 | Workload          | Probes                                                                                     | Requests / limits        |
 | ----------------- | ------------------------------------------------------------------------------------------ | ------------------------ |
 | backend-public    | startup + liveness `GET /livez`, readiness `GET /readyz` on 9464                           | 100m / 256Mi, — / 512Mi  |
-| backend-private   | same                                                                                       | 50m / 128Mi, — / 512Mi   |
+| backend-admin     | same                                                                                       | 50m / 128Mi, — / 512Mi   |
+| backend-internal  | same                                                                                       | 50m / 128Mi, — / 512Mi   |
 | backend-worker    | same                                                                                       | 100m / 256Mi, — / 1Gi    |
 | backend-scheduler | same                                                                                       | 25m / 96Mi, — / 256Mi    |
 | helm              | readiness + liveness `GET /` on 8080                                                       | 50m / 64Mi, 200m / 128Mi |
 | harbor            | startup (up to 120 s) + liveness `GET /api/livez`, readiness `GET /` (3 s timeout) on 4000 | 100m / 128Mi, — / 256Mi  |
-| opa               | startup, readiness and liveness `GET /health` on the diagnostic port 8282                  | 50m / 64Mi, — / 256Mi    |
 
 harbor's liveness probe renders nothing (`app/api/livez`): a liveness probe
 through SSR would restart every pod at once when renders slow down under
 load, while a slow render should only take the pod out of rotation.
-OPA has no dependency (its policies are in the image), so one `/health`
-serves all three probes.
 
 ### Overlays
 
-| Setting           | prod (`overlays/prod`)                                                          | staging (`overlays/staging`)                                                   |
-| ----------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Namespace         | `tropis` (from the base)                                                        | `tropis-staging` (namespace transformer)                                       |
-| Replicas          | private 2, scheduler 1, harbor 2; public, worker and helm: HPA                  | private 1, scheduler 1, harbor 2 (base); public, worker and helm: HPA          |
-| HPA               | backend public 3–10, worker 3–10, helm 2–6                                      | backend public 1–2, worker 1–2, helm 1–2                                       |
-| Requests          | base                                                                            | backend public and worker 50m/128Mi, helm 25m/32Mi                             |
-| `LOG_LEVEL`       | `info`                                                                          | `info`                                                                         |
-| Trace sampling    | `parentbased_traceidratio`, 0.1                                                 | every trace (SDK default)                                                      |
-| Secrets           | ESO from Vault `secret/tropis`                                                  | ESO from Vault `secret/tropis-staging`                                         |
-| `KEYSPACE_ENV`    | `production`                                                                    | `staging`                                                                      |
-| `SERVICE_VERSION` | the release tag (set by `deploy-prod.yml`)                                      | unset                                                                          |
-| `CORS_ORIGIN`     | `https://app.yourdomain.com`                                                    | `https://staging.yourdomain.com`                                               |
-| Image pins        | every image                                                                     | every image                                                                    |
-| Gateway hosts     | apex + www (harbor), `app.` (helm), `api.` (backend HTTP), `rpc.` (backend RPC) | `staging.` (helm), `api.staging.` (backend HTTP), `rpc.staging.` (backend RPC) |
+| Setting           | prod (`overlays/prod`)                                                                                            | staging (`overlays/staging`)                                                                                             |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Namespace         | `tropis` (from the base)                                                                                          | `tropis-staging` (namespace transformer)                                                                                 |
+| Replicas          | admin 2, internal 2, scheduler 1, harbor 2; public, worker and helm: HPA                                          | admin 1, internal 1, scheduler 1, harbor 2 (base); public, worker and helm: HPA                                          |
+| HPA               | backend public 3–10, worker 3–10, helm 2–6                                                                        | backend public 1–2, worker 1–2, helm 1–2                                                                                 |
+| Requests          | base                                                                                                              | backend public and worker 50m/128Mi, helm 25m/32Mi                                                                       |
+| `LOG_LEVEL`       | `info`                                                                                                            | `info`                                                                                                                   |
+| Trace sampling    | `parentbased_traceidratio`, 0.1                                                                                   | every trace (SDK default)                                                                                                |
+| Secrets           | ESO from Vault `secret/tropis`                                                                                    | ESO from Vault `secret/tropis-staging`                                                                                   |
+| `KEYSPACE_ENV`    | `production`                                                                                                      | `staging`                                                                                                                |
+| `SERVICE_VERSION` | the release tag (set by `deploy-prod.yml`)                                                                        | unset                                                                                                                    |
+| `CORS_ORIGIN`     | `https://app.yourdomain.com`                                                                                      | `https://staging.yourdomain.com`                                                                                         |
+| Image pins        | every image                                                                                                       | every image                                                                                                              |
+| Gateway hosts     | apex + www (harbor), `app.` (helm), `api.` (backend HTTP), `rpc.` (backend RPC), `admin-rpc.` (backend admin RPC) | `staging.` (helm), `api.staging.` (backend HTTP), `rpc.staging.` (backend RPC), `admin-rpc.staging.` (backend admin RPC) |
 
 Both set `NODE_ENV=production` and keep `LOG_LEVEL=info`: handler entries,
 state changes and decision branches log at info and on-call triage reads
@@ -430,23 +425,6 @@ kubectl apply -k infra/k8s/overlays/prod
 kubectl -n tropis rollout status deploy/backend-public
 ```
 
-The policy (OPA) goes out before the backend: a backend that asks for a
-permission its policy does not grant yet is refused (a new `realtime/subscribe`
-would refuse every WebSocket). `deploy-prod.yml` applies and waits for the
-`app=opa` objects first, and Argo CD does the same through the deployment's
-`sync-wave: -1`. By hand, when `infra/opa/` changed:
-
-```bash
-kubectl kustomize infra/k8s/overlays/staging | kubectl apply -l app=opa -f -
-kubectl -n tropis rollout status deploy/opa
-kubectl apply -k infra/k8s/overlays/staging
-```
-
-A grant is added in the release before, or the same release as, the code
-that needs it, and removed only after no deployed backend asks for it, so the
-old backend keeps working against the new policy and a rollback in either
-order is safe.
-
 Both overlays name every image with the tag `set-by-deploy`, which no
 registry has: an overlay applied before its images are pinned fails to pull,
 with that tag in the error, instead of running whatever a moving tag points
@@ -465,14 +443,14 @@ is left unpinned.
 
 ### Placeholders to replace before the first deploy
 
-| File                                         | Replace                                                                                                                                                      |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `infra/k8s/overlays/prod/gateway.yaml`       | `yourdomain.com`, `www.`, `app.`, `api.`, `rpc.` hostnames (each listener's `hostname`); staging: `overlays/staging/gateway.yaml`                            |
-| `infra/k8s/overlays/prod/kustomization.yaml` | `CORS_ORIGIN=https://app.yourdomain.com`                                                                                                                     |
-| `infra/k8s/overlays/staging/*.yaml`          | `staging.yourdomain.com`, `api.staging.yourdomain.com`, `rpc.staging.yourdomain.com`, `CORS_ORIGIN`, OAuth callback URLs                                     |
-| `infra/k8s/base/backend/config.env`          | Datastore endpoints, `CORS_ORIGIN`, `OAUTH_TENANT_ID`, `GOOGLE_CALLBACK_URL` / `GITHUB_CALLBACK_URL` ([Production configuration](#production-configuration)) |
-| `infra/k8s/components/external-secrets/`     | Vault address (and `caProvider` for a private CA), Kubernetes-auth role names ([Secrets in production](#secrets-in-production))                              |
-| `infra/argocd/*.yaml`                        | Repo URL `https://github.com/tropis/tropis.git`                                                                                                              |
+| File                                         | Replace                                                                                                                                                                                                                                                               |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `infra/k8s/overlays/prod/gateway.yaml`       | `yourdomain.com`, `www.`, `app.`, `api.`, `rpc.`, `admin-rpc.` hostnames (each listener's `hostname`), and the `clientCIDRs` of the `admin-rpc` SecurityPolicy: the office or VPN egress addresses in place of `10.0.0.0/8`; staging: `overlays/staging/gateway.yaml` |
+| `infra/k8s/overlays/prod/kustomization.yaml` | `CORS_ORIGIN=https://app.yourdomain.com`                                                                                                                                                                                                                              |
+| `infra/k8s/overlays/staging/*.yaml`          | `staging.yourdomain.com`, `api.staging.yourdomain.com`, `rpc.staging.yourdomain.com`, `admin-rpc.staging.yourdomain.com`, `CORS_ORIGIN`, OAuth callback URLs                                                                                                          |
+| `infra/k8s/base/backend/config.env`          | Datastore endpoints, `CORS_ORIGIN`, `OAUTH_TENANT_ID`, `GOOGLE_CALLBACK_URL` / `GITHUB_CALLBACK_URL` ([Production configuration](#production-configuration))                                                                                                          |
+| `infra/k8s/components/external-secrets/`     | Vault address (and `caProvider` for a private CA), Kubernetes-auth role names ([Secrets in production](#secrets-in-production))                                                                                                                                       |
+| `infra/argocd/*.yaml`                        | Repo URL `https://github.com/tropis/tropis.git`                                                                                                                                                                                                                       |
 
 `deploy-prod.yml` runs in the GitHub environment `production` (Settings →
 Environments). Configure it before the first release:
@@ -496,14 +474,15 @@ The frontend build URLs are public, so the CI `docker` job reads them from
 repository variables (Settings → Variables → Actions) and bakes them into the
 helm and harbor images it publishes:
 
-| Variable            | Value                                                      |
-| ------------------- | ---------------------------------------------------------- |
-| `PROD_API_BASE_URL` | `https://api.yourdomain.com` (bare origin, no `/api`)      |
-| `PROD_WS_URL`       | `https://api.yourdomain.com`                               |
-| `PROD_RPC_URL`      | `https://rpc.yourdomain.com`                               |
-| `PROD_CONSOLE_URL`  | `https://app.yourdomain.com` (helm's own origin)           |
-| `PROD_SITE_URL`     | `https://yourdomain.com` (harbor's origin)                 |
-| `PROD_TENANT_ID`    | the tenant the console signs in to (registered and active) |
+| Variable             | Value                                                      |
+| -------------------- | ---------------------------------------------------------- |
+| `PROD_API_BASE_URL`  | `https://api.yourdomain.com` (bare origin, no `/api`)      |
+| `PROD_WS_URL`        | `https://api.yourdomain.com`                               |
+| `PROD_RPC_URL`       | `https://rpc.yourdomain.com`                               |
+| `PROD_ADMIN_RPC_URL` | `https://admin-rpc.yourdomain.com`                         |
+| `PROD_CONSOLE_URL`   | `https://app.yourdomain.com` (helm's own origin)           |
+| `PROD_SITE_URL`      | `https://yourdomain.com` (harbor's origin)                 |
+| `PROD_TENANT_ID`     | the tenant the console signs in to (registered and active) |
 
 `GITHUB_TOKEN` (automatic) pushes to GHCR from CI and reads it from
 `deploy-prod.yml`. CI-only secrets such as
@@ -517,12 +496,13 @@ The way in is Gateway API on Envoy Gateway (D-06):
 `ClientTrafficPolicy`. It replaced the ingress-nginx Ingress: ingress-nginx
 was retired upstream in March 2026 and gets no security fixes.
 
-| Host                                   | Route  | Service                     | Port  | Request timeout |
-| -------------------------------------- | ------ | --------------------------- | ----- | --------------- |
-| `yourdomain.com`, `www.yourdomain.com` | `site` | `harbor-svc`                | 80    | Envoy's 15 s    |
-| `app.yourdomain.com`                   | `app`  | `helm-svc`                  | 80    | Envoy's 15 s    |
-| `api.yourdomain.com`                   | `api`  | `backend-svc` (public role) | 3100  | 3600 s          |
-| `rpc.yourdomain.com`                   | `rpc`  | `backend-svc` (public role) | 50051 | 960 s           |
+| Host                                   | Route       | Service                          | Port  | Request timeout |
+| -------------------------------------- | ----------- | -------------------------------- | ----- | --------------- |
+| `yourdomain.com`, `www.yourdomain.com` | `site`      | `harbor-svc`                     | 80    | Envoy's 15 s    |
+| `app.yourdomain.com`                   | `app`       | `helm-svc`                       | 80    | Envoy's 15 s    |
+| `api.yourdomain.com`                   | `api`       | `backend-svc` (public role)      | 3100  | 3600 s          |
+| `rpc.yourdomain.com`                   | `rpc`       | `backend-svc` (public role)      | 50051 | 960 s           |
+| `admin-rpc.yourdomain.com`             | `admin-rpc` | `backend-admin-svc` (admin role) | 50071 | Envoy's 15 s    |
 
 - **Install, once per cluster**: Envoy Gateway (it brings the Gateway API
   CRDs) and the `envoy` GatewayClass:
@@ -534,7 +514,7 @@ was retired upstream in March 2026 and gets no security fixes.
   Envoy Gateway runs the proxies in `envoy-gateway-system`, the namespace the
   network policies admit.
 - **TLS**: each listener has its own certificate (`site-tls`, `site-www-tls`,
-  `app-tls`, `api-tls`, `rpc-tls`), issued and renewed by cert-manager from the
+  `app-tls`, `api-tls`, `rpc-tls`, `admin-rpc-tls`), issued and renewed by cert-manager from the
   `cert-manager.io/cluster-issuer: letsencrypt-prod` annotation; cert-manager
   needs Gateway API support on (`config.enableGatewayAPI=true`,
   [Cluster and add-on upgrades](#cluster-and-add-on-upgrades)) and a
@@ -544,21 +524,27 @@ was retired upstream in March 2026 and gets no security fixes.
 - **Timeouts**: Envoy ends a request after 15 s unless the route sets
   `timeouts.request`. `api` allows an hour (a Socket.io WebSocket is one long
   request), `rpc` 16 minutes (above the 15-minute stream lifetime; unary
-  calls end at the server's 10 s deadline). The console and the site stay
-  at 15 s. `ClientTrafficPolicy` keeps an idle connection an hour.
+  calls end at the server's 10 s deadline). The console, the site and
+  `admin-rpc` stay at 15 s. `ClientTrafficPolicy` keeps an idle connection an hour.
 - **Body size**: Envoy streams request bodies and sets no size limit; the
   backend's own limits apply (5 MB avatar, 1 MiB per RPC message).
 - **Client addresses**: rate limits and lockouts key on the right-most
   `X-Forwarded-For` hop, which Envoy appends. Envoy Gateway's Service uses
   `externalTrafficPolicy: Local` by default, so behind a cloud load balancer
   Envoy sees the client's address, not a node's.
-- **Nothing else is routed**: the private role, the worker, the scheduler and
+- **Admin RPC**: the `SecurityPolicy` `admin-rpc` refuses every client except
+  the networks in its `clientCIDRs`, so the console's administration pages work
+  only from the office or VPN. It is a second fence: every call still needs a
+  token whose role the policy allows.
+- **Nothing else is routed**: the internal role, the worker, the scheduler and
   every ops port (9464: health and metrics) have no route.
 - **RPC**: browsers call the backend's public RPC listener with the Connect
   protocol (plain HTTP/1.1); gRPC clients use HTTP/2 on the same host. The
   gateway forwards `rpc.` to `backend-svc:50051` without translation. CORS is
   the backend's `CORS_ORIGIN` allow-list (`transport/rpc/rpc-cors.ts`).
-  Point helm's `VITE_RPC_URL` at `https://rpc.yourdomain.com`.
+  `admin-rpc.` works the same way against `backend-admin-svc:50071`. Point
+  helm's `VITE_RPC_URL` at `https://rpc.yourdomain.com` and its
+  `VITE_ADMIN_RPC_URL` at `https://admin-rpc.yourdomain.com`.
 
 Moving an existing cluster from ingress-nginx, without downtime:
 
@@ -582,17 +568,18 @@ Rolling back before step 4's deletion is pointing DNS back.
 `infra/k8s/base/networkpolicy.yaml` default-denies all ingress in the
 namespace, then allows:
 
-| Policy                             | Target                                  | Allows                                                                                                                                                                                                    | Ports                  |
-| ---------------------------------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| `allow-helm-from-ingress`          | `app: helm`                             | ingress from namespace `envoy-gateway-system`                                                                                                                                                             | 8080                   |
-| `allow-harbor-from-ingress`        | `app: harbor`                           | ingress from namespace `envoy-gateway-system`                                                                                                                                                             | 4000                   |
-| `allow-backend`                    | `app: backend-public`                   | ingress from namespace `envoy-gateway-system` (the `api.` and `rpc.` hosts)                                                                                                                               | 3100, 50051            |
-| `allow-backend-internal-grpc`      | `app: backend-private`                  | ingress only from pods labelled `tropis.io/internal-rpc-client: "true"` (no pod carries it: no backend role calls the internal tier)                                                                      | 50061                  |
-| `allow-backend-ops`                | `component: backend`                    | ingress from namespace `monitoring` (Prometheus); kubelet probes are not subject to policies                                                                                                              | 9464                   |
-| `allow-dns-egress`                 | all pods                                | egress to DNS in any namespace                                                                                                                                                                            | 53 UDP/TCP             |
-| `allow-backend-egress`             | `component: backend`                    | egress to any destination on the datastore, broker, signing (50052), Vault, OPA, OTel, SMTP and HTTPS ports it uses, including the TLS ports of managed Redis (6380), ClickHouse (8443) and Pulsar (6651) | per port               |
-| `allow-internal-rpc-client-egress` | `tropis.io/internal-rpc-client: "true"` | egress to `app: backend-private`                                                                                                                                                                          | 50061                  |
-| `allow-backup-egress`              | `app: backup`                           | egress to MongoDB, PostgreSQL, ClickHouse HTTP and the off-site bucket (HTTPS)                                                                                                                            | 27017, 5432, 8123, 443 |
+| Policy                             | Target                                  | Allows                                                                                                                                                                                               | Ports                  |
+| ---------------------------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| `allow-helm-from-ingress`          | `app: helm`                             | ingress from namespace `envoy-gateway-system`                                                                                                                                                        | 8080                   |
+| `allow-harbor-from-ingress`        | `app: harbor`                           | ingress from namespace `envoy-gateway-system`                                                                                                                                                        | 4000                   |
+| `allow-backend`                    | `app: backend-public`                   | ingress from namespace `envoy-gateway-system` (the `api.` and `rpc.` hosts)                                                                                                                          | 3100, 50051            |
+| `allow-backend-admin`              | `app: backend-admin`                    | ingress from namespace `envoy-gateway-system` (the `admin-rpc.` host)                                                                                                                                | 50071                  |
+| `allow-backend-internal-grpc`      | `app: backend-internal`                 | ingress only from pods labelled `tropis.io/internal-rpc-client: "true"` (no pod carries it: no backend role calls the internal tier)                                                                 | 50061                  |
+| `allow-backend-ops`                | `component: backend`                    | ingress from namespace `monitoring` (Prometheus); kubelet probes are not subject to policies                                                                                                         | 9464                   |
+| `allow-dns-egress`                 | all pods                                | egress to DNS in any namespace                                                                                                                                                                       | 53 UDP/TCP             |
+| `allow-backend-egress`             | `component: backend`                    | egress to any destination on the datastore, broker, signing (50052), Vault, OTel, SMTP and HTTPS ports it uses, including the TLS ports of managed Redis (6380), ClickHouse (8443) and Pulsar (6651) | per port               |
+| `allow-internal-rpc-client-egress` | `tropis.io/internal-rpc-client: "true"` | egress to `app: backend-internal`                                                                                                                                                                    | 50061                  |
+| `allow-backup-egress`              | `app: backup`                           | egress to MongoDB, PostgreSQL, ClickHouse HTTP and the off-site bucket (HTTPS)                                                                                                                       | 27017, 5432, 8123, 443 |
 
 The internal RPC tier also has its own ClusterIP Service
 (`backend-internal-svc`) so the public Service can never route to it, and
@@ -635,8 +622,8 @@ from a step-load measurement on the target cluster and tune min/max from it
 (see [testing.md](testing.md#load-tests)); `HpaAtMaxReplicas` fires when an
 HPA has no room left. The cluster needs metrics-server.
 
-backend-public, backend-private, backend-worker, helm, harbor and OPA each
-have a PodDisruptionBudget with `maxUnavailable: 1`, not `minAvailable: 1`:
+backend-public, backend-admin, backend-internal, backend-worker, helm and
+harbor each have a PodDisruptionBudget with `maxUnavailable: 1`, not `minAvailable: 1`:
 with a single replica (staging, or an HPA at its floor) `minAvailable: 1`
 allows no eviction at all and blocks every node drain and cluster upgrade.
 The scheduler has none: a drain restarts it and the next tick enqueues again.
@@ -657,11 +644,11 @@ first rollout. The `deploy` job, in the `production` environment (waits for
 a required reviewer):
 
 1. check that the run's ref is a release tag and check out its commit;
-2. resolve the eight images the release tag's CI run pushed (the seven Deployments plus signing) as the version tag to their digests and verify each one's build provenance with `gh attestation verify` (an image not built by this repository's CI fails the deploy);
+2. resolve the eight images the release tag's CI run pushed (the seven Deployments plus keys) as the version tag to their digests and verify each one's build provenance with `gh attestation verify` (an image not built by this repository's CI fails the deploy);
 3. write the kubeconfig from the environment secret `KUBE_CONFIG`, run `kustomize edit set image` in `infra/k8s/overlays/prod` to pin all eight images by digest and `kustomize edit set configmap` to set `SERVICE_VERSION` to the tag (on the runner only, not committed);
-4. apply the `app in (opa,helm)` objects first and wait for both rollouts (the policy serves before any backend asks it for a new permission; the console's route never points at a Service with no ready pod), then `kubectl apply -k infra/k8s/overlays/prod`;
-5. wait for `kubectl rollout status`: each backend role 180 s, helm 60 s, harbor 90 s, OPA 60 s, and keys 90 s when the overlay includes `components/keys`;
-6. once, in the release that renamed the console's objects from `frontend` to `helm`: delete the old `frontend` Deployment, `frontend-svc`, its PDB, HPA and NetworkPolicy after every rollout succeeded (Argo CD prunes them itself). A new GHCR package `helm` replaces `frontend`; with private packages, the `ghcr-pull` token reads it like the others. Drop the step in the release after;
+4. apply the `app=helm` objects first and wait for that rollout (the console's route never points at a Service with no ready pod), then `kubectl apply -k infra/k8s/overlays/prod`;
+5. wait for `kubectl rollout status`: each backend role 180 s, helm 60 s, harbor 90 s, and keys 90 s when the overlay includes `components/keys`;
+6. after every rollout succeeded, delete the objects the overlay no longer names, because `kubectl apply` does not (Argo CD prunes them itself): the `frontend` Deployment, Service, PDB, HPA and NetworkPolicy, the `backend-private` Deployment, PDB and ExternalSecret, and the `opa` Deployment, Service, PDB, NetworkPolicy and ExternalSecret. The step serves one release; drop it in the one after;
 7. if the rollout step fails, run `kubectl rollout undo` on every Deployment it waited for, wait for them to settle, and exit non-zero so the release is marked failed.
 
 Merging the release PR that release-please maintains
@@ -721,12 +708,31 @@ data. These steps are the operator's, against the target environment, before
    ```
 
 4. **Register every tenant.** Sign-up, login and every token of a tenant that
-   is not in the tenant directory are refused, so register each tenant before
-   the release that enforces it reaches users, including `PROD_TENANT_ID` and
-   `OAUTH_TENANT_ID`:
+   is not in the tenant directory are refused, so register each tenant,
+   including `PROD_TENANT_ID` and `OAUTH_TENANT_ID`. The first one, before any
+   operator exists, is written to the database:
 
    ```bash
-   MONGODB_URI='<production uri>' make tenant-create ID=<tenant> NAME='<name>'   # SELF_SIGNUP=true only for open sign-up
+   MONGODB_URI='<production uri>' make tenant-create ID=<tenant> NAME='<name>' BOOTSTRAP=true  # SELF_SIGNUP=true only for open sign-up
+   ```
+
+   Once the backend runs, create the first account in it (with `SELF_SIGNUP=true`,
+   by signing up), and make it the platform's operator and, where it should
+   also administer that tenant, its admin:
+
+   ```bash
+   MONGODB_URI='<production uri>' make promote-operator EMAIL=<email> TENANT_ID=<tenant>
+   MONGODB_URI='<production uri>' make promote-admin EMAIL=<email> TENANT_ID=<tenant>
+   ```
+
+   Every further tenant goes through `TenantAdminService` as that operator,
+   from a network `admin-rpc.` admits:
+
+   ```bash
+   OPERATOR_EMAIL=<email> OPERATOR_PASSWORD='<password>' TENANT_ID=<the operator's tenant> \
+     RPC_URL=https://rpc.yourdomain.com ADMIN_RPC_URL=https://admin-rpc.yourdomain.com \
+     HEALTH_URL=https://api.yourdomain.com/api/health \
+     make tenant-create ID=<tenant> NAME='<name>'
    ```
 
    On a database that already holds users, register every tenant they belong
@@ -745,7 +751,8 @@ data. These steps are the operator's, against the target environment, before
 
 5. **Per-role Secrets and `API_KEY_SEAL_KEY`.** Write `API_KEY_SEAL_KEY` (and
    an empty `API_KEY_SEAL_KEY_PREVIOUS`) to Vault before applying the overlay,
-   or `session-keys-secret` does not sync and backend-public does not start.
+   or `api-keys-secret` does not sync and backend-public and backend-admin do
+   not start.
    A cluster that ran with the single `backend-secret` deletes it once every
    Deployment runs on its own. Partner keys from the former `API_KEYS`
    variable are not carried over: issue each partner a new one.
@@ -776,23 +783,16 @@ data. These steps are the operator's, against the target environment, before
    names before this release. On a cluster that runs an older release, roll
    the worker role first and wait for it
    (`kubectl -n tropis rollout status deployment/backend-worker`) before the
-   public and private roles: an older worker does not know the new names and
+   other roles: an older worker does not know the new names and
    would acknowledge and drop them. Removing legacy acceptance is a later step,
    taken only once no old-named message can still arrive
    ([api-conventions.md](api-conventions.md#event-payloads)).
-9. **OPA token.** Set `OPA_TOKEN` in the backend Secret (and at
-   `secret/tropis` when ESO syncs it) and roll the backend first: an OPA
-   without authentication ignores the header. Then roll the `opa`
-   Deployment (its image runs with `--authentication=token
---authorization=basic` and `system_authz.rego`, reading the same
-   `OPA_TOKEN`); in the other order every authorization check fails as
-   `SERVICE_UNAVAILABLE` until the backend has the token.
 
 ### Post-deploy verification
 
 ```bash
 kubectl -n tropis get pods
-curl -sf https://api.yourdomain.com/api/health | jq .   # every dependency, as the console's Stack page shows it
+curl -sf https://api.yourdomain.com/api/health  # {"status":"ok"}; the admin role's dependencies are on the console's Stack page, every role's on its /readyz
 kubectl -n tropis port-forward deploy/backend-worker 9464:9464 & curl -sf localhost:9464/readyz | jq .
 ```
 
@@ -857,10 +857,11 @@ compromised pod gives away one role's credentials, not all of them:
 | -------------------------- | -------------------------------------------------------------------- |
 | `backend-public-secret`    | backend-public                                                       |
 | `session-keys-secret`      | backend-public, or the keys service in its place (`components/keys`) |
-| `backend-private-secret`   | backend-private                                                      |
+| `api-keys-secret`          | backend-public and backend-admin, or the keys service in their place |
+| `backend-admin-secret`     | backend-admin                                                        |
+| `backend-internal-secret`  | backend-internal                                                     |
 | `backend-worker-secret`    | backend-worker                                                       |
 | `backend-scheduler-secret` | backend-scheduler                                                    |
-| `opa-secret`               | OPA                                                                  |
 | `backup-stores-secret`     | the backup CronJob, with `backup-s3`                                 |
 
 `ROLE_ENV` (`apps/backend/src/config/env.validation.ts`) says which keys a role
@@ -871,7 +872,7 @@ credential it does not use logs `config.needless-secrets` at startup. All
 Secrets select from one Vault path, so a shared value is rotated in one place.
 
 As a second fence, a backend with `NODE_ENV=production` refuses to start when
-a secret (`JWT_PRIVATE_KEY`, `API_KEY_SEAL_KEY`, `OPA_TOKEN`, ...) is one of the values committed to the repository
+a secret (`JWT_PRIVATE_KEY`, `API_KEY_SEAL_KEY`, ...) is one of the values committed to the repository
 (`apps/backend/src/config/dev-secrets.constants.ts`; a unit test fails when a
 file commits a value missing from that list), or when `MONGODB_URI` carries no
 credentials ([MongoDB authentication](#mongodb-authentication)). Only the dev and local-kind
@@ -892,8 +893,8 @@ anywhere else.
   `overlays/staging/vault-path.yaml` and copied into every key by a kustomize
   `replacements`, so a key added later reads staging's path too), refreshed
   every hour;
-- a `reloader.stakater.com/auto` annotation on the backend Deployments, OPA and
-  the keys service: environment variables are read only when a container
+- a `reloader.stakater.com/auto` annotation on the backend Deployments and the
+  keys service: environment variables are read only when a container
   starts, so without it a rotated secret would reach the pods only at the next
   deploy. Stakater Reloader restarts the Deployments that read the Secret
   (rolling, within their PDBs) when ESO rewrites it.
@@ -903,19 +904,18 @@ The keys are listed one by one, so only these reach the pods' environment:
 | Key                                                                                     | Empty value means                                                                                                                                                                                                                                                            |
 | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `JWT_PRIVATE_KEY`                                                                       | never empty in the public role: signs access tokens (`make auth-keys` prints a set)                                                                                                                                                                                          |
-| `JWT_PUBLIC_KEYS`                                                                       | never empty in the private role: what it verifies tokens with; the public role adds its own key's                                                                                                                                                                            |
+| `JWT_PUBLIC_KEYS`                                                                       | never empty in the admin and internal roles: what they verify tokens with; the public role adds its own key's                                                                                                                                                                |
 | `AUTH_HMAC_KEY`                                                                         | never empty in the public role: protects refresh tokens and the OAuth state (at least 32 characters)                                                                                                                                                                         |
 | `AUTH_HMAC_KEY_PREVIOUS`                                                                | no rotation in progress                                                                                                                                                                                                                                                      |
 | `KEYS_SERVICE_TOKEN`                                                                    | the keys service is not used; with `KEYS_ADAPTER=native`, at least 32 characters. Whoever holds it can open a session as anyone                                                                                                                                              |
 | `MONGODB_URI`                                                                           | never empty: production refuses a URI without credentials                                                                                                                                                                                                                    |
 | `REDIS_PASSWORD`, `REDIS_STATE_PASSWORD`, `REDIS_CACHE_PASSWORD`, `CLICKHOUSE_PASSWORD` | no password (an empty per-role Redis password means `REDIS_PASSWORD`)                                                                                                                                                                                                        |
 | `POSTGRES_PASSWORD`                                                                     | no password; the backup CronJob reads it too                                                                                                                                                                                                                                 |
-| `API_KEY_SEAL_KEY`                                                                      | never empty in the public role: encrypts partner API key secrets in the registry (32 bytes, base64url)                                                                                                                                                                       |
+| `API_KEY_SEAL_KEY`                                                                      | never empty in the public and admin roles: encrypts partner API key secrets in the registry (32 bytes, base64url)                                                                                                                                                            |
 | `API_KEY_SEAL_KEY_PREVIOUS`                                                             | no rotation in progress                                                                                                                                                                                                                                                      |
-| `SERVICE_TOKEN`                                                                         | backend-private refuses to start unless `SERVICE_CALLER_TOKENS` names callers; in production it needs them anyway                                                                                                                                                            |
+| `SERVICE_TOKEN`                                                                         | backend-internal refuses to start unless `SERVICE_CALLER_TOKENS` names callers; in production it needs them anyway                                                                                                                                                           |
 | `SERVICE_CALLER_TOKENS`                                                                 | one token, tenant list and method list per internal caller (`{"<caller>": {"token": "...", "tenants": ["<tenant>"], "methods": ["<service>/*"]}}`, [api-conventions.md](api-conventions.md)); empty: `SERVICE_TOKEN` is the single caller `shared`, which production refuses |
 | `LOG_HASH_KEY`                                                                          | never empty in production: the key of the email hashes in logs (at least 32 characters). A new key changes every hash from then on, so a search spans one key                                                                                                                |
-| `OPA_TOKEN`                                                                             | no bearer token: a token-protected OPA refuses every authorization check                                                                                                                                                                                                     |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`  | that OAuth provider stays unconfigured                                                                                                                                                                                                                                       |
 | `SMTP_USER`, `SMTP_PASS`                                                                | unauthenticated SMTP                                                                                                                                                                                                                                                         |
 
@@ -976,7 +976,7 @@ with credentials keeps working against an open Mongo.
 Enabling Elasticsearch or MinIO adds their credentials (`ELASTICSEARCH_PASSWORD`,
 `S3_ACCESS_KEY`, `S3_SECRET_KEY`) to the Secrets of the roles that use them, in
 both `overlays/dev/secret.yaml` and `components/external-secrets` (search:
-public and worker; objects: public).
+admin and worker; objects: public).
 
 ### Vault from the backend itself
 
@@ -1064,29 +1064,28 @@ database, rotate every partner key. Rotating one partner's key needs no rollout
 
 Local defaults are for development only. Before production:
 
-| Item                                                  | Local                                           | Production                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| ----------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `NODE_ENV`                                            | `development`                                   | `production`: disables Swagger (`/api/docs`) and switches Pino from pretty to JSON logs; Bull Board is never served by a deployed role                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEYS`, `AUTH_HMAC_KEY` | dev values in `.env.example`                    | A set per environment from `make auth-keys`, in Vault                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `CORS_ORIGIN`                                         | `http://localhost:5173`                         | Comma-separated web origins; the first is used for OAuth redirects. Native origins are always appended ([Native origins and CORS](#native-origins-and-cors))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| MongoDB                                               | Single-node replica set                         | 3-node replica set or Atlas ([Production MongoDB](#production-mongodb))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Redis                                                 | No password                                     | `REDIS_PASSWORD` set; the client has no TLS option, so keep Redis on a private network                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| PostgreSQL                                            | `POSTGRES_SSL=false`                            | `POSTGRES_SSL=true`. The driver then uses TLS and always verifies the server certificate, against `POSTGRES_SSL_CA` (PEM) when set or the system roots otherwise. Leave `TYPEORM_SYNC` unset (it defaults to `false`); migrations own the schema                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| Object storage                                        | MinIO (`pgsty/minio`, `S3_USE_SSL=false`)       | A managed S3 service (AWS S3, Cloudflare R2, GCS in S3 mode) through the same S3-protocol adapter (`OBJECTS_ADAPTER=s3`, `S3_ENDPOINT` set to the provider, `S3_USE_SSL=true`). No MinIO server runs in production: MinIO publishes no official images, so the `pgsty/minio` build serves local development and tests only                                                                                                                                                                                                                                                                                                                                                                       |
-| SMTP                                                  | Mailpit                                         | A real provider via `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| OPA                                                   | Token auth, dev token `tropis-dev-opa-token`    | In Kubernetes the `opa` Deployment (`ghcr.io/tropis/opa`, policies baked in) runs with `--authentication=token --authorization=basic`, the policies in `infra/opa/` (including the system policy `system_authz.rego`) and `OPA_TOKEN` in its environment; the backend's `OPA_TOKEN` (Secret) holds the same random value. The system policy admits only that token, plus unauthenticated `GET /health` and `GET /metrics`, which the pod serves on its diagnostic port 8282 (`--diagnostic-addr`, nothing else is served there) for the probes and the Prometheus scrape; an OPA started without `OPA_TOKEN` answers nothing else. Keep OPA in-cluster or as a sidecar, unreachable from outside |
-| Vault                                                 | Dev mode                                        | Production mode, HA, auto-unseal                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| gRPC reflection                                       | Auto-enabled outside production                 | Off unless `GRPC_REFLECTION=true`; leave it unset (reflection exposes the full schema)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| Logs                                                  | Pino pretty-print                               | JSON to stdout; the OTel collector agents (a DaemonSet) ship them to Loki ([Observability in Kubernetes](#observability-in-kubernetes))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Traces                                                | Jaeger via the OTel collector                   | OTLP to the collector gateway (`otel-gateway.monitoring`), which forwards to Tempo; prod samples one in ten (`OTEL_TRACES_SAMPLER_ARG`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Metrics, alerts                                       | Prometheus on `infra/prometheus/prometheus.yml` | Prometheus and Alertmanager in `monitoring`, on `infra/prometheus/prometheus-k8s.yml` and both rule files (installed by `infra/k8s/monitoring/install.sh`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Item                                                  | Local                                           | Production                                                                                                                                                                                                                                                                                                                 |
+| ----------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                                            | `development`                                   | `production`: disables Swagger (`/api/docs`) and switches Pino from pretty to JSON logs; Bull Board is never served by a deployed role                                                                                                                                                                                     |
+| `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEYS`, `AUTH_HMAC_KEY` | dev values in `.env.example`                    | A set per environment from `make auth-keys`, in Vault                                                                                                                                                                                                                                                                      |
+| `CORS_ORIGIN`                                         | `http://localhost:5173`                         | Comma-separated web origins; the first is used for OAuth redirects. Native origins are always appended ([Native origins and CORS](#native-origins-and-cors))                                                                                                                                                               |
+| MongoDB                                               | Single-node replica set                         | 3-node replica set or Atlas ([Production MongoDB](#production-mongodb))                                                                                                                                                                                                                                                    |
+| Redis                                                 | No password                                     | `REDIS_PASSWORD` set; the client has no TLS option, so keep Redis on a private network                                                                                                                                                                                                                                     |
+| PostgreSQL                                            | `POSTGRES_SSL=false`                            | `POSTGRES_SSL=true`. The driver then uses TLS and always verifies the server certificate, against `POSTGRES_SSL_CA` (PEM) when set or the system roots otherwise. Leave `TYPEORM_SYNC` unset (it defaults to `false`); migrations own the schema                                                                           |
+| Object storage                                        | MinIO (`pgsty/minio`, `S3_USE_SSL=false`)       | A managed S3 service (AWS S3, Cloudflare R2, GCS in S3 mode) through the same S3-protocol adapter (`OBJECTS_ADAPTER=s3`, `S3_ENDPOINT` set to the provider, `S3_USE_SSL=true`). No MinIO server runs in production: MinIO publishes no official images, so the `pgsty/minio` build serves local development and tests only |
+| SMTP                                                  | Mailpit                                         | A real provider via `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`                                                                                                                                                                                                                                            |
+| Vault                                                 | Dev mode                                        | Production mode, HA, auto-unseal                                                                                                                                                                                                                                                                                           |
+| gRPC reflection                                       | Auto-enabled outside production                 | Off unless `GRPC_REFLECTION=true`; leave it unset (reflection exposes the full schema)                                                                                                                                                                                                                                     |
+| Logs                                                  | Pino pretty-print                               | JSON to stdout; the OTel collector agents (a DaemonSet) ship them to Loki ([Observability in Kubernetes](#observability-in-kubernetes))                                                                                                                                                                                    |
+| Traces                                                | Jaeger via the OTel collector                   | OTLP to the collector gateway (`otel-gateway.monitoring`), which forwards to Tempo; prod samples one in ten (`OTEL_TRACES_SAMPLER_ARG`)                                                                                                                                                                                    |
+| Metrics, alerts                                       | Prometheus on `infra/prometheus/prometheus.yml` | Prometheus and Alertmanager in `monitoring`, on `infra/prometheus/prometheus-k8s.yml` and both rule files (installed by `infra/k8s/monitoring/install.sh`)                                                                                                                                                                 |
 
 The base ConfigMap (`backend-config`, generated from `infra/k8s/base/backend/config.env` with a content-hash name, so `kubectl rollout undo` also returns the previous config) sets `PORT`,
-`RPC_PUBLIC_PORT`, `RPC_INTERNAL_PORT`, `OPS_PORT`, `NODE_ENV`, `LOG_LEVEL`,
+`RPC_PUBLIC_PORT`, `RPC_ADMIN_PORT`, `RPC_INTERNAL_PORT`, `OPS_PORT`, `NODE_ENV`, `LOG_LEVEL`,
 `CORS_ORIGIN`, `REDIS_HOST`/`REDIS_PORT`, `CLICKHOUSE_*`,
-`PULSAR_SERVICE_URL`, `TEMPORAL_ADDRESS`/`TEMPORAL_NAMESPACE`, `OPA_URL`,
+`PULSAR_SERVICE_URL`, `TEMPORAL_ADDRESS`/`TEMPORAL_NAMESPACE`,
 `SMTP_HOST`/`SMTP_PORT` and `OTEL_*`, pointing at placeholder in-cluster names
-(`redis-svc`, `opa-svc`, `smtp-svc`, ...; `MONGODB_URI` is in the Secrets,
+(`redis-svc`, `smtp-svc`, ...; `MONGODB_URI` is in the Secrets,
 [MongoDB authentication](#mongodb-authentication)). It also selects every
 adapter explicitly: `MESSAGING_ADAPTER=pulsar`, the Redis-backed ports on `redis`,
 `OLAP_ADAPTER=clickhouse`, `WORKFLOW_ADAPTER=temporal`, `MAIL_ADAPTER=smtp`,
@@ -1100,12 +1099,12 @@ key it does not set falls back to its default in
 Elasticsearch (`ELASTICSEARCH_NODE`), MinIO/S3 (`S3_ENDPOINT`, `S3_PORT`,
 `S3_USE_SSL`, `S3_BUCKET`) and Aerospike (`AEROSPIKE_HOSTS`, a
 `host:port[,host:port]` list) when their adapters are switched on, the real
-`OPA_URL` and SMTP endpoint, `OAUTH_TENANT_ID` when OAuth is configured, and,
+SMTP endpoint, `OAUTH_TENANT_ID` when OAuth is configured, and,
 when `SECRETS_ADAPTER=vault`, `VAULT_ADDR`. A required dependency of a role
 (`READINESS_PROBES`) that is unreachable keeps its pods unready; any other is
 reported as `degraded`. `infra/k8s/overlays/local-kind/config.env` shows the
 shape against the Compose datastores. It has no MinIO credentials or bucket,
-no Aerospike; its `OPA_TOKEN` and `SERVICE_TOKEN` are the committed dev values. `SERVICE_VERSION` (the release
+no Aerospike; its `SERVICE_TOKEN` is the committed dev value. `SERVICE_VERSION` (the release
 tag, reported in logs, traces and metrics) is set by `deploy-prod.yml`, and
 `KEYSPACE_ENV` per overlay ([Overlays](#overlays)).
 Which managed services can replace each component is in
@@ -1142,14 +1141,14 @@ Everything the cluster runs besides the release is pinned, so an install a
 year from now gets what was tested, and an upgrade is a change someone makes
 on purpose.
 
-| Component                         | Pinned where                                                                           | Current                                       |
-| --------------------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------- |
-| Kubernetes                        | the provider's cluster version                                                         | ≥ 1.30 required (the kubelet `sleep` preStop) |
-| External Secrets Operator         | `--version` in [Secrets in production](#external-secrets-operator--vault)              | chart 3.0.0 (API `external-secrets.io/v1`)    |
-| Stakater Reloader                 | the same                                                                               | chart 2.2.21                                  |
-| cert-manager                      | `--version` below (it issues the TLS certificates, `cluster-issuer: letsencrypt-prod`) | v1.22.0                                       |
-| Observability stack               | `infra/k8s/monitoring/install.sh`                                                      | see the script                                |
-| Datastore operators / managed DBs | the provider                                                                           | per store                                     |
+| Component                         | Pinned where                                                                           | Current                                                                              |
+| --------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Kubernetes                        | the provider's cluster version                                                         | ≥ 1.30 required with `components/keys` (its `preStop` is the kubelet `sleep` action) |
+| External Secrets Operator         | `--version` in [Secrets in production](#external-secrets-operator--vault)              | chart 3.0.0 (API `external-secrets.io/v1`)                                           |
+| Stakater Reloader                 | the same                                                                               | chart 2.2.21                                                                         |
+| cert-manager                      | `--version` below (it issues the TLS certificates, `cluster-issuer: letsencrypt-prod`) | v1.22.0                                                                              |
+| Observability stack               | `infra/k8s/monitoring/install.sh`                                                      | see the script                                                                       |
+| Datastore operators / managed DBs | the provider                                                                           | per store                                                                            |
 
 cert-manager, with its CRDs:
 
@@ -1256,8 +1255,8 @@ kubectl -n tropis rollout undo deploy/backend-public --to-revision=3
 kubectl -n tropis set image deploy/backend-public backend=ghcr.io/<owner>/<repo>/backend-public:v1.2.2
 ```
 
-Repeat for each role (`public`, `private`, `worker`, `scheduler`) that must
-move back; roles deployed from different tags must still agree on the
+Repeat for each role (`public`, `admin`, `internal`, `worker`,
+`scheduler`) that must move back; roles deployed from different tags must still agree on the
 contracts between them.
 
 Deployments keep 10 revisions. Under Argo CD, roll back by reverting the tag
@@ -1455,21 +1454,23 @@ result written in the on-call log (the time taken is the real RTO):
 
 ## Deploy checklist
 
-- [ ] Placeholders replaced ([list](#placeholders-to-replace-before-the-first-deploy)), including the `rpc.` host
+- [ ] Placeholders replaced ([list](#placeholders-to-replace-before-the-first-deploy)), including the `rpc.` and `admin-rpc.` hosts
 - [ ] GHCR pull secret attached to the namespace's `default` ServiceAccount if the packages are private ([Tags and registry](#tags-and-registry))
 - [ ] Last, once everything below is done: repository variable `DEPLOY_ENABLED` = `true` ([Going live](#going-live))
-- [ ] GitHub environment `production` with required reviewers, deployment tags `v*` and the `KUBE_CONFIG` environment secret ([Placeholders](#placeholders-to-replace-before-the-first-deploy)); `PROD_API_BASE_URL`, `PROD_WS_URL`, `PROD_RPC_URL`, `PROD_CONSOLE_URL`, `PROD_SITE_URL` and `PROD_TENANT_ID` set as repository variables
+- [ ] GitHub environment `production` with required reviewers, deployment tags `v*` and the `KUBE_CONFIG` environment secret ([Placeholders](#placeholders-to-replace-before-the-first-deploy)); `PROD_API_BASE_URL`, `PROD_WS_URL`, `PROD_RPC_URL`, `PROD_ADMIN_RPC_URL`, `PROD_CONSOLE_URL`, `PROD_SITE_URL` and `PROD_TENANT_ID` set as repository variables
 - [ ] Every tenant registered and active in the tenant directory, including `PROD_TENANT_ID` and `OAUTH_TENANT_ID` ([Before a rollout](#before-a-rollout))
+- [ ] An operator account promoted, and an admin in each tenant that needs one ([Before a rollout](#before-a-rollout))
+- [ ] `admin-rpc.` open only to the office or VPN: `clientCIDRs` of the `admin-rpc` SecurityPolicy set, and a call from outside them refused ([Gateway](#gateway))
 - [ ] PostgreSQL and MongoDB migrations applied to the target databases before the rollout ([Before a rollout](#before-a-rollout))
 - [ ] The environment's Pulsar namespace created (`PULSAR_NAMESPACE`)
-- [ ] `SERVICE_CALLER_TOKENS` set, each caller with its tenants and methods: in production backend-private does not start on the shared `SERVICE_TOKEN` alone. Write it to Vault before the release that brings this check, or backend-private stops at boot
+- [ ] `SERVICE_CALLER_TOKENS` set, each caller with its tenants and methods: in production backend-internal does not start on the shared `SERVICE_TOKEN` alone
 - [ ] `API_KEY_SEAL_KEY` in Vault (`make auth-keys` prints one); partner keys issued per tenant ([API keys](api-conventions.md#api-keys))
 - [ ] Release tags run CI and then `deploy-prod.yml`: `RELEASE_PLEASE_TOKEN` set to a PAT or App token, or tags pushed by hand ([Pipeline](#pipeline))
 - [ ] Datastores provisioned (managed or self-hosted) and every endpoint set in the ConfigMap
-- [ ] Kubernetes ≥ 1.30 (OPA's `preStop` uses the kubelet `sleep` action)
+- [ ] Kubernetes ≥ 1.30 when the overlay includes `components/keys` (its `preStop` uses the kubelet `sleep` action)
 - [ ] Nodes keep time with NTP (chrony or the provider's time sync): signed requests are accepted within ±300 s of the server clock and tokens expire by it; `ClockSkewHigh` and `ClockNotSynchronised` watch it
 - [ ] Secrets in Vault at `secret/tropis` (staging `secret/tropis-staging`), synced by ESO serving `external-secrets.io/v1` with the Kubernetes-auth role bound to `vault-eso`; Stakater Reloader installed; every needed key mapped in the `ExternalSecret`; no value from `overlays/dev` or `.env.example` reused (the backend refuses them in production)
-- [ ] Prometheus in the `monitoring` namespace scraping with `infra/prometheus/prometheus-k8s.yml` (or its `nestjs` and `opa` jobs), loading `alerts.yml` and `alerts-k8s.yml`; kube-state-metrics installed ([Production configuration](#production-configuration))
+- [ ] Prometheus in the `monitoring` namespace scraping with `infra/prometheus/prometheus-k8s.yml` (or its `nestjs` job), loading `alerts.yml` and `alerts-k8s.yml`; kube-state-metrics installed ([Production configuration](#production-configuration))
 - [ ] Envoy Gateway and the `envoy` GatewayClass installed, cert-manager with Gateway API support, and DNS pointed at the Envoy Service's address ([Gateway](#gateway))
 - [ ] cert-manager and the `letsencrypt-prod` ClusterIssuer in place
 - [ ] metrics-server installed (HPAs)
@@ -1500,8 +1501,8 @@ and the channel choice in
 
 The shells load the built web app, so the API endpoints are baked in at
 `pnpm build` time from `apps/frontend/helm/.env` (read by `src/lib/env.ts`):
-`VITE_API_BASE_URL`, `VITE_WS_URL`, `VITE_RPC_URL`, `VITE_SITE_URL` and
-`VITE_TENANT_ID`.
+`VITE_API_BASE_URL`, `VITE_WS_URL`, `VITE_RPC_URL`, `VITE_ADMIN_RPC_URL`,
+`VITE_SITE_URL` and `VITE_TENANT_ID`.
 
 Inside a phone or emulator, `localhost` is the device. For device builds point
 them at a backend the device can reach, such as your machine's LAN IP:
@@ -1510,6 +1511,7 @@ them at a backend the device can reach, such as your machine's LAN IP:
 VITE_API_BASE_URL=http://192.168.1.20:3100
 VITE_WS_URL=http://192.168.1.20:3100
 VITE_RPC_URL=http://192.168.1.20:50051
+VITE_ADMIN_RPC_URL=http://192.168.1.20:50071
 ```
 
 Then rebuild (`pnpm --filter @tropis/helm build:release`) and re-sync or
@@ -1517,7 +1519,7 @@ re-bundle. On the Android emulator, `10.0.2.2` is the host.
 
 A shell build is a release build: `build:release` (used by `make android` and
 the iOS steps below) and a Tauri release (`make desktop`; Tauri sets
-`TAURI_ENV_DEBUG=false`) fail unless all five `VITE_*` values are set, in the
+`TAURI_ENV_DEBUG=false`) fail unless all six `VITE_*` values are set, in the
 environment or in `apps/frontend/helm/.env`, and name the missing ones. The
 local-dev fallback of `src/lib/env.ts` only serves `vite dev` and the builds
 that run tests; a shipped app built on it would call localhost and sign in to

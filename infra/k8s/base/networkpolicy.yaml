@@ -62,8 +62,8 @@ spec:
 #    50051; the browser calls the RPC listener directly over the Connect
 #    protocol). helm and harbor pods get no path here: helm is a static SPA
 #    and harbor renders without calling the backend, so their browsers go
-#    through the gateway. No other backend role accepts traffic from outside
-#    the namespace.
+#    through the gateway. Of the other backend roles only admin accepts
+#    traffic from outside the namespace (3b2).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -86,7 +86,7 @@ spec:
         - protocol: TCP
           port: 50051
 ---
-# 3b. Internal RPC tier (port 50061, the private backend role) — reachable
+# 3b. Internal RPC tier (port 50061, the internal backend role) — reachable
 #     ONLY from pods labelled tropis.io/internal-rpc-client: "true", never from
 #     the gateway, helm or harbor. Give the label to a pod that calls
 #     the internal tier (policy 5b then lets it out). No backend role calls it
@@ -100,7 +100,7 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      app: backend-private
+      app: backend-internal
   policyTypes:
     - Ingress
   ingress:
@@ -112,37 +112,29 @@ spec:
         - protocol: TCP
           port: 50061
 ---
-# 3b2. OPA (8181) — reachable only from the backend roles, which call it for
-#      every authorization; its diagnostic port (8282) only from the
-#      monitoring namespace. It opens no outbound connection (policies are
-#      baked into its image), so the namespace-wide DNS policy is all it gets.
+# 3b2. Admin RPC tier (port 50071, the admin backend role): the gateway only.
+#      Which networks the gateway lets in is on the route itself (the
+#      SecurityPolicy in overlays/*/gateway.yaml); who may do what is the
+#      policy's answer in the app.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: allow-opa-from-backend
+  name: allow-backend-admin
   namespace: tropis
 spec:
   podSelector:
     matchLabels:
-      app: opa
+      app: backend-admin
   policyTypes:
     - Ingress
   ingress:
     - from:
-        - podSelector:
-            matchLabels:
-              component: backend
-      ports:
-        - protocol: TCP
-          port: 8181
-    # Its diagnostic listener (/health, /metrics only) for Prometheus.
-    - from:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: monitoring
+              kubernetes.io/metadata.name: envoy-gateway-system
       ports:
         - protocol: TCP
-          port: 8282
+          port: 50071
 ---
 # 3c. Ops port (9464: /livez, /readyz, /metrics) on every backend role —
 #     reachable only from the monitoring namespace (Prometheus). Kubelet
@@ -254,12 +246,10 @@ spec:
     - ports:
         - protocol: TCP
           port: 50052
-    # Secrets, policy and telemetry.
+    # Secrets and telemetry.
     - ports:
         - protocol: TCP
           port: 8200 # Vault
-        - protocol: TCP
-          port: 8181 # OPA
         - protocol: TCP
           port: 4318 # OTel collector (OTLP/HTTP)
     # Outbound mail: SMTP relay, SMTPS, submission, and Mailpit in dev.
@@ -278,7 +268,7 @@ spec:
           port: 443
 ---
 # 5b. Internal RPC callers: pods labelled tropis.io/internal-rpc-client: "true"
-#     may reach the private role's internal listener, and nothing else there.
+#     may reach the internal role's internal listener, and nothing else there.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -294,7 +284,7 @@ spec:
     - to:
         - podSelector:
             matchLabels:
-              app: backend-private
+              app: backend-internal
       ports:
         - protocol: TCP
           port: 50061

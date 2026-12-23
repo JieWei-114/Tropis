@@ -1,10 +1,13 @@
 import type { OnApplicationShutdown } from '@nestjs/common';
 import { probeCapability, type CapabilityHealth } from '../../../capability';
+import type { Job, JobsOptions } from 'bullmq';
 import type {
+  DeadJob,
   EnqueueOptions,
   EnqueuedJob,
   JobCounts,
   JobsPort,
+  RedrivenJob,
 } from '../../jobs.port';
 import { enqueueWithTrace } from '../../job-trace';
 import { QUEUE_DLQ, type JobQueueRegistry } from '../../jobs.registry';
@@ -13,6 +16,27 @@ import type { BullmqQueues } from './bullmq-queues';
 
 /** `messaging.system` of job spans. */
 export const BULLMQ_SYSTEM = 'bullmq';
+
+/** What the worker adds to a job's data when it dead-letters it (bullmq-workers.service.ts). */
+interface DeadLetterData extends Record<string, unknown> {
+  __sourceQueue?: string;
+  __sourceJobId?: string;
+  __sourceOpts?: Pick<JobsOptions, 'attempts' | 'backoff'>;
+  __failReason?: unknown;
+}
+
+function withoutMarkers(data: DeadLetterData): Record<string, unknown> {
+  const original: Record<string, unknown> = { ...data };
+  for (const key of [
+    '__sourceQueue',
+    '__sourceJobId',
+    '__sourceOpts',
+    '__failReason',
+  ]) {
+    delete original[key];
+  }
+  return original;
+}
 
 /** JobsPort over BullMQ, for the queues in the registry. */
 export class BullmqJobsAdapter implements JobsPort, OnApplicationShutdown {
@@ -55,6 +79,54 @@ export class BullmqJobsAdapter implements JobsPort, OnApplicationShutdown {
       q.getFailedCount(),
     ]);
     return { waiting, active, completed, failed };
+  }
+
+  async deadJobs(limit: number): Promise<DeadJob[]> {
+    const jobs = (await this.queues
+      .get(QUEUE_DLQ)
+      .getJobs(
+        ['completed', 'waiting', 'active', 'failed', 'delayed'],
+        0,
+        limit - 1,
+        true,
+      )) as Job<DeadLetterData>[];
+    // A job can expire between the listing and the read of its data.
+    return jobs.filter(Boolean).map((job) => ({
+      id: String(job.id),
+      queue: job.data.__sourceQueue ?? '',
+      name: job.name,
+      failReason: String(job.data.__failReason ?? 'unknown').split('\n')[0],
+      failedAt: new Date(job.timestamp),
+    }));
+  }
+
+  async redriveDeadJob(id: string): Promise<RedrivenJob | null> {
+    const dead = (await this.queues.get(QUEUE_DLQ).getJob(id)) as
+      | Job<DeadLetterData>
+      | undefined;
+    const source = dead?.data.__sourceQueue;
+    if (!dead || !source) return null;
+    const queue = this.queues.get(source);
+    const { __sourceJobId, __sourceOpts } = dead.data;
+    const failed = __sourceJobId ? await queue.getJob(__sourceJobId) : null;
+    let redriven: RedrivenJob;
+    if (failed && (await failed.isFailed())) {
+      await failed.retry('failed', {
+        resetAttemptsMade: true,
+        resetAttemptsStarted: true,
+      });
+      redriven = { queue: source, id: failed.id };
+    } else {
+      // BullMQ no longer holds it: a new job with what the first one was given.
+      const job = await queue.add(
+        dead.name,
+        withoutMarkers(dead.data),
+        __sourceOpts ?? {},
+      );
+      redriven = { queue: source, id: job.id };
+    }
+    await dead.remove();
+    return redriven;
   }
 
   health(): Promise<CapabilityHealth> {

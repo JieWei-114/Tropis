@@ -20,8 +20,11 @@ images:
   - name: ghcr.io/tropis/backend-public
     newName: tropis/backend-public
     newTag: local
-  - name: ghcr.io/tropis/backend-private
-    newName: tropis/backend-private
+  - name: ghcr.io/tropis/backend-admin
+    newName: tropis/backend-admin
+    newTag: local
+  - name: ghcr.io/tropis/backend-internal
+    newName: tropis/backend-internal
     newTag: local
   - name: ghcr.io/tropis/backend-worker
     newName: tropis/backend-worker
@@ -34,9 +37,6 @@ images:
     newTag: local
   - name: ghcr.io/tropis/harbor
     newName: tropis/harbor
-    newTag: local
-  - name: ghcr.io/tropis/opa
-    newName: tropis/opa
     newTag: local
   - name: ghcr.io/tropis/keys # when components/keys is added
     newName: tropis/keys

@@ -19,7 +19,6 @@ const PRODUCTION_CONNECTIONS = {
   KEYSPACE_ENV: 'prod',
   MONGODB_URI: 'mongodb://app:p@mongo:27017/tropis',
   REDIS_HOST: 'redis',
-  OPA_URL: 'http://opa:8181',
   PULSAR_SERVICE_URL: 'pulsar://pulsar:6650',
   PULSAR_NAMESPACE: 'tropis/prod',
   CLICKHOUSE_HOST: 'http://clickhouse:8123',
@@ -86,7 +85,7 @@ describe('env validation', () => {
 
     // Whoever holds it can open a session as anyone.
     it('native: asks no other role for the token', () => {
-      expect(check({ ...PUBLIC, SERVICE_ROLE: 'private' })).toBeUndefined();
+      expect(check({ ...PUBLIC, SERVICE_ROLE: 'internal' })).toBeUndefined();
       expect(check({ SERVICE_ROLE: 'worker' })).toBeUndefined();
     });
   });
@@ -122,26 +121,18 @@ describe('env validation', () => {
       },
     );
 
-    it.each(DEV_SECRETS.OPA_TOKEN)(
-      'refuses OPA_TOKEN %s in production',
-      (token) => {
-        const error = validate({
-          ...base,
-          ...PRODUCTION_CONNECTIONS,
-          NODE_ENV: 'production',
-          OPA_TOKEN: token,
-        });
-        expect(error?.message).toContain('OPA_TOKEN');
-      },
-    );
-
     // Least privilege: only a role that signs people in needs, and must
     // have, the keys that issue sessions.
     it.each([
       ['public', {}, /JWT_PRIVATE_KEY.*AUTH_HMAC_KEY.*API_KEY_SEAL_KEY/s],
       ['all', {}, /JWT_PRIVATE_KEY.*AUTH_HMAC_KEY.*API_KEY_SEAL_KEY/s],
-      ['private', {}, /"JWT_PUBLIC_KEYS" is required/],
-      ['private', { JWT_PUBLIC_KEYS: 'x'.repeat(43) }, null],
+      ['internal', {}, /"JWT_PUBLIC_KEYS" is required/],
+      ['internal', { JWT_PUBLIC_KEYS: 'x'.repeat(43) }, null],
+      [
+        'admin',
+        {},
+        /"JWT_PUBLIC_KEYS" is required.*"API_KEY_SEAL_KEY" is req/s,
+      ],
       ['worker', {}, null],
       ['scheduler', {}, null],
     ])('asks the %s role with %j for its own keys', (role, keys, missing) => {
@@ -172,7 +163,6 @@ describe('env validation', () => {
             JWT_PRIVATE_KEY: DEV_SECRETS.JWT_PRIVATE_KEY[0],
             AUTH_HMAC_KEY: DEV_SECRETS.AUTH_HMAC_KEY[0],
             API_KEY_SEAL_KEY: DEV_SECRETS.API_KEY_SEAL_KEY[0],
-            OPA_TOKEN: DEV_SECRETS.OPA_TOKEN[0],
           }),
         ).toBeUndefined();
       }
@@ -187,7 +177,6 @@ describe('env validation', () => {
           JWT_PRIVATE_KEY: DEV_SECRETS.JWT_PRIVATE_KEY[0],
           AUTH_HMAC_KEY: DEV_SECRETS.AUTH_HMAC_KEY[0],
           API_KEY_SEAL_KEY: DEV_SECRETS.API_KEY_SEAL_KEY[0],
-          OPA_TOKEN: DEV_SECRETS.OPA_TOKEN[0],
         }),
       ).toBeUndefined();
     });

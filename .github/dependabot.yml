@@ -86,7 +86,7 @@ updates:
       time: '09:00'
     open-pull-requests-limit: 3
   - package-ecosystem: docker
-    directory: /infra/opa
+    directory: /apps/backend/policy
     schedule:
       interval: weekly
       day: monday

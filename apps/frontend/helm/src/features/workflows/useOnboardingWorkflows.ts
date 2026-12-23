@@ -1,7 +1,8 @@
 /**
- * WORKFLOWS FEATURE — reads the onboarding Temporal workflows from the backend
- * (`/api/workflows/onboarding`, through the SDK). Feeds the per-user follow-up badge (Users) and
- * the running/completed counts on the Stack page's Temporal row.
+ * WORKFLOWS FEATURE — reads the onboarding Temporal workflows of the tenant
+ * (UserAdminService.ListOnboarding, admins only). Feeds the per-user
+ * follow-up badge (Users) and the running/completed counts on the Stack
+ * page's Temporal row.
  */
 import { useQuery } from '@tanstack/react-query';
 import {

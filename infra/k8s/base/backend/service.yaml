@@ -16,7 +16,22 @@ spec:
       port: 50051
       targetPort: 50051
 ---
-# Internal RPC tier — a SEPARATE Service over the private role, so the public
+# Admin RPC tier: its own Service over the admin role, so no route to the
+# public API can reach it.
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend-admin-svc
+  namespace: tropis
+spec:
+  selector:
+    app: backend-admin
+  ports:
+    - name: grpc-admin
+      port: 50071
+      targetPort: 50071
+---
+# Internal RPC tier — a SEPARATE Service over the internal role, so the public
 # backend-svc can never route to the internal listener. ClusterIP only;
 # combined with NetworkPolicy (namespace-only ingress on 50061) and the
 # x-service-token check in the app itself.
@@ -28,7 +43,7 @@ metadata:
 spec:
   type: ClusterIP
   selector:
-    app: backend-private
+    app: backend-internal
   ports:
     - name: grpc-internal
       port: 50061

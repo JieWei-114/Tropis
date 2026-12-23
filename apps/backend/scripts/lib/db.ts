@@ -1,8 +1,8 @@
 /**
- * Direct database access for the operator scripts (tenant-create,
- * promote-admin, seed). These run with host/DB access, a trust level the
- * network API does not have, which is why tenants and the first admin are
- * provisioned here rather than over an endpoint.
+ * Direct database access, for the first of each only: the first tenant, its
+ * first admin and the first operator, whom nobody is there yet to authorize.
+ * Host/DB access is a trust level the network API does not have. Everything
+ * after them goes through the admin RPC tier, which leaves an audit entry.
  */
 import mongoose from 'mongoose';
 
@@ -55,24 +55,19 @@ export async function registerTenant(input: TenantInput): Promise<void> {
   );
 }
 
-/**
- * Adds the admin role to the user with this email in the tenant. Returns
- * false when there is no such user.
- */
-export async function grantAdmin(
+/** Adds a role to the user with this email in the tenant. */
+export async function grantRole(
   tenantId: string,
   email: string,
+  role: 'admin' | 'operator',
 ): Promise<'granted' | 'already' | 'missing'> {
   const users = mongoose.connection.collection('users');
   const existing = await users.findOne({ email, tenantId, deletedAt: null });
   if (!existing) return 'missing';
-  if ((existing.roles as string[] | undefined)?.includes('admin')) {
+  if ((existing.roles as string[] | undefined)?.includes(role)) {
     return 'already';
   }
   // $addToSet, not $set: $set would drop the roles the user already has.
-  await users.updateOne(
-    { _id: existing._id },
-    { $addToSet: { roles: 'admin' } },
-  );
+  await users.updateOne({ _id: existing._id }, { $addToSet: { roles: role } });
   return 'granted';
 }

@@ -4,10 +4,10 @@
  * shown. The default admin is the one `make seed` creates.
  *
  * Usage: make api-key-create NAME=<partner> [SCOPES=tracking:write] [DAYS=<n>]
- *        ADMIN_EMAIL, ADMIN_PASSWORD, TENANT_ID and RPC_URL choose who and where.
+ *        ADMIN_EMAIL, ADMIN_PASSWORD, TENANT_ID and ADMIN_RPC_URL choose who and where.
  */
 import { ApiKeyAdminService } from '../src/gen/apikey/admin/v1/api_key_admin_pb';
-import { bearer, checkHealth, loginForToken, rpcClient } from './lib/rpc';
+import { adminRpcClient, bearer, checkHealth, loginForToken } from './lib/rpc';
 
 async function main(): Promise<void> {
   const [name, scopes = 'tracking:write', days = '0'] = process.argv.slice(2);
@@ -20,7 +20,7 @@ async function main(): Promise<void> {
     process.env.ADMIN_EMAIL ?? 'admin@example.com',
     process.env.ADMIN_PASSWORD ?? 'Password123!',
   );
-  const { key, secret } = await rpcClient(ApiKeyAdminService).createApiKey(
+  const { key, secret } = await adminRpcClient(ApiKeyAdminService).createApiKey(
     { name, scopes: scopes.split(','), expiresInDays: Number(days) },
     bearer(token),
   );

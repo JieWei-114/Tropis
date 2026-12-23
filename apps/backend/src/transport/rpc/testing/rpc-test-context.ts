@@ -7,11 +7,12 @@ import {
 import { Reflector } from '@nestjs/core';
 import type { Type } from '@nestjs/common';
 import type { AuthorizationService } from '../../http/authz/authorization.service';
-import { permissionOf } from '../../http/authz/authorize.decorator';
+import { ownerId, permissionOf } from '../../http/authz/authorize.decorator';
 import { HealthService } from '../../../gen/health/v1/health_pb';
 import {
   callerOf,
   RPC_CREDENTIALS,
+  subjectOf,
   type RpcAuthzService,
   type RpcCredentials,
 } from '../rpc-authz.service';
@@ -89,7 +90,13 @@ export function withAuthorization<T extends object>(
         if (permission) {
           const caller = callerOf(ctx.values.get(RPC_CREDENTIALS));
           try {
-            await authorization.assert(caller.roles, permission);
+            await authorization.assert({
+              subject: subjectOf(caller),
+              resource: permission.resource,
+              action: permission.action,
+              owner: ownerId(permission, caller.sub, req),
+              transport: 'rpc',
+            });
           } catch (err) {
             throw toConnectError(err);
           }

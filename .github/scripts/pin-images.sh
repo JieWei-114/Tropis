@@ -23,7 +23,7 @@ repo="ghcr.io/$(tr '[:upper:]' '[:lower:]' <<<"$GITHUB_REPOSITORY")"
 roles_file="$(dirname "$0")/../../apps/backend/roles.json"
 images=()
 while IFS= read -r role; do images+=("backend-$role"); done < <(jq -r '.roles | keys_unsorted[]' "$roles_file")
-images+=(helm harbor opa keys)
+images+=(helm harbor keys)
 
 pins=()
 for image in "${images[@]}"; do
