@@ -18,6 +18,9 @@
     <flink.connector.jdbc.version>3.1.2-1.18</flink.connector.jdbc.version>
     <clickhouse.jdbc.version>0.6.3</clickhouse.jdbc.version>
     <jackson.version>2.18.12</jackson.version>
+    <!-- The event contracts (proto/events/v1): the runtime and the protoc the
+         plugin below generates the Java classes with, one version. -->
+    <protobuf.version>4.37.1</protobuf.version>
   </properties>
 
   <!-- Versions of transitive dependencies the shaded jar ships, raised past
@@ -52,6 +55,18 @@
   </dependencyManagement>
 
   <dependencies>
+    <!-- The analytics event contract, generated from proto/events/v1 at build
+         time; JsonFormat reads the protojson the backend publishes. -->
+    <dependency>
+      <groupId>com.google.protobuf</groupId>
+      <artifactId>protobuf-java</artifactId>
+      <version>${protobuf.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.google.protobuf</groupId>
+      <artifactId>protobuf-java-util</artifactId>
+      <version>${protobuf.version}</version>
+    </dependency>
     <!-- ── Flink core (provided — Flink cluster supplies these) ───── -->
     <dependency>
       <groupId>org.apache.flink</groupId>
@@ -122,6 +137,30 @@
 
   <build>
     <plugins>
+      <!-- Java classes of the event contracts, from the same proto files the
+           backend's TypeScript and the Rust crate are generated from (the
+           repository's proto/ is the import root; only events/v1 is built). -->
+      <plugin>
+        <groupId>io.github.ascopes</groupId>
+        <artifactId>protobuf-maven-plugin</artifactId>
+        <version>2.13.1</version>
+        <configuration>
+          <protocVersion>${protobuf.version}</protocVersion>
+          <sourceDirectories>
+            <sourceDirectory>${project.basedir}/../../proto</sourceDirectory>
+          </sourceDirectories>
+          <includes>
+            <include>events/v1/*.proto</include>
+          </includes>
+        </configuration>
+        <executions>
+          <execution>
+            <goals>
+              <goal>generate</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
       <!-- JUnit 5 tests (unit + MiniCluster); the default surefire only runs JUnit 4 -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>

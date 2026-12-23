@@ -23,7 +23,12 @@ Placement, the proto-only contract, naming and the Rust service anatomy:
    `rust/signing/` (the reference implementation) to `rust/<service>/` and
    rename the crate; the workspace picks it up through `services/rust/*`.
    Flink: add a job class in `flink/src/main/java/dev/tropis/flink/jobs/` and
-   submit it with `JOB=<class>`. A first service on a new runtime creates
+   submit it with `JOB=<class>`. A service that reads the event bus uses the
+   event contracts generated from `proto/events/v1`: Rust depends on
+   `rust/contracts-events`, Java gets the classes from the Flink build's
+   protobuf plugin. A Rust crate added under `rust/` is a workspace member,
+   so `rust/signing/Dockerfile` copies its manifest too (the shared
+   `Cargo.lock` must resolve as it is). A first service on a new runtime creates
    `services/<runtime>/` with that runtime's toolchain config inside it, or
    at the repo root when the toolchain needs a workspace root (as Cargo does).
 3. **Be a standard citizen** — `rust/signing/` does each of these; copy it:

@@ -1,8 +1,11 @@
-import { EVENT_TYPES } from '@tropis/shared';
+import { EVENT_TYPES, topicOf } from '@tropis/contracts-events';
 import { defineKey } from '../../../kernel/keyspace';
 
-/** Logical topic carrying raw user-behavior tracking batches. */
-export const TRACKING_TOPIC = 'tracking-events';
+/**
+ * Logical topic carrying raw user-behavior tracking batches, from the
+ * event's contract (proto/events/v1/tracking.proto).
+ */
+export const TRACKING_TOPIC = topicOf(EVENT_TYPES.TRACKING_BATCH_RECEIVED);
 
 /** Envelope type of one published tracking batch. */
 export const TRACKING_BATCH_EVENT_TYPE = EVENT_TYPES.TRACKING_BATCH_RECEIVED;

@@ -22,6 +22,11 @@ WORKDIR /app
 # crate on source changes. --locked: the build resolves exactly Cargo.lock.
 COPY Cargo.toml Cargo.lock rustfmt.toml ./
 COPY services/rust/signing/Cargo.toml services/rust/signing/
+# Every workspace member's manifest, so the workspace resolves to exactly
+# Cargo.lock (--locked refuses a lock file that would change). The other
+# members get an empty lib: signing depends on none of them, so none builds.
+COPY services/rust/contracts-events/Cargo.toml services/rust/contracts-events/
+RUN mkdir -p services/rust/contracts-events/src && touch services/rust/contracts-events/src/lib.rs
 RUN mkdir services/rust/signing/src && echo 'fn main() {}' > services/rust/signing/src/main.rs \
     && cargo build --locked --release -p signing \
     && rm -rf services/rust/signing/src target/release/deps/signing* target/release/signing

@@ -1,0 +1,20 @@
+[package]
+name = "contracts-events"
+version = "0.1.0"
+edition.workspace = true
+description = "The event-bus contracts (proto/events/v1) for Rust: prost messages that read and write the protojson the backend publishes (pbjson)"
+license.workspace = true
+publish = false
+
+[dependencies]
+prost = { workspace = true }
+pbjson = { workspace = true }
+pbjson-types = { workspace = true }
+serde = { workspace = true }
+
+[build-dependencies]
+prost-build = { workspace = true }
+pbjson-build = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

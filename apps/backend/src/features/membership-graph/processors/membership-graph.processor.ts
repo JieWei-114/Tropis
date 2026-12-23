@@ -4,7 +4,7 @@ import {
   EVENT_TYPES,
   USER_EVENTS_TOPIC,
   type UserEventData,
-} from '@tropis/shared';
+} from '@tropis/contracts-events';
 import { createLogger } from '../../../kernel/observability/logger';
 import {
   EventConsumer,

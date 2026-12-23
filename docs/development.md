@@ -1149,8 +1149,8 @@ pnpm --filter @tropis/harbor build && pnpm --filter @tropis/harbor start   # htt
 
 ### pnpm workspace issues
 
-- `Cannot find module '@tropis/shared'` → `pnpm --filter @tropis/shared build`,
-  then `pnpm install` to relink.
+- `Cannot find module '@tropis/shared'` (or `@tropis/contracts-*`) →
+  `pnpm -w build:packages`, then `pnpm install` to relink.
 - Nested or phantom `node_modules` → run `pnpm install` from the repo root only;
   never `npm install` inside a package.
 - A native dependency fails to build → build scripts are allow-listed in

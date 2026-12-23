@@ -5,7 +5,10 @@ import {
 import { toTenantId } from '../../../kernel/keyspace';
 import { SpanKind, trace } from '@opentelemetry/api';
 import type Pulsar from 'pulsar-client';
-import { UNKNOWN_EVENT_SOURCE, type EventEnvelope } from '@tropis/shared';
+import {
+  UNKNOWN_EVENT_SOURCE,
+  type EventEnvelope,
+} from '@tropis/contracts-events';
 import {
   captureLogs,
   installTracing,

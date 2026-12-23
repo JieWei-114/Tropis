@@ -20,6 +20,8 @@ COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY apps/backend/package.json ./apps/backend/
 COPY apps/frontend/helm/package.json ./apps/frontend/helm/
 COPY packages/shared/package.json ./packages/shared/
+COPY packages/contracts-errors/package.json ./packages/contracts-errors/
+COPY packages/contracts-events/package.json ./packages/contracts-events/
 COPY packages/sdk/package.json ./packages/sdk/
 COPY e2e/package.json ./e2e/
 
@@ -27,9 +29,11 @@ RUN pnpm install --frozen-lockfile --filter @tropis/backend...
 
 COPY apps/backend/ ./apps/backend/
 COPY packages/shared/ ./packages/shared/
+COPY packages/contracts-errors/ ./packages/contracts-errors/
+COPY packages/contracts-events/ ./packages/contracts-events/
 
-# The backend depends on @tropis/shared's build output.
-RUN pnpm --filter @tropis/shared build
+# The backend depends on the workspace packages' build output.
+RUN pnpm build:packages
 RUN pnpm --filter @tropis/backend build
 
 # ── Production dependencies ───────────────────────────────────────────────────
@@ -44,6 +48,8 @@ COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY apps/backend/package.json ./apps/backend/
 COPY apps/frontend/helm/package.json ./apps/frontend/helm/
 COPY packages/shared/package.json ./packages/shared/
+COPY packages/contracts-errors/package.json ./packages/contracts-errors/
+COPY packages/contracts-events/package.json ./packages/contracts-events/
 COPY packages/sdk/package.json ./packages/sdk/
 COPY e2e/package.json ./e2e/
 
@@ -67,6 +73,8 @@ RUN groupadd --gid 1001 appgroup \
 
 COPY --from=deps /app /app
 COPY --from=builder /app/packages/shared/dist /app/packages/shared/dist
+COPY --from=builder /app/packages/contracts-errors/dist /app/packages/contracts-errors/dist
+COPY --from=builder /app/packages/contracts-events/dist /app/packages/contracts-events/dist
 
 WORKDIR /app/apps/backend
 USER 1001

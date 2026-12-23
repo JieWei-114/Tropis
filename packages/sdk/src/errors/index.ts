@@ -13,10 +13,10 @@
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';
+import { HEADERS } from '@tropis/shared';
 import {
   ERROR_CATALOG,
   ERROR_DOMAIN,
-  HEADERS,
   errorCodeForHttpStatus,
   errorCodeForRpcCode,
   errorCodeFromTypeUri,
@@ -24,7 +24,7 @@ import {
   type ErrorDefinition,
   type FieldViolation,
   type ProblemDetails as CatalogProblemDetails,
-} from '@tropis/shared';
+} from '@tropis/contracts-errors';
 import {
   BadRequestSchema,
   ErrorInfoSchema,

@@ -1,5 +1,8 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { canonicalEventType, type UserEventData } from '@tropis/shared';
+import {
+  canonicalEventType,
+  type UserEventData,
+} from '@tropis/contracts-events';
 import { createLogger } from '../../../kernel/observability/logger';
 import {
   EventConsumer,

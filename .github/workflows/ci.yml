@@ -40,10 +40,11 @@ jobs:
         run: pnpm install --frozen-lockfile
         working-directory: .
 
-      # The backend imports @tropis/shared, whose entry points resolve from its
-      # gitignored dist/, so a clean runner must build it before the type check.
-      - name: Build shared package
-        run: pnpm --filter @tropis/shared build
+      # The backend imports @tropis/shared and the contract packages, whose
+      # entry points resolve from their gitignored dist/, so a clean runner
+      # must build them before the type check.
+      - name: Build workspace packages
+        run: pnpm -w build:packages
         working-directory: .
 
       - name: Lint
@@ -94,8 +95,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build shared package
-        run: pnpm --filter @tropis/shared build
+      - name: Build workspace packages
+        run: pnpm -w build:packages
 
       # The native signing conformance suite spawns target/debug/signing and
       # skips when it is missing.
@@ -146,9 +147,10 @@ jobs:
         run: pnpm install --frozen-lockfile
         working-directory: .
 
-      # Frontend imports constants from @tropis/shared, whose types resolve from dist/
-      - name: Build shared package
-        run: pnpm --filter @tropis/shared build
+      # Frontend imports constants from @tropis/shared (and the SDK the error
+      # catalog), whose types resolve from dist/
+      - name: Build workspace packages
+        run: pnpm -w build:packages
         working-directory: .
 
       - name: Lint
@@ -260,8 +262,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build shared package
-        run: pnpm --filter @tropis/shared build
+      - name: Build workspace packages
+        run: pnpm -w build:packages
 
       # beforeBuildCommand runs `pnpm --filter @tropis/helm build` for us. A
       # Tauri release build requires the VITE_* endpoints (vite.config.ts);
@@ -620,6 +622,13 @@ jobs:
       - name: Build
         run: pnpm build
 
+      # The contract packages' own tests: the event golden vectors
+      # (proto/events/v1/testdata) encode to themselves, so the wire did not
+      # move; the error catalog is complete and consistent.
+      - name: Test shared and contract packages
+        run: pnpm --filter @tropis/shared --filter @tropis/contracts-errors --filter @tropis/contracts-events test
+        working-directory: .
+
   # ── Authorization policy ───────────────────────────────────────────
   # The OPA policies decide every authorization and OPA's own API access, so
   # their tests run on every change, on the OPA version the shipped image uses
@@ -832,8 +841,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build shared package
-        run: pnpm --filter @tropis/shared build
+      - name: Build workspace packages
+        run: pnpm -w build:packages
 
       # Starts everything, then waits for every long-running service to be
       # healthy (one-shot init containers exit, which --wait treats as failure).
@@ -1083,7 +1092,7 @@ jobs:
       # but were never committed, e.g. for a newly added proto.
       - name: Fail if the committed generated code differs
         run: |
-          changes=$(git status --porcelain -- packages/sdk/src/gen apps/backend/src/gen)
+          changes=$(git status --porcelain -- packages/sdk/src/gen apps/backend/src/gen packages/contracts-events/src/gen)
           if [ -n "$changes" ]; then echo "$changes"; exit 1; fi
 
   # ── Lighthouse CI ──────────────────────────────────────────────────
@@ -1113,8 +1122,8 @@ jobs:
         run: pnpm install --frozen-lockfile
         working-directory: .
 
-      - name: Build shared package
-        run: pnpm --filter @tropis/shared build
+      - name: Build workspace packages
+        run: pnpm -w build:packages
         working-directory: .
 
       - name: Build frontend

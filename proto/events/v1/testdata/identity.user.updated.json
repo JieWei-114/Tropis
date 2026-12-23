@@ -1,0 +1,21 @@
+[
+  {
+    "userId": "64b7f0c2a1b2c3d4e5f60718",
+    "tenantId": "acme",
+    "name": "Ada Lovelace",
+    "email": "ada@example.com",
+    "age": 36,
+    "loginCount": 12,
+    "roles": ["admin", "member"],
+    "status": "active"
+  },
+  {
+    "userId": "64b7f0c2a1b2c3d4e5f60719",
+    "tenantId": "acme",
+    "name": "",
+    "email": "grace@example.com",
+    "loginCount": 0,
+    "roles": [],
+    "status": "inactive"
+  }
+]

@@ -2,7 +2,7 @@ import type { DescMessage } from '@bufbuild/protobuf';
 import type { Type } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
-import type { FieldViolation } from '@tropis/shared';
+import type { FieldViolation } from '@tropis/contracts-errors';
 import { fieldViolationsFromValidationErrors } from '../../kernel/errors';
 
 /**

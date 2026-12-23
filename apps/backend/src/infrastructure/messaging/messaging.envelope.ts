@@ -10,7 +10,7 @@ import {
   isStructuredEnvelope,
   UNKNOWN_EVENT_SOURCE,
   type EventEnvelope,
-} from '@tropis/shared';
+} from '@tropis/contracts-events';
 import {
   injectTraceContext,
   recordSpanError,

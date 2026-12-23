@@ -1,5 +1,7 @@
 package dev.tropis.flink.deserializers;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.tropis.flink.TestMetrics;
 import dev.tropis.flink.models.AppEvent;
 import org.apache.flink.connector.pulsar.source.reader.deserializer.PulsarDeserializationSchema.PulsarInitializationContext;
@@ -9,7 +11,10 @@ import org.apache.pulsar.client.api.MessageId;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.lang.reflect.Proxy;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,6 +40,44 @@ class AppEventDeserializerTest {
         metrics = new TestMetrics();
         deserializer = new AppEventDeserializer();
         deserializer.open(context(metrics), null);
+    }
+
+    /**
+     * The golden vectors every language checks (proto/events/v1/testdata): what
+     * the backend publishes today parses through the generated contract into
+     * the row the job writes, metadata kept as the JSON it came as.
+     */
+    @Test
+    void parsesEveryGoldenVectorOfTheContract() throws IOException {
+        ObjectMapper mapper = new ObjectMapper();
+        JsonNode vectors = mapper.readTree(Files.readString(
+                Path.of("../../proto/events/v1/testdata/analytics.event.recorded.json")));
+        assertTrue(vectors.size() > 0);
+
+        for (JsonNode v : vectors) {
+            out.clear();
+            deserializer.deserialize(message(v.toString(), v.get("tenantId").asText()), collector);
+
+            assertEquals(1, out.size(), v.toString());
+            AppEvent e = out.get(0);
+            assertEquals(v.get("eventId").asText(), e.getEventId());
+            assertEquals(v.get("eventType").asText(), e.getEventType());
+            assertEquals(v.has("userId") ? v.get("userId").asText() : "", e.getUserId());
+            assertEquals(v.get("metadata").toString(), e.getPayload());
+            assertEquals(v.get("timestamp").asLong(), e.getTimestamp());
+        }
+        assertEquals(0, metrics.count(AppEventDeserializer.MALFORMED_COUNTER));
+    }
+
+    /** A field of the wrong type breaks the contract: counted and skipped, never thrown. */
+    @Test
+    void skipsABodyThatBreaksTheContract() {
+        Message<byte[]> msg = message("{\"eventId\":\"e1\",\"timestamp\":\"yesterday\"}", "acme");
+
+        assertDoesNotThrow(() -> deserializer.deserialize(msg, collector));
+
+        assertTrue(out.isEmpty());
+        assertEquals(1, metrics.count(AppEventDeserializer.MALFORMED_COUNTER));
     }
 
     @Test

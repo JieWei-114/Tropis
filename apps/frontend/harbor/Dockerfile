@@ -21,6 +21,8 @@ COPY apps/frontend/harbor/package.json ./apps/frontend/harbor/
 COPY apps/frontend/helm/package.json ./apps/frontend/helm/
 COPY apps/backend/package.json ./apps/backend/
 COPY packages/shared/package.json ./packages/shared/
+COPY packages/contracts-errors/package.json ./packages/contracts-errors/
+COPY packages/contracts-events/package.json ./packages/contracts-events/
 COPY packages/sdk/package.json ./packages/sdk/
 COPY e2e/package.json ./e2e/
 

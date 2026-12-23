@@ -6,7 +6,7 @@ import {
   RPC_CODES,
   type ErrorCode,
   type FieldViolation,
-} from '@tropis/shared';
+} from '@tropis/contracts-errors';
 import { normalizeError } from '../../kernel/errors';
 import {
   BadRequestSchema,

@@ -10,7 +10,7 @@ const {
   isStructuredEnvelope,
   isConformingEventType,
   EVENT_TYPES,
-} = require('../../../dist/index.js');
+} = require('../../dist/index.js');
 
 const defaults = {
   id: 'generated-id',
@@ -110,7 +110,7 @@ test('legacy names resolve to a current event type', () => {
   const {
     LEGACY_EVENT_TYPES,
     canonicalEventType,
-  } = require('../../../dist/index.js');
+  } = require('../../dist/index.js');
   assert.deepEqual(Object.keys(LEGACY_EVENT_TYPES).sort(), [
     'user.created',
     'user.deleted',
@@ -145,7 +145,7 @@ test('dataschema and datacontenttype round-trip in binary mode', () => {
 });
 
 test('the source is never empty', () => {
-  const { UNKNOWN_EVENT_SOURCE } = require('../../../dist/index.js');
+  const { UNKNOWN_EVENT_SOURCE } = require('../../dist/index.js');
   assert.equal(
     createEventEnvelope({}, { ...defaults, source: '' }).source,
     UNKNOWN_EVENT_SOURCE,

@@ -1,5 +1,5 @@
 import type { ValidationError } from 'class-validator';
-import type { FieldViolation } from '@tropis/shared';
+import type { FieldViolation } from '@tropis/contracts-errors';
 import { AppError } from './app-error';
 
 /**

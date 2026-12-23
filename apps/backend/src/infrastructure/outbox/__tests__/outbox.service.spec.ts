@@ -66,7 +66,7 @@ describe('OutboxService', () => {
         service.write({
           topic: 't',
           aggregateId: 'user-1',
-          type: 'identity.user.created',
+          type: 'test.thing.recorded',
           tenantId: 'acme',
           data: { userId: 'user-1' },
         }),
@@ -86,13 +86,64 @@ describe('OutboxService', () => {
     expect(row.payload).toEqual({ userId: 'user-1' });
     expect(row.event).toMatchObject({
       id,
-      type: 'identity.user.created',
+      type: 'test.thing.recorded',
       subject: 'user-1',
       tenantId: 'acme',
       schemaVersion: '1',
     });
     expect(row.event.time).toBeInstanceOf(Date);
     expect(row.event.traceparent).toMatch(new RegExp(`^00-${TRACE_ID}-`));
+  });
+
+  // The event contracts (proto/events/v1) are checked where an event enters
+  // the system, in the caller's transaction, not when the relay sends it.
+  describe('event contracts', () => {
+    const created = {
+      userId: 'user-1',
+      tenantId: 'acme',
+      name: 'Ada',
+      email: 'ada@example.com',
+    };
+
+    it('stores a contracted payload as the contract writes it', async () => {
+      await service.write({
+        topic: 'user-events',
+        aggregateId: 'user-1',
+        type: 'identity.user.updated',
+        tenantId: 'acme',
+        data: { ...created, age: undefined, loginCount: 0, roles: [] },
+      });
+
+      const [[row]] = model.create.mock.calls[0] as [[{ payload: unknown }]];
+      expect(row.payload).toEqual({ ...created, loginCount: 0, roles: [] });
+    });
+
+    it('refuses data that does not match, writing nothing', async () => {
+      await expect(
+        service.write({
+          topic: 'user-events',
+          aggregateId: 'user-1',
+          type: 'identity.user.created',
+          tenantId: 'acme',
+          data: { ...created, nickname: 'ada' },
+        }),
+      ).rejects.toThrow(/identity\.user\.created: data does not match/);
+      expect(model.create).not.toHaveBeenCalled();
+      expect(heads.findOneAndUpdate).not.toHaveBeenCalled();
+    });
+
+    it('refuses an event sent to another topic than its contract names', async () => {
+      await expect(
+        service.write({
+          topic: 'analytics-events',
+          aggregateId: 'user-1',
+          type: 'identity.user.created',
+          tenantId: 'acme',
+          data: created,
+        }),
+      ).rejects.toThrow('identity.user.created belongs on topic user-events');
+      expect(model.create).not.toHaveBeenCalled();
+    });
   });
 
   it('keeps a caller-supplied event id', async () => {

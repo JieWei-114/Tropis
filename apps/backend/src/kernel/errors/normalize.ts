@@ -8,7 +8,7 @@ import {
   type ErrorDefinition,
   type FieldViolation,
   type HealthCheckStatus,
-} from '@tropis/shared';
+} from '@tropis/contracts-errors';
 import { AppError } from './app-error';
 import { fieldViolationsFromMessages } from './validation';
 

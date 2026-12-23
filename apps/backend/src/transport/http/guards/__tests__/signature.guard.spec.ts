@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { createHash } from 'crypto';
 import { ExecutionContext } from '@nestjs/common';
 import { AppError } from '../../../../kernel/errors/app-error';
-import { ERROR_CODES } from '@tropis/shared';
+import { ERROR_CODES } from '@tropis/contracts-errors';
 import {
   SignatureGuard,
   buildCanonicalString,

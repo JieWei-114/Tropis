@@ -1,6 +1,6 @@
 //! Domain error enum + the single place mapping errors to transport codes.
 //! Every error carries a code of the shared error catalog
-//! (`packages/shared/src/errors/catalog.ts`): the gRPC status code and the
+//! (`packages/contracts-errors/src/catalog.json`): the gRPC status code and the
 //! message are that entry's `rpcCode` and `publicMessage`, and a
 //! `google.rpc.ErrorInfo { reason: <code>, domain: "tropis" }` detail names
 //! the code and whether it is retryable, as the backend's RPC errors do
@@ -128,26 +128,29 @@ mod tests {
         );
     }
 
-    /// Every entry must stay identical to the shared catalog's.
+    /// Every entry, and the ErrorInfo domain, must stay identical to the
+    /// shared catalog's (packages/contracts-errors/src/catalog.json, the one
+    /// source every language reads). The gRPC code is compared by number:
+    /// the catalog names them as Connect does (`Canceled`), tonic as gRPC
+    /// does (`Cancelled`).
     #[test]
     fn catalog_entries_match_the_shared_catalog() {
-        let catalog = include_str!("../../../../packages/shared/src/errors/catalog.ts");
+        let catalog: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../packages/contracts-errors/src/catalog.json"
+        ))
+        .expect("catalog.json is JSON");
+        assert_eq!(catalog["domain"], ERROR_DOMAIN);
         for code in ALL {
             let entry = catalog_entry(code);
-            let start = catalog
-                .find(&format!("  {}: {{", entry.code))
-                .unwrap_or_else(|| panic!("{} in the catalog", entry.code));
-            let text = &catalog[start..start + catalog[start..].find("},").unwrap()];
-            let rpc_code = format!("{:?}", entry.rpc_code);
-            assert!(text.contains(&format!("rpcCode: '{rpc_code}'")), "{text}");
-            assert!(
-                text.contains(&format!("publicMessage: '{}'", entry.message)),
-                "{text}"
-            );
-            assert!(
-                text.contains(&format!("retryable: {}", entry.retryable)),
-                "{text}"
-            );
+            let shared = &catalog["errors"][entry.code];
+            assert!(shared.is_object(), "{} in the catalog", entry.code);
+            let rpc_name = shared["rpcCode"].as_str().expect("rpcCode");
+            let rpc_number = catalog["rpcCodes"][rpc_name]
+                .as_i64()
+                .expect("known rpcCode");
+            assert_eq!(entry.rpc_code as i64, rpc_number, "{}", entry.code);
+            assert_eq!(shared["publicMessage"], entry.message, "{}", entry.code);
+            assert_eq!(shared["retryable"], entry.retryable, "{}", entry.code);
         }
     }
 }

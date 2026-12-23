@@ -142,7 +142,7 @@ Shared test vector: the backend guard spec (`transport/http/guards/__tests__/sig
 
 ## Errors
 
-Successful REST responses are **not** wrapped: controllers return the payload directly (e.g. `GET /api/users/roles` returns the page object `{ items, nextPageToken, totalSize }` itself). Every error, on every transport, is one entry of the error catalog, `packages/shared/src/errors/catalog.ts` (modelled on AIP-193): a stable `code`, its HTTP status, its Connect code, whether a retry of the unchanged request may succeed, and a public message safe to show an end user. REST, RPC, WebSocket, the SDK and helm all resolve errors through it, so a client switches on `code` alone.
+Successful REST responses are **not** wrapped: controllers return the payload directly (e.g. `GET /api/users/roles` returns the page object `{ items, nextPageToken, totalSize }` itself). Every error, on every transport, is one entry of the error catalog, `packages/contracts-errors/src/catalog.json` (modelled on AIP-193): a stable `code`, its HTTP status, its Connect code, whether a retry of the unchanged request may succeed, and a public message safe to show an end user. REST, RPC, WebSocket, the SDK and helm all resolve errors through it, so a client switches on `code` alone.
 
 ### Raising an error
 
@@ -186,7 +186,7 @@ Business code throws `AppError` (`kernel/errors/app-error.ts`) with a catalog co
 | `errors`    | Field violations `{ field, description }`, present for `VALIDATION_FAILED` and other field-level errors             |
 | `checks`    | Present on `HEALTH_CHECK_FAILED`: each probe's name and `up`/`down` (probe messages can hold hosts and credentials) |
 
-The type is `ProblemDetails` in `packages/shared/src/errors/problem.ts`.
+The type is `ProblemDetails` in `packages/contracts-errors/src/problem.ts`.
 
 ### Error codes
 
@@ -244,7 +244,7 @@ The catalog is the single source of truth; this table mirrors it and changes wit
 
 ### RPC errors
 
-The RPC errors interceptor (`transport/rpc/interceptors/errors.interceptor.ts`) maps whatever a handler throws through `mapRpcError` (`transport/rpc/rpc-errors.ts`) to a `ConnectError` in the AIP-193 shape: the status is the catalog entry's `rpcCode` (`packages/shared/src/errors/catalog.ts`), the message is the thrower's safe `detail` or else the entry's `publicMessage`, and the details carry `google.rpc.ErrorInfo { reason: <code>, domain: "tropis", metadata.retryable }` plus `google.rpc.BadRequest` for field violations. A `ConnectError` thrown by a handler keeps its code and message and gains the `ErrorInfo` of its code when it carries none. An error no thrower anticipated is answered as `INTERNAL` with the generic message and logged in full with the trace id. The interceptor runs on both RPC listeners; Nest's HTTP exception filters do not apply to RPC calls.
+The RPC errors interceptor (`transport/rpc/interceptors/errors.interceptor.ts`) maps whatever a handler throws through `mapRpcError` (`transport/rpc/rpc-errors.ts`) to a `ConnectError` in the AIP-193 shape: the status is the catalog entry's `rpcCode` (`packages/contracts-errors/src/catalog.json`), the message is the thrower's safe `detail` or else the entry's `publicMessage`, and the details carry `google.rpc.ErrorInfo { reason: <code>, domain: "tropis", metadata.retryable }` plus `google.rpc.BadRequest` for field violations. A `ConnectError` thrown by a handler keeps its code and message and gains the `ErrorInfo` of its code when it carries none. An error no thrower anticipated is answered as `INTERNAL` with the generic message and logged in full with the trace id. The interceptor runs on both RPC listeners; Nest's HTTP exception filters do not apply to RPC calls.
 
 ### RPC request validation
 
@@ -341,15 +341,19 @@ When a breaking change is unavoidable:
 
 ### Event payloads
 
-Every message on the event bus is a CloudEvents 1.0 envelope (`EventEnvelope`, `packages/shared/src/events/envelope.ts`) in binary mode: `specversion`, `id`, `source`, `type`, `time`, `subject`, `datacontenttype`, `dataschema` (when set), `tenantid` and `schemaversion` travel as `ce_<attribute>` message properties, `traceparent` / `tracestate` under their own names, and the body is `data` unchanged. How the outbox relay and the consumers use it: [architecture.md](architecture.md#event-pipeline). The `data` shapes, the user events contract (`packages/shared/src/events/user-events.ts`) and the analytics event data (Flink mirror: the `Body` class in `services/flink/src/main/java/dev/tropis/flink/deserializers/AppEventDeserializer.java`), follow the same add-only rule:
+Every message on the event bus is a CloudEvents 1.0 envelope (`EventEnvelope`, `packages/contracts-events/src/envelope.ts`) in binary mode: `specversion`, `id`, `source`, `type`, `time`, `subject`, `datacontenttype`, `dataschema` (when set), `tenantid` and `schemaversion` travel as `ce_<attribute>` message properties, `traceparent` / `tracestate` under their own names, and the body is `data` unchanged. How the outbox relay and the consumers use it: [architecture.md](architecture.md#event-pipeline).
+
+`data` has one source: a message in `proto/events/v1` (`user.proto`, `analytics.proto`, `tracking.proto`) whose `(tropis.events.v1.event)` option names its `type` and topic. Each language generates from those files: TypeScript into `@tropis/contracts-events` (`make proto`), Java in the Flink build (Maven protobuf plugin), Rust in `services/rust/contracts-events` (prost + pbjson). On the wire `data` is the protojson of the message with every implicit field written (an empty string, a 0, an empty list) and unset `optional` fields left out, which is the JSON the publishers wrote before the proto existed; epoch milliseconds are `double`, because protojson writes 64-bit integers as strings. The golden vectors in `proto/events/v1/testdata` are what publishers send today; TypeScript proves each encodes to itself, Java and Rust that each parses.
+
+Both ends check it at run time. A publisher's data is read strictly (`encodeEventData`): `OutboxService.write` refuses data that does not match, or an event sent to another topic than its contract's, inside the caller's transaction, and the tracking ingest checks its batch before the broker sees it. A consumer's data is read tolerating unknown fields (`decodeEventData`) and handed over as it came, so an absent field stays absent for the consumer's fallback; data of the wrong type is dead-lettered by `EventConsumer`, and counted and skipped by the Flink job. `buf breaking` (FILE) in CI refuses a breaking change to a message. An event without a contract (`tropis.message.published`, the messaging port's default) passes unchecked. The contracts follow the add-only rule:
 
 - Producers may add fields.
 - Consumers (Flink jobs, the backend's consumers) MUST ignore unknown fields and MUST NOT require new fields from old events still in the broker backlog.
 - A breaking change to `data` bumps the envelope `schemaversion`.
-- `type` is never reused for a different shape; a payload that no longer fits its type is a new type added to `EVENT_TYPES`. Every type follows `<domain>.<entity>.<past-tense-verb>` (`isConformingEventType` in `envelope.ts`, checked for every `EVENT_TYPES` entry by the shared tests); the user events are `identity.user.created` / `identity.user.updated` / `identity.user.deleted`.
-- A renamed type keeps its old name in `LEGACY_EVENT_TYPES` (`packages/shared/src/events/event-types.ts`, old name → current name). Producers emit only the current name; every consumer resolves the incoming type with `canonicalEventType()` and so accepts both, because events published under the old name stay in the broker backlog, the outbox and the dead-letter topics after the producers switch. An entry leaves `LEGACY_EVENT_TYPES` only in the removal step: once no message under the old name can still arrive (the old producers are gone everywhere and the `user-events` backlog and its `-DLQ` hold none), delete the entry; until then every consumer keeps accepting it.
+- `type` is never reused for a different shape; a payload that no longer fits its type is a new type added to `EVENT_TYPES`. Every type follows `<domain>.<entity>.<past-tense-verb>` (`isConformingEventType` in `envelope.ts`, checked for every `EVENT_TYPES` entry by the contracts-events tests); the user events are `identity.user.created` / `identity.user.updated` / `identity.user.deleted`.
+- A renamed type keeps its old name in `LEGACY_EVENT_TYPES` (`packages/contracts-events/src/event-types.ts`, old name → current name). Producers emit only the current name; every consumer resolves the incoming type with `canonicalEventType()` and so accepts both, because events published under the old name stay in the broker backlog, the outbox and the dead-letter topics after the producers switch. An entry leaves `LEGACY_EVENT_TYPES` only in the removal step: once no message under the old name can still arrive (the old producers are gone everywhere and the `user-events` backlog and its `-DLQ` hold none), delete the entry; until then every consumer keeps accepting it.
 
-Event-name strings come only from `EVENT_TYPES` / `ANALYTICS_EVENT_TYPES` in `@tropis/shared`. Tracking event names and properties are specified in [tracking-plan.md](tracking-plan.md).
+Event-name strings come only from `EVENT_TYPES` (`@tropis/contracts-events`) and `ANALYTICS_EVENT_TYPES` (`@tropis/shared`). Tracking event names and properties are specified in [tracking-plan.md](tracking-plan.md).
 
 ### REST mapping for partners
 

@@ -2,55 +2,36 @@
 // @generated from file user/v1/user.proto (package tropis.user.v1, syntax proto3)
 /* eslint-disable */
 
-import type {
-  GenFile,
-  GenMessage,
-  GenService,
-} from '@bufbuild/protobuf/codegenv2';
-import {
-  fileDesc,
-  messageDesc,
-  serviceDesc,
-} from '@bufbuild/protobuf/codegenv2';
-import { file_google_api_annotations } from '../../google/api/annotations_pb';
-import type { FieldMask, Timestamp } from '@bufbuild/protobuf/wkt';
-import {
-  file_google_protobuf_field_mask,
-  file_google_protobuf_timestamp,
-} from '@bufbuild/protobuf/wkt';
-import type { Message } from '@bufbuild/protobuf';
+import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import { file_google_api_annotations } from "../../google/api/annotations_pb";
+import type { FieldMask, Timestamp } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_field_mask, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file user/v1/user.proto.
  */
-export const file_user_v1_user: GenFile =
-  /*@__PURE__*/
-  fileDesc(
-    'ChJ1c2VyL3YxL3VzZXIucHJvdG8SDnRyb3Bpcy51c2VyLnYxIg4KDEVtcHR5UmVxdWVzdCJoChFDcmVhdGVVc2VyUmVxdWVzdBIMCgRuYW1lGAEgASgJEg0KBWVtYWlsGAIgASgJEhAKCHBhc3N3b3JkGAMgASgJEgsKA2FnZRgEIAEoBRIXCg9pZGVtcG90ZW5jeV9rZXkYBSABKAkiXAoORmluZEFsbFJlcXVlc3QSEAoEcGFnZRgBIAEoBUICGAESEQoFbGltaXQYAiABKAVCAhgBEhEKCXBhZ2Vfc2l6ZRgDIAEoBRISCgpwYWdlX3Rva2VuGAQgASgJIh0KD0ZpbmRCeUlkUmVxdWVzdBIKCgJpZBgBIAEoCSK2AQoRVXBkYXRlVXNlclJlcXVlc3QSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRINCgVlbWFpbBgDIAEoCRIQCghwYXNzd29yZBgEIAEoCRILCgNhZ2UYBSABKAUSDgoGc3RhdHVzGAYgASgJEhgKEGN1cnJlbnRfcGFzc3dvcmQYByABKAkSLwoLdXBkYXRlX21hc2sYCCABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrIoYBChJSZXBsYWNlVXNlclJlcXVlc3QSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRINCgVlbWFpbBgDIAEoCRIOCgZzdGF0dXMYBCABKAkSEAoIcGFzc3dvcmQYBSABKAkSCwoDYWdlGAYgASgFEhgKEGN1cnJlbnRfcGFzc3dvcmQYByABKAkiHwoRRGVsZXRlVXNlclJlcXVlc3QSCgoCaWQYASABKAkiIQoORGVsZXRlUmVzcG9uc2USDwoHc3VjY2VzcxgBIAEoCCLJAQoMVXNlclJlc3BvbnNlEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDQoFZW1haWwYAyABKAkSCwoDYWdlGAQgASgFEg4KBnN0YXR1cxgFIAEoCRITCgtsb2dpbl9jb3VudBgGIAEoBRIuCgpjcmVhdGVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJIChJTZWFyY2hVc2Vyc1JlcXVlc3QSDQoFcXVlcnkYASABKAkSEAoEc2l6ZRgCIAEoBUICGAESEQoJcGFnZV9zaXplGAMgASgFIksKEkZpbmRTaW1pbGFyUmVxdWVzdBIPCgd1c2VyX2lkGAEgASgJEhEKBWxpbWl0GAIgASgFQgIYARIRCglwYWdlX3NpemUYAyABKAUiugEKDVVzZXJzUmVzcG9uc2USKwoFdXNlcnMYASADKAsyHC50cm9waXMudXNlci52MS5Vc2VyUmVzcG9uc2USEQoFdG90YWwYAiABKAVCAhgBEhAKBHBhZ2UYAyABKAVCAhgBEhEKBWxpbWl0GAQgASgFQgIYARIXCgt0b3RhbF9wYWdlcxgFIAEoBUICGAESFwoPbmV4dF9wYWdlX3Rva2VuGAYgASgJEhIKCnRvdGFsX3NpemUYByABKAUy3gUKC1VzZXJTZXJ2aWNlEkkKBkNyZWF0ZRIhLnRyb3Bpcy51c2VyLnYxLkNyZWF0ZVVzZXJSZXF1ZXN0GhwudHJvcGlzLnVzZXIudjEuVXNlclJlc3BvbnNlEkgKB0ZpbmRBbGwSHi50cm9waXMudXNlci52MS5GaW5kQWxsUmVxdWVzdBodLnRyb3Bpcy51c2VyLnYxLlVzZXJzUmVzcG9uc2USYQoIRmluZEJ5SWQSHy50cm9waXMudXNlci52MS5GaW5kQnlJZFJlcXVlc3QaHC50cm9waXMudXNlci52MS5Vc2VyUmVzcG9uc2UiFoLT5JMCEBIOL3YxL3VzZXJzL3tpZH0SUwoFR2V0TWUSHC50cm9waXMudXNlci52MS5FbXB0eVJlcXVlc3QaHC50cm9waXMudXNlci52MS5Vc2VyUmVzcG9uc2UiDoLT5JMCCBIGL3YxL21lEkkKBlVwZGF0ZRIhLnRyb3Bpcy51c2VyLnYxLlVwZGF0ZVVzZXJSZXF1ZXN0GhwudHJvcGlzLnVzZXIudjEuVXNlclJlc3BvbnNlEksKB1JlcGxhY2USIi50cm9waXMudXNlci52MS5SZXBsYWNlVXNlclJlcXVlc3QaHC50cm9waXMudXNlci52MS5Vc2VyUmVzcG9uc2USSwoGRGVsZXRlEiEudHJvcGlzLnVzZXIudjEuRGVsZXRlVXNlclJlcXVlc3QaHi50cm9waXMudXNlci52MS5EZWxldGVSZXNwb25zZRJLCgZTZWFyY2gSIi50cm9waXMudXNlci52MS5TZWFyY2hVc2Vyc1JlcXVlc3QaHS50cm9waXMudXNlci52MS5Vc2Vyc1Jlc3BvbnNlElAKC0ZpbmRTaW1pbGFyEiIudHJvcGlzLnVzZXIudjEuRmluZFNpbWlsYXJSZXF1ZXN0Gh0udHJvcGlzLnVzZXIudjEuVXNlcnNSZXNwb25zZWIGcHJvdG8z',
-    [
-      file_google_api_annotations,
-      file_google_protobuf_field_mask,
-      file_google_protobuf_timestamp,
-    ],
-  );
+export const file_user_v1_user: GenFile = /*@__PURE__*/
+  fileDesc("ChJ1c2VyL3YxL3VzZXIucHJvdG8SDnRyb3Bpcy51c2VyLnYxIg4KDEVtcHR5UmVxdWVzdCJoChFDcmVhdGVVc2VyUmVxdWVzdBIMCgRuYW1lGAEgASgJEg0KBWVtYWlsGAIgASgJEhAKCHBhc3N3b3JkGAMgASgJEgsKA2FnZRgEIAEoBRIXCg9pZGVtcG90ZW5jeV9rZXkYBSABKAkiXAoORmluZEFsbFJlcXVlc3QSEAoEcGFnZRgBIAEoBUICGAESEQoFbGltaXQYAiABKAVCAhgBEhEKCXBhZ2Vfc2l6ZRgDIAEoBRISCgpwYWdlX3Rva2VuGAQgASgJIh0KD0ZpbmRCeUlkUmVxdWVzdBIKCgJpZBgBIAEoCSK2AQoRVXBkYXRlVXNlclJlcXVlc3QSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRINCgVlbWFpbBgDIAEoCRIQCghwYXNzd29yZBgEIAEoCRILCgNhZ2UYBSABKAUSDgoGc3RhdHVzGAYgASgJEhgKEGN1cnJlbnRfcGFzc3dvcmQYByABKAkSLwoLdXBkYXRlX21hc2sYCCABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrIoYBChJSZXBsYWNlVXNlclJlcXVlc3QSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRINCgVlbWFpbBgDIAEoCRIOCgZzdGF0dXMYBCABKAkSEAoIcGFzc3dvcmQYBSABKAkSCwoDYWdlGAYgASgFEhgKEGN1cnJlbnRfcGFzc3dvcmQYByABKAkiHwoRRGVsZXRlVXNlclJlcXVlc3QSCgoCaWQYASABKAkiIQoORGVsZXRlUmVzcG9uc2USDwoHc3VjY2VzcxgBIAEoCCLJAQoMVXNlclJlc3BvbnNlEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDQoFZW1haWwYAyABKAkSCwoDYWdlGAQgASgFEg4KBnN0YXR1cxgFIAEoCRITCgtsb2dpbl9jb3VudBgGIAEoBRIuCgpjcmVhdGVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJIChJTZWFyY2hVc2Vyc1JlcXVlc3QSDQoFcXVlcnkYASABKAkSEAoEc2l6ZRgCIAEoBUICGAESEQoJcGFnZV9zaXplGAMgASgFIksKEkZpbmRTaW1pbGFyUmVxdWVzdBIPCgd1c2VyX2lkGAEgASgJEhEKBWxpbWl0GAIgASgFQgIYARIRCglwYWdlX3NpemUYAyABKAUiugEKDVVzZXJzUmVzcG9uc2USKwoFdXNlcnMYASADKAsyHC50cm9waXMudXNlci52MS5Vc2VyUmVzcG9uc2USEQoFdG90YWwYAiABKAVCAhgBEhAKBHBhZ2UYAyABKAVCAhgBEhEKBWxpbWl0GAQgASgFQgIYARIXCgt0b3RhbF9wYWdlcxgFIAEoBUICGAESFwoPbmV4dF9wYWdlX3Rva2VuGAYgASgJEhIKCnRvdGFsX3NpemUYByABKAUy3gUKC1VzZXJTZXJ2aWNlEkkKBkNyZWF0ZRIhLnRyb3Bpcy51c2VyLnYxLkNyZWF0ZVVzZXJSZXF1ZXN0GhwudHJvcGlzLnVzZXIudjEuVXNlclJlc3BvbnNlEkgKB0ZpbmRBbGwSHi50cm9waXMudXNlci52MS5GaW5kQWxsUmVxdWVzdBodLnRyb3Bpcy51c2VyLnYxLlVzZXJzUmVzcG9uc2USYQoIRmluZEJ5SWQSHy50cm9waXMudXNlci52MS5GaW5kQnlJZFJlcXVlc3QaHC50cm9waXMudXNlci52MS5Vc2VyUmVzcG9uc2UiFoLT5JMCEBIOL3YxL3VzZXJzL3tpZH0SUwoFR2V0TWUSHC50cm9waXMudXNlci52MS5FbXB0eVJlcXVlc3QaHC50cm9waXMudXNlci52MS5Vc2VyUmVzcG9uc2UiDoLT5JMCCBIGL3YxL21lEkkKBlVwZGF0ZRIhLnRyb3Bpcy51c2VyLnYxLlVwZGF0ZVVzZXJSZXF1ZXN0GhwudHJvcGlzLnVzZXIudjEuVXNlclJlc3BvbnNlEksKB1JlcGxhY2USIi50cm9waXMudXNlci52MS5SZXBsYWNlVXNlclJlcXVlc3QaHC50cm9waXMudXNlci52MS5Vc2VyUmVzcG9uc2USSwoGRGVsZXRlEiEudHJvcGlzLnVzZXIudjEuRGVsZXRlVXNlclJlcXVlc3QaHi50cm9waXMudXNlci52MS5EZWxldGVSZXNwb25zZRJLCgZTZWFyY2gSIi50cm9waXMudXNlci52MS5TZWFyY2hVc2Vyc1JlcXVlc3QaHS50cm9waXMudXNlci52MS5Vc2Vyc1Jlc3BvbnNlElAKC0ZpbmRTaW1pbGFyEiIudHJvcGlzLnVzZXIudjEuRmluZFNpbWlsYXJSZXF1ZXN0Gh0udHJvcGlzLnVzZXIudjEuVXNlcnNSZXNwb25zZWIGcHJvdG8z", [file_google_api_annotations, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message tropis.user.v1.EmptyRequest
  */
-export type EmptyRequest = Message<'tropis.user.v1.EmptyRequest'> & {};
+export type EmptyRequest = Message<"tropis.user.v1.EmptyRequest"> & {
+};
 
 /**
  * Describes the message tropis.user.v1.EmptyRequest.
  * Use `create(EmptyRequestSchema)` to create a new message.
  */
-export const EmptyRequestSchema: GenMessage<EmptyRequest> =
-  /*@__PURE__*/
+export const EmptyRequestSchema: GenMessage<EmptyRequest> = /*@__PURE__*/
   messageDesc(file_user_v1_user, 0);
 
 /**
  * @generated from message tropis.user.v1.CreateUserRequest
  */
-export type CreateUserRequest = Message<'tropis.user.v1.CreateUserRequest'> & {
+export type CreateUserRequest = Message<"tropis.user.v1.CreateUserRequest"> & {
   /**
    * @generated from field: string name = 1;
    */
@@ -85,8 +66,7 @@ export type CreateUserRequest = Message<'tropis.user.v1.CreateUserRequest'> & {
  * Describes the message tropis.user.v1.CreateUserRequest.
  * Use `create(CreateUserRequestSchema)` to create a new message.
  */
-export const CreateUserRequestSchema: GenMessage<CreateUserRequest> =
-  /*@__PURE__*/
+export const CreateUserRequestSchema: GenMessage<CreateUserRequest> = /*@__PURE__*/
   messageDesc(file_user_v1_user, 1);
 
 /**
@@ -96,7 +76,7 @@ export const CreateUserRequestSchema: GenMessage<CreateUserRequest> =
  *
  * @generated from message tropis.user.v1.FindAllRequest
  */
-export type FindAllRequest = Message<'tropis.user.v1.FindAllRequest'> & {
+export type FindAllRequest = Message<"tropis.user.v1.FindAllRequest"> & {
   /**
    * use page_token
    *
@@ -132,14 +112,13 @@ export type FindAllRequest = Message<'tropis.user.v1.FindAllRequest'> & {
  * Describes the message tropis.user.v1.FindAllRequest.
  * Use `create(FindAllRequestSchema)` to create a new message.
  */
-export const FindAllRequestSchema: GenMessage<FindAllRequest> =
-  /*@__PURE__*/
+export const FindAllRequestSchema: GenMessage<FindAllRequest> = /*@__PURE__*/
   messageDesc(file_user_v1_user, 2);
 
 /**
  * @generated from message tropis.user.v1.FindByIdRequest
  */
-export type FindByIdRequest = Message<'tropis.user.v1.FindByIdRequest'> & {
+export type FindByIdRequest = Message<"tropis.user.v1.FindByIdRequest"> & {
   /**
    * @generated from field: string id = 1;
    */
@@ -150,8 +129,7 @@ export type FindByIdRequest = Message<'tropis.user.v1.FindByIdRequest'> & {
  * Describes the message tropis.user.v1.FindByIdRequest.
  * Use `create(FindByIdRequestSchema)` to create a new message.
  */
-export const FindByIdRequestSchema: GenMessage<FindByIdRequest> =
-  /*@__PURE__*/
+export const FindByIdRequestSchema: GenMessage<FindByIdRequest> = /*@__PURE__*/
   messageDesc(file_user_v1_user, 3);
 
 /**
@@ -165,7 +143,7 @@ export const FindByIdRequestSchema: GenMessage<FindByIdRequest> =
  *
  * @generated from message tropis.user.v1.UpdateUserRequest
  */
-export type UpdateUserRequest = Message<'tropis.user.v1.UpdateUserRequest'> & {
+export type UpdateUserRequest = Message<"tropis.user.v1.UpdateUserRequest"> & {
   /**
    * @generated from field: string id = 1;
    */
@@ -215,65 +193,62 @@ export type UpdateUserRequest = Message<'tropis.user.v1.UpdateUserRequest'> & {
  * Describes the message tropis.user.v1.UpdateUserRequest.
  * Use `create(UpdateUserRequestSchema)` to create a new message.
  */
-export const UpdateUserRequestSchema: GenMessage<UpdateUserRequest> =
-  /*@__PURE__*/
+export const UpdateUserRequestSchema: GenMessage<UpdateUserRequest> = /*@__PURE__*/
   messageDesc(file_user_v1_user, 4);
 
 /**
  * @generated from message tropis.user.v1.ReplaceUserRequest
  */
-export type ReplaceUserRequest =
-  Message<'tropis.user.v1.ReplaceUserRequest'> & {
-    /**
-     * @generated from field: string id = 1;
-     */
-    id: string;
+export type ReplaceUserRequest = Message<"tropis.user.v1.ReplaceUserRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
 
-    /**
-     * @generated from field: string name = 2;
-     */
-    name: string;
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
 
-    /**
-     * @generated from field: string email = 3;
-     */
-    email: string;
+  /**
+   * @generated from field: string email = 3;
+   */
+  email: string;
 
-    /**
-     * @generated from field: string status = 4;
-     */
-    status: string;
+  /**
+   * @generated from field: string status = 4;
+   */
+  status: string;
 
-    /**
-     * @generated from field: string password = 5;
-     */
-    password: string;
+  /**
+   * @generated from field: string password = 5;
+   */
+  password: string;
 
-    /**
-     * @generated from field: int32 age = 6;
-     */
-    age: number;
+  /**
+   * @generated from field: int32 age = 6;
+   */
+  age: number;
 
-    /**
-     * the caller's current password, required to change their own password or email
-     *
-     * @generated from field: string current_password = 7;
-     */
-    currentPassword: string;
-  };
+  /**
+   * the caller's current password, required to change their own password or email
+   *
+   * @generated from field: string current_password = 7;
+   */
+  currentPassword: string;
+};
 
 /**
  * Describes the message tropis.user.v1.ReplaceUserRequest.
  * Use `create(ReplaceUserRequestSchema)` to create a new message.
  */
-export const ReplaceUserRequestSchema: GenMessage<ReplaceUserRequest> =
-  /*@__PURE__*/
+export const ReplaceUserRequestSchema: GenMessage<ReplaceUserRequest> = /*@__PURE__*/
   messageDesc(file_user_v1_user, 5);
 
 /**
  * @generated from message tropis.user.v1.DeleteUserRequest
  */
-export type DeleteUserRequest = Message<'tropis.user.v1.DeleteUserRequest'> & {
+export type DeleteUserRequest = Message<"tropis.user.v1.DeleteUserRequest"> & {
   /**
    * @generated from field: string id = 1;
    */
@@ -284,14 +259,13 @@ export type DeleteUserRequest = Message<'tropis.user.v1.DeleteUserRequest'> & {
  * Describes the message tropis.user.v1.DeleteUserRequest.
  * Use `create(DeleteUserRequestSchema)` to create a new message.
  */
-export const DeleteUserRequestSchema: GenMessage<DeleteUserRequest> =
-  /*@__PURE__*/
+export const DeleteUserRequestSchema: GenMessage<DeleteUserRequest> = /*@__PURE__*/
   messageDesc(file_user_v1_user, 6);
 
 /**
  * @generated from message tropis.user.v1.DeleteResponse
  */
-export type DeleteResponse = Message<'tropis.user.v1.DeleteResponse'> & {
+export type DeleteResponse = Message<"tropis.user.v1.DeleteResponse"> & {
   /**
    * @generated from field: bool success = 1;
    */
@@ -302,14 +276,13 @@ export type DeleteResponse = Message<'tropis.user.v1.DeleteResponse'> & {
  * Describes the message tropis.user.v1.DeleteResponse.
  * Use `create(DeleteResponseSchema)` to create a new message.
  */
-export const DeleteResponseSchema: GenMessage<DeleteResponse> =
-  /*@__PURE__*/
+export const DeleteResponseSchema: GenMessage<DeleteResponse> = /*@__PURE__*/
   messageDesc(file_user_v1_user, 7);
 
 /**
  * @generated from message tropis.user.v1.UserResponse
  */
-export type UserResponse = Message<'tropis.user.v1.UserResponse'> & {
+export type UserResponse = Message<"tropis.user.v1.UserResponse"> & {
   /**
    * @generated from field: string id = 1;
    */
@@ -355,76 +328,71 @@ export type UserResponse = Message<'tropis.user.v1.UserResponse'> & {
  * Describes the message tropis.user.v1.UserResponse.
  * Use `create(UserResponseSchema)` to create a new message.
  */
-export const UserResponseSchema: GenMessage<UserResponse> =
-  /*@__PURE__*/
+export const UserResponseSchema: GenMessage<UserResponse> = /*@__PURE__*/
   messageDesc(file_user_v1_user, 8);
 
 /**
  * @generated from message tropis.user.v1.SearchUsersRequest
  */
-export type SearchUsersRequest =
-  Message<'tropis.user.v1.SearchUsersRequest'> & {
-    /**
-     * @generated from field: string query = 1;
-     */
-    query: string;
+export type SearchUsersRequest = Message<"tropis.user.v1.SearchUsersRequest"> & {
+  /**
+   * @generated from field: string query = 1;
+   */
+  query: string;
 
-    /**
-     * use page_size
-     *
-     * @generated from field: int32 size = 2 [deprecated = true];
-     * @deprecated
-     */
-    size: number;
+  /**
+   * use page_size
+   *
+   * @generated from field: int32 size = 2 [deprecated = true];
+   * @deprecated
+   */
+  size: number;
 
-    /**
-     * maximum users returned; 0 means the server default
-     *
-     * @generated from field: int32 page_size = 3;
-     */
-    pageSize: number;
-  };
+  /**
+   * maximum users returned; 0 means the server default
+   *
+   * @generated from field: int32 page_size = 3;
+   */
+  pageSize: number;
+};
 
 /**
  * Describes the message tropis.user.v1.SearchUsersRequest.
  * Use `create(SearchUsersRequestSchema)` to create a new message.
  */
-export const SearchUsersRequestSchema: GenMessage<SearchUsersRequest> =
-  /*@__PURE__*/
+export const SearchUsersRequestSchema: GenMessage<SearchUsersRequest> = /*@__PURE__*/
   messageDesc(file_user_v1_user, 9);
 
 /**
  * @generated from message tropis.user.v1.FindSimilarRequest
  */
-export type FindSimilarRequest =
-  Message<'tropis.user.v1.FindSimilarRequest'> & {
-    /**
-     * @generated from field: string user_id = 1;
-     */
-    userId: string;
+export type FindSimilarRequest = Message<"tropis.user.v1.FindSimilarRequest"> & {
+  /**
+   * @generated from field: string user_id = 1;
+   */
+  userId: string;
 
-    /**
-     * use page_size
-     *
-     * @generated from field: int32 limit = 2 [deprecated = true];
-     * @deprecated
-     */
-    limit: number;
+  /**
+   * use page_size
+   *
+   * @generated from field: int32 limit = 2 [deprecated = true];
+   * @deprecated
+   */
+  limit: number;
 
-    /**
-     * maximum users returned; 0 means the server default
-     *
-     * @generated from field: int32 page_size = 3;
-     */
-    pageSize: number;
-  };
+  /**
+   * maximum users returned; 0 means the server default
+   *
+   * @generated from field: int32 page_size = 3;
+   */
+  pageSize: number;
+};
 
 /**
  * Describes the message tropis.user.v1.FindSimilarRequest.
  * Use `create(FindSimilarRequestSchema)` to create a new message.
  */
-export const FindSimilarRequestSchema: GenMessage<FindSimilarRequest> =
-  /*@__PURE__*/
+export const FindSimilarRequestSchema: GenMessage<FindSimilarRequest> = /*@__PURE__*/
   messageDesc(file_user_v1_user, 10);
 
 /**
@@ -433,7 +401,7 @@ export const FindSimilarRequestSchema: GenMessage<FindSimilarRequest> =
  *
  * @generated from message tropis.user.v1.UsersResponse
  */
-export type UsersResponse = Message<'tropis.user.v1.UsersResponse'> & {
+export type UsersResponse = Message<"tropis.user.v1.UsersResponse"> & {
   /**
    * @generated from field: repeated tropis.user.v1.UserResponse users = 1;
    */
@@ -484,8 +452,7 @@ export type UsersResponse = Message<'tropis.user.v1.UsersResponse'> & {
  * Describes the message tropis.user.v1.UsersResponse.
  * Use `create(UsersResponseSchema)` to create a new message.
  */
-export const UsersResponseSchema: GenMessage<UsersResponse> =
-  /*@__PURE__*/
+export const UsersResponseSchema: GenMessage<UsersResponse> = /*@__PURE__*/
   messageDesc(file_user_v1_user, 11);
 
 /**
@@ -498,18 +465,18 @@ export const UserService: GenService<{
    * @generated from rpc tropis.user.v1.UserService.Create
    */
   create: {
-    methodKind: 'unary';
+    methodKind: "unary";
     input: typeof CreateUserRequestSchema;
     output: typeof UserResponseSchema;
-  };
+  },
   /**
    * @generated from rpc tropis.user.v1.UserService.FindAll
    */
   findAll: {
-    methodKind: 'unary';
+    methodKind: "unary";
     input: typeof FindAllRequestSchema;
     output: typeof UsersResponseSchema;
-  };
+  },
   /**
    * The google.api.http annotation is the method's REST mapping for partners
    * (D-06, docs/api-conventions.md#rest-mapping-for-partners): the gateway
@@ -519,56 +486,58 @@ export const UserService: GenService<{
    * @generated from rpc tropis.user.v1.UserService.FindById
    */
   findById: {
-    methodKind: 'unary';
+    methodKind: "unary";
     input: typeof FindByIdRequestSchema;
     output: typeof UserResponseSchema;
-  };
+  },
   /**
    * @generated from rpc tropis.user.v1.UserService.GetMe
    */
   getMe: {
-    methodKind: 'unary';
+    methodKind: "unary";
     input: typeof EmptyRequestSchema;
     output: typeof UserResponseSchema;
-  };
+  },
   /**
    * @generated from rpc tropis.user.v1.UserService.Update
    */
   update: {
-    methodKind: 'unary';
+    methodKind: "unary";
     input: typeof UpdateUserRequestSchema;
     output: typeof UserResponseSchema;
-  };
+  },
   /**
    * @generated from rpc tropis.user.v1.UserService.Replace
    */
   replace: {
-    methodKind: 'unary';
+    methodKind: "unary";
     input: typeof ReplaceUserRequestSchema;
     output: typeof UserResponseSchema;
-  };
+  },
   /**
    * @generated from rpc tropis.user.v1.UserService.Delete
    */
   delete: {
-    methodKind: 'unary';
+    methodKind: "unary";
     input: typeof DeleteUserRequestSchema;
     output: typeof DeleteResponseSchema;
-  };
+  },
   /**
    * @generated from rpc tropis.user.v1.UserService.Search
    */
   search: {
-    methodKind: 'unary';
+    methodKind: "unary";
     input: typeof SearchUsersRequestSchema;
     output: typeof UsersResponseSchema;
-  };
+  },
   /**
    * @generated from rpc tropis.user.v1.UserService.FindSimilar
    */
   findSimilar: {
-    methodKind: 'unary';
+    methodKind: "unary";
     input: typeof FindSimilarRequestSchema;
     output: typeof UsersResponseSchema;
-  };
-}> = /*@__PURE__*/ serviceDesc(file_user_v1_user, 0);
+  },
+}> = /*@__PURE__*/
+  serviceDesc(file_user_v1_user, 0);
+

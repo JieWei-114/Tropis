@@ -1,8 +1,11 @@
-import { EVENT_TYPES } from '@tropis/shared';
+import { EVENT_TYPES, topicOf } from '@tropis/contracts-events';
 import { defineKey } from '../../../kernel/keyspace';
 
-/** Logical topic; the Flink job (services/flink) reads it too. */
-export const ANALYTICS_TOPIC = 'analytics-events';
+/**
+ * Logical topic, from the event's contract (proto/events/v1/analytics.proto);
+ * the Flink job (services/flink) reads it too.
+ */
+export const ANALYTICS_TOPIC = topicOf(EVENT_TYPES.ANALYTICS_EVENT_RECORDED);
 export const ANALYTICS_SUBSCRIPTION = 'analytics-processor-sub';
 
 /** CloudEvents type of every analytics event; the analytics type is in `data.eventType`. */

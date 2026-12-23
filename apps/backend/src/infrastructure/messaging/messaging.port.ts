@@ -1,4 +1,4 @@
-import type { EventEnvelope } from '@tropis/shared';
+import type { EventEnvelope } from '@tropis/contracts-events';
 import type { HealthCheckable } from '../capability';
 
 /**
@@ -41,7 +41,7 @@ import type { HealthCheckable } from '../capability';
  *     resolves (it does not replay history).
  *
  * Every message is described by an event envelope (CloudEvents 1.0, see
- * packages/shared/src/events/envelope.ts) and carries W3C Trace Context;
+ * packages/contracts-events/src/envelope.ts) and carries W3C Trace Context;
  * messaging.envelope.ts does both for every adapter. The body on the wire is
  * the published payload unchanged.
  *

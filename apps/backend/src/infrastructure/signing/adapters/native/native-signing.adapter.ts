@@ -6,12 +6,12 @@ import {
   type Transport,
 } from '@connectrpc/connect';
 import { createGrpcTransport } from '@connectrpc/connect-node';
+import { HEADERS } from '@tropis/shared';
 import {
   ERROR_DOMAIN,
-  HEADERS,
   isErrorCode,
   type ErrorCode,
-} from '@tropis/shared';
+} from '@tropis/contracts-errors';
 import { AppError } from '../../../../kernel/errors';
 import { ErrorInfoSchema } from '../../../../gen/google/rpc/error_details_pb';
 import { SigningService } from '../../../../gen/signing/v1/signing_pb';

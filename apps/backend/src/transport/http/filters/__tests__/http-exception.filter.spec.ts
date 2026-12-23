@@ -18,7 +18,7 @@ import { IsEmail, IsString, MinLength } from 'class-validator';
 import { ThrottlerException } from '@nestjs/throttler';
 import request from 'supertest';
 import type { App } from 'supertest/types';
-import type { ProblemDetails } from '@tropis/shared';
+import type { ProblemDetails } from '@tropis/contracts-errors';
 import { register } from 'prom-client';
 import {
   AppError,

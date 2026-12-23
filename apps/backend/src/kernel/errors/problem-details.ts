@@ -1,4 +1,4 @@
-import { errorTypeUri, type ProblemDetails } from '@tropis/shared';
+import { errorTypeUri, type ProblemDetails } from '@tropis/contracts-errors';
 import type { NormalizedError } from './normalize';
 
 export interface ProblemContext {

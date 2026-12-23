@@ -2,73 +2,59 @@
 // @generated from file analytics/v1/analytics.proto (package tropis.analytics.v1, syntax proto3)
 /* eslint-disable */
 
-import type {
-  GenFile,
-  GenMessage,
-  GenService,
-} from '@bufbuild/protobuf/codegenv2';
-import {
-  fileDesc,
-  messageDesc,
-  serviceDesc,
-} from '@bufbuild/protobuf/codegenv2';
-import type { Timestamp } from '@bufbuild/protobuf/wkt';
-import { file_google_protobuf_timestamp } from '@bufbuild/protobuf/wkt';
-import type { Message } from '@bufbuild/protobuf';
+import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file analytics/v1/analytics.proto.
  */
-export const file_analytics_v1_analytics: GenFile =
-  /*@__PURE__*/
-  fileDesc(
-    'ChxhbmFseXRpY3MvdjEvYW5hbHl0aWNzLnByb3RvEhN0cm9waXMuYW5hbHl0aWNzLnYxImQKEkNyZWF0ZUV2ZW50UmVxdWVzdBISCgpldmVudF90eXBlGAEgASgJEg8KB3VzZXJfaWQYAiABKAkSEAoIbWV0YWRhdGEYAyABKAkSFwoPaWRlbXBvdGVuY3lfa2V5GAQgASgJIp8BCg1FdmVudFJlc3BvbnNlEhAKCGV2ZW50X2lkGAEgASgJEhIKCmV2ZW50X3R5cGUYAiABKAkSDwoHdXNlcl9pZBgDIAEoCRIQCghtZXRhZGF0YRgEIAEoCRIVCgl0aW1lc3RhbXAYBSABKANCAhgBEi4KCmV2ZW50X3RpbWUYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIg4KDFN0YXRzUmVxdWVzdCKxAQoNU3RhdHNSZXNwb25zZRIUCgx0b3RhbF9ldmVudHMYASABKAUSLwoHYnlfdHlwZRgCIAMoCzIeLnRyb3Bpcy5hbmFseXRpY3MudjEuRXZlbnRTdGF0EhUKCWNhY2hlZF9hdBgDIAEoA0ICGAESEgoKZnJvbV9jYWNoZRgEIAEoCBIuCgpjYWNoZV90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJ5CglFdmVudFN0YXQSEgoKZXZlbnRfdHlwZRgBIAEoCRINCgVjb3VudBgCIAEoBRIVCglsYXN0X3NlZW4YAyABKANCAhgBEjIKDmxhc3Rfc2Vlbl90aW1lGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIPCg1SZWNlbnRSZXF1ZXN0IkQKDlJlY2VudFJlc3BvbnNlEjIKBmV2ZW50cxgBIAMoCzIiLnRyb3Bpcy5hbmFseXRpY3MudjEuRXZlbnRSZXNwb25zZSInChRNaW51dGVseVN0YXRzUmVxdWVzdBIPCgdtaW51dGVzGAEgASgFIn8KDE1pbnV0ZWx5U3RhdBIVCgl3aW5kb3dfbXMYASABKANCAhgBEhIKCmV2ZW50X3R5cGUYAiABKAkSDQoFY291bnQYAyABKAUSNQoRd2luZG93X3N0YXJ0X3RpbWUYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIkkKFU1pbnV0ZWx5U3RhdHNSZXNwb25zZRIwCgVzdGF0cxgBIAMoCzIhLnRyb3Bpcy5hbmFseXRpY3MudjEuTWludXRlbHlTdGF0MoIDChBBbmFseXRpY3NTZXJ2aWNlEloKC0NyZWF0ZUV2ZW50EicudHJvcGlzLmFuYWx5dGljcy52MS5DcmVhdGVFdmVudFJlcXVlc3QaIi50cm9waXMuYW5hbHl0aWNzLnYxLkV2ZW50UmVzcG9uc2USUQoIR2V0U3RhdHMSIS50cm9waXMuYW5hbHl0aWNzLnYxLlN0YXRzUmVxdWVzdBoiLnRyb3Bpcy5hbmFseXRpY3MudjEuU3RhdHNSZXNwb25zZRJUCglHZXRSZWNlbnQSIi50cm9waXMuYW5hbHl0aWNzLnYxLlJlY2VudFJlcXVlc3QaIy50cm9waXMuYW5hbHl0aWNzLnYxLlJlY2VudFJlc3BvbnNlEmkKEEdldE1pbnV0ZWx5U3RhdHMSKS50cm9waXMuYW5hbHl0aWNzLnYxLk1pbnV0ZWx5U3RhdHNSZXF1ZXN0GioudHJvcGlzLmFuYWx5dGljcy52MS5NaW51dGVseVN0YXRzUmVzcG9uc2ViBnByb3RvMw',
-    [file_google_protobuf_timestamp],
-  );
+export const file_analytics_v1_analytics: GenFile = /*@__PURE__*/
+  fileDesc("ChxhbmFseXRpY3MvdjEvYW5hbHl0aWNzLnByb3RvEhN0cm9waXMuYW5hbHl0aWNzLnYxImQKEkNyZWF0ZUV2ZW50UmVxdWVzdBISCgpldmVudF90eXBlGAEgASgJEg8KB3VzZXJfaWQYAiABKAkSEAoIbWV0YWRhdGEYAyABKAkSFwoPaWRlbXBvdGVuY3lfa2V5GAQgASgJIp8BCg1FdmVudFJlc3BvbnNlEhAKCGV2ZW50X2lkGAEgASgJEhIKCmV2ZW50X3R5cGUYAiABKAkSDwoHdXNlcl9pZBgDIAEoCRIQCghtZXRhZGF0YRgEIAEoCRIVCgl0aW1lc3RhbXAYBSABKANCAhgBEi4KCmV2ZW50X3RpbWUYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIg4KDFN0YXRzUmVxdWVzdCKxAQoNU3RhdHNSZXNwb25zZRIUCgx0b3RhbF9ldmVudHMYASABKAUSLwoHYnlfdHlwZRgCIAMoCzIeLnRyb3Bpcy5hbmFseXRpY3MudjEuRXZlbnRTdGF0EhUKCWNhY2hlZF9hdBgDIAEoA0ICGAESEgoKZnJvbV9jYWNoZRgEIAEoCBIuCgpjYWNoZV90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJ5CglFdmVudFN0YXQSEgoKZXZlbnRfdHlwZRgBIAEoCRINCgVjb3VudBgCIAEoBRIVCglsYXN0X3NlZW4YAyABKANCAhgBEjIKDmxhc3Rfc2Vlbl90aW1lGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIPCg1SZWNlbnRSZXF1ZXN0IkQKDlJlY2VudFJlc3BvbnNlEjIKBmV2ZW50cxgBIAMoCzIiLnRyb3Bpcy5hbmFseXRpY3MudjEuRXZlbnRSZXNwb25zZSInChRNaW51dGVseVN0YXRzUmVxdWVzdBIPCgdtaW51dGVzGAEgASgFIn8KDE1pbnV0ZWx5U3RhdBIVCgl3aW5kb3dfbXMYASABKANCAhgBEhIKCmV2ZW50X3R5cGUYAiABKAkSDQoFY291bnQYAyABKAUSNQoRd2luZG93X3N0YXJ0X3RpbWUYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIkkKFU1pbnV0ZWx5U3RhdHNSZXNwb25zZRIwCgVzdGF0cxgBIAMoCzIhLnRyb3Bpcy5hbmFseXRpY3MudjEuTWludXRlbHlTdGF0MoIDChBBbmFseXRpY3NTZXJ2aWNlEloKC0NyZWF0ZUV2ZW50EicudHJvcGlzLmFuYWx5dGljcy52MS5DcmVhdGVFdmVudFJlcXVlc3QaIi50cm9waXMuYW5hbHl0aWNzLnYxLkV2ZW50UmVzcG9uc2USUQoIR2V0U3RhdHMSIS50cm9waXMuYW5hbHl0aWNzLnYxLlN0YXRzUmVxdWVzdBoiLnRyb3Bpcy5hbmFseXRpY3MudjEuU3RhdHNSZXNwb25zZRJUCglHZXRSZWNlbnQSIi50cm9waXMuYW5hbHl0aWNzLnYxLlJlY2VudFJlcXVlc3QaIy50cm9waXMuYW5hbHl0aWNzLnYxLlJlY2VudFJlc3BvbnNlEmkKEEdldE1pbnV0ZWx5U3RhdHMSKS50cm9waXMuYW5hbHl0aWNzLnYxLk1pbnV0ZWx5U3RhdHNSZXF1ZXN0GioudHJvcGlzLmFuYWx5dGljcy52MS5NaW51dGVseVN0YXRzUmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message tropis.analytics.v1.CreateEventRequest
  */
-export type CreateEventRequest =
-  Message<'tropis.analytics.v1.CreateEventRequest'> & {
-    /**
-     * @generated from field: string event_type = 1;
-     */
-    eventType: string;
+export type CreateEventRequest = Message<"tropis.analytics.v1.CreateEventRequest"> & {
+  /**
+   * @generated from field: string event_type = 1;
+   */
+  eventType: string;
 
-    /**
-     * @generated from field: string user_id = 2;
-     */
-    userId: string;
+  /**
+   * @generated from field: string user_id = 2;
+   */
+  userId: string;
 
-    /**
-     * JSON string
-     *
-     * @generated from field: string metadata = 3;
-     */
-    metadata: string;
+  /**
+   * JSON string
+   *
+   * @generated from field: string metadata = 3;
+   */
+  metadata: string;
 
-    /**
-     * optional — a repeat with the same key in this tenant returns the event
-     * first recorded under it instead of recording a second one
-     *
-     * @generated from field: string idempotency_key = 4;
-     */
-    idempotencyKey: string;
-  };
+  /**
+   * optional — a repeat with the same key in this tenant returns the event
+   * first recorded under it instead of recording a second one
+   *
+   * @generated from field: string idempotency_key = 4;
+   */
+  idempotencyKey: string;
+};
 
 /**
  * Describes the message tropis.analytics.v1.CreateEventRequest.
  * Use `create(CreateEventRequestSchema)` to create a new message.
  */
-export const CreateEventRequestSchema: GenMessage<CreateEventRequest> =
-  /*@__PURE__*/
+export const CreateEventRequestSchema: GenMessage<CreateEventRequest> = /*@__PURE__*/
   messageDesc(file_analytics_v1_analytics, 0);
 
 /**
  * @generated from message tropis.analytics.v1.EventResponse
  */
-export type EventResponse = Message<'tropis.analytics.v1.EventResponse'> & {
+export type EventResponse = Message<"tropis.analytics.v1.EventResponse"> & {
   /**
    * @generated from field: string event_id = 1;
    */
@@ -109,27 +95,26 @@ export type EventResponse = Message<'tropis.analytics.v1.EventResponse'> & {
  * Describes the message tropis.analytics.v1.EventResponse.
  * Use `create(EventResponseSchema)` to create a new message.
  */
-export const EventResponseSchema: GenMessage<EventResponse> =
-  /*@__PURE__*/
+export const EventResponseSchema: GenMessage<EventResponse> = /*@__PURE__*/
   messageDesc(file_analytics_v1_analytics, 1);
 
 /**
  * @generated from message tropis.analytics.v1.StatsRequest
  */
-export type StatsRequest = Message<'tropis.analytics.v1.StatsRequest'> & {};
+export type StatsRequest = Message<"tropis.analytics.v1.StatsRequest"> & {
+};
 
 /**
  * Describes the message tropis.analytics.v1.StatsRequest.
  * Use `create(StatsRequestSchema)` to create a new message.
  */
-export const StatsRequestSchema: GenMessage<StatsRequest> =
-  /*@__PURE__*/
+export const StatsRequestSchema: GenMessage<StatsRequest> = /*@__PURE__*/
   messageDesc(file_analytics_v1_analytics, 2);
 
 /**
  * @generated from message tropis.analytics.v1.StatsResponse
  */
-export type StatsResponse = Message<'tropis.analytics.v1.StatsResponse'> & {
+export type StatsResponse = Message<"tropis.analytics.v1.StatsResponse"> & {
   /**
    * @generated from field: int32 total_events = 1;
    */
@@ -163,14 +148,13 @@ export type StatsResponse = Message<'tropis.analytics.v1.StatsResponse'> & {
  * Describes the message tropis.analytics.v1.StatsResponse.
  * Use `create(StatsResponseSchema)` to create a new message.
  */
-export const StatsResponseSchema: GenMessage<StatsResponse> =
-  /*@__PURE__*/
+export const StatsResponseSchema: GenMessage<StatsResponse> = /*@__PURE__*/
   messageDesc(file_analytics_v1_analytics, 3);
 
 /**
  * @generated from message tropis.analytics.v1.EventStat
  */
-export type EventStat = Message<'tropis.analytics.v1.EventStat'> & {
+export type EventStat = Message<"tropis.analytics.v1.EventStat"> & {
   /**
    * @generated from field: string event_type = 1;
    */
@@ -199,27 +183,26 @@ export type EventStat = Message<'tropis.analytics.v1.EventStat'> & {
  * Describes the message tropis.analytics.v1.EventStat.
  * Use `create(EventStatSchema)` to create a new message.
  */
-export const EventStatSchema: GenMessage<EventStat> =
-  /*@__PURE__*/
+export const EventStatSchema: GenMessage<EventStat> = /*@__PURE__*/
   messageDesc(file_analytics_v1_analytics, 4);
 
 /**
  * @generated from message tropis.analytics.v1.RecentRequest
  */
-export type RecentRequest = Message<'tropis.analytics.v1.RecentRequest'> & {};
+export type RecentRequest = Message<"tropis.analytics.v1.RecentRequest"> & {
+};
 
 /**
  * Describes the message tropis.analytics.v1.RecentRequest.
  * Use `create(RecentRequestSchema)` to create a new message.
  */
-export const RecentRequestSchema: GenMessage<RecentRequest> =
-  /*@__PURE__*/
+export const RecentRequestSchema: GenMessage<RecentRequest> = /*@__PURE__*/
   messageDesc(file_analytics_v1_analytics, 5);
 
 /**
  * @generated from message tropis.analytics.v1.RecentResponse
  */
-export type RecentResponse = Message<'tropis.analytics.v1.RecentResponse'> & {
+export type RecentResponse = Message<"tropis.analytics.v1.RecentResponse"> & {
   /**
    * @generated from field: repeated tropis.analytics.v1.EventResponse events = 1;
    */
@@ -230,35 +213,32 @@ export type RecentResponse = Message<'tropis.analytics.v1.RecentResponse'> & {
  * Describes the message tropis.analytics.v1.RecentResponse.
  * Use `create(RecentResponseSchema)` to create a new message.
  */
-export const RecentResponseSchema: GenMessage<RecentResponse> =
-  /*@__PURE__*/
+export const RecentResponseSchema: GenMessage<RecentResponse> = /*@__PURE__*/
   messageDesc(file_analytics_v1_analytics, 6);
 
 /**
  * @generated from message tropis.analytics.v1.MinutelyStatsRequest
  */
-export type MinutelyStatsRequest =
-  Message<'tropis.analytics.v1.MinutelyStatsRequest'> & {
-    /**
-     * how many past minutes to return (default 60)
-     *
-     * @generated from field: int32 minutes = 1;
-     */
-    minutes: number;
-  };
+export type MinutelyStatsRequest = Message<"tropis.analytics.v1.MinutelyStatsRequest"> & {
+  /**
+   * how many past minutes to return (default 60)
+   *
+   * @generated from field: int32 minutes = 1;
+   */
+  minutes: number;
+};
 
 /**
  * Describes the message tropis.analytics.v1.MinutelyStatsRequest.
  * Use `create(MinutelyStatsRequestSchema)` to create a new message.
  */
-export const MinutelyStatsRequestSchema: GenMessage<MinutelyStatsRequest> =
-  /*@__PURE__*/
+export const MinutelyStatsRequestSchema: GenMessage<MinutelyStatsRequest> = /*@__PURE__*/
   messageDesc(file_analytics_v1_analytics, 7);
 
 /**
  * @generated from message tropis.analytics.v1.MinutelyStat
  */
-export type MinutelyStat = Message<'tropis.analytics.v1.MinutelyStat'> & {
+export type MinutelyStat = Message<"tropis.analytics.v1.MinutelyStat"> & {
   /**
    * window start, epoch ms; use window_start_time
    *
@@ -287,27 +267,24 @@ export type MinutelyStat = Message<'tropis.analytics.v1.MinutelyStat'> & {
  * Describes the message tropis.analytics.v1.MinutelyStat.
  * Use `create(MinutelyStatSchema)` to create a new message.
  */
-export const MinutelyStatSchema: GenMessage<MinutelyStat> =
-  /*@__PURE__*/
+export const MinutelyStatSchema: GenMessage<MinutelyStat> = /*@__PURE__*/
   messageDesc(file_analytics_v1_analytics, 8);
 
 /**
  * @generated from message tropis.analytics.v1.MinutelyStatsResponse
  */
-export type MinutelyStatsResponse =
-  Message<'tropis.analytics.v1.MinutelyStatsResponse'> & {
-    /**
-     * @generated from field: repeated tropis.analytics.v1.MinutelyStat stats = 1;
-     */
-    stats: MinutelyStat[];
-  };
+export type MinutelyStatsResponse = Message<"tropis.analytics.v1.MinutelyStatsResponse"> & {
+  /**
+   * @generated from field: repeated tropis.analytics.v1.MinutelyStat stats = 1;
+   */
+  stats: MinutelyStat[];
+};
 
 /**
  * Describes the message tropis.analytics.v1.MinutelyStatsResponse.
  * Use `create(MinutelyStatsResponseSchema)` to create a new message.
  */
-export const MinutelyStatsResponseSchema: GenMessage<MinutelyStatsResponse> =
-  /*@__PURE__*/
+export const MinutelyStatsResponseSchema: GenMessage<MinutelyStatsResponse> = /*@__PURE__*/
   messageDesc(file_analytics_v1_analytics, 9);
 
 /**
@@ -320,32 +297,34 @@ export const AnalyticsService: GenService<{
    * @generated from rpc tropis.analytics.v1.AnalyticsService.CreateEvent
    */
   createEvent: {
-    methodKind: 'unary';
+    methodKind: "unary";
     input: typeof CreateEventRequestSchema;
     output: typeof EventResponseSchema;
-  };
+  },
   /**
    * @generated from rpc tropis.analytics.v1.AnalyticsService.GetStats
    */
   getStats: {
-    methodKind: 'unary';
+    methodKind: "unary";
     input: typeof StatsRequestSchema;
     output: typeof StatsResponseSchema;
-  };
+  },
   /**
    * @generated from rpc tropis.analytics.v1.AnalyticsService.GetRecent
    */
   getRecent: {
-    methodKind: 'unary';
+    methodKind: "unary";
     input: typeof RecentRequestSchema;
     output: typeof RecentResponseSchema;
-  };
+  },
   /**
    * @generated from rpc tropis.analytics.v1.AnalyticsService.GetMinutelyStats
    */
   getMinutelyStats: {
-    methodKind: 'unary';
+    methodKind: "unary";
     input: typeof MinutelyStatsRequestSchema;
     output: typeof MinutelyStatsResponseSchema;
-  };
-}> = /*@__PURE__*/ serviceDesc(file_analytics_v1_analytics, 0);
+  },
+}> = /*@__PURE__*/
+  serviceDesc(file_analytics_v1_analytics, 0);
+

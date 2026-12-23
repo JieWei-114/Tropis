@@ -134,11 +134,12 @@ Rules for feature docs:
 ## Verify before claiming done
 
 Requires Node ≥ 22 (`.nvmrc`). Run each line from the repository root.
-`@tropis/shared` resolves to its build output, so build it first on a fresh
-clone — otherwise the backend and helm type checks cannot find it.
+`@tropis/shared` and the contract packages resolve to their build output, so
+build them first on a fresh clone (`make install` does) — otherwise the
+backend and helm type checks cannot find them.
 
 ```bash
-pnpm install && pnpm --filter @tropis/shared build
+pnpm install && pnpm -w build:packages
 # Backend
 (cd apps/backend && npx tsc --noEmit && npx jest && pnpm lint:arch)
 # helm (the console)

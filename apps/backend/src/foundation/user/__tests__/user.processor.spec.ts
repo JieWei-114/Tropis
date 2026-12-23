@@ -1,5 +1,5 @@
 import type { ConfigService } from '@nestjs/config';
-import type { EventEnvelope } from '@tropis/shared';
+import type { EventEnvelope } from '@tropis/contracts-events';
 import { toTenantId } from '../../../kernel/keyspace';
 import { TenantContext } from '../../../kernel/tenant/tenant.context';
 import type { CachePort } from '../../../infrastructure/cache/cache.port';

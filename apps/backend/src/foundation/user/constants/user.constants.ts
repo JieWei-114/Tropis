@@ -1,4 +1,5 @@
-import { ERROR_CODES, EVENT_TYPES, USER_EVENTS_TOPIC } from '@tropis/shared';
+import { ERROR_CODES } from '@tropis/contracts-errors';
+import { EVENT_TYPES, USER_EVENTS_TOPIC } from '@tropis/contracts-events';
 import { defineKey } from '../../../kernel/keyspace';
 
 export const USER_ERROR_CODES = {

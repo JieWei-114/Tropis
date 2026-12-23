@@ -112,6 +112,13 @@ export default defineConfig({
       '@tropis/shared': fileURLToPath(
         new URL('../../../packages/shared/src/index.ts', import.meta.url),
       ),
+      // The SDK's error handling reads the catalog; same reason as above.
+      '@tropis/contracts-errors': fileURLToPath(
+        new URL(
+          '../../../packages/contracts-errors/src/index.ts',
+          import.meta.url,
+        ),
+      ),
     },
   },
   test: {

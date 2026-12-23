@@ -160,7 +160,10 @@ async function mongoUses(): Promise<Use[]> {
     for (const { name, schema } of entries) {
       const from = imports.get(schema);
       if (!from) throw new Error(`${p.file}: cannot find ${schema}'s import`);
-      const mod = (await import(from)) as Record<string, unknown>;
+      // require, not import(): the unit suite runs without
+      // --experimental-vm-modules, which a dynamic import needs under Jest.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const mod = require(from) as Record<string, unknown>;
       const value = mod[schema];
       if (!(value instanceof Schema)) {
         throw new Error(`${p.file}: ${schema} is not a Mongoose schema`);

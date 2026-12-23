@@ -157,7 +157,7 @@ export function rpcOpenStreamsGauge(
 }
 
 /**
- * Error responses by catalog code (packages/shared errors/catalog.ts, a
+ * Error responses by catalog code (packages/contracts-errors/src/catalog.json, a
  * bounded set) and transport (`http` | `rpc`). The status class and Connect
  * code cannot tell a wrong password from a rate limit or a bad request; the
  * auth-failure and rate-limit alerts (infra/prometheus/alerts.yml) read this.

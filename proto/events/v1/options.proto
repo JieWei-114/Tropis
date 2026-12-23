@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package tropis.events.v1;
+
+import "google/protobuf/descriptor.proto";
+
+option java_multiple_files = true;
+option java_package = "dev.tropis.contracts.events.v1";
+
+// The event-bus contract of one message: the CloudEvents `type` it is
+// published as, and the topic it goes to. Declared on the message itself, so
+// the proto is the one source of the type, the topic and the data shape;
+// every language reads them from the generated descriptors.
+message EventOptions {
+  // CloudEvents `type`, e.g. `identity.user.created`.
+  string type = 1;
+  // Broker topic, e.g. `user-events`.
+  string topic = 2;
+}
+
+extend google.protobuf.MessageOptions {
+  // 50000-99999 is the range reserved for an organization's own options.
+  EventOptions event = 50001;
+}

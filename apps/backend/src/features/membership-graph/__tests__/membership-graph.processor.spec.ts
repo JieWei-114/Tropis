@@ -1,4 +1,4 @@
-import type { EventEnvelope } from '@tropis/shared';
+import type { EventEnvelope } from '@tropis/contracts-events';
 import { toTenantId } from '../../../kernel/keyspace';
 import { InMemoryDedupAdapter } from '../../../infrastructure/dedup/__tests__/in-memory-dedup.adapter';
 import { consumerHarness } from '../../../infrastructure/messaging/__tests__/consumer-harness';

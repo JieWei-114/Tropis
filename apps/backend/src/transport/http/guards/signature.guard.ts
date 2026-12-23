@@ -5,7 +5,7 @@ import {
   Inject,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import { ERROR_CODES, type ErrorCode } from '@tropis/shared';
+import { ERROR_CODES, type ErrorCode } from '@tropis/contracts-errors';
 import { AppError } from '../../../kernel/errors/app-error';
 import type { TenantId } from '../../../kernel/keyspace';
 import {

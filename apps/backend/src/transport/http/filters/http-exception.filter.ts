@@ -1,6 +1,6 @@
 import { ExceptionFilter, Catch, ArgumentsHost } from '@nestjs/common';
 import { Request, Response } from 'express';
-import { PROBLEM_CONTENT_TYPE } from '@tropis/shared';
+import { PROBLEM_CONTENT_TYPE } from '@tropis/contracts-errors';
 import { BaseWsExceptionFilter } from '@nestjs/websockets';
 import {
   normalizeError,

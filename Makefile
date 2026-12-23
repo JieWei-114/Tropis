@@ -34,8 +34,9 @@ COMPOSE_WAIT_TIMEOUT ?= 300
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
 
-install: ## Install dependencies + create local .env files from the examples
+install: ## Install dependencies, build the workspace packages + create local .env files from the examples
 	pnpm install
+	pnpm -w build:packages
 	@test -f apps/backend/.env || (cp apps/backend/.env.example apps/backend/.env && echo "created apps/backend/.env from example")
 	@test -f apps/frontend/helm/.env || (cp apps/frontend/helm/.env.example apps/frontend/helm/.env && echo "created apps/frontend/helm/.env from example")
 

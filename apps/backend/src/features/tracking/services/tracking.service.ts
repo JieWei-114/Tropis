@@ -1,4 +1,5 @@
 import { Injectable, Inject } from '@nestjs/common';
+import { encodeEventData } from '@tropis/contracts-events';
 import type { TenantId } from '../../../kernel/keyspace';
 import { AppError, isAppError } from '../../../kernel/errors';
 import {
@@ -96,12 +97,15 @@ export class TrackingService {
       receivedAt,
     }));
 
+    // Checked against the event's contract before the broker sees it: data
+    // that does not match is this code's bug, not an outage to retry.
+    const batch = encodeEventData(TRACKING_BATCH_EVENT_TYPE, {
+      events,
+    }) as object;
     try {
-      await this.broker.publish(
-        TRACKING_TOPIC,
-        { events },
-        { event: { tenantId, type: TRACKING_BATCH_EVENT_TYPE } },
-      );
+      await this.broker.publish(TRACKING_TOPIC, batch, {
+        event: { tenantId, type: TRACKING_BATCH_EVENT_TYPE },
+      });
     } catch (err) {
       this.logger.warn(
         'publish-failed',

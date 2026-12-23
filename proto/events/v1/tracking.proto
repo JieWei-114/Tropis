@@ -1,0 +1,40 @@
+syntax = "proto3";
+
+package tropis.events.v1;
+
+import "events/v1/options.proto";
+import "google/protobuf/struct.proto";
+
+option java_multiple_files = true;
+option java_package = "dev.tropis.contracts.events.v1";
+
+// A batch of behavior events from one tracker flush, published straight to
+// the broker (no outbox: high volume, at-least-once from the client's retry).
+message TrackingBatchReceived {
+  option (event) = {
+    type: "tracking.batch.received"
+    topic: "tracking-events"
+  };
+
+  repeated TrackingEvent events = 1;
+}
+
+// One behavior event, as the ingest endpoint accepted it.
+message TrackingEvent {
+  string event_id = 1;
+  // From the tracking plan (TRACKING_EVENTS), e.g. `page.view`.
+  string event_name = 2;
+  string anonymous_id = 3;
+  optional string user_id = 4;
+  string session_id = 5;
+  string tenant_id = 6;
+  string page = 7;
+  string referrer = 8;
+  string user_agent = 9;
+  string screen = 10;
+  // Free-form event properties; a JSON object on the wire.
+  google.protobuf.Struct props = 11;
+  // Epoch milliseconds as doubles, for the reason in analytics.proto.
+  double timestamp = 12;
+  double received_at = 13;
+}

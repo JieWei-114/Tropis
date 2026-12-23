@@ -1,6 +1,11 @@
 import { randomUUID } from 'crypto';
 import { Inject, Injectable, type OnModuleDestroy } from '@nestjs/common';
-import type { EventEnvelope } from '@tropis/shared';
+import {
+  canonicalEventType,
+  decodeEventData,
+  EventDataError,
+  type EventEnvelope,
+} from '@tropis/contracts-events';
 import type { DedupKey, TenantId } from '../../kernel/keyspace';
 import { createLogger } from '../../kernel/observability/logger';
 import {
@@ -154,11 +159,26 @@ export class EventConsumer implements HealthCheckable, OnModuleDestroy {
       envelope: EventEnvelope,
       signal: AbortSignal,
     ) => {
-      const data = envelope.data;
-      if (!isRecord(data)) {
+      if (!isRecord(envelope.data)) {
         throw new PoisonMessageError(
           `Message ${envelope.id} body is not a JSON object`,
         );
+      }
+      // Read as its event's contract (proto/events/v1), tolerating fields a
+      // newer publisher added; data of the wrong shape cannot be handled by
+      // any retry, so it is dead-lettered. An event without a contract is
+      // handed over as it came.
+      let data: Record<string, unknown>;
+      try {
+        data = decodeEventData(
+          canonicalEventType(envelope.type),
+          envelope.data,
+        ) as Record<string, unknown>;
+      } catch (err) {
+        if (!(err instanceof EventDataError)) throw err;
+        throw new PoisonMessageError(`Message ${envelope.id}: ${err.message}`, {
+          cause: err,
+        });
       }
       if (!currentTenant()) {
         throw new PoisonMessageError(

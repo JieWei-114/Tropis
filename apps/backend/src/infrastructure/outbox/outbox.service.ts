@@ -3,7 +3,11 @@ import { Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { DEFAULT_EVENT_SCHEMA_VERSION } from '@tropis/shared';
+import {
+  DEFAULT_EVENT_SCHEMA_VERSION,
+  contractFor,
+  encodeEventData,
+} from '@tropis/contracts-events';
 import { injectTraceContext } from '../../kernel/observability/propagation';
 import type { DocumentsTransaction } from '../documents/documents.port';
 import { assertIndexes } from '../documents/indexes';
@@ -120,6 +124,7 @@ export class OutboxService {
     input: OutboxEventInput,
     tx?: DocumentsTransaction,
   ): Promise<string> {
+    const payload = contractedPayload(input);
     const session = sessionOf(tx);
     const carrier = injectTraceContext({});
     const event: OutboxEvent = {
@@ -155,7 +160,7 @@ export class OutboxService {
           aggregateId: input.aggregateId,
           seq: head?.v,
           topic: input.topic,
-          payload: input.data,
+          payload,
           event,
         },
       ],
@@ -451,4 +456,20 @@ function dueAtOf(row: Pick<OutboxDocument, 'status' | 'nextAttemptAt'>) {
     return row.nextAttemptAt ?? new Date();
   }
   return null;
+}
+
+/**
+ * The payload as its event's contract has it (proto/events/v1), checked
+ * before anything is written: data that does not match, or an event sent to
+ * another topic than its contract names, throws in the caller's transaction
+ * instead of reaching consumers. An event without a contract passes through.
+ */
+function contractedPayload(input: OutboxEventInput): Record<string, unknown> {
+  const contract = contractFor(input.type);
+  if (contract && contract.topic !== input.topic) {
+    throw new Error(
+      `${input.type} belongs on topic ${contract.topic}, not ${input.topic}`,
+    );
+  }
+  return encodeEventData(input.type, input.data) as Record<string, unknown>;
 }

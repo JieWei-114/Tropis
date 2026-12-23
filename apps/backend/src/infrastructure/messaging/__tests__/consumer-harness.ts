@@ -1,4 +1,4 @@
-import type { EventEnvelope } from '@tropis/shared';
+import type { EventEnvelope } from '@tropis/contracts-events';
 import type { ClaimState, DedupPort } from '../../dedup/dedup.port';
 import { runInTenant } from '../../../kernel/tenant/tenant.context';
 import { toTenantId, type DedupKey } from '../../../kernel/keyspace';

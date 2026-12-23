@@ -252,6 +252,33 @@ describe('EventConsumer failure classes', () => {
     expect(h.handle).not.toHaveBeenCalled();
   });
 
+  // The event contracts (proto/events/v1): data of the wrong shape cannot be
+  // handled by any retry; a field the consumer does not know is a newer
+  // publisher's addition and is let through.
+  it('dead-letters data that does not match its event contract at once', async () => {
+    const h = started();
+    await Promise.resolve();
+    const err = await h
+      .deliver(
+        { userId: 42, tenantId: 'acme' },
+        { type: 'identity.user.deleted' },
+      )
+      .catch((e: unknown) => e);
+    expect(deliveryDecision(err)).toBe('dead-letter');
+    expect((err as Error).message).toMatch(/identity\.user\.deleted/);
+    expect(h.handle).not.toHaveBeenCalled();
+  });
+
+  it('hands over contracted data with unknown fields as it came, absent fields absent', async () => {
+    const h = started();
+    await Promise.resolve();
+    const sent = { userId: 'u1', tenantId: 'acme', addedLater: true };
+    await h.deliver(sent, { type: 'user.deleted' });
+    expect(h.handle).toHaveBeenCalledWith(
+      expect.objectContaining({ data: sent }),
+    );
+  });
+
   it('passes the attempt signal to the handler', async () => {
     const h = started();
     await Promise.resolve();

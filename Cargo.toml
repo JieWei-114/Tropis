@@ -39,6 +39,13 @@ sha2 = "0.10"
 hex = "0.4"
 subtle = "2.6"
 serde_json = "1.0"
+# The event contracts (services/rust/contracts-events): prost messages with
+# their protojson serde, generated from proto/events/v1.
+prost-build = "0.14"
+pbjson = "0.9"
+pbjson-types = "0.9"
+pbjson-build = "0.9"
+serde = "1.0"
 
 # Release profile applies workspace-wide (Cargo only honours profiles at the
 # workspace root). Thin LTO keeps nearly all of fat LTO's gain at a fraction

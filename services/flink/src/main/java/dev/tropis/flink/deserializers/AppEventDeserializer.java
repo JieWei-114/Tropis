@@ -1,9 +1,10 @@
 package dev.tropis.flink.deserializers;
 
-import dev.tropis.flink.models.AppEvent;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.protobuf.util.JsonFormat;
+import dev.tropis.contracts.events.v1.AnalyticsEventRecorded;
+import dev.tropis.flink.models.AppEvent;
 import org.apache.flink.api.common.typeinfo.TypeInformation;
 import org.apache.flink.connector.pulsar.source.config.SourceConfiguration;
 import org.apache.flink.connector.pulsar.source.reader.deserializer.PulsarDeserializationSchema;
@@ -20,6 +21,14 @@ import java.io.IOException;
  * Deserializes the JSON body into an AppEvent and attaches the envelope
  * tenant from the `ce_tenantid` message property.
  *
+ * The body is the protojson of {@code tropis.events.v1.AnalyticsEventRecorded}
+ * (proto/events/v1/analytics.proto), the contract the backend publishes and
+ * checks against; the class is generated from that file at build time, so a
+ * field the backend adds is not a hand copy to keep in step here. Fields this
+ * job does not know yet are ignored. `metadata` is taken from the JSON as it
+ * came, not from the parsed Struct, so ClickHouse stores the client's JSON
+ * text (a Struct would print every number as a double: 1 becomes 1.0).
+ *
  * A message that can never be written is dropped here, counted and logged,
  * not thrown: an exception fails the job, which restores from the checkpoint
  * and reads the same message again, so one bad body would crash-loop the job
@@ -31,6 +40,7 @@ public class AppEventDeserializer implements PulsarDeserializationSchema<AppEven
 
     private static final Logger LOG = LoggerFactory.getLogger(AppEventDeserializer.class);
     private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final JsonFormat.Parser CONTRACT = JsonFormat.parser().ignoringUnknownFields();
     private static final String TENANT_PROPERTY = "ce_tenantid";
 
     /** Metric group the drop counters live in: <operator>.analytics.<name>. */
@@ -41,17 +51,6 @@ public class AppEventDeserializer implements PulsarDeserializationSchema<AppEven
     private transient Counter malformed;
     private transient Counter withoutId;
 
-    /** The wire shape of the body; unknown fields are ignored. */
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    static final class Body {
-        public String eventId;
-        public String eventType;
-        public String userId;
-        public String tenantId;
-        public JsonNode metadata;
-        public long timestamp;
-    }
-
     @Override
     public void open(PulsarInitializationContext context, SourceConfiguration configuration) {
         MetricGroup group = context.getMetricGroup().addGroup(METRIC_GROUP);
@@ -61,9 +60,16 @@ public class AppEventDeserializer implements PulsarDeserializationSchema<AppEven
 
     @Override
     public void deserialize(Message<byte[]> message, Collector<AppEvent> out) {
-        Body body;
+        JsonNode json;
+        AnalyticsEventRecorded body;
         try {
-            body = MAPPER.readValue(message.getData(), Body.class);
+            json = MAPPER.readTree(message.getData());
+            if (json == null || !json.isObject()) {
+                throw new IOException("body is not a JSON object");
+            }
+            AnalyticsEventRecorded.Builder builder = AnalyticsEventRecorded.newBuilder();
+            CONTRACT.merge(json.toString(), builder);
+            body = builder.build();
         } catch (IOException e) {
             malformed.inc();
             LOG.warn("event=flink.analytics.malformed-message topic={} messageId={} tenantId={} error={}: "
@@ -72,7 +78,7 @@ public class AppEventDeserializer implements PulsarDeserializationSchema<AppEven
                     e.getClass().getSimpleName());
             return;
         }
-        if (body == null || body.eventId == null || body.eventId.isBlank()) {
+        if (body.getEventId().isBlank()) {
             withoutId.inc();
             LOG.warn("event=flink.analytics.event-id-missing topic={} messageId={} tenantId={}: "
                             + "event carries no eventId; skipped",
@@ -81,15 +87,24 @@ public class AppEventDeserializer implements PulsarDeserializationSchema<AppEven
         }
 
         AppEvent event = new AppEvent();
-        event.setEventId(body.eventId);
-        event.setEventType(body.eventType);
-        event.setUserId(body.userId);
-        event.setTenantId(body.tenantId);
+        event.setEventId(body.getEventId());
+        // Absent strings stay null, as they were before the contract (proto3
+        // reads them as ""): the filter and the drop logs see what they did.
+        event.setEventType(nullIfEmpty(body.getEventType()));
+        event.setUserId(body.hasUserId() ? body.getUserId() : null);
+        event.setTenantId(nullIfEmpty(body.getTenantId()));
         // JsonNode.toString() writes valid JSON and cannot fail.
-        event.setPayload(body.metadata == null || body.metadata.isNull() ? "{}" : body.metadata.toString());
-        event.setTimestamp(body.timestamp);
+        JsonNode metadata = json.get("metadata");
+        event.setPayload(metadata == null || metadata.isNull() ? "{}" : metadata.toString());
+        // Epoch milliseconds, a JSON number on the wire (a double in the
+        // contract, exact below 2^53).
+        event.setTimestamp((long) body.getTimestamp());
         event.setEnvelopeTenant(message.getProperty(TENANT_PROPERTY));
         out.collect(event);
+    }
+
+    private static String nullIfEmpty(String s) {
+        return s.isEmpty() ? null : s;
     }
 
     @Override

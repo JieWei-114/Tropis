@@ -4,7 +4,7 @@ import { Test } from '@nestjs/testing';
 import { Throttle, ThrottlerModule } from '@nestjs/throttler';
 import request from 'supertest';
 import type { App } from 'supertest/types';
-import type { ProblemDetails } from '@tropis/shared';
+import type { ProblemDetails } from '@tropis/contracts-errors';
 import { GlobalExceptionFilter } from '../../filters/http-exception.filter';
 import { ThrottlerBehindProxyGuard } from '../throttler-behind-proxy.guard';
 

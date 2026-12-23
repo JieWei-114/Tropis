@@ -16,6 +16,8 @@ COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY apps/frontend/helm/package.json ./apps/frontend/helm/
 COPY apps/backend/package.json ./apps/backend/
 COPY packages/shared/package.json ./packages/shared/
+COPY packages/contracts-errors/package.json ./packages/contracts-errors/
+COPY packages/contracts-events/package.json ./packages/contracts-events/
 COPY packages/sdk/package.json ./packages/sdk/
 COPY e2e/package.json ./e2e/
 
@@ -25,6 +27,7 @@ RUN pnpm install --frozen-lockfile --filter @tropis/helm...
 COPY apps/frontend/helm/ ./apps/frontend/helm/
 COPY packages/sdk/ ./packages/sdk/
 COPY packages/shared/ ./packages/shared/
+COPY packages/contracts-errors/ ./packages/contracts-errors/
 
 # Vite inlines these at build time, so each image is bound to the endpoints it
 # was built with. Every one is required: src/lib/env.ts falls back to the
@@ -49,8 +52,9 @@ RUN for key in VITE_API_BASE_URL VITE_RPC_URL VITE_WS_URL VITE_SITE_URL VITE_TEN
       fi; \
     done
 
-# `tsc -b` resolves @tropis/shared's types from its build output.
-RUN pnpm --filter @tropis/shared build
+# `tsc -b` resolves @tropis/shared's and the error catalog's types from
+# their build output.
+RUN pnpm --filter @tropis/shared --filter @tropis/contracts-errors build
 RUN pnpm --filter @tropis/helm build
 # The CSP's connect-src names the same endpoints the bundle was built with,
 # and the build fails if the inline-script hash in nginx.conf is stale.

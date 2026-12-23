@@ -4,7 +4,7 @@ import {
   type ErrorCode,
   type ErrorDefinition,
   type FieldViolation,
-} from '@tropis/shared';
+} from '@tropis/contracts-errors';
 
 export interface AppErrorOptions {
   /** Occurrence-specific explanation; must be safe to show a caller. */
@@ -18,7 +18,7 @@ export interface AppErrorOptions {
 
 /**
  * The error business code throws. Its code selects a catalog entry
- * (packages/shared/src/errors/catalog.ts), which fixes the HTTP status, RPC
+ * (packages/contracts-errors/src/catalog.json), which fixes the HTTP status, RPC
  * code, retryability and public message; every transport renders it from
  * there.
  *

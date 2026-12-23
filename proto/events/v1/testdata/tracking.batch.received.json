@@ -1,0 +1,35 @@
+[
+  {
+    "events": [
+      {
+        "eventId": "e-1",
+        "eventName": "page.view",
+        "anonymousId": "anon-1",
+        "userId": "64b7f0c2a1b2c3d4e5f60718",
+        "sessionId": "s-1",
+        "tenantId": "acme",
+        "page": "/users",
+        "referrer": "",
+        "userAgent": "Mozilla/5.0",
+        "screen": "1440x900",
+        "props": { "path": "/users", "depth": 2 },
+        "timestamp": 1766455200000,
+        "receivedAt": 1766455200050
+      },
+      {
+        "eventId": "e-2",
+        "eventName": "nav.click",
+        "anonymousId": "anon-1",
+        "sessionId": "s-1",
+        "tenantId": "acme",
+        "page": "/",
+        "referrer": "",
+        "userAgent": "",
+        "screen": "",
+        "props": {},
+        "timestamp": 1766455201000,
+        "receivedAt": 1766455201020
+      }
+    ]
+  }
+]

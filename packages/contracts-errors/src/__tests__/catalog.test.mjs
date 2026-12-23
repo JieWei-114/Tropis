@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const shared = require('../../../dist/index.js');
+const shared = require('../../dist/index.js');
 const {
   ERROR_CATALOG,
   ERROR_CODES,

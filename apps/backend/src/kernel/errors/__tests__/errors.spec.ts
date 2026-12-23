@@ -8,7 +8,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ValidationError } from 'class-validator';
-import { ERROR_CATALOG } from '@tropis/shared';
+import { ERROR_CATALOG } from '@tropis/contracts-errors';
 import {
   AppError,
   fieldViolationsFromMessages,

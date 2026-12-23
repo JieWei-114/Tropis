@@ -2,34 +2,22 @@
 // @generated from file tracking/v1/tracking.proto (package tropis.tracking.v1, syntax proto3)
 /* eslint-disable */
 
-import type {
-  GenFile,
-  GenMessage,
-  GenService,
-} from '@bufbuild/protobuf/codegenv2';
-import {
-  fileDesc,
-  messageDesc,
-  serviceDesc,
-} from '@bufbuild/protobuf/codegenv2';
-import type { Timestamp } from '@bufbuild/protobuf/wkt';
-import { file_google_protobuf_timestamp } from '@bufbuild/protobuf/wkt';
-import type { Message } from '@bufbuild/protobuf';
+import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file tracking/v1/tracking.proto.
  */
-export const file_tracking_v1_tracking: GenFile =
-  /*@__PURE__*/
-  fileDesc(
-    'Chp0cmFja2luZy92MS90cmFja2luZy5wcm90bxISdHJvcGlzLnRyYWNraW5nLnYxIh8KD0luc2lnaHRzUmVxdWVzdBIMCgRkYXlzGAEgASgFIigKCVBhZ2VDb3VudBIMCgRwYWdlGAEgASgJEg0KBWNvdW50GAIgASgFIi8KCkV2ZW50Q291bnQSEgoKZXZlbnRfbmFtZRgBIAEoCRINCgVjb3VudBgCIAEoBSIrCgtEYWlseVVuaXF1ZRILCgNkYXkYASABKAkSDwoHdW5pcXVlcxgCIAEoBSLXAQoQUmVjZW50VHJhY2tFdmVudBIQCghldmVudF9pZBgBIAEoCRISCgpldmVudF9uYW1lGAIgASgJEhQKDGFub255bW91c19pZBgDIAEoCRIPCgd1c2VyX2lkGAQgASgJEhIKCnNlc3Npb25faWQYBSABKAkSDAoEcGFnZRgGIAEoCRINCgVwcm9wcxgHIAEoCRIVCgl0aW1lc3RhbXAYCCABKANCAhgBEi4KCmV2ZW50X3RpbWUYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIikKCkZ1bm5lbFN0ZXASDAoEc3RlcBgBIAEoCRINCgV1c2VycxgCIAEoBSKaAgoQSW5zaWdodHNSZXNwb25zZRIwCgl0b3BfcGFnZXMYASADKAsyHS50cm9waXMudHJhY2tpbmcudjEuUGFnZUNvdW50EjYKDmV2ZW50c19ieV9uYW1lGAIgAygLMh4udHJvcGlzLnRyYWNraW5nLnYxLkV2ZW50Q291bnQSNgoNZGFpbHlfdW5pcXVlcxgDIAMoCzIfLnRyb3Bpcy50cmFja2luZy52MS5EYWlseVVuaXF1ZRI0CgZyZWNlbnQYBCADKAsyJC50cm9waXMudHJhY2tpbmcudjEuUmVjZW50VHJhY2tFdmVudBIuCgZmdW5uZWwYBSADKAsyHi50cm9waXMudHJhY2tpbmcudjEuRnVubmVsU3RlcDJrCg9UcmFja2luZ1NlcnZpY2USWAoLR2V0SW5zaWdodHMSIy50cm9waXMudHJhY2tpbmcudjEuSW5zaWdodHNSZXF1ZXN0GiQudHJvcGlzLnRyYWNraW5nLnYxLkluc2lnaHRzUmVzcG9uc2ViBnByb3RvMw',
-    [file_google_protobuf_timestamp],
-  );
+export const file_tracking_v1_tracking: GenFile = /*@__PURE__*/
+  fileDesc("Chp0cmFja2luZy92MS90cmFja2luZy5wcm90bxISdHJvcGlzLnRyYWNraW5nLnYxIh8KD0luc2lnaHRzUmVxdWVzdBIMCgRkYXlzGAEgASgFIigKCVBhZ2VDb3VudBIMCgRwYWdlGAEgASgJEg0KBWNvdW50GAIgASgFIi8KCkV2ZW50Q291bnQSEgoKZXZlbnRfbmFtZRgBIAEoCRINCgVjb3VudBgCIAEoBSIrCgtEYWlseVVuaXF1ZRILCgNkYXkYASABKAkSDwoHdW5pcXVlcxgCIAEoBSLXAQoQUmVjZW50VHJhY2tFdmVudBIQCghldmVudF9pZBgBIAEoCRISCgpldmVudF9uYW1lGAIgASgJEhQKDGFub255bW91c19pZBgDIAEoCRIPCgd1c2VyX2lkGAQgASgJEhIKCnNlc3Npb25faWQYBSABKAkSDAoEcGFnZRgGIAEoCRINCgVwcm9wcxgHIAEoCRIVCgl0aW1lc3RhbXAYCCABKANCAhgBEi4KCmV2ZW50X3RpbWUYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIikKCkZ1bm5lbFN0ZXASDAoEc3RlcBgBIAEoCRINCgV1c2VycxgCIAEoBSKaAgoQSW5zaWdodHNSZXNwb25zZRIwCgl0b3BfcGFnZXMYASADKAsyHS50cm9waXMudHJhY2tpbmcudjEuUGFnZUNvdW50EjYKDmV2ZW50c19ieV9uYW1lGAIgAygLMh4udHJvcGlzLnRyYWNraW5nLnYxLkV2ZW50Q291bnQSNgoNZGFpbHlfdW5pcXVlcxgDIAMoCzIfLnRyb3Bpcy50cmFja2luZy52MS5EYWlseVVuaXF1ZRI0CgZyZWNlbnQYBCADKAsyJC50cm9waXMudHJhY2tpbmcudjEuUmVjZW50VHJhY2tFdmVudBIuCgZmdW5uZWwYBSADKAsyHi50cm9waXMudHJhY2tpbmcudjEuRnVubmVsU3RlcDJrCg9UcmFja2luZ1NlcnZpY2USWAoLR2V0SW5zaWdodHMSIy50cm9waXMudHJhY2tpbmcudjEuSW5zaWdodHNSZXF1ZXN0GiQudHJvcGlzLnRyYWNraW5nLnYxLkluc2lnaHRzUmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message tropis.tracking.v1.InsightsRequest
  */
-export type InsightsRequest = Message<'tropis.tracking.v1.InsightsRequest'> & {
+export type InsightsRequest = Message<"tropis.tracking.v1.InsightsRequest"> & {
   /**
    * lookback window in days (default 7)
    *
@@ -42,14 +30,13 @@ export type InsightsRequest = Message<'tropis.tracking.v1.InsightsRequest'> & {
  * Describes the message tropis.tracking.v1.InsightsRequest.
  * Use `create(InsightsRequestSchema)` to create a new message.
  */
-export const InsightsRequestSchema: GenMessage<InsightsRequest> =
-  /*@__PURE__*/
+export const InsightsRequestSchema: GenMessage<InsightsRequest> = /*@__PURE__*/
   messageDesc(file_tracking_v1_tracking, 0);
 
 /**
  * @generated from message tropis.tracking.v1.PageCount
  */
-export type PageCount = Message<'tropis.tracking.v1.PageCount'> & {
+export type PageCount = Message<"tropis.tracking.v1.PageCount"> & {
   /**
    * @generated from field: string page = 1;
    */
@@ -65,14 +52,13 @@ export type PageCount = Message<'tropis.tracking.v1.PageCount'> & {
  * Describes the message tropis.tracking.v1.PageCount.
  * Use `create(PageCountSchema)` to create a new message.
  */
-export const PageCountSchema: GenMessage<PageCount> =
-  /*@__PURE__*/
+export const PageCountSchema: GenMessage<PageCount> = /*@__PURE__*/
   messageDesc(file_tracking_v1_tracking, 1);
 
 /**
  * @generated from message tropis.tracking.v1.EventCount
  */
-export type EventCount = Message<'tropis.tracking.v1.EventCount'> & {
+export type EventCount = Message<"tropis.tracking.v1.EventCount"> & {
   /**
    * @generated from field: string event_name = 1;
    */
@@ -88,14 +74,13 @@ export type EventCount = Message<'tropis.tracking.v1.EventCount'> & {
  * Describes the message tropis.tracking.v1.EventCount.
  * Use `create(EventCountSchema)` to create a new message.
  */
-export const EventCountSchema: GenMessage<EventCount> =
-  /*@__PURE__*/
+export const EventCountSchema: GenMessage<EventCount> = /*@__PURE__*/
   messageDesc(file_tracking_v1_tracking, 2);
 
 /**
  * @generated from message tropis.tracking.v1.DailyUnique
  */
-export type DailyUnique = Message<'tropis.tracking.v1.DailyUnique'> & {
+export type DailyUnique = Message<"tropis.tracking.v1.DailyUnique"> & {
   /**
    * YYYY-MM-DD
    *
@@ -115,78 +100,75 @@ export type DailyUnique = Message<'tropis.tracking.v1.DailyUnique'> & {
  * Describes the message tropis.tracking.v1.DailyUnique.
  * Use `create(DailyUniqueSchema)` to create a new message.
  */
-export const DailyUniqueSchema: GenMessage<DailyUnique> =
-  /*@__PURE__*/
+export const DailyUniqueSchema: GenMessage<DailyUnique> = /*@__PURE__*/
   messageDesc(file_tracking_v1_tracking, 3);
 
 /**
  * @generated from message tropis.tracking.v1.RecentTrackEvent
  */
-export type RecentTrackEvent =
-  Message<'tropis.tracking.v1.RecentTrackEvent'> & {
-    /**
-     * @generated from field: string event_id = 1;
-     */
-    eventId: string;
+export type RecentTrackEvent = Message<"tropis.tracking.v1.RecentTrackEvent"> & {
+  /**
+   * @generated from field: string event_id = 1;
+   */
+  eventId: string;
 
-    /**
-     * @generated from field: string event_name = 2;
-     */
-    eventName: string;
+  /**
+   * @generated from field: string event_name = 2;
+   */
+  eventName: string;
 
-    /**
-     * @generated from field: string anonymous_id = 3;
-     */
-    anonymousId: string;
+  /**
+   * @generated from field: string anonymous_id = 3;
+   */
+  anonymousId: string;
 
-    /**
-     * @generated from field: string user_id = 4;
-     */
-    userId: string;
+  /**
+   * @generated from field: string user_id = 4;
+   */
+  userId: string;
 
-    /**
-     * @generated from field: string session_id = 5;
-     */
-    sessionId: string;
+  /**
+   * @generated from field: string session_id = 5;
+   */
+  sessionId: string;
 
-    /**
-     * @generated from field: string page = 6;
-     */
-    page: string;
+  /**
+   * @generated from field: string page = 6;
+   */
+  page: string;
 
-    /**
-     * JSON string
-     *
-     * @generated from field: string props = 7;
-     */
-    props: string;
+  /**
+   * JSON string
+   *
+   * @generated from field: string props = 7;
+   */
+  props: string;
 
-    /**
-     * epoch ms; use event_time
-     *
-     * @generated from field: int64 timestamp = 8 [deprecated = true];
-     * @deprecated
-     */
-    timestamp: bigint;
+  /**
+   * epoch ms; use event_time
+   *
+   * @generated from field: int64 timestamp = 8 [deprecated = true];
+   * @deprecated
+   */
+  timestamp: bigint;
 
-    /**
-     * @generated from field: google.protobuf.Timestamp event_time = 9;
-     */
-    eventTime?: Timestamp;
-  };
+  /**
+   * @generated from field: google.protobuf.Timestamp event_time = 9;
+   */
+  eventTime?: Timestamp;
+};
 
 /**
  * Describes the message tropis.tracking.v1.RecentTrackEvent.
  * Use `create(RecentTrackEventSchema)` to create a new message.
  */
-export const RecentTrackEventSchema: GenMessage<RecentTrackEvent> =
-  /*@__PURE__*/
+export const RecentTrackEventSchema: GenMessage<RecentTrackEvent> = /*@__PURE__*/
   messageDesc(file_tracking_v1_tracking, 4);
 
 /**
  * @generated from message tropis.tracking.v1.FunnelStep
  */
-export type FunnelStep = Message<'tropis.tracking.v1.FunnelStep'> & {
+export type FunnelStep = Message<"tropis.tracking.v1.FunnelStep"> & {
   /**
    * event name for this step, e.g. page.view
    *
@@ -206,47 +188,44 @@ export type FunnelStep = Message<'tropis.tracking.v1.FunnelStep'> & {
  * Describes the message tropis.tracking.v1.FunnelStep.
  * Use `create(FunnelStepSchema)` to create a new message.
  */
-export const FunnelStepSchema: GenMessage<FunnelStep> =
-  /*@__PURE__*/
+export const FunnelStepSchema: GenMessage<FunnelStep> = /*@__PURE__*/
   messageDesc(file_tracking_v1_tracking, 5);
 
 /**
  * @generated from message tropis.tracking.v1.InsightsResponse
  */
-export type InsightsResponse =
-  Message<'tropis.tracking.v1.InsightsResponse'> & {
-    /**
-     * @generated from field: repeated tropis.tracking.v1.PageCount top_pages = 1;
-     */
-    topPages: PageCount[];
+export type InsightsResponse = Message<"tropis.tracking.v1.InsightsResponse"> & {
+  /**
+   * @generated from field: repeated tropis.tracking.v1.PageCount top_pages = 1;
+   */
+  topPages: PageCount[];
 
-    /**
-     * @generated from field: repeated tropis.tracking.v1.EventCount events_by_name = 2;
-     */
-    eventsByName: EventCount[];
+  /**
+   * @generated from field: repeated tropis.tracking.v1.EventCount events_by_name = 2;
+   */
+  eventsByName: EventCount[];
 
-    /**
-     * @generated from field: repeated tropis.tracking.v1.DailyUnique daily_uniques = 3;
-     */
-    dailyUniques: DailyUnique[];
+  /**
+   * @generated from field: repeated tropis.tracking.v1.DailyUnique daily_uniques = 3;
+   */
+  dailyUniques: DailyUnique[];
 
-    /**
-     * @generated from field: repeated tropis.tracking.v1.RecentTrackEvent recent = 4;
-     */
-    recent: RecentTrackEvent[];
+  /**
+   * @generated from field: repeated tropis.tracking.v1.RecentTrackEvent recent = 4;
+   */
+  recent: RecentTrackEvent[];
 
-    /**
-     * @generated from field: repeated tropis.tracking.v1.FunnelStep funnel = 5;
-     */
-    funnel: FunnelStep[];
-  };
+  /**
+   * @generated from field: repeated tropis.tracking.v1.FunnelStep funnel = 5;
+   */
+  funnel: FunnelStep[];
+};
 
 /**
  * Describes the message tropis.tracking.v1.InsightsResponse.
  * Use `create(InsightsResponseSchema)` to create a new message.
  */
-export const InsightsResponseSchema: GenMessage<InsightsResponse> =
-  /*@__PURE__*/
+export const InsightsResponseSchema: GenMessage<InsightsResponse> = /*@__PURE__*/
   messageDesc(file_tracking_v1_tracking, 6);
 
 /**
@@ -261,8 +240,10 @@ export const TrackingService: GenService<{
    * @generated from rpc tropis.tracking.v1.TrackingService.GetInsights
    */
   getInsights: {
-    methodKind: 'unary';
+    methodKind: "unary";
     input: typeof InsightsRequestSchema;
     output: typeof InsightsResponseSchema;
-  };
-}> = /*@__PURE__*/ serviceDesc(file_tracking_v1_tracking, 0);
+  },
+}> = /*@__PURE__*/
+  serviceDesc(file_tracking_v1_tracking, 0);
+

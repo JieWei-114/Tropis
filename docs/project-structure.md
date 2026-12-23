@@ -75,8 +75,8 @@ so the foundation boots and passes its tests with every feature removed.
 A feature reaches a foundation module only through that module's public
 surface: its `*.module.ts` files and its `services/`, `constants/`,
 `interfaces/` and `dto/`. An event two units share (the user events the
-membership graph projects) is a contract in `@tropis/shared`
-(`events/user-events.ts`), not an import of the publisher.
+membership graph projects) is a contract in `proto/events/v1`, read through
+`@tropis/contracts-events`, not an import of the publisher.
 
 ## Feature documentation
 
@@ -422,7 +422,7 @@ Product features are listed in [Feature documentation](#feature-documentation).
    Cache, kv, lock, ratelimit and dedup keys are declared there with
    `defineKey()` from `src/kernel/keyspace/` (tenant scope and TTL are part of
    the definition); error codes are entries of the shared catalog
-   (`packages/shared/src/errors/catalog.ts`,
+   (`packages/contracts-errors/src/catalog.json`,
    [api-conventions.md](api-conventions.md#errors)), aliased in `constants/`.
 
 4. **utils/ are pure.** If it needs injection or does IO, it's a service.
@@ -585,12 +585,16 @@ repo.create(…, tx); outbox.write({…}, tx); })` (see
 10. **Constants** — `constants/order.constants.ts`: topics (logical names, e.g.
     `order-events`), event names, key definitions (`defineKey()`), queue
     definitions, the authorization resource and aliases of the order's catalog
-    error codes (new codes go into `packages/shared/src/errors/catalog.ts`).
-11. **Domain events** — add the type to `EVENT_TYPES` in
-    `packages/shared/src/events/event-types.ts` (`ORDER_PLACED:
-'sales.order.placed'`); an event another unit consumes also gets its data
-    type next to it (see `events/user-events.ts`); rebuild:
-    `pnpm --filter @tropis/shared build`.
+    error codes (new codes go into `packages/contracts-errors/src/catalog.json`).
+11. **Domain events** — the event is a message in `proto/events/v1` (see
+    `user.proto`) whose `(tropis.events.v1.event)` option names its type
+    (`sales.order.placed`) and topic; add its schema to `SCHEMAS` in
+    `packages/contracts-events/src/registry.ts`, the type to `EVENT_TYPES`
+    (`event-types.ts`; the registry refuses a type missing there), and a
+    golden vector to `proto/events/v1/testdata/<type>.json`. Then `make
+proto` and `pnpm -w build:packages`. The outbox refuses data that does
+    not match the message, and consumers dead-letter it
+    ([api-conventions.md](api-conventions.md#event-payloads)).
 12. **Outbox publish** — `OutboxService.write({ topic, aggregateId, type,
 tenantId, data }, tx)` stores the event with its CloudEvents attributes;
     the relay (`src/infrastructure/outbox/outbox.relay.ts`) publishes `data` as
@@ -858,23 +862,41 @@ fails at boot, not at first use; a value with a schema default is read with
 ## Shared package (`packages/shared`)
 
 `@tropis/shared` is a compiled TypeScript library imported by the backend and
-the frontend. Code lives here only when both sides must agree on a contract,
-or two backend units share an event contract (tier 3 of the placement rule).
+the frontend. Code lives here only when both sides must agree on a contract
+(tier 3 of the placement rule).
 
 ```
 packages/shared/src/
-├── events/     event-types.ts (EVENT_TYPES, ANALYTICS_EVENT_TYPES),
-│               user-events.ts (the user events topic and data types),
-│               envelope.ts (CloudEvents envelope, event type rule),
+├── events/     event-types.ts (ANALYTICS_EVENT_TYPES),
+│               realtime-events.ts (WebSocket event names),
 │               tracking-events.ts (TRACKING_EVENTS — see tracking-plan.md)
-├── errors/     catalog.ts (the error catalog: code, HTTP status, RPC code,
-│               retryable, public message), problem.ts (RFC 9457 shape),
-│               error-codes.ts (ERROR_CODES)
+├── http/       headers.ts, native-clients.ts
+├── pagination/ page-token.ts
 └── index.ts    barrel
 ```
 
-CI builds shared before the backend and helm checks because their imports
-resolve from its `dist/`.
+Two contract packages hold what other languages read too (D-09):
+
+```
+packages/contracts-events/src/     @tropis/contracts-events (backend)
+├── gen/            generated from proto/events/v1 (make proto; json_types)
+├── registry.ts     type → topic → message, from the proto option;
+│                   encodeEventData (publish, strict), decodeEventData (consume)
+├── event-types.ts  EVENT_TYPES, LEGACY_EVENT_TYPES, canonicalEventType
+├── user-events.ts  USER_EVENTS_TOPIC and the user events' data types
+└── envelope.ts     CloudEvents envelope, event type rule
+packages/contracts-errors/src/     @tropis/contracts-errors (backend, SDK)
+├── catalog.json    the error catalog, the one source (Rust tests read it)
+├── catalog.ts      ERROR_CATALOG and lookups over catalog.json
+├── problem.ts      RFC 9457 shape
+└── error-codes.ts  ERROR_CODES
+```
+
+Both pair with `proto/events/v1/testdata` (golden vectors) and
+`services/rust/contracts-events` (the Rust types). CI builds the three
+packages (`pnpm -w build:packages`) before the backend and helm checks,
+because their imports resolve from `dist/`, and runs their tests in the
+`shared` job.
 
 ## Frontend — helm (`apps/frontend/helm/src/`)
 
