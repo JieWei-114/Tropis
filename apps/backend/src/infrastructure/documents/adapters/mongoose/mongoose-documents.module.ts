@@ -4,6 +4,7 @@ import { MongooseModule, getConnectionToken } from '@nestjs/mongoose';
 import mongoose, { type Connection } from 'mongoose';
 import { DOCUMENTS } from '../../documents.port';
 import { MongooseDocumentsAdapter } from './mongoose-documents.adapter';
+import { CollectionOwnersCheck } from './collection-owners';
 
 /**
  * Server-side limit of every query (Mongoose sends it as maxTimeMS): the
@@ -56,6 +57,8 @@ export function mongooseOptions(config: ConfigService) {
     }),
   ],
   providers: [
+    // Every compiled model writes a collection its unit owns.
+    CollectionOwnersCheck,
     {
       provide: DOCUMENTS,
       inject: [getConnectionToken()],

@@ -357,11 +357,24 @@ jobs:
   # build-provenance and an SBOM attestation. deploy-prod.yml deploys those
   # images by digest after this workflow succeeds on the tag, so the image
   # that ships is the one scanned here, never a rebuild.
+  # The backend's roles, from apps/backend/roles.json: the image matrix below
+  # builds one image per role, so a new role needs no change here.
+  backend-roles:
+    name: Backend roles
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      roles: ${{ steps.roles.outputs.roles }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - id: roles
+        run: echo "roles=$(jq -c '.roles | keys_unsorted' apps/backend/roles.json)" >> "$GITHUB_OUTPUT"
+
   docker-backend:
     name: Docker — backend ${{ matrix.role }} build, scan, publish
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: [backend]
+    needs: [backend, backend-roles]
     permissions:
       contents: read
       packages: write # push to GHCR
@@ -374,7 +387,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        role: [public, private, worker, scheduler]
+        role: ${{ fromJSON(needs.backend-roles.outputs.roles) }}
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -386,7 +399,8 @@ jobs:
         with:
           context: .
           file: apps/backend/Dockerfile
-          target: ${{ matrix.role }}
+          target: role
+          build-args: ROLE=${{ matrix.role }}
           push: false
           load: true
           tags: ${{ env.LOCAL_IMAGE }}
@@ -463,7 +477,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - image: frontend
+          - image: helm
             file: apps/frontend/helm/Dockerfile
             deployed: true
             # VITE_SITE_URL is the console's own origin (its canonical/OG
@@ -793,7 +807,7 @@ jobs:
   # ── E2E tests ──────────────────────────────────────────────────────
   # Mirrors `make test-e2e`: the backend profiles of the compose stack, the
   # PostgreSQL migrations, the backend e2e suite, then the `all` role
-  # (dist/main) started from the copied .env.example, seeded, and driven by
+  # (dist/roles/all/main) started from the copied .env.example, seeded, and driven by
   # Playwright through the helm preview.
   e2e:
     name: E2E — full stack integration

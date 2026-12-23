@@ -2,31 +2,32 @@ import { Module, MiddlewareConsumer, NestModule } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
-import { ThrottlerBehindProxyGuard } from '../../common/guards/throttler-behind-proxy.guard';
-import { RateLimitThrottlerStorage } from '../../common/guards/ratelimit-throttler.storage';
-import { namedThrottles } from '../../common/guards/throttle-limits';
+import { ThrottlerBehindProxyGuard } from '../../transport/http/guards/throttler-behind-proxy.guard';
+import { RateLimitThrottlerStorage } from '../../transport/http/guards/ratelimit-throttler.storage';
+import { namedThrottles } from '../../transport/http/guards/throttle-limits';
 import {
   RATE_LIMIT,
   type RateLimitPort,
 } from '../../infrastructure/ratelimit/ratelimit.port';
 import { AuditInterceptor } from '../../common/audit/audit.interceptor';
 import { AuditModule } from '../../common/audit/audit.module';
-import { AuthorizeGuard } from '../../common/authz/authorize.guard';
-import { AuthzModule } from '../../common/authz/authz.module';
-import { CorrelationIdMiddleware } from '../../common/middleware/correlation-id.middleware';
-import { HttpTenantInterceptor } from '../../common/interceptors/http-tenant.interceptor';
-import { TenantMiddleware } from '../../common/tenant/tenant.middleware';
+import { AuthorizeGuard } from '../../transport/http/authz/authorize.guard';
+import { AuthzModule } from '../../transport/http/authz/authz.module';
+import { CorrelationIdMiddleware } from '../../transport/http/middleware/correlation-id.middleware';
+import { HttpTenantInterceptor } from '../../transport/http/interceptors/http-tenant.interceptor';
+import { TenantMiddleware } from '../../kernel/tenant/tenant.middleware';
 import { AnalyticsApiModule } from '../../features/analytics/analytics-api.module';
 import { TrackingApiModule } from '../../features/tracking/tracking-api.module';
 import { JobsDashboardModule } from '../../infrastructure/jobs/jobs-dashboard.module';
 import { RateLimitModule } from '../../infrastructure/ratelimit/ratelimit.module';
-import { RpcModule } from '../../infrastructure/rpc/rpc.module';
-import { AuthApiModule } from '../../modules/auth/auth-api.module';
-import { JwtAuthGuard } from '../../modules/auth/guards/jwt-auth.guard';
-import { HealthApiModule } from '../../modules/health/health-api.module';
-import { HealthRpcModule } from '../../modules/health/health-rpc.module';
-import { UserApiModule } from '../../modules/user/user-api.module';
-import { WebsocketModule } from '../../modules/websocket/websocket.module';
+import { RpcModule } from '../../transport/rpc/rpc.module';
+import { AuthApiModule } from '../../foundation/auth/auth-api.module';
+import { JwtAuthGuard } from '../../foundation/auth/guards/jwt-auth.guard';
+import { HealthApiModule } from '../../foundation/health/health-api.module';
+import { HealthRpcModule } from '../../foundation/health/health-rpc.module';
+import { UserApiModule } from '../../foundation/user/user-api.module';
+import { OnboardingApiModule } from '../../foundation/onboarding/onboarding-api.module';
+import { WebsocketModule } from '../../transport/realtime/websocket.module';
 import { CoreModule } from '../shared/core.module';
 
 /**
@@ -64,6 +65,7 @@ import { CoreModule } from '../shared/core.module';
     AuthApiModule,
     HealthApiModule,
     UserApiModule,
+    OnboardingApiModule,
 
     AnalyticsApiModule,
     TrackingApiModule,

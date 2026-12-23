@@ -8,7 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import { DiscoveryService, Reflector } from '@nestjs/core';
 import { UnrecoverableError, Worker, type Job } from 'bullmq';
 import { isPermanentFailure } from '../../../capability/permanent-failure';
-import { createLogger } from '../../../../common/observability/logger';
+import { createLogger } from '../../../../kernel/observability/logger';
 import { JOB_HANDLER_METADATA } from '../../job-handler.decorator';
 import { jobMetrics } from '../../job-metrics';
 import { processWithTrace } from '../../job-trace';

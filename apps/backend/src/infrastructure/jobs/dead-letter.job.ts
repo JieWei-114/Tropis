@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { createLogger } from '../../common/observability/logger';
+import { createLogger } from '../../kernel/observability/logger';
 import { JobHandler } from './job-handler.decorator';
 import type { JobContext, JobProcessor } from './jobs.port';
 import { QUEUE_DLQ } from './jobs.registry';

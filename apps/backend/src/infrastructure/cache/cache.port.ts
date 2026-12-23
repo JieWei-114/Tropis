@@ -1,4 +1,4 @@
-import type { CacheKey } from '../../common/keyspace';
+import type { CacheKey } from '../../kernel/keyspace';
 import type { HealthCheckable } from '../capability';
 
 /**

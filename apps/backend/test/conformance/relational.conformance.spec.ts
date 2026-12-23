@@ -1,7 +1,7 @@
 import { execFileSync } from 'child_process';
 import { resolve } from 'path';
 import { DataSource } from 'typeorm';
-import { toTenantId } from '../../src/common/keyspace';
+import { toTenantId } from '../../src/kernel/keyspace';
 import { TypeOrmRelationalAdapter } from '../../src/infrastructure/relational/adapters/typeorm/typeorm-relational.adapter';
 import { describeRelationalPort } from '../../src/infrastructure/relational/__tests__/relational.conformance';
 import { describeWithDocker } from '../support/docker';

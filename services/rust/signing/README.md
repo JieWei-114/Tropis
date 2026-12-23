@@ -19,7 +19,7 @@ token. The types are excluded from the browser SDK's codegen (`buf.gen.yaml`).
 
 Byte-for-byte compatible with the TypeScript implementations — the shared
 test vector in `src/domain/signature.rs` is pinned in sync with
-`apps/backend/src/common/guards/__tests__/signature.guard.spec.ts` and
+`apps/backend/src/transport/http/guards/__tests__/signature.guard.spec.ts` and
 `packages/sdk/src/signing/__tests__/signing.test.ts`.
 
 **Deliberately NOT here:** nonce replay dedup — the backend's signature guard

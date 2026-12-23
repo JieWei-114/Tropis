@@ -1,5 +1,5 @@
-import { toTenantId } from '../../../common/keyspace';
-import { AppError } from '../../../common/errors';
+import { toTenantId } from '../../../kernel/keyspace';
+import { AppError } from '../../../kernel/errors';
 import { capabilityUp } from '../../../infrastructure/capability';
 import { GraphClient } from '../../../infrastructure/graph/graph.client';
 import type {

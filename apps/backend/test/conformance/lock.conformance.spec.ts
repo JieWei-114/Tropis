@@ -1,7 +1,7 @@
 import Redis from 'ioredis';
 import { RedisLockAdapter } from '../../src/infrastructure/lock/adapters/redis/redis-lock.adapter';
 import { describeLockPort } from '../../src/infrastructure/lock/__tests__/lock.conformance';
-import { defineKey } from '../../src/common/keyspace';
+import { defineKey } from '../../src/kernel/keyspace';
 import { describeWithDocker } from '../support/docker';
 import { startRedis, type StartedContainer } from '../support/containers';
 

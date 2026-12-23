@@ -3,11 +3,11 @@ import { ensureIndex } from '../scripts/lib/mongo-migrations';
 import {
   NOTIFICATION_LEDGER_COLLECTION,
   NOTIFICATION_LEDGER_INDEXES,
-} from '../src/modules/notification/constants/notification.indexes';
+} from '../src/foundation/notification/constants/notification.indexes';
 
 /**
  * The notification ledger's indexes
- * (src/modules/notification/constants/notification.indexes.ts): the unique
+ * (src/foundation/notification/constants/notification.indexes.ts): the unique
  * (tenant, dedup key) the send-once rule relies on, and its retention TTL.
  */
 const migration: MongoMigration = {

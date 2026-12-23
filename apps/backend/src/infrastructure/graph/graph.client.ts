@@ -1,4 +1,4 @@
-import type { TenantId } from '../../common/keyspace';
+import type { TenantId } from '../../kernel/keyspace';
 import type { CapabilityHealth } from '../capability';
 import type {
   GraphAccessMode,

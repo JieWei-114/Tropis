@@ -9,7 +9,7 @@ jest.mock('ioredis', () => ({ __esModule: true, default: RedisMock }));
 
 import type { ConfigService } from '@nestjs/config';
 import type Redis from 'ioredis';
-import { captureLogs } from '../../../common/observability/__tests__/harness';
+import { captureLogs } from '../../../kernel/observability/__tests__/harness';
 import { envValidationSchema } from '../../../config/env.validation';
 import { CacheModule } from '../../cache/cache.module';
 import { bullmqConnection } from '../../jobs/adapters/bullmq/bullmq-options';

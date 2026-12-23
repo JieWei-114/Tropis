@@ -2,20 +2,31 @@
 // @generated from file auth/v1/auth.proto (package tropis.auth.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { Message } from "@bufbuild/protobuf";
+import type {
+  GenFile,
+  GenMessage,
+  GenService,
+} from '@bufbuild/protobuf/codegenv2';
+import {
+  fileDesc,
+  messageDesc,
+  serviceDesc,
+} from '@bufbuild/protobuf/codegenv2';
+import type { Message } from '@bufbuild/protobuf';
 
 /**
  * Describes the file auth/v1/auth.proto.
  */
-export const file_auth_v1_auth: GenFile = /*@__PURE__*/
-  fileDesc("ChJhdXRoL3YxL2F1dGgucHJvdG8SDnRyb3Bpcy5hdXRoLnYxIi8KDExvZ2luUmVxdWVzdBINCgVlbWFpbBgBIAEoCRIQCghwYXNzd29yZBgCIAEoCSIlCg1Mb2dpblJlc3BvbnNlEhQKDGFjY2Vzc190b2tlbhgBIAEoCSIOCgxFbXB0eVJlcXVlc3QiIQoMVG9rZW5SZXF1ZXN0Eg0KBXRva2VuGAEgASgJOgIYASI1ChNDdXJyZW50VXNlclJlc3BvbnNlEg8KB3VzZXJfaWQYASABKAkSDQoFZW1haWwYAiABKAkyqAEKC0F1dGhTZXJ2aWNlEkQKBUxvZ2luEhwudHJvcGlzLmF1dGgudjEuTG9naW5SZXF1ZXN0Gh0udHJvcGlzLmF1dGgudjEuTG9naW5SZXNwb25zZRJTCg5HZXRDdXJyZW50VXNlchIcLnRyb3Bpcy5hdXRoLnYxLkVtcHR5UmVxdWVzdBojLnRyb3Bpcy5hdXRoLnYxLkN1cnJlbnRVc2VyUmVzcG9uc2ViBnByb3RvMw");
+export const file_auth_v1_auth: GenFile =
+  /*@__PURE__*/
+  fileDesc(
+    'ChJhdXRoL3YxL2F1dGgucHJvdG8SDnRyb3Bpcy5hdXRoLnYxIi8KDExvZ2luUmVxdWVzdBINCgVlbWFpbBgBIAEoCRIQCghwYXNzd29yZBgCIAEoCSIlCg1Mb2dpblJlc3BvbnNlEhQKDGFjY2Vzc190b2tlbhgBIAEoCSIOCgxFbXB0eVJlcXVlc3QiIQoMVG9rZW5SZXF1ZXN0Eg0KBXRva2VuGAEgASgJOgIYASI1ChNDdXJyZW50VXNlclJlc3BvbnNlEg8KB3VzZXJfaWQYASABKAkSDQoFZW1haWwYAiABKAkyqAEKC0F1dGhTZXJ2aWNlEkQKBUxvZ2luEhwudHJvcGlzLmF1dGgudjEuTG9naW5SZXF1ZXN0Gh0udHJvcGlzLmF1dGgudjEuTG9naW5SZXNwb25zZRJTCg5HZXRDdXJyZW50VXNlchIcLnRyb3Bpcy5hdXRoLnYxLkVtcHR5UmVxdWVzdBojLnRyb3Bpcy5hdXRoLnYxLkN1cnJlbnRVc2VyUmVzcG9uc2ViBnByb3RvMw',
+  );
 
 /**
  * @generated from message tropis.auth.v1.LoginRequest
  */
-export type LoginRequest = Message<"tropis.auth.v1.LoginRequest"> & {
+export type LoginRequest = Message<'tropis.auth.v1.LoginRequest'> & {
   /**
    * @generated from field: string email = 1;
    */
@@ -31,13 +42,14 @@ export type LoginRequest = Message<"tropis.auth.v1.LoginRequest"> & {
  * Describes the message tropis.auth.v1.LoginRequest.
  * Use `create(LoginRequestSchema)` to create a new message.
  */
-export const LoginRequestSchema: GenMessage<LoginRequest> = /*@__PURE__*/
+export const LoginRequestSchema: GenMessage<LoginRequest> =
+  /*@__PURE__*/
   messageDesc(file_auth_v1_auth, 0);
 
 /**
  * @generated from message tropis.auth.v1.LoginResponse
  */
-export type LoginResponse = Message<"tropis.auth.v1.LoginResponse"> & {
+export type LoginResponse = Message<'tropis.auth.v1.LoginResponse'> & {
   /**
    * @generated from field: string access_token = 1;
    */
@@ -48,20 +60,21 @@ export type LoginResponse = Message<"tropis.auth.v1.LoginResponse"> & {
  * Describes the message tropis.auth.v1.LoginResponse.
  * Use `create(LoginResponseSchema)` to create a new message.
  */
-export const LoginResponseSchema: GenMessage<LoginResponse> = /*@__PURE__*/
+export const LoginResponseSchema: GenMessage<LoginResponse> =
+  /*@__PURE__*/
   messageDesc(file_auth_v1_auth, 1);
 
 /**
  * @generated from message tropis.auth.v1.EmptyRequest
  */
-export type EmptyRequest = Message<"tropis.auth.v1.EmptyRequest"> & {
-};
+export type EmptyRequest = Message<'tropis.auth.v1.EmptyRequest'> & {};
 
 /**
  * Describes the message tropis.auth.v1.EmptyRequest.
  * Use `create(EmptyRequestSchema)` to create a new message.
  */
-export const EmptyRequestSchema: GenMessage<EmptyRequest> = /*@__PURE__*/
+export const EmptyRequestSchema: GenMessage<EmptyRequest> =
+  /*@__PURE__*/
   messageDesc(file_auth_v1_auth, 2);
 
 /**
@@ -72,7 +85,7 @@ export const EmptyRequestSchema: GenMessage<EmptyRequest> = /*@__PURE__*/
  * @generated from message tropis.auth.v1.TokenRequest
  * @deprecated
  */
-export type TokenRequest = Message<"tropis.auth.v1.TokenRequest"> & {
+export type TokenRequest = Message<'tropis.auth.v1.TokenRequest'> & {
   /**
    * @generated from field: string token = 1;
    */
@@ -84,29 +97,32 @@ export type TokenRequest = Message<"tropis.auth.v1.TokenRequest"> & {
  * Use `create(TokenRequestSchema)` to create a new message.
  * @deprecated
  */
-export const TokenRequestSchema: GenMessage<TokenRequest> = /*@__PURE__*/
+export const TokenRequestSchema: GenMessage<TokenRequest> =
+  /*@__PURE__*/
   messageDesc(file_auth_v1_auth, 3);
 
 /**
  * @generated from message tropis.auth.v1.CurrentUserResponse
  */
-export type CurrentUserResponse = Message<"tropis.auth.v1.CurrentUserResponse"> & {
-  /**
-   * @generated from field: string user_id = 1;
-   */
-  userId: string;
+export type CurrentUserResponse =
+  Message<'tropis.auth.v1.CurrentUserResponse'> & {
+    /**
+     * @generated from field: string user_id = 1;
+     */
+    userId: string;
 
-  /**
-   * @generated from field: string email = 2;
-   */
-  email: string;
-};
+    /**
+     * @generated from field: string email = 2;
+     */
+    email: string;
+  };
 
 /**
  * Describes the message tropis.auth.v1.CurrentUserResponse.
  * Use `create(CurrentUserResponseSchema)` to create a new message.
  */
-export const CurrentUserResponseSchema: GenMessage<CurrentUserResponse> = /*@__PURE__*/
+export const CurrentUserResponseSchema: GenMessage<CurrentUserResponse> =
+  /*@__PURE__*/
   messageDesc(file_auth_v1_auth, 4);
 
 /**
@@ -119,18 +135,16 @@ export const AuthService: GenService<{
    * @generated from rpc tropis.auth.v1.AuthService.Login
    */
   login: {
-    methodKind: "unary";
+    methodKind: 'unary';
     input: typeof LoginRequestSchema;
     output: typeof LoginResponseSchema;
-  },
+  };
   /**
    * @generated from rpc tropis.auth.v1.AuthService.GetCurrentUser
    */
   getCurrentUser: {
-    methodKind: "unary";
+    methodKind: 'unary';
     input: typeof EmptyRequestSchema;
     output: typeof CurrentUserResponseSchema;
-  },
-}> = /*@__PURE__*/
-  serviceDesc(file_auth_v1_auth, 0);
-
+  };
+}> = /*@__PURE__*/ serviceDesc(file_auth_v1_auth, 0);

@@ -35,7 +35,7 @@ images:
     newTag: set-by-deploy
   - name: ghcr.io/tropis/backend-scheduler
     newTag: set-by-deploy
-  - name: ghcr.io/tropis/frontend
+  - name: ghcr.io/tropis/helm
     newTag: set-by-deploy
   - name: ghcr.io/tropis/harbor
     newTag: set-by-deploy
@@ -75,7 +75,7 @@ patches:
   # the HPA's choice. The base keeps one for clusters without an HPA.
   - target:
       kind: Deployment
-      name: backend-public|backend-worker|frontend
+      name: backend-public|backend-worker|helm
     patch: |-
       - op: remove
         path: /spec/replicas
@@ -90,7 +90,7 @@ patches:
       spec:
         replicas: 1
   # Halve base resource requests (base backend public/worker: 100m/256Mi,
-  # frontend: 50m/64Mi)
+  # helm: 50m/64Mi)
   - patch: |-
       apiVersion: apps/v1
       kind: Deployment
@@ -125,13 +125,13 @@ patches:
       apiVersion: apps/v1
       kind: Deployment
       metadata:
-        name: frontend
+        name: helm
         namespace: tropis
       spec:
         template:
           spec:
             containers:
-              - name: frontend
+              - name: helm
                 resources:
                   requests:
                     cpu: "25m"

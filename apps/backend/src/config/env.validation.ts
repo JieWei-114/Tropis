@@ -445,7 +445,7 @@ export const envValidationSchema = Joi.object({
     .empty('')
     .default(Joi.ref('REDIS_PASSWORD')),
 
-  // Keyspace (src/common/keyspace) — the {app}:{env} prefix of every cache,
+  // Keyspace (src/kernel/keyspace) — the {app}:{env} prefix of every cache,
   // kv, lock, ratelimit and dedup key. KEYSPACE_ENV defaults to NODE_ENV.
   KEYSPACE_APP: Joi.string()
     .pattern(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/)

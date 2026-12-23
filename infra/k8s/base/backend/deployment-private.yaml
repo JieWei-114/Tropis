@@ -55,7 +55,7 @@ spec:
               app: backend-private
       containers:
         - name: backend
-          image: ghcr.io/tropis/backend-private:latest # docker build --target private
+          image: ghcr.io/tropis/backend-private:latest # docker build --target role --build-arg ROLE=private
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

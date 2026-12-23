@@ -10,10 +10,10 @@ import {
   createGrpcTransport,
 } from '@connectrpc/connect-node';
 import { HealthService } from '../../../gen/health/v1/health_pb';
-import { RpcListener } from '../../../infrastructure/rpc/rpc-listener';
-import type { RpcRequestHandler } from '../../../infrastructure/rpc/rpc-cors';
-import { OpsServer } from '../../../modules/health/ops-server';
-import { HealthProbesService } from '../../../modules/health/services/health-probes.service';
+import { RpcListener } from '../../../transport/rpc/rpc-listener';
+import type { RpcRequestHandler } from '../../../transport/rpc/rpc-cors';
+import { OpsServer } from '../../../foundation/health/ops-server';
+import { HealthProbesService } from '../../../foundation/health/services/health-probes.service';
 import {
   integerFromEnv,
   opsPortFromEnv,

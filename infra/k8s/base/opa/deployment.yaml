@@ -5,6 +5,11 @@ metadata:
   namespace: tropis
   labels:
     app: opa
+  annotations:
+    # Argo CD syncs and waits for this wave before the rest (wave 0), so the
+    # policy serves before any backend that asks for a new permission
+    # (deploy-prod.yml does the same with its first apply).
+    argocd.argoproj.io/sync-wave: '-1'
 spec:
   replicas: 2
   revisionHistoryLimit: 10

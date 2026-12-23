@@ -1,4 +1,4 @@
-import { toTenantId } from '../../../common/keyspace';
+import { toTenantId } from '../../../kernel/keyspace';
 import { LocalRealtimeAdapter } from '../adapters/local/local-realtime.adapter';
 import { RedisRealtimeAdapter } from '../adapters/redis/redis-realtime.adapter';
 import { realtimeChannelKey, tenantRoom, userRoom } from '../realtime.rooms';

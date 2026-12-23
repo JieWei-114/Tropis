@@ -1,6 +1,6 @@
 import type { Model } from 'mongoose';
-import { createLogger } from '../../common/observability/logger';
-import { runGlobal } from '../../common/tenant/tenant.context';
+import { createLogger } from '../../kernel/observability/logger';
+import { runGlobal } from '../../kernel/tenant/tenant.context';
 
 /**
  * One index a collection must have. The module that owns the collection

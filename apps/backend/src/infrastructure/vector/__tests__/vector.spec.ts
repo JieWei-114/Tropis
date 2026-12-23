@@ -1,4 +1,4 @@
-import { toTenantId } from '../../../common/keyspace';
+import { toTenantId } from '../../../kernel/keyspace';
 import { DisabledVectorAdapter } from '../adapters/disabled/disabled-vector.adapter';
 import { PgvectorVectorEngine } from '../adapters/pgvector/pgvector-vector.engine';
 import type { RelationalPort } from '../../relational/relational.port';

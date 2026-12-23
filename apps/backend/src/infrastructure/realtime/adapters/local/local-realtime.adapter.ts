@@ -1,6 +1,6 @@
 import type { Namespace, Server } from 'socket.io';
-import type { TenantId } from '../../../../common/keyspace';
-import { createLogger } from '../../../../common/observability';
+import type { TenantId } from '../../../../kernel/keyspace';
+import { createLogger } from '../../../../kernel/observability';
 import { capabilityUp, type CapabilityHealth } from '../../../capability';
 import type { RealtimeAdapter } from '../../realtime.port';
 import {

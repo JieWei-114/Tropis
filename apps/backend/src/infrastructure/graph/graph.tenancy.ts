@@ -1,4 +1,4 @@
-import { isTenantId, type TenantId } from '../../common/keyspace';
+import { isTenantId, type TenantId } from '../../kernel/keyspace';
 
 export class GraphTenancyError extends Error {
   constructor(message: string) {

@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { createLogger } from '../../common/observability/logger';
-import { runGlobal } from '../../common/tenant/tenant.context';
+import { createLogger } from '../../kernel/observability/logger';
+import { runGlobal } from '../../kernel/tenant/tenant.context';
 import { JOBS, type JobsPort } from '../jobs/jobs.port';
 import { OUTBOX_SWEEP_JOB, QUEUE_OUTBOX_MAINTENANCE } from './outbox.constants';
 

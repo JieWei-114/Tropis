@@ -1,4 +1,4 @@
-import { createLogger } from '../../common/observability/logger';
+import { createLogger } from '../../kernel/observability/logger';
 import { classifyFailure } from '../capability';
 import { consumerMetrics } from './messaging.metrics';
 import {

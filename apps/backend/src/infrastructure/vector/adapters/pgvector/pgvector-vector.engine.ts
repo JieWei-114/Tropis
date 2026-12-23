@@ -1,7 +1,7 @@
 import { OnModuleInit } from '@nestjs/common';
 import { probeCapability, type CapabilityHealth } from '../../../capability';
-import type { TenantId } from '../../../../common/keyspace';
-import { createLogger } from '../../../../common/observability/logger';
+import type { TenantId } from '../../../../kernel/keyspace';
+import { createLogger } from '../../../../kernel/observability/logger';
 import type { RelationalPort } from '../../../relational/relational.port';
 import {
   VECTOR_DIMENSIONS,

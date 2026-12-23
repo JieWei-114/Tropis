@@ -1,7 +1,7 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
-import type { TenantId } from '../../../common/keyspace';
+import type { TenantId } from '../../../kernel/keyspace';
 import type { DocumentsTransaction } from '../../../infrastructure/documents/documents.port';
 import { assertIndexes } from '../../../infrastructure/documents/indexes';
 import { TenantScopedRepository } from '../../../infrastructure/documents/tenant-scope';

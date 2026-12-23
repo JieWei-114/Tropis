@@ -5,7 +5,7 @@ import {
   resolveKeyspaceSettings,
   type KeyspaceSettings,
   type TenantId,
-} from '../../common/keyspace';
+} from '../../kernel/keyspace';
 
 /** Socket.IO namespace every gateway serves and every publisher targets. */
 export const REALTIME_NAMESPACE = '/ws';

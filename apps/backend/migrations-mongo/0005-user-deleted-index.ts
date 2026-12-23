@@ -3,11 +3,11 @@ import { ensureIndex } from '../scripts/lib/mongo-migrations';
 import {
   USER_COLLECTION,
   USER_DELETED_INDEX,
-} from '../src/modules/user/constants/user.indexes';
+} from '../src/foundation/user/constants/user.indexes';
 
 /**
  * The deleted-users index the daily anonymization reads
- * (src/modules/user/constants/user.indexes.ts, USER_DELETED_INDEX).
+ * (src/foundation/user/constants/user.indexes.ts, USER_DELETED_INDEX).
  */
 const migration: MongoMigration = {
   description: 'users: deleted users by tenant and deletion time',

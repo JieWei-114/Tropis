@@ -10,7 +10,7 @@ metadata:
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:
-  description: Application stack (backend + frontend) deployed from infra/k8s
+  description: Application stack (backend, helm, harbor) deployed from infra/k8s
 
   # Only this repo may be used as a manifest source
   sourceRepos:

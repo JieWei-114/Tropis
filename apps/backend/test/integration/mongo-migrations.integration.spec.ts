@@ -23,7 +23,7 @@ import {
   USER_COLLECTION,
   USER_INDEXES,
   USER_REQUIRED_INDEXES,
-} from '../../src/modules/user/constants/user.indexes';
+} from '../../src/foundation/user/constants/user.indexes';
 import {
   OUTBOX_COLLECTION,
   OUTBOX_INDEXES,
@@ -32,7 +32,10 @@ import {
   Outbox,
   OutboxSchema,
 } from '../../src/infrastructure/outbox/outbox.schema';
-import { User, UserSchema } from '../../src/modules/user/schemas/user.schema';
+import {
+  User,
+  UserSchema,
+} from '../../src/foundation/user/schemas/user.schema';
 import { describeWithDocker } from '../support/docker';
 
 jest.setTimeout(240_000);

@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
-import { createLogger } from '../../../common/observability/logger';
+import { createLogger } from '../../../kernel/observability/logger';
 import { REDIS_CACHE_CLIENT, REDIS_CLIENT } from './redis.constants';
 
 export { REDIS_CACHE_CLIENT, REDIS_CLIENT };

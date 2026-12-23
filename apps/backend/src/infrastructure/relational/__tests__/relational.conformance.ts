@@ -1,4 +1,4 @@
-import type { TenantId } from '../../../common/keyspace';
+import type { TenantId } from '../../../kernel/keyspace';
 import {
   TENANT_A,
   TENANT_B,

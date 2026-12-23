@@ -4,6 +4,36 @@ import eslintPluginPrettierRecommended from 'eslint-plugin-prettier/recommended'
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
+// Module code logs through createLogger() with an explicit event name;
+// Nest's Logger and PinoLogger records carry no event.
+const LOGGER_IMPORTS = [
+  {
+    name: '@nestjs/common',
+    importNames: ['Logger'],
+    message: 'Use createLogger() from kernel/observability/logger.',
+  },
+  {
+    name: 'nestjs-pino',
+    importNames: ['PinoLogger', 'InjectPinoLogger'],
+    message: 'Use createLogger() from kernel/observability/logger.',
+  },
+];
+
+const MONGO_CONNECTION_IMPORTS = [
+  {
+    name: '@nestjs/mongoose',
+    importNames: ['InjectConnection', 'getConnectionToken'],
+    message:
+      'Use your own models (MongooseModule.forFeature + @InjectModel); the connection belongs to infrastructure/documents.',
+  },
+  {
+    name: 'mongoose',
+    importNames: ['default', 'connection', 'createConnection', 'model'],
+    message:
+      'Use your own models (MongooseModule.forFeature + @InjectModel); the connection belongs to infrastructure/documents.',
+  },
+];
+
 export default tseslint.config(
   {
     ignores: ['eslint.config.mjs', 'src/gen/**'],
@@ -43,33 +73,36 @@ export default tseslint.config(
       '@typescript-eslint/no-redundant-type-constituents': 'warn',
       '@typescript-eslint/no-unused-vars': 'warn',
       'prettier/prettier': ['error', { endOfLine: 'auto' }],
-      // Every record goes through the logger (common/observability/logger.ts)
+      // Every record goes through the logger (kernel/observability/logger.ts)
       // so it carries trace ids, redaction and the shared record shape.
       'no-console': 'error',
-      // Module code logs through createLogger() with an explicit event name;
-      // Nest's Logger and PinoLogger records carry no event.
+      // The raw Mongo connection reaches any collection by name; repositories
+      // get their own models from MongooseModule.forFeature instead, so
+      // every collection keeps one owner (src/config/data-owners.ts).
       'no-restricted-imports': [
         'error',
-        {
-          paths: [
-            {
-              name: '@nestjs/common',
-              importNames: ['Logger'],
-              message: 'Use createLogger() from common/observability/logger.',
-            },
-            {
-              name: 'nestjs-pino',
-              importNames: ['PinoLogger', 'InjectPinoLogger'],
-              message: 'Use createLogger() from common/observability/logger.',
-            },
-          ],
-        },
+        { paths: [...LOGGER_IMPORTS, ...MONGO_CONNECTION_IMPORTS] },
       ],
     },
   },
   {
-    files: ['src/common/observability/**'],
-    rules: { 'no-restricted-imports': 'off' },
+    files: ['src/kernel/observability/**'],
+    rules: {
+      'no-restricted-imports': ['error', { paths: MONGO_CONNECTION_IMPORTS }],
+    },
+  },
+  {
+    // The documents capability owns the connection (health, transactions,
+    // the collection-owner check); tests read the stores directly to check
+    // what the code wrote.
+    files: [
+      'src/infrastructure/documents/adapters/**',
+      'src/**/__tests__/**',
+      'test/**',
+    ],
+    rules: {
+      'no-restricted-imports': ['error', { paths: LOGGER_IMPORTS }],
+    },
   },
   {
     // One-off CLI scripts print to the terminal.

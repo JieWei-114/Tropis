@@ -9,7 +9,7 @@ import {
   type ValidationOptions,
 } from 'class-validator';
 import { ANALYTICS_EVENT_TYPES } from '@tropis/shared';
-import { ProtoOptional } from '../../../infrastructure/rpc/rpc-validate.decorator';
+import { ProtoOptional } from '../../../transport/rpc/rpc-validate.decorator';
 
 const EVENT_TYPE_VALUES = Object.values(ANALYTICS_EVENT_TYPES);
 

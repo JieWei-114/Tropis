@@ -1,8 +1,8 @@
 import type { EventEnvelope } from '@tropis/shared';
-import { toTenantId } from '../../../common/keyspace';
+import { toTenantId } from '../../../kernel/keyspace';
 import { InMemoryDedupAdapter } from '../../../infrastructure/dedup/__tests__/in-memory-dedup.adapter';
 import { consumerHarness } from '../../../infrastructure/messaging/__tests__/consumer-harness';
-import { USER_EVENTS } from '../../../modules/user/constants/user.constants';
+import { USER_EVENTS } from '../../../foundation/user/constants/user.constants';
 import { MembershipGraphProcessor } from '../processors/membership-graph.processor';
 import type { MembershipGraphService } from '../services/membership-graph.service';
 

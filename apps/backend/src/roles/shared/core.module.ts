@@ -1,9 +1,9 @@
 import { Module } from '@nestjs/common';
 import { EventEmitterModule } from '@nestjs/event-emitter';
-import { ObservabilityModule } from '../../common/observability/observability.module';
-import { MetricsModule } from '../../common/observability/metrics.module';
-import { TenantModule } from '../../common/tenant/tenant.module';
-import { HealthModule } from '../../modules/health/health.module';
+import { ObservabilityModule } from '../../transport/http/observability.module';
+import { MetricsModule } from '../../kernel/observability/metrics.module';
+import { TenantModule } from '../../kernel/tenant/tenant.module';
+import { HealthModule } from '../../foundation/health/health.module';
 import { validatedConfigModule } from './validated-config';
 
 /**

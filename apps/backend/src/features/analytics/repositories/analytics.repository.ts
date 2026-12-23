@@ -1,7 +1,7 @@
 import { Injectable, Inject } from '@nestjs/common';
-import { AppError } from '../../../common/errors/app-error';
-import type { TenantId } from '../../../common/keyspace';
-import { createLogger } from '../../../common/observability/logger';
+import { AppError } from '../../../kernel/errors/app-error';
+import type { TenantId } from '../../../kernel/keyspace';
+import { createLogger } from '../../../kernel/observability/logger';
 import { OLAP, type OlapPort } from '../../../infrastructure/olap/olap.port';
 import {
   ANALYTICS_EVENTS_TABLE,

@@ -1,6 +1,6 @@
 import { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { Client } from '@elastic/elasticsearch';
-import { createLogger } from '../../../../common/observability/logger';
+import { createLogger } from '../../../../kernel/observability/logger';
 import { probeCapability, type CapabilityHealth } from '../../../capability';
 import type {
   SearchDocument,

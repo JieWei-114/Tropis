@@ -1,5 +1,5 @@
 import { EVENT_TYPES } from '@tropis/shared';
-import { defineKey } from '../../../common/keyspace';
+import { defineKey } from '../../../kernel/keyspace';
 
 /** Logical topic; the Flink job (services/flink) reads it too. */
 export const ANALYTICS_TOPIC = 'analytics-events';

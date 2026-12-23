@@ -1,5 +1,5 @@
 import { isEmail } from 'class-validator';
-import { AppError } from '../../common/errors/app-error';
+import { AppError } from '../../kernel/errors/app-error';
 
 /** Longest address SMTP carries (RFC 5321 path limit). */
 export const MAX_RECIPIENT_LENGTH = 254;

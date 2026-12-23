@@ -1,7 +1,7 @@
 import { Inject, Module, OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Pulsar from 'pulsar-client';
-import { createLogger } from '../../../common/observability/logger';
+import { createLogger } from '../../../kernel/observability/logger';
 import { PULSAR_CLIENT } from './pulsar.constants';
 
 export { PULSAR_CLIENT };

@@ -4,8 +4,8 @@ import {
   nextTick,
   TRACE_ID,
   TRACEPARENT,
-} from '../../../common/observability/__tests__/harness';
-import { runInExtractedSpan } from '../../../common/observability/propagation';
+} from '../../../kernel/observability/__tests__/harness';
+import { runInExtractedSpan } from '../../../kernel/observability/propagation';
 import { KafkaMessagingAdapter } from '../adapters/kafka/kafka-messaging.adapter';
 
 type Headers = Record<string, Buffer | string>;

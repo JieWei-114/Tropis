@@ -104,22 +104,47 @@ jobs:
       #     git push origin main
 
       # ── Fallback: direct kubectl deploy (non-GitOps path) ──────────────
+      # The policy goes first and is serving before any backend pod that may
+      # ask it for a new permission (a backend ahead of its policy is refused,
+      # e.g. every WebSocket handshake on realtime/subscribe). A grant is only
+      # ever added ahead of the code that needs it, so the old backend keeps
+      # working against the new policy, and a rollback in any order is safe.
+      # helm goes with it, so the console's route never points at a Service
+      # with no ready pod (the release that renamed `frontend` to `helm`
+      # created it from nothing).
+      - name: Apply the policy (OPA) and the console (helm) first
+        run: |
+          kubectl kustomize infra/k8s/overlays/prod | kubectl apply -l 'app in (opa,helm)' -f -
+          kubectl rollout status deployment/opa  -n tropis --timeout=60s
+          kubectl rollout status deployment/helm -n tropis --timeout=60s
+
       - name: Apply prod overlay
         run: kubectl apply -k infra/k8s/overlays/prod
 
       - name: Wait for rollout
         id: rollout
         run: |
-          for role in public private worker scheduler; do
-            kubectl rollout status deployment/backend-$role -n tropis --timeout=180s
+          for role in $(jq -r '.roles | keys_unsorted[]' apps/backend/roles.json); do
+            kubectl rollout status "deployment/backend-$role" -n tropis --timeout=180s
           done
-          kubectl rollout status deployment/frontend -n tropis --timeout=60s
+          kubectl rollout status deployment/helm     -n tropis --timeout=60s
           kubectl rollout status deployment/harbor   -n tropis --timeout=90s
           kubectl rollout status deployment/opa      -n tropis --timeout=60s
           # Only when the overlay includes components/signing.
           if kubectl get deployment/signing -n tropis >/dev/null 2>&1; then
             kubectl rollout status deployment/signing -n tropis --timeout=90s
           fi
+
+      # One release only: the console's objects were renamed `frontend` →
+      # `helm`, and kubectl apply never deletes what the overlay no longer
+      # names (Argo CD prunes them itself). Runs after every rollout
+      # succeeded, so a failed release keeps the old ones; drop this step in
+      # the release after.
+      - name: Remove the console objects renamed to helm
+        run: |
+          kubectl -n tropis delete --ignore-not-found \
+            deployment/frontend service/frontend-svc poddisruptionbudget/frontend \
+            horizontalpodautoscaler/frontend-hpa networkpolicy/allow-frontend-from-ingress
 
       # If the rollout fails, revert every deployment to the previous
       # revision and fail the job so the broken tag is flagged.
@@ -132,7 +157,8 @@ jobs:
         if: failure() && steps.rollout.outcome == 'failure'
         run: |
           echo "Rollout failed — rolling back to the previous revisions"
-          deployments=(backend-public backend-private backend-worker backend-scheduler frontend harbor opa)
+          mapfile -t roles < <(jq -r '.roles | keys_unsorted[]' apps/backend/roles.json)
+          deployments=("${roles[@]/#/backend-}" helm harbor opa)
           if kubectl get deployment/signing -n tropis >/dev/null 2>&1; then
             deployments+=(signing)
           fi

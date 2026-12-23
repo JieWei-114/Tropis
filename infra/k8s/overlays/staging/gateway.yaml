@@ -79,7 +79,7 @@ spec:
       sectionName: app
   rules:
     - backendRefs:
-        - name: frontend-svc
+        - name: helm-svc
           port: 80
 ---
 # Backend REST API + WebSocket (Socket.io): the public role only. The other

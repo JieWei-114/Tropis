@@ -1,4 +1,4 @@
-import { counter, gauge, histogram } from '../../common/observability/metrics';
+import { counter, gauge, histogram } from '../../kernel/observability/metrics';
 
 export const MESSAGING_PROCESSED_METRIC = 'tropis_messaging_processed_total';
 export const MESSAGING_FAILED_METRIC = 'tropis_messaging_failed_total';

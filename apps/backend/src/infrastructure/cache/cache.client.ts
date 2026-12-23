@@ -1,5 +1,5 @@
-import type { CacheKey } from '../../common/keyspace';
-import { createLogger } from '../../common/observability/logger';
+import type { CacheKey } from '../../kernel/keyspace';
+import { createLogger } from '../../kernel/observability/logger';
 import {
   assertPositiveInteger,
   CapabilityDisabledError,

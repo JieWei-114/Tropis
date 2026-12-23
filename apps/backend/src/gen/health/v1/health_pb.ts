@@ -2,49 +2,63 @@
 // @generated from file health/v1/health.proto (package tropis.health.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { Message } from "@bufbuild/protobuf";
+import type {
+  GenFile,
+  GenMessage,
+  GenService,
+} from '@bufbuild/protobuf/codegenv2';
+import {
+  fileDesc,
+  messageDesc,
+  serviceDesc,
+} from '@bufbuild/protobuf/codegenv2';
+import type { Message } from '@bufbuild/protobuf';
 
 /**
  * Describes the file health/v1/health.proto.
  */
-export const file_health_v1_health: GenFile = /*@__PURE__*/
-  fileDesc("ChZoZWFsdGgvdjEvaGVhbHRoLnByb3RvEhB0cm9waXMuaGVhbHRoLnYxIhQKEkhlYWx0aENoZWNrUmVxdWVzdCI4ChNIZWFsdGhDaGVja1Jlc3BvbnNlEg4KBnN0YXR1cxgBIAEoCRIRCgl0aW1lc3RhbXAYAiABKAkyZQoNSGVhbHRoU2VydmljZRJUCgVDaGVjaxIkLnRyb3Bpcy5oZWFsdGgudjEuSGVhbHRoQ2hlY2tSZXF1ZXN0GiUudHJvcGlzLmhlYWx0aC52MS5IZWFsdGhDaGVja1Jlc3BvbnNlYgZwcm90bzM");
+export const file_health_v1_health: GenFile =
+  /*@__PURE__*/
+  fileDesc(
+    'ChZoZWFsdGgvdjEvaGVhbHRoLnByb3RvEhB0cm9waXMuaGVhbHRoLnYxIhQKEkhlYWx0aENoZWNrUmVxdWVzdCI4ChNIZWFsdGhDaGVja1Jlc3BvbnNlEg4KBnN0YXR1cxgBIAEoCRIRCgl0aW1lc3RhbXAYAiABKAkyZQoNSGVhbHRoU2VydmljZRJUCgVDaGVjaxIkLnRyb3Bpcy5oZWFsdGgudjEuSGVhbHRoQ2hlY2tSZXF1ZXN0GiUudHJvcGlzLmhlYWx0aC52MS5IZWFsdGhDaGVja1Jlc3BvbnNlYgZwcm90bzM',
+  );
 
 /**
  * @generated from message tropis.health.v1.HealthCheckRequest
  */
-export type HealthCheckRequest = Message<"tropis.health.v1.HealthCheckRequest"> & {
-};
+export type HealthCheckRequest =
+  Message<'tropis.health.v1.HealthCheckRequest'> & {};
 
 /**
  * Describes the message tropis.health.v1.HealthCheckRequest.
  * Use `create(HealthCheckRequestSchema)` to create a new message.
  */
-export const HealthCheckRequestSchema: GenMessage<HealthCheckRequest> = /*@__PURE__*/
+export const HealthCheckRequestSchema: GenMessage<HealthCheckRequest> =
+  /*@__PURE__*/
   messageDesc(file_health_v1_health, 0);
 
 /**
  * @generated from message tropis.health.v1.HealthCheckResponse
  */
-export type HealthCheckResponse = Message<"tropis.health.v1.HealthCheckResponse"> & {
-  /**
-   * @generated from field: string status = 1;
-   */
-  status: string;
+export type HealthCheckResponse =
+  Message<'tropis.health.v1.HealthCheckResponse'> & {
+    /**
+     * @generated from field: string status = 1;
+     */
+    status: string;
 
-  /**
-   * @generated from field: string timestamp = 2;
-   */
-  timestamp: string;
-};
+    /**
+     * @generated from field: string timestamp = 2;
+     */
+    timestamp: string;
+  };
 
 /**
  * Describes the message tropis.health.v1.HealthCheckResponse.
  * Use `create(HealthCheckResponseSchema)` to create a new message.
  */
-export const HealthCheckResponseSchema: GenMessage<HealthCheckResponse> = /*@__PURE__*/
+export const HealthCheckResponseSchema: GenMessage<HealthCheckResponse> =
+  /*@__PURE__*/
   messageDesc(file_health_v1_health, 1);
 
 /**
@@ -57,10 +71,8 @@ export const HealthService: GenService<{
    * @generated from rpc tropis.health.v1.HealthService.Check
    */
   check: {
-    methodKind: "unary";
+    methodKind: 'unary';
     input: typeof HealthCheckRequestSchema;
     output: typeof HealthCheckResponseSchema;
-  },
-}> = /*@__PURE__*/
-  serviceDesc(file_health_v1_health, 0);
-
+  };
+}> = /*@__PURE__*/ serviceDesc(file_health_v1_health, 0);

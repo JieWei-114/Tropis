@@ -1,5 +1,5 @@
 import { Injectable, Inject } from '@nestjs/common';
-import { createLogger } from '../observability/logger';
+import { createLogger } from '../../kernel/observability/logger';
 import { OLAP, type OlapPort } from '../../infrastructure/olap/olap.port';
 import { AUDIT_LOG_TABLE, PLATFORM_SCOPE_TENANT } from './audit.constants';
 import { IAuditEntry } from './audit.interface';

@@ -1,4 +1,4 @@
-import { toTenantId } from '../../../common/keyspace';
+import { toTenantId } from '../../../kernel/keyspace';
 import {
   sleep,
   uniqueId,

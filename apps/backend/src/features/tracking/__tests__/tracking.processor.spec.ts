@@ -1,5 +1,5 @@
 import type { Counter } from 'prom-client';
-import { toTenantId } from '../../../common/keyspace';
+import { toTenantId } from '../../../kernel/keyspace';
 import { consumerHarness } from '../../../infrastructure/messaging/__tests__/consumer-harness';
 import type { RealtimePort } from '../../../infrastructure/realtime/realtime.port';
 import {

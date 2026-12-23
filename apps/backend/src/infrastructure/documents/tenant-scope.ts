@@ -7,8 +7,8 @@ import type {
   QueryOptions,
   Schema,
 } from 'mongoose';
-import { isTenantId, type TenantId } from '../../common/keyspace';
-import { isGlobalScope } from '../../common/tenant/tenant.context';
+import { isTenantId, type TenantId } from '../../kernel/keyspace';
+import { isGlobalScope } from '../../kernel/tenant/tenant.context';
 import type { DocumentsTransaction } from './documents.port';
 import { sessionOf } from './transaction';
 

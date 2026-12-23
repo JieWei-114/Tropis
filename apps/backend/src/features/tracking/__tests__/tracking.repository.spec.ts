@@ -1,5 +1,5 @@
-import { AppError } from '../../../common/errors/app-error';
-import { toTenantId } from '../../../common/keyspace';
+import { AppError } from '../../../kernel/errors/app-error';
+import { toTenantId } from '../../../kernel/keyspace';
 import type { OlapPort } from '../../../infrastructure/olap/olap.port';
 import { TRACKING_TABLE } from '../constants/tracking.constants';
 import { TrackingRepository } from '../repositories/tracking.repository';

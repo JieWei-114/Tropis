@@ -1,5 +1,5 @@
 import { OnModuleDestroy } from '@nestjs/common';
-import { createLogger } from '../../../../common/observability/logger';
+import { createLogger } from '../../../../kernel/observability/logger';
 import {
   Kafka,
   logLevel,

@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { AppError } from '../../../common/errors';
-import type { TenantId } from '../../../common/keyspace';
+import { AppError } from '../../../kernel/errors';
+import type { TenantId } from '../../../kernel/keyspace';
 import {
   GRAPH,
   type GraphPort,

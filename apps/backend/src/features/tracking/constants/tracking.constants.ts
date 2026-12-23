@@ -1,5 +1,5 @@
 import { EVENT_TYPES } from '@tropis/shared';
-import { defineKey } from '../../../common/keyspace';
+import { defineKey } from '../../../kernel/keyspace';
 
 /** Logical topic carrying raw user-behavior tracking batches. */
 export const TRACKING_TOPIC = 'tracking-events';

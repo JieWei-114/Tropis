@@ -2,75 +2,90 @@
 // @generated from file user/internal/v1/user_internal.proto (package tropis.user.internal.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { Message } from "@bufbuild/protobuf";
+import type {
+  GenFile,
+  GenMessage,
+  GenService,
+} from '@bufbuild/protobuf/codegenv2';
+import {
+  fileDesc,
+  messageDesc,
+  serviceDesc,
+} from '@bufbuild/protobuf/codegenv2';
+import type { Message } from '@bufbuild/protobuf';
 
 /**
  * Describes the file user/internal/v1/user_internal.proto.
  */
-export const file_user_internal_v1_user_internal: GenFile = /*@__PURE__*/
-  fileDesc("CiR1c2VyL2ludGVybmFsL3YxL3VzZXJfaW50ZXJuYWwucHJvdG8SF3Ryb3Bpcy51c2VyLmludGVybmFsLnYxIiYKFUdldFVzZXJCeUVtYWlsUmVxdWVzdBINCgVlbWFpbBgBIAEoCSJxChRJbnRlcm5hbFVzZXJSZXNwb25zZRIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEg0KBWVtYWlsGAMgASgJEgsKA2FnZRgEIAEoBRIOCgZzdGF0dXMYBSABKAkSEwoLbG9naW5fY291bnQYBiABKAUyhgEKE1VzZXJJbnRlcm5hbFNlcnZpY2USbwoOR2V0VXNlckJ5RW1haWwSLi50cm9waXMudXNlci5pbnRlcm5hbC52MS5HZXRVc2VyQnlFbWFpbFJlcXVlc3QaLS50cm9waXMudXNlci5pbnRlcm5hbC52MS5JbnRlcm5hbFVzZXJSZXNwb25zZWIGcHJvdG8z");
+export const file_user_internal_v1_user_internal: GenFile =
+  /*@__PURE__*/
+  fileDesc(
+    'CiR1c2VyL2ludGVybmFsL3YxL3VzZXJfaW50ZXJuYWwucHJvdG8SF3Ryb3Bpcy51c2VyLmludGVybmFsLnYxIiYKFUdldFVzZXJCeUVtYWlsUmVxdWVzdBINCgVlbWFpbBgBIAEoCSJxChRJbnRlcm5hbFVzZXJSZXNwb25zZRIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEg0KBWVtYWlsGAMgASgJEgsKA2FnZRgEIAEoBRIOCgZzdGF0dXMYBSABKAkSEwoLbG9naW5fY291bnQYBiABKAUyhgEKE1VzZXJJbnRlcm5hbFNlcnZpY2USbwoOR2V0VXNlckJ5RW1haWwSLi50cm9waXMudXNlci5pbnRlcm5hbC52MS5HZXRVc2VyQnlFbWFpbFJlcXVlc3QaLS50cm9waXMudXNlci5pbnRlcm5hbC52MS5JbnRlcm5hbFVzZXJSZXNwb25zZWIGcHJvdG8z',
+  );
 
 /**
  * @generated from message tropis.user.internal.v1.GetUserByEmailRequest
  */
-export type GetUserByEmailRequest = Message<"tropis.user.internal.v1.GetUserByEmailRequest"> & {
-  /**
-   * @generated from field: string email = 1;
-   */
-  email: string;
-};
+export type GetUserByEmailRequest =
+  Message<'tropis.user.internal.v1.GetUserByEmailRequest'> & {
+    /**
+     * @generated from field: string email = 1;
+     */
+    email: string;
+  };
 
 /**
  * Describes the message tropis.user.internal.v1.GetUserByEmailRequest.
  * Use `create(GetUserByEmailRequestSchema)` to create a new message.
  */
-export const GetUserByEmailRequestSchema: GenMessage<GetUserByEmailRequest> = /*@__PURE__*/
+export const GetUserByEmailRequestSchema: GenMessage<GetUserByEmailRequest> =
+  /*@__PURE__*/
   messageDesc(file_user_internal_v1_user_internal, 0);
 
 /**
  * @generated from message tropis.user.internal.v1.InternalUserResponse
  */
-export type InternalUserResponse = Message<"tropis.user.internal.v1.InternalUserResponse"> & {
-  /**
-   * @generated from field: string id = 1;
-   */
-  id: string;
+export type InternalUserResponse =
+  Message<'tropis.user.internal.v1.InternalUserResponse'> & {
+    /**
+     * @generated from field: string id = 1;
+     */
+    id: string;
 
-  /**
-   * @generated from field: string name = 2;
-   */
-  name: string;
+    /**
+     * @generated from field: string name = 2;
+     */
+    name: string;
 
-  /**
-   * @generated from field: string email = 3;
-   */
-  email: string;
+    /**
+     * @generated from field: string email = 3;
+     */
+    email: string;
 
-  /**
-   * 0 means not set
-   *
-   * @generated from field: int32 age = 4;
-   */
-  age: number;
+    /**
+     * 0 means not set
+     *
+     * @generated from field: int32 age = 4;
+     */
+    age: number;
 
-  /**
-   * @generated from field: string status = 5;
-   */
-  status: string;
+    /**
+     * @generated from field: string status = 5;
+     */
+    status: string;
 
-  /**
-   * @generated from field: int32 login_count = 6;
-   */
-  loginCount: number;
-};
+    /**
+     * @generated from field: int32 login_count = 6;
+     */
+    loginCount: number;
+  };
 
 /**
  * Describes the message tropis.user.internal.v1.InternalUserResponse.
  * Use `create(InternalUserResponseSchema)` to create a new message.
  */
-export const InternalUserResponseSchema: GenMessage<InternalUserResponse> = /*@__PURE__*/
+export const InternalUserResponseSchema: GenMessage<InternalUserResponse> =
+  /*@__PURE__*/
   messageDesc(file_user_internal_v1_user_internal, 1);
 
 /**
@@ -94,10 +109,8 @@ export const UserInternalService: GenService<{
    * @generated from rpc tropis.user.internal.v1.UserInternalService.GetUserByEmail
    */
   getUserByEmail: {
-    methodKind: "unary";
+    methodKind: 'unary';
     input: typeof GetUserByEmailRequestSchema;
     output: typeof InternalUserResponseSchema;
-  },
-}> = /*@__PURE__*/
-  serviceDesc(file_user_internal_v1_user_internal, 0);
-
+  };
+}> = /*@__PURE__*/ serviceDesc(file_user_internal_v1_user_internal, 0);

@@ -1,4 +1,4 @@
-import { counter } from '../../common/observability/metrics';
+import { counter } from '../../kernel/observability/metrics';
 
 export const JOBS_COMPLETED_METRIC = 'tropis_jobs_completed_total';
 export const JOBS_FAILED_METRIC = 'tropis_jobs_failed_total';

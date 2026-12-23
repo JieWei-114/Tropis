@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ScheduleModule } from '@nestjs/schedule';
 import { OutboxScheduleModule } from '../../infrastructure/outbox/outbox-schedule.module';
-import { UserRetentionScheduleModule } from '../../modules/user/user-retention-schedule.module';
+import { UserRetentionScheduleModule } from '../../foundation/user/user-retention-schedule.module';
 import { CoreModule } from '../shared/core.module';
 
 /**

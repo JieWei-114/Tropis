@@ -1,4 +1,4 @@
-import { toTenantId, type TenantId } from '../../../common/keyspace';
+import { toTenantId, type TenantId } from '../../../kernel/keyspace';
 import {
   uniqueId,
   type ConformanceTarget,

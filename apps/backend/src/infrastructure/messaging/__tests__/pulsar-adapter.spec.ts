@@ -1,5 +1,5 @@
 import type Pulsar from 'pulsar-client';
-import { AppError } from '../../../common/errors/app-error';
+import { AppError } from '../../../kernel/errors/app-error';
 import {
   CapabilityUnavailableError,
   PermanentFailureError,

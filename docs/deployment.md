@@ -47,22 +47,24 @@ backups, alerting and on-call.
 Every image builds from the **repo root** as context, because each Dockerfile
 needs the pnpm workspace or the shared `proto/` directory.
 
-| Image             | Dockerfile                                     | Runtime                                                   | Port(s)           | User                                 | Published by CI |
-| ----------------- | ---------------------------------------------- | --------------------------------------------------------- | ----------------- | ------------------------------------ | --------------- |
-| backend-public    | `apps/backend/Dockerfile` `--target public`    | `node:22-bookworm-slim`, `node dist/public/main.js`       | 3100, 50051, 9464 | uid 1001 (`appuser`)                 | yes             |
-| backend-private   | `apps/backend/Dockerfile` `--target private`   | `node:22-bookworm-slim`, `node dist/private/main.js`      | 50061, 9464       | uid 1001 (`appuser`)                 | yes             |
-| backend-worker    | `apps/backend/Dockerfile` `--target worker`    | `node:22-bookworm-slim`, `node dist/worker/main.js`       | 9464              | uid 1001 (`appuser`)                 | yes             |
-| backend-scheduler | `apps/backend/Dockerfile` `--target scheduler` | `node:22-bookworm-slim`, `node dist/scheduler/main.js`    | 9464              | uid 1001 (`appuser`)                 | yes             |
-| frontend          | `apps/frontend/helm/Dockerfile`                | `nginx:alpine` serving helm (the console)                 | 8080              | uid 101 (`nginx`), set by Kubernetes | yes             |
-| harbor            | `apps/frontend/harbor/Dockerfile`              | `node:22-alpine`, Next.js standalone server               | 4000              | uid 1001 (`nextjs`)                  | yes             |
-| opa               | `infra/opa/Dockerfile`                         | `openpolicyagent/opa`, policies baked in                  | 8181, 8282        | uid 1000                             | yes             |
-| signing           | `services/rust/signing/Dockerfile`             | `gcr.io/distroless/cc-debian12:nonroot`, Rust gRPC binary | 50052, 9464       | uid 65532 (`nonroot`)                | yes             |
+| Image             | Dockerfile                                                           | Runtime                                                   | Port(s)           | User                                 | Published by CI |
+| ----------------- | -------------------------------------------------------------------- | --------------------------------------------------------- | ----------------- | ------------------------------------ | --------------- |
+| backend-public    | `apps/backend/Dockerfile` `--target role --build-arg ROLE=public`    | `node:22-bookworm-slim`, `node dist/role/main.js`         | 3100, 50051, 9464 | uid 1001 (`appuser`)                 | yes             |
+| backend-private   | `apps/backend/Dockerfile` `--target role --build-arg ROLE=private`   | `node:22-bookworm-slim`, `node dist/role/main.js`         | 50061, 9464       | uid 1001 (`appuser`)                 | yes             |
+| backend-worker    | `apps/backend/Dockerfile` `--target role --build-arg ROLE=worker`    | `node:22-bookworm-slim`, `node dist/role/main.js`         | 9464              | uid 1001 (`appuser`)                 | yes             |
+| backend-scheduler | `apps/backend/Dockerfile` `--target role --build-arg ROLE=scheduler` | `node:22-bookworm-slim`, `node dist/role/main.js`         | 9464              | uid 1001 (`appuser`)                 | yes             |
+| helm              | `apps/frontend/helm/Dockerfile`                                      | `nginx:alpine` serving helm (the console)                 | 8080              | uid 101 (`nginx`), set by Kubernetes | yes             |
+| harbor            | `apps/frontend/harbor/Dockerfile`                                    | `node:22-alpine`, Next.js standalone server               | 4000              | uid 1001 (`nextjs`)                  | yes             |
+| opa               | `infra/opa/Dockerfile`                                               | `openpolicyagent/opa`, policies baked in                  | 8181, 8282        | uid 1000                             | yes             |
+| signing           | `services/rust/signing/Dockerfile`                                   | `gcr.io/distroless/cc-debian12:nonroot`, Rust gRPC binary | 50052, 9464       | uid 65532 (`nonroot`)                | yes             |
+
+The backend's roles and their ports are listed once, in `apps/backend/roles.json`: the bundler, the architecture rules, the CI image matrix, the deploy's rollout and rollback and the image pins all read it, so adding or renaming a role is that file plus its `src/roles/<name>/` directory.
 
 ```bash
 for r in public private worker scheduler; do
   docker build -f apps/backend/Dockerfile --target $r -t tropis/backend-$r:local .
 done
-docker build -f apps/frontend/helm/Dockerfile    -t tropis/frontend:local .
+docker build -f apps/frontend/helm/Dockerfile    -t tropis/helm:local .
 docker build -f apps/frontend/harbor/Dockerfile  -t tropis/harbor:local .
 docker build -f services/rust/signing/Dockerfile      -t tropis/signing:local .
 ```
@@ -111,7 +113,7 @@ Compose datastores.
 ### Frontends: endpoints are baked in at build time
 
 helm (the console) is a static SPA; its image and Deployment are named
-`frontend`. Its five `VITE_*` values (`apps/frontend/helm/src/lib/env.ts`) are
+`helm`. Its five `VITE_*` values (`apps/frontend/helm/src/lib/env.ts`) are
 inlined by `vite build`, so they are fixed per image:
 
 | Variable            | Value                                                                                       | Local-dev default        | Dockerfile `ARG` | Passed by CI (`docker` job) |
@@ -139,7 +141,7 @@ missing from the policy.
 
 The helm Dockerfile sets no `USER`, so the image starts as root; Kubernetes
 runs it as the `nginx` user through `runAsUser: 101` in
-`infra/k8s/base/frontend/deployment.yaml`.
+`infra/k8s/base/helm/deployment.yaml`.
 
 harbor reads `NEXT_PUBLIC_SITE_URL` and `NEXT_PUBLIC_CONSOLE_URL`
 (`apps/frontend/harbor/lib/site.ts`, local-dev defaults `http://localhost:4000`
@@ -152,7 +154,7 @@ and `PROD_CONSOLE_URL`.
 
 CI builds every image, scans it with Trivy and generates its SBOM; on a push
 to `main` or a release tag it pushes that same image (retagged, not rebuilt)
-to GHCR as `ghcr.io/<owner>/<repo>/{backend-<role>,frontend,harbor,opa}`,
+to GHCR as `ghcr.io/<owner>/<repo>/{backend-<role>,helm,harbor,opa}`,
 tagged `sha-<commit>` and, on a release tag, also with the version (`v1.2.3`).
 `sha-<commit>` is not unique to one run (a push to `main` and a release tag on
 the same commit both write it), so the deploy resolves the version tag, which
@@ -165,7 +167,7 @@ Nothing pushes `latest`. Paths are lowercased first, because registry paths
 must be lowercase and `github.repository` keeps the original case.
 
 The manifests use the placeholder names
-`ghcr.io/tropis/{backend-public,backend-private,backend-worker,backend-scheduler,frontend,harbor,opa}`;
+`ghcr.io/tropis/{backend-public,backend-private,backend-worker,backend-scheduler,helm,harbor,opa}`;
 the overlay `images:` block maps them to the real registry path, so
 `infra/k8s/base` does not need editing. `deploy-prod.yml` pins every image by
 digest (`name@sha256:...`) with `.github/scripts/pin-images.sh` on the runner only,
@@ -223,10 +225,10 @@ make up                                            # host datastores (Mongo repl
 # kind has its own image store: build on the host, then load explicitly
 ROLES="public private worker scheduler"
 for r in $ROLES; do docker build -f apps/backend/Dockerfile --target $r -t tropis/backend-$r:local .; done
-docker build -f apps/frontend/helm/Dockerfile   -t tropis/frontend:local .
+docker build -f apps/frontend/helm/Dockerfile   -t tropis/helm:local .
 docker build -f apps/frontend/harbor/Dockerfile -t tropis/harbor:local .
 docker build -f infra/opa/Dockerfile            -t tropis/opa:local .
-kind load docker-image $(for r in $ROLES; do echo tropis/backend-$r:local; done) tropis/frontend:local tropis/harbor:local tropis/opa:local --name tropis
+kind load docker-image $(for r in $ROLES; do echo tropis/backend-$r:local; done) tropis/helm:local tropis/harbor:local tropis/opa:local --name tropis
 
 kubectl apply -k infra/k8s/overlays/local-kind     # backend, helm, harbor, OPA on the :local images
 kubectl -n tropis rollout status deployment/backend-public
@@ -239,7 +241,7 @@ Reach the apps (the helm image was built with the localhost defaults, so
 forward the backend's HTTP and RPC ports too):
 
 ```bash
-kubectl -n tropis port-forward svc/frontend-svc 8088:80     # helm   → http://localhost:8088
+kubectl -n tropis port-forward svc/helm-svc 8088:80     # helm   → http://localhost:8088
 kubectl -n tropis port-forward svc/harbor-svc   8089:80     # harbor → http://localhost:8089
 kubectl -n tropis port-forward svc/backend-svc  3100:3100   # REST + WebSocket
 kubectl -n tropis port-forward svc/backend-svc  50051:50051 # RPC (Connect)
@@ -279,16 +281,16 @@ Cleanup: `kind delete cluster --name tropis`.
 
 ### Manifest layout
 
-| Path                                     | Contents                                                                                                                                                                                                                                                                                                                                  |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `infra/k8s/kustomization.yaml`           | Thin wrapper: `kubectl apply -k infra/k8s` builds `overlays/dev`                                                                                                                                                                                                                                                                          |
-| `infra/k8s/base/`                        | `tropis` Namespace (Pod Security `restricted`), NetworkPolicies, backend (one Deployment per role, `backend-svc` over public, `backend-internal-svc` over private, `backend-config` generated from `backend/config.env`, PDBs), OPA, frontend = helm (Deployment, `frontend-svc`, PDB), harbor (Deployment, `harbor-svc`, PDB). No Secret |
-| `infra/k8s/components/external-secrets/` | ESO `SecretStore` (Vault, Kubernetes auth) + `ExternalSecret` for `backend-secret`, and the Reloader annotations; used by staging and prod ([Secrets in production](#secrets-in-production))                                                                                                                                              |
-| `infra/k8s/components/backup/`           | Nightly off-site backup CronJob and its `backup-s3` ExternalSecret; used by staging and prod ([Backups](#backups-and-disaster-recovery))                                                                                                                                                                                                  |
-| `infra/k8s/overlays/dev/`                | The base plus a placeholder `backend-secret` and `ALLOW_DEV_SECRETS=true`, for a dev cluster                                                                                                                                                                                                                                              |
-| `infra/k8s/overlays/local-kind/`         | The dev overlay pointed at the host's Compose datastores and the `:local` images, for local `kind` only                                                                                                                                                                                                                                   |
-| `infra/k8s/overlays/prod/`               | HPAs, Gateway and routes, image pins, ConfigMap overrides, replica counts, `backend-secret` from Vault                                                                                                                                                                                                                                    |
-| `infra/k8s/overlays/staging/`            | Same shape as prod, scaled down, namespace `tropis-staging`, its own Vault path                                                                                                                                                                                                                                                           |
+| Path                                     | Contents                                                                                                                                                                                                                                                                                                                   |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `infra/k8s/kustomization.yaml`           | Thin wrapper: `kubectl apply -k infra/k8s` builds `overlays/dev`                                                                                                                                                                                                                                                           |
+| `infra/k8s/base/`                        | `tropis` Namespace (Pod Security `restricted`), NetworkPolicies, backend (one Deployment per role, `backend-svc` over public, `backend-internal-svc` over private, `backend-config` generated from `backend/config.env`, PDBs), OPA, helm (Deployment, `helm-svc`, PDB), harbor (Deployment, `harbor-svc`, PDB). No Secret |
+| `infra/k8s/components/external-secrets/` | ESO `SecretStore` (Vault, Kubernetes auth) + `ExternalSecret` for `backend-secret`, and the Reloader annotations; used by staging and prod ([Secrets in production](#secrets-in-production))                                                                                                                               |
+| `infra/k8s/components/backup/`           | Nightly off-site backup CronJob and its `backup-s3` ExternalSecret; used by staging and prod ([Backups](#backups-and-disaster-recovery))                                                                                                                                                                                   |
+| `infra/k8s/overlays/dev/`                | The base plus a placeholder `backend-secret` and `ALLOW_DEV_SECRETS=true`, for a dev cluster                                                                                                                                                                                                                               |
+| `infra/k8s/overlays/local-kind/`         | The dev overlay pointed at the host's Compose datastores and the `:local` images, for local `kind` only                                                                                                                                                                                                                    |
+| `infra/k8s/overlays/prod/`               | HPAs, Gateway and routes, image pins, ConfigMap overrides, replica counts, `backend-secret` from Vault                                                                                                                                                                                                                     |
+| `infra/k8s/overlays/staging/`            | Same shape as prod, scaled down, namespace `tropis-staging`, its own Vault path                                                                                                                                                                                                                                            |
 
 The repo ships no datastore manifests. MongoDB, PostgreSQL, Redis, ClickHouse,
 Pulsar, Elasticsearch, object storage (a managed S3 service), Temporal and
@@ -315,11 +317,11 @@ to notice. Every multi-replica Deployment spreads its pods
 across zones and nodes (`topologySpreadConstraints`, `ScheduleAnyway`, so a
 small cluster still schedules). Base replicas: backend-public 2,
 backend-private 2, backend-worker 2, backend-scheduler 1 (strategy `Recreate`),
-frontend 2, harbor 2. Backend pods carry `prometheus.io/scrape|port|path`
+helm 2, harbor 2. Backend pods carry `prometheus.io/scrape|port|path`
 annotations for the ops port (`9464`, `/metrics`); no Service routes that
 port, so Prometheus scrapes the pods directly. Readiness fails only on a
 dependency the role requires (`READINESS_PROBES` in
-`apps/backend/src/modules/health/health.probes.ts`); liveness checks only the
+`apps/backend/src/foundation/health/health.probes.ts`); liveness checks only the
 process, so a dependency outage never restarts a pod. The ops port opens
 before anything else boots, so `/livez` answers at once and the startup probe
 on it (every 5 s, up to 180 s) passes early; `/readyz` answers 503
@@ -339,7 +341,7 @@ shutdown deadline + 5 s. backend-worker has no Service and no `preStop`; its
 and job drains. backend-scheduler has 30 s. Each role also ends itself at a
 hard shutdown deadline inside its grace (`SHUTDOWN_TIMEOUT_MS`, default 55 s
 on the worker and 20 s elsewhere), so a close that never settles exits with an
-error code instead of being killed. frontend, harbor and OPA sleep 10 s in
+error code instead of being killed. helm, harbor and OPA sleep 10 s in
 `preStop` for the same endpoint-removal reason (OPA's image has no shell, so
 it uses the kubelet's `sleep` action, Kubernetes ≥ 1.30).
 
@@ -354,7 +356,7 @@ on; memory keeps a limit, because it is not compressible.
 | backend-private   | same                                                                                       | 50m / 128Mi, — / 512Mi   |
 | backend-worker    | same                                                                                       | 100m / 256Mi, — / 1Gi    |
 | backend-scheduler | same                                                                                       | 25m / 96Mi, — / 256Mi    |
-| frontend          | readiness + liveness `GET /` on 8080                                                       | 50m / 64Mi, 200m / 128Mi |
+| helm              | readiness + liveness `GET /` on 8080                                                       | 50m / 64Mi, 200m / 128Mi |
 | harbor            | startup (up to 120 s) + liveness `GET /api/livez`, readiness `GET /` (3 s timeout) on 4000 | 100m / 128Mi, — / 256Mi  |
 | opa               | startup, readiness and liveness `GET /health` on the diagnostic port 8282                  | 50m / 64Mi, — / 256Mi    |
 
@@ -369,9 +371,9 @@ serves all three probes.
 | Setting           | prod (`overlays/prod`)                                                          | staging (`overlays/staging`)                                                   |
 | ----------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | Namespace         | `tropis` (from the base)                                                        | `tropis-staging` (namespace transformer)                                       |
-| Replicas          | private 2, scheduler 1, harbor 2; public, worker and frontend: HPA              | private 1, scheduler 1, harbor 2 (base); public, worker and frontend: HPA      |
-| HPA               | backend public 3–10, worker 3–10, frontend 2–6                                  | backend public 1–2, worker 1–2, frontend 1–2                                   |
-| Requests          | base                                                                            | backend public and worker 50m/128Mi, frontend 25m/32Mi                         |
+| Replicas          | private 2, scheduler 1, harbor 2; public, worker and helm: HPA                  | private 1, scheduler 1, harbor 2 (base); public, worker and helm: HPA          |
+| HPA               | backend public 3–10, worker 3–10, helm 2–6                                      | backend public 1–2, worker 1–2, helm 1–2                                       |
+| Requests          | base                                                                            | backend public and worker 50m/128Mi, helm 25m/32Mi                             |
 | `LOG_LEVEL`       | `info`                                                                          | `info`                                                                         |
 | Trace sampling    | `parentbased_traceidratio`, 0.1                                                 | every trace (SDK default)                                                      |
 | `backend-secret`  | ESO from Vault `secret/tropis`                                                  | ESO from Vault `secret/tropis-staging`                                         |
@@ -406,6 +408,23 @@ kubectl apply -k infra/k8s/overlays/staging
 kubectl apply -k infra/k8s/overlays/prod
 kubectl -n tropis rollout status deploy/backend-public
 ```
+
+The policy (OPA) goes out before the backend: a backend that asks for a
+permission its policy does not grant yet is refused (a new `realtime/subscribe`
+would refuse every WebSocket). `deploy-prod.yml` applies and waits for the
+`app=opa` objects first, and Argo CD does the same through the deployment's
+`sync-wave: -1`. By hand, when `infra/opa/` changed:
+
+```bash
+kubectl kustomize infra/k8s/overlays/staging | kubectl apply -l app=opa -f -
+kubectl -n tropis rollout status deploy/opa
+kubectl apply -k infra/k8s/overlays/staging
+```
+
+A grant is added in the release before, or the same release as, the code
+that needs it, and removed only after no deployed backend asks for it, so the
+old backend keeps working against the new policy and a rollback in either
+order is safe.
 
 Both overlays name every image with the tag `set-by-deploy`, which no
 registry has: an overlay applied before its images are pinned fails to pull,
@@ -480,7 +499,7 @@ was retired upstream in March 2026 and gets no security fixes.
 | Host                                   | Route  | Service                     | Port  | Request timeout |
 | -------------------------------------- | ------ | --------------------------- | ----- | --------------- |
 | `yourdomain.com`, `www.yourdomain.com` | `site` | `harbor-svc`                | 80    | Envoy's 15 s    |
-| `app.yourdomain.com`                   | `app`  | `frontend-svc`              | 80    | Envoy's 15 s    |
+| `app.yourdomain.com`                   | `app`  | `helm-svc`                  | 80    | Envoy's 15 s    |
 | `api.yourdomain.com`                   | `api`  | `backend-svc` (public role) | 3100  | 3600 s          |
 | `rpc.yourdomain.com`                   | `rpc`  | `backend-svc` (public role) | 50051 | 960 s           |
 
@@ -517,7 +536,7 @@ was retired upstream in March 2026 and gets no security fixes.
 - **RPC**: browsers call the backend's public RPC listener with the Connect
   protocol (plain HTTP/1.1); gRPC clients use HTTP/2 on the same host. The
   gateway forwards `rpc.` to `backend-svc:50051` without translation. CORS is
-  the backend's `CORS_ORIGIN` allow-list (`infrastructure/rpc/rpc-cors.ts`).
+  the backend's `CORS_ORIGIN` allow-list (`transport/rpc/rpc-cors.ts`).
   Point helm's `VITE_RPC_URL` at `https://rpc.yourdomain.com`.
 
 Moving an existing cluster from ingress-nginx, without downtime:
@@ -544,7 +563,7 @@ namespace, then allows:
 
 | Policy                             | Target                                  | Allows                                                                                                                                                                                                    | Ports                  |
 | ---------------------------------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| `allow-frontend-from-ingress`      | `app: frontend`                         | ingress from namespace `envoy-gateway-system`                                                                                                                                                             | 8080                   |
+| `allow-helm-from-ingress`          | `app: helm`                             | ingress from namespace `envoy-gateway-system`                                                                                                                                                             | 8080                   |
 | `allow-harbor-from-ingress`        | `app: harbor`                           | ingress from namespace `envoy-gateway-system`                                                                                                                                                             | 4000                   |
 | `allow-backend`                    | `app: backend-public`                   | ingress from namespace `envoy-gateway-system` (the `api.` and `rpc.` hosts)                                                                                                                               | 3100, 50051            |
 | `allow-backend-internal-grpc`      | `app: backend-private`                  | ingress only from pods labelled `tropis.io/internal-rpc-client: "true"` (no pod carries it: no backend role calls the internal tier)                                                                      | 50061                  |
@@ -565,7 +584,7 @@ assume the gateway's Envoy proxies run in a namespace labelled
 
 `allow-dns-egress` selects every pod with `policyTypes: [Egress]`, so under a
 CNI that enforces NetworkPolicy every pod is egress-isolated and may send only
-what an egress policy allows. frontend and harbor get DNS only, which is
+what an egress policy allows. helm and harbor get DNS only, which is
 enough because neither opens an outbound connection: helm is static and harbor
 renders without calling the backend. `allow-backend-egress` restricts
 the backend by port, not by destination, because its datastores run outside
@@ -583,7 +602,7 @@ policies has any effect.
 | -------------------- | -------------- | ------- | -------- |
 | `backend-public-hpa` | backend-public | 3–10    | CPU 70 % |
 | `backend-worker-hpa` | backend-worker | 3–10    | CPU 70 % |
-| `frontend-hpa`       | frontend       | 2–6     | CPU 70 % |
+| `helm-hpa`           | helm           | 2–6     | CPU 70 % |
 
 harbor has no HPA. The HPA targets carry no `replicas` in the overlays
 ([Overlays](#overlays)). The HPAs scale on CPU only: a Node process's resident
@@ -595,7 +614,7 @@ from a step-load measurement on the target cluster and tune min/max from it
 (see [testing.md](testing.md#load-tests)); `HpaAtMaxReplicas` fires when an
 HPA has no room left. The cluster needs metrics-server.
 
-backend-public, backend-private, backend-worker, frontend, harbor and OPA each
+backend-public, backend-private, backend-worker, helm, harbor and OPA each
 have a PodDisruptionBudget with `maxUnavailable: 1`, not `minAvailable: 1`:
 with a single replica (staging, or an HPA at its floor) `minAvailable: 1`
 allows no eviction at all and blocks every node drain and cluster upgrade.
@@ -618,9 +637,11 @@ a required reviewer):
 
 1. check that the run's ref is a release tag and check out its commit;
 2. resolve the eight images the release tag's CI run pushed (the seven Deployments plus signing) as the version tag to their digests and verify each one's build provenance with `gh attestation verify` (an image not built by this repository's CI fails the deploy);
-3. write the kubeconfig from the environment secret `KUBE_CONFIG`, run `kustomize edit set image` in `infra/k8s/overlays/prod` to pin all eight images by digest and `kustomize edit set configmap` to set `SERVICE_VERSION` to the tag (on the runner only, not committed), then `kubectl apply -k infra/k8s/overlays/prod`;
-4. wait for `kubectl rollout status`: each backend role 180 s, frontend 60 s, harbor 90 s, OPA 60 s, and signing 90 s when the overlay includes `components/signing`;
-5. if the rollout step fails, run `kubectl rollout undo` on every Deployment it waited for, wait for them to settle, and exit non-zero so the release is marked failed.
+3. write the kubeconfig from the environment secret `KUBE_CONFIG`, run `kustomize edit set image` in `infra/k8s/overlays/prod` to pin all eight images by digest and `kustomize edit set configmap` to set `SERVICE_VERSION` to the tag (on the runner only, not committed);
+4. apply the `app in (opa,helm)` objects first and wait for both rollouts (the policy serves before any backend asks it for a new permission; the console's route never points at a Service with no ready pod), then `kubectl apply -k infra/k8s/overlays/prod`;
+5. wait for `kubectl rollout status`: each backend role 180 s, helm 60 s, harbor 90 s, OPA 60 s, and signing 90 s when the overlay includes `components/signing`;
+6. once, in the release that renamed the console's objects from `frontend` to `helm`: delete the old `frontend` Deployment, `frontend-svc`, its PDB, HPA and NetworkPolicy after every rollout succeeded (Argo CD prunes them itself). A new GHCR package `helm` replaces `frontend`; with private packages, the `ghcr-pull` token reads it like the others. Drop the step in the release after;
+7. if the rollout step fails, run `kubectl rollout undo` on every Deployment it waited for, wait for them to settle, and exit non-zero so the release is marked failed.
 
 Merging the release PR that release-please maintains
 ([CONTRIBUTING.md](../CONTRIBUTING.md#deploy)) creates that tag.
@@ -790,7 +811,7 @@ no released image. With both active, Argo's self-heal reverts every CI deploy. T
 3. Change the job permission `contents: read` to `contents: write`.
 
 `app-prod.yaml` ignores `/spec/replicas` on the HPA targets (backend-public,
-backend-worker, frontend) with `RespectIgnoreDifferences=true`, so self-heal
+backend-worker, helm) with `RespectIgnoreDifferences=true`, so self-heal
 never scales them back against the HPA.
 
 Argo then detects the commit and rolls it out. CI needs no cluster
@@ -952,7 +973,7 @@ loses every secret.
 ### Rotation
 
 **`JWT_SECRET`**: one key signs both access and refresh tokens, and the one
-token verifier (`modules/auth/services/token-verifier.service.ts`) checks every
+token verifier (`foundation/auth/services/token-verifier.service.ts`) checks every
 REST, RPC and WebSocket token against it, so rotation is a hard cut that
 invalidates every session. Rotate during low
 traffic and announce it:
@@ -967,7 +988,7 @@ kubectl -n tropis rollout restart deployment -l component=backend
 read at pod start, so the restart is required after ESO updates the Secret.
 
 **`API_KEYS`** is a JSON map `{ "<keyId>": { "secret": "<secret>", "tenantId": "<tenant>" } }`
-(`apps/backend/src/common/guards/api-key.service.ts`), so rotation needs no
+(`apps/backend/src/transport/http/guards/api-key.service.ts`), so rotation needs no
 downtime: add a new keyId next to the old one, move callers to it (they send it
 in `X-Api-Key`), and remove the old keyId once its traffic is zero. The value
 is cached per process, so restart the backend after each change.
@@ -1445,7 +1466,7 @@ sign in with Google or GitHub.
 pnpm --filter @tropis/helm build     # dist/ including the manifest and service worker
 ```
 
-Deploy `dist/` like the web build (the frontend image serves it). The service
+Deploy `dist/` like the web build (the helm image serves it). The service
 worker never caches `/api/`: those requests are `NetworkOnly` and the
 navigation fallback excludes them (`vite.config.ts`), so auth and data
 responses always come from the backend. PWA requirements are in

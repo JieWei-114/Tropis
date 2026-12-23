@@ -1,4 +1,4 @@
-import { defineKey } from '../../../common/keyspace';
+import { defineKey } from '../../../kernel/keyspace';
 import {
   KEYSPACE_PROD,
   KEYSPACE_STAGING,

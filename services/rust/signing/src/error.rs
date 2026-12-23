@@ -4,7 +4,7 @@
 //! message are that entry's `rpcCode` and `publicMessage`, and a
 //! `google.rpc.ErrorInfo { reason: <code>, domain: "tropis" }` detail names
 //! the code and whether it is retryable, as the backend's RPC errors do
-//! (`apps/backend/src/infrastructure/rpc/rpc-errors.ts`).
+//! (`apps/backend/src/transport/rpc/rpc-errors.ts`).
 
 use tonic_types::{ErrorDetails, StatusExt};
 

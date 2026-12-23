@@ -1,8 +1,8 @@
 import {
   currentTenant,
   runInTenant,
-} from '../../../common/tenant/tenant.context';
-import { toTenantId } from '../../../common/keyspace';
+} from '../../../kernel/tenant/tenant.context';
+import { toTenantId } from '../../../kernel/keyspace';
 import { SpanKind, trace } from '@opentelemetry/api';
 import type Pulsar from 'pulsar-client';
 import { UNKNOWN_EVENT_SOURCE, type EventEnvelope } from '@tropis/shared';
@@ -12,10 +12,10 @@ import {
   nextTick,
   TRACE_ID,
   TRACEPARENT,
-} from '../../../common/observability/__tests__/harness';
-import { createLogger } from '../../../common/observability/logger';
-import { runInExtractedSpan } from '../../../common/observability/propagation';
-import { runWithRequestContext } from '../../../common/observability/request-context';
+} from '../../../kernel/observability/__tests__/harness';
+import { createLogger } from '../../../kernel/observability/logger';
+import { runInExtractedSpan } from '../../../kernel/observability/propagation';
+import { runWithRequestContext } from '../../../kernel/observability/request-context';
 import { PulsarMessagingAdapter } from '../adapters/pulsar/pulsar-messaging.adapter';
 import {
   consumeEnveloped,

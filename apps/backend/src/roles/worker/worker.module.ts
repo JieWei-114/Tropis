@@ -5,8 +5,9 @@ import { TrackingWorkerModule } from '../../features/tracking/tracking-worker.mo
 import { JobsWorkersModule } from '../../infrastructure/jobs/jobs-workers.module';
 import { OutboxRelayModule } from '../../infrastructure/outbox/outbox-relay.module';
 import { WorkflowWorkerModule } from '../../infrastructure/workflow/workflow-worker.module';
-import { NotificationModule } from '../../modules/notification/notification.module';
-import { UserWorkerModule } from '../../modules/user/user-worker.module';
+import { NotificationModule } from '../../foundation/notification/notification.module';
+import { UserWorkerModule } from '../../foundation/user/user-worker.module';
+import { OnboardingWorkerModule } from '../../foundation/onboarding/onboarding-worker.module';
 import { CoreModule } from '../shared/core.module';
 
 /**
@@ -21,6 +22,7 @@ import { CoreModule } from '../shared/core.module';
     WorkflowWorkerModule.forRoot(),
     NotificationModule,
     UserWorkerModule,
+    OnboardingWorkerModule,
 
     AnalyticsWorkerModule,
     TrackingWorkerModule,

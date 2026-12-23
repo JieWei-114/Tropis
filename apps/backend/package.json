@@ -11,7 +11,7 @@
     "start": "nest start",
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
-    "start:prod": "node dist/main",
+    "start:prod": "node dist/roles/all/main",
     "start:public": "node dist/public/main.js",
     "start:private": "node dist/private/main.js",
     "start:worker": "node dist/worker/main.js",
@@ -21,7 +21,7 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
-    "test:e2e": "jest --config ./test/jest-e2e.json",
+    "test:e2e": "NODE_OPTIONS=--experimental-vm-modules jest --config ./test/jest-e2e.json",
     "test:int": "NODE_OPTIONS=--experimental-vm-modules jest --config ./test/jest-integration.json --runInBand",
     "seed": "ts-node --transpile-only scripts/seed.ts",
     "migrate": "node-pg-migrate -m migrations",
@@ -173,18 +173,30 @@
     ],
     "coverageDirectory": "../coverage",
     "coverageThreshold": {
-      "//": "Every source file but generated code, DTOs, module wiring, schemas and the process entry points (main.ts, tracing.ts, env-bootstrap.ts, run only at process start). Floors sit about a point below the coverage measured when they were set (2026-12-22): they catch a regression, they are not a target. Per folder (keys relative to apps/backend, where jest runs), so a well-tested folder cannot hide a falling one in the global figure. Raise a floor when tests are added; never lower one to pass.",
+      "//": "Every source file but generated code, DTOs, module wiring, schemas and the process entry points (main.ts, tracing.ts, env-bootstrap.ts, run only at process start). Floors sit about a point below the coverage measured when they were set (2026-12-22; re-measured 2026-12-23 when common/, infrastructure/rpc/ and modules/ became kernel/, transport/ and foundation/, the total unchanged): they catch a regression, they are not a target. Per folder (keys relative to apps/backend, where jest runs), so a well-tested folder cannot hide a falling one in the global figure. Raise a floor when tests are added; never lower one to pass.",
       "global": {
         "lines": 87,
         "statements": 85,
         "functions": 79,
         "branches": 74
       },
-      "./src/common/": {
+      "./src/kernel/": {
         "lines": 96,
         "statements": 95,
-        "functions": 94,
-        "branches": 87
+        "functions": 93,
+        "branches": 90
+      },
+      "./src/transport/": {
+        "lines": 94,
+        "statements": 93,
+        "functions": 93,
+        "branches": 80
+      },
+      "./src/common/": {
+        "lines": 99,
+        "statements": 99,
+        "functions": 99,
+        "branches": 80
       },
       "./src/config/": {
         "lines": 96,
@@ -192,23 +204,23 @@
         "functions": 95,
         "branches": 90
       },
+      "./src/infrastructure/": {
+        "lines": 83,
+        "statements": 81,
+        "functions": 73,
+        "branches": 68
+      },
+      "./src/foundation/": {
+        "lines": 87,
+        "statements": 86,
+        "functions": 78,
+        "branches": 74
+      },
       "./src/features/": {
         "lines": 87,
         "statements": 87,
         "functions": 81,
         "branches": 65
-      },
-      "./src/infrastructure/": {
-        "lines": 85,
-        "statements": 83,
-        "functions": 77,
-        "branches": 71
-      },
-      "./src/modules/": {
-        "lines": 88,
-        "statements": 87,
-        "functions": 79,
-        "branches": 73
       },
       "./src/roles/": {
         "lines": 61,

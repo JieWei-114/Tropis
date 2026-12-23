@@ -1,10 +1,10 @@
-import { AppError } from '../../../common/errors/app-error';
+import { AppError } from '../../../kernel/errors/app-error';
 import {
   currentTenant,
   isGlobalScope,
   runGlobal,
   runInTenant,
-} from '../../../common/tenant/tenant.context';
+} from '../../../kernel/tenant/tenant.context';
 import {
   TENANT_A,
   uniqueId,

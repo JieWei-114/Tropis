@@ -1,6 +1,6 @@
 import { Inject, Module, OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createLogger } from '../../../common/observability/logger';
+import { createLogger } from '../../../kernel/observability/logger';
 import { AEROSPIKE_CLIENT } from './aerospike.constants';
 
 export { AEROSPIKE_CLIENT };

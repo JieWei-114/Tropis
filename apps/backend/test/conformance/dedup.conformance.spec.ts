@@ -1,7 +1,7 @@
 import Redis from 'ioredis';
 import { RedisDedupAdapter } from '../../src/infrastructure/dedup/adapters/redis/redis-dedup.adapter';
 import { describeDedupPort } from '../../src/infrastructure/dedup/__tests__/dedup.conformance';
-import { defineKey } from '../../src/common/keyspace';
+import { defineKey } from '../../src/kernel/keyspace';
 import { describeWithDocker } from '../support/docker';
 import { startRedis, type StartedContainer } from '../support/containers';
 

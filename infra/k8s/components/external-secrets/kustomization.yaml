@@ -9,11 +9,21 @@ resources:
 patches:
   # Restart the pods that read backend-secret when ESO rewrites it, so a
   # rotated secret is live after one refresh instead of at the next deploy.
+  # A strategic merge adds the one annotation and keeps the others (a JSON
+  # patch `add /metadata/annotations` replaced them all, OPA's sync wave
+  # among them). Every backend role by its label, so a role added to
+  # apps/backend/roles.json is covered without editing this list.
   - target:
       kind: Deployment
-      name: backend-public|backend-private|backend-worker|backend-scheduler|opa
-    patch: |-
-      - op: add
-        path: /metadata/annotations
-        value:
+      labelSelector: component=backend
+    patch: &reload |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: reads-backend-secret
+        annotations:
           secret.reloader.stakater.com/reload: backend-secret
+  - target:
+      kind: Deployment
+      name: opa
+    patch: *reload

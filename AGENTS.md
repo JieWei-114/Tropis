@@ -11,7 +11,7 @@ event bus, datastores, background jobs and durable workflows, realtime push,
 observability, security fences and CI-enforced layering — and ships product
 features (analytics, tracking, membership graph) as the reference workload
 that exercises them. In the backend the foundation is `src/infrastructure/`,
-`src/common/` and `src/modules/`; product features are `src/features/`, each
+`src/common/` and `src/foundation/`; product features are `src/features/`, each
 removable by deleting its folder and its imports in the role roots
 ([project-structure.md](docs/project-structure.md#foundation-and-features)).
 
@@ -30,7 +30,7 @@ non-Node services under `services/`. How it fits together:
    backend, helm and harbor CI jobs) blocks:
    - runtime circular dependencies;
    - the foundation depending on what is built on it: `infrastructure/`,
-     `common/` or `config/` importing `modules/` or `features/`, a
+     `common/` or `config/` importing `foundation/` or `features/`, a
      foundation module importing a product feature, a feature importing
      another feature, or a feature reaching a foundation module past its
      public surface (`*.module.ts`, `services/`, `constants/`,
@@ -65,7 +65,7 @@ non-Node services under `services/`. How it fits together:
    Rules: [docs/api-conventions.md](docs/api-conventions.md#versioning-and-compatibility).
 3. **Logging** — backend ESLint rejects `console.*` and Nest's `Logger`;
    module code logs through `createLogger()` from
-   `src/common/observability/logger.ts` with an explicit event name, so every
+   `src/kernel/observability/logger.ts` with an explicit event name, so every
    record carries the trace id, redaction and one shape.
 4. **Types, tests, build, formatting** — CI runs `tsc`, the backend
    (unit and integration), helm, harbor and SDK test suites, the builds, and
@@ -76,9 +76,13 @@ non-Node services under `services/`. How it fits together:
 5. **Module anatomy and layering direction** — controllers/processors →
    services → repositories → schemas, following the module anatomy in
    [docs/project-structure.md](docs/project-structure.md), so storage can
-   change without touching the transport. dependency-cruiser checks only the
-   boundaries in rule 1; folder layout and `services/` → `schemas/` are
-   review-only. Rust services follow `grpc/ → domain/ → infra/`: `pub(crate)`
+   change without touching the transport. dependency-cruiser checks the
+   direction (`no-upward-layer-imports`, `storage-not-into-services`,
+   `services-not-into-schemas`) and cross-unit access
+   (`units-use-public-surface`); the folder layout itself is review-only.
+   A unit reads and writes only the data listed under it in
+   `apps/backend/src/config/data-owners.ts` (checked in CI and at boot).
+   Rust services follow `grpc/ → domain/ → infra/`: `pub(crate)`
    keeps `domain` and `infra` out of the crate's public API, but the direction
    inside the crate is review-only.
 6. **API design** — RPC (Connect, from the proto contracts) is the primary
@@ -163,7 +167,7 @@ pnpm --filter @tropis/backend test:int
 - Hardcode strings that have an owner — queue definitions, topics and event
   names live in the module's `constants/` (an event two units share in
   `@tropis/shared`), cache/kv/lock keys come from the keyspace builders
-  (`src/common/keyspace`), error codes from the catalog in `@tropis/shared`
+  (`src/kernel/keyspace`), error codes from the catalog in `@tropis/shared`
   — one place to rename, and no copies that drift apart through a typo.
 - Return schema/entity objects directly from APIs — always map through a
   transformer, because schemas carry internal fields (`_id`, `__v`,

@@ -1,11 +1,11 @@
 import type { MessageInitShape } from '@bufbuild/protobuf';
 import type { HandlerContext, ServiceImpl } from '@connectrpc/connect';
 import type { AnalyticsEventType } from '@tropis/shared';
-import { Authorize } from '../../../common/authz/authorize.decorator';
+import { Authorize } from '../../../transport/http/authz/authorize.decorator';
 import { AnalyticsService } from '../services/analytics.service';
-import { RpcService } from '../../../infrastructure/rpc/rpc-service.decorator';
-import { RpcAuthzService } from '../../../infrastructure/rpc/rpc-authz.service';
-import { RpcValidate } from '../../../infrastructure/rpc/rpc-validate.decorator';
+import { RpcService } from '../../../transport/rpc/rpc-service.decorator';
+import { RpcAuthzService } from '../../../transport/rpc/rpc-authz.service';
+import { RpcValidate } from '../../../transport/rpc/rpc-validate.decorator';
 import {
   CreateEventRpcDto,
   MAX_MINUTES,

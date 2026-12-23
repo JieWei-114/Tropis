@@ -6,8 +6,8 @@ import {
   installTracing,
   TRACE_ID,
   TRACEPARENT,
-} from '../../../common/observability/__tests__/harness';
-import { runInExtractedSpan } from '../../../common/observability/propagation';
+} from '../../../kernel/observability/__tests__/harness';
+import { runInExtractedSpan } from '../../../kernel/observability/propagation';
 import { OutboxService, retryDelayMs } from '../outbox.service';
 import { Outbox, OutboxHead, OutboxStatus } from '../outbox.schema';
 

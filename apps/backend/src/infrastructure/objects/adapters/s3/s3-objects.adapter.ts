@@ -1,9 +1,9 @@
 import { OnModuleInit } from '@nestjs/common';
 import type { Readable } from 'stream';
 import * as Minio from 'minio';
-import { createLogger } from '../../../../common/observability/logger';
+import { createLogger } from '../../../../kernel/observability/logger';
 import { probeCapability, type CapabilityHealth } from '../../../capability';
-import type { TenantId } from '../../../../common/keyspace';
+import type { TenantId } from '../../../../kernel/keyspace';
 import {
   tenantObjectKey,
   type ObjectsPort,

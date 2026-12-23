@@ -1,4 +1,4 @@
-import { AppError } from '../../common/errors/app-error';
+import { AppError } from '../../kernel/errors/app-error';
 
 /**
  * Raised (or used as a cause) by an adapter when its backing service

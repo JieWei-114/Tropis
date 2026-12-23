@@ -34,29 +34,29 @@ Record what you checked in the PR's **test evidence**, so the reviewer knows wha
 
 Where they live:
 
-| Workspace               | Runner                  | Location                                                                                                                                   |
-| ----------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `apps/backend`          | Jest (`ts-jest`)        | `src/**/__tests__/*.spec.ts` (modules, `common/guards`, `infrastructure/*`, `config`); one exception: `src/config/grpc-reflection.spec.ts` |
-| `apps/frontend/helm`    | Vitest, jsdom           | `src/**/__tests__/*.test.ts(x)` (Testing Library, setup in `src/setupTests.ts`)                                                            |
-| `apps/frontend/harbor`  | Vitest, jsdom           | `**/__tests__/*.test.ts(x)` (`vitest.config.mts`)                                                                                          |
-| `packages/sdk`          | `tsc --noEmit` + Vitest | `src/**/__tests__/*.test.ts`                                                                                                               |
-| `packages/shared`       | `tsc` + `node --test`   | `src/**/__tests__/*.test.mjs` (error catalog, event envelope)                                                                              |
-| `services/rust/signing` | `cargo test`            | `#[cfg(test)]` modules in `src/` and `tests/` (run from the repo root, the Cargo workspace)                                                |
+| Workspace               | Runner                  | Location                                                                                                                                           |
+| ----------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/backend`          | Jest (`ts-jest`)        | `src/**/__tests__/*.spec.ts` (modules, `transport/http/guards`, `infrastructure/*`, `config`); one exception: `src/config/grpc-reflection.spec.ts` |
+| `apps/frontend/helm`    | Vitest, jsdom           | `src/**/__tests__/*.test.ts(x)` (Testing Library, setup in `src/setupTests.ts`)                                                                    |
+| `apps/frontend/harbor`  | Vitest, jsdom           | `**/__tests__/*.test.ts(x)` (`vitest.config.mts`)                                                                                                  |
+| `packages/sdk`          | `tsc --noEmit` + Vitest | `src/**/__tests__/*.test.ts`                                                                                                                       |
+| `packages/shared`       | `tsc` + `node --test`   | `src/**/__tests__/*.test.mjs` (error catalog, event envelope)                                                                                      |
+| `services/rust/signing` | `cargo test`            | `#[cfg(test)]` modules in `src/` and `tests/` (run from the repo root, the Cargo workspace)                                                        |
 
 Rules:
 
 - Test **services and utils**: that is where the logic is. Controllers, DTOs and transformers get thin sanity tests.
-- Mock everything injected (repositories, queue, Pulsar, Redis, ClickHouse), so unit tests are fast and fail only for the unit's own logic. Build the module with NestJS `Test.createTestingModule` and provide mocks with `useValue`, as in `apps/backend/src/modules/user/__tests__/user.service.spec.ts`:
+- Mock everything injected (repositories, queue, Pulsar, Redis, ClickHouse), so unit tests are fast and fail only for the unit's own logic. Build the module with NestJS `Test.createTestingModule` and provide mocks with `useValue`, as in `apps/backend/src/foundation/user/__tests__/user.service.spec.ts`:
 
 ```ts
-// modules/feature/__tests__/feature.service.spec.ts
+// foundation/feature/__tests__/feature.service.spec.ts
 const repo = { findById: jest.fn() };
 const module = await Test.createTestingModule({
   providers: [FeatureService, { provide: FeatureRepository, useValue: repo }],
 }).compile();
 ```
 
-- The request-signing HMAC test vector is shared across three suites: the backend guard (`common/guards/__tests__/signature.guard.spec.ts`), the SDK (`packages/sdk/src/signing/__tests__/signing.test.ts`) and the Rust signing service. The rule for changing it: [api-conventions.md](api-conventions.md#request-signing-server-to-server-rest).
+- The request-signing HMAC test vector is shared across three suites: the backend guard (`transport/http/guards/__tests__/signature.guard.spec.ts`), the SDK (`packages/sdk/src/signing/__tests__/signing.test.ts`) and the Rust signing service. The rule for changing it: [api-conventions.md](api-conventions.md#request-signing-server-to-server-rest).
 
 ## Integration tests
 
@@ -68,7 +68,7 @@ const mongo = await new MongoDBContainer('mongo:7').start();
 process.env.MONGODB_URI = mongo.getConnectionString();
 ```
 
-`test:int` runs Jest with `NODE_OPTIONS=--experimental-vm-modules`. The MongoDB driver (7.8 and later) loads its `os` adapter with a dynamic `import()`, which Jest's sandbox refuses without that flag; the driver then sends a handshake without its `driver` metadata, the server rejects it, and every suite that connects to MongoDB hangs until its timeout. Production is unaffected: it runs in plain Node.
+`test`, `test:int` and `test:e2e` run Jest with `NODE_OPTIONS=--experimental-vm-modules`. The MongoDB driver (7.8 and later) loads its `os` adapter with a dynamic `import()`, which Jest's sandbox refuses without that flag; the driver then sends a handshake without its `driver` metadata, the server rejects it, and every suite that connects to MongoDB hangs until its timeout. Production is unaffected: it runs in plain Node.
 
 Suites:
 
@@ -85,7 +85,7 @@ The suite needs only Docker. It runs serially (`--runInBand`, `maxWorkers: 1`) w
 
 ### Jest E2E (backend)
 
-`apps/backend/test/app.e2e-spec.ts` boots the whole `AppModule` (every role) against real infrastructure, with the same `ValidationPipe` and `setGlobalPrefix('api')` as the entry point but not its exception filter, helmet or raw-body parser. It starts the ops server and the RPC listeners itself on ephemeral ports, registers tenant `e2e` in the tenant directory (self sign-up on), registers a user in it and grants it admin, then checks:
+`apps/backend/test/app.e2e-spec.ts` boots the whole `AllModule` (every role) against real infrastructure, with the same `ValidationPipe` and `setGlobalPrefix('api')` as the entry point but not its exception filter, helmet or raw-body parser. It starts the ops server and the RPC listeners itself on ephemeral ports, registers tenant `e2e` in the tenant directory (self sign-up on), registers a user in it and grants it admin, then checks:
 
 - HTTP: `GET /api/health` answers, and `GET /api/metrics` is not served on the public port;
 - ops port: `/livez`, `/readyz` and Prometheus text on `/metrics`;

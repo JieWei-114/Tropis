@@ -1,7 +1,7 @@
 import { Client } from '@elastic/elasticsearch';
 import { ElasticsearchSearchEngine } from '../../src/infrastructure/search/adapters/elasticsearch/elasticsearch-search.engine';
 import { SearchClient } from '../../src/infrastructure/search/search.client';
-import { toTenantId } from '../../src/common/keyspace';
+import { toTenantId } from '../../src/kernel/keyspace';
 import { describeSearchPort } from '../../src/infrastructure/search/__tests__/search.conformance';
 import { describeWithDocker } from '../support/docker';
 import {

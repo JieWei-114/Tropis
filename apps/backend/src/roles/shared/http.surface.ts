@@ -9,7 +9,7 @@ import type { Server } from 'http';
 import type { Duplex } from 'stream';
 import { API_PREFIX, REQUEST_MAX_BYTES } from '../../config/http.constants';
 import { corsOriginFromEnv } from '../../config/cors.constants';
-import { validationExceptionFactory } from '../../common/errors';
+import { validationExceptionFactory } from '../../kernel/errors';
 import type { Surface } from './bootstrap';
 
 export function createHttpApp(

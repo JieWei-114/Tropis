@@ -1,7 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 import { corsOriginFromEnv } from '../../config/cors.constants';
 import { grpcReflectionEnabled } from '../../config/grpc-reflection';
-import { RpcServer } from '../../infrastructure/rpc/rpc-server.service';
+import { RpcServer } from '../../transport/rpc/rpc-server.service';
 import type { Surface } from './bootstrap';
 
 /**

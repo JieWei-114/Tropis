@@ -1,12 +1,12 @@
 import { randomUUID } from 'crypto';
 import { Inject, Injectable, type OnModuleDestroy } from '@nestjs/common';
 import type { EventEnvelope } from '@tropis/shared';
-import type { DedupKey, TenantId } from '../../common/keyspace';
-import { createLogger } from '../../common/observability/logger';
+import type { DedupKey, TenantId } from '../../kernel/keyspace';
+import { createLogger } from '../../kernel/observability/logger';
 import {
   currentTenant,
   requireTenant,
-} from '../../common/tenant/tenant.context';
+} from '../../kernel/tenant/tenant.context';
 import {
   CapabilityDisabledError,
   capabilityDown,

@@ -1,4 +1,4 @@
-import { defineKey } from '../../common/keyspace';
+import { defineKey } from '../../kernel/keyspace';
 import type { JobQueueDefinition } from '../jobs/jobs.registry';
 import { MESSAGING_PUBLISH_TIMEOUT_MS } from '../messaging/messaging.port';
 

@@ -1,5 +1,5 @@
 import type { Readable } from 'stream';
-import { isTenantId, type TenantId } from '../../common/keyspace';
+import { isTenantId, type TenantId } from '../../kernel/keyspace';
 import type { HealthCheckable } from '../capability';
 
 /**

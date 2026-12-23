@@ -3,7 +3,7 @@
 //! Implements the scheme from `docs/api-conventions.md`, byte-for-byte
 //! compatible with the TypeScript implementations:
 //!
-//! - backend guard: `apps/backend/src/common/guards/signature.guard.ts`
+//! - backend guard: `apps/backend/src/transport/http/guards/signature.guard.ts`
 //! - SDK client:    `packages/sdk/src/signing/index.ts`
 //!
 //! Canonical string:

@@ -1,5 +1,5 @@
 import type { RealtimeEventName, RealtimePayloads } from '@tropis/shared';
-import type { TenantId } from '../../common/keyspace';
+import type { TenantId } from '../../kernel/keyspace';
 import type { HealthCheckable } from '../capability';
 
 /**

@@ -1,11 +1,11 @@
 import { Controller, Post, Body, HttpCode, HttpStatus } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import { Public } from '../../../common/decorators/public.decorator';
-import { RequireSignature } from '../../../common/decorators/require-signature.decorator';
+import { Public } from '../../../transport/http/decorators/public.decorator';
+import { RequireSignature } from '../../../transport/http/decorators/require-signature.decorator';
 import { TrackingService } from '../services/tracking.service';
 import { TrackBatchDto } from '../dto/track-event.dto';
-import { TenantContext } from '../../../common/tenant/tenant.context';
+import { TenantContext } from '../../../kernel/tenant/tenant.context';
 
 /**
  * REST ingest for the SDK tracker.

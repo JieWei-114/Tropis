@@ -1,10 +1,10 @@
-import { toTenantId } from '../../../common/keyspace';
+import { toTenantId } from '../../../kernel/keyspace';
 import {
   currentTenant,
   isGlobalScope,
   runGlobal,
   runInTenant,
-} from '../../../common/tenant/tenant.context';
+} from '../../../kernel/tenant/tenant.context';
 import {
   attachJobScope,
   captureJobScope,

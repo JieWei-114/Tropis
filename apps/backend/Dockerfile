@@ -71,23 +71,12 @@ COPY --from=builder /app/packages/shared/dist /app/packages/shared/dist
 WORKDIR /app/apps/backend
 USER 1001
 
-# ── Roles ─────────────────────────────────────────────────────────────────────
-FROM runtime AS scheduler
-COPY --from=builder /app/apps/backend/dist/scheduler ./dist/scheduler
-EXPOSE 9464
-CMD ["node", "dist/scheduler/main.js"]
-
-FROM runtime AS worker
-COPY --from=builder /app/apps/backend/dist/worker ./dist/worker
-EXPOSE 9464
-CMD ["node", "dist/worker/main.js"]
-
-FROM runtime AS private
-COPY --from=builder /app/apps/backend/dist/private ./dist/private
-EXPOSE 50061 9464
-CMD ["node", "dist/private/main.js"]
-
-FROM runtime AS public
-COPY --from=builder /app/apps/backend/dist/public ./dist/public
-EXPOSE 3100 50051 9464
-CMD ["node", "dist/public/main.js"]
+# ── Role ──────────────────────────────────────────────────────────────────────
+# One stage for every role in roles.json: `--target role --build-arg ROLE=<name>`.
+# The role's bundle goes to a fixed path, so the command is the same for all;
+# its ports are listed in roles.json.
+FROM runtime AS role
+ARG ROLE
+RUN test -n "$ROLE" || (echo "build with --build-arg ROLE=<a role in roles.json>" >&2; exit 1)
+COPY --from=builder /app/apps/backend/dist/${ROLE} ./dist/role
+CMD ["node", "dist/role/main.js"]

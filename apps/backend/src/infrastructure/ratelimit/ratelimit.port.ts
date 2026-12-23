@@ -1,4 +1,4 @@
-import type { RateLimitKey } from '../../common/keyspace';
+import type { RateLimitKey } from '../../kernel/keyspace';
 import type { HealthCheckable } from '../capability';
 
 /**

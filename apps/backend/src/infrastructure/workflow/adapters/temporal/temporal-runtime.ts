@@ -5,7 +5,7 @@ import {
   type LogLevel,
   type LogMetadata,
 } from '@temporalio/worker';
-import { createLogger, toKebab } from '../../../../common/observability/logger';
+import { createLogger, toKebab } from '../../../../kernel/observability/logger';
 
 const logger = createLogger('workflow');
 

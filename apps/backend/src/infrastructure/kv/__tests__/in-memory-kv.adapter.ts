@@ -1,4 +1,4 @@
-import type { KvKey } from '../../../common/keyspace';
+import type { KvKey } from '../../../kernel/keyspace';
 import { capabilityUp, type CapabilityHealth } from '../../capability';
 import { InMemoryTtlMap } from '../../capability/__tests__/in-memory-ttl-map';
 import { decodeKvValue, encodeKvValue, resolveKvLifetime } from '../kv.codec';

@@ -21,7 +21,7 @@ groups:
           description: 'No pod of backend-{{ $labels.role }} has been scraped for 5 minutes: the Deployment has no running pod, or its pods lost the prometheus.io annotations. Its own alerts are silent meanwhile.'
 
       - alert: DeploymentUnavailable
-        expr: kube_deployment_status_replicas_available{namespace=~"tropis.*", deployment=~"backend-.*|opa|frontend|harbor|signing"} == 0
+        expr: kube_deployment_status_replicas_available{namespace=~"tropis.*", deployment=~"backend-.*|opa|helm|harbor|signing"} == 0
         for: 2m
         labels:
           severity: critical

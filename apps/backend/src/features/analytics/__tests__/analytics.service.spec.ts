@@ -5,7 +5,7 @@ import { AnalyticsService } from '../services/analytics.service';
 import { EventLogRepository } from '../repositories/event-log.repository';
 import { AnalyticsRepository } from '../repositories/analytics.repository';
 import { OutboxService } from '../../../infrastructure/outbox/outbox.service';
-import { toTenantId } from '../../../common/keyspace';
+import { toTenantId } from '../../../kernel/keyspace';
 import { CACHE } from '../../../infrastructure/cache/cache.port';
 import { CacheClient } from '../../../infrastructure/cache/cache.client';
 import { InMemoryCacheStore } from '../../../infrastructure/cache/__tests__/in-memory-cache.store';

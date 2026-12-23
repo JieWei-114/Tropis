@@ -4,7 +4,7 @@ import {
   WorkflowNotFoundError,
   type Client,
 } from '@temporalio/client';
-import { isTenantId, type TenantId } from '../../../../common/keyspace';
+import { isTenantId, type TenantId } from '../../../../kernel/keyspace';
 import {
   CapabilityUnavailableError,
   capabilityDown,

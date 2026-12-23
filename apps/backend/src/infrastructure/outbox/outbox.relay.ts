@@ -6,14 +6,14 @@ import {
 } from '@nestjs/common';
 import { InjectMetric } from '@willsoto/nestjs-prometheus';
 import { Gauge } from 'prom-client';
-import { counter } from '../../common/observability/metrics';
-import { createLogger } from '../../common/observability/logger';
+import { counter } from '../../kernel/observability/metrics';
+import { createLogger } from '../../kernel/observability/logger';
 import {
   CapabilityDisabledError,
   CapabilityUnavailableError,
   classifyFailure,
 } from '../capability';
-import { runInExtractedContext } from '../../common/observability/propagation';
+import { runInExtractedContext } from '../../kernel/observability/propagation';
 import { OutboxService } from './outbox.service';
 import { MESSAGING } from '../messaging/messaging.port';
 import type {

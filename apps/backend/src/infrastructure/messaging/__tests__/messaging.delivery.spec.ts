@@ -1,4 +1,4 @@
-import { AppError } from '../../../common/errors';
+import { AppError } from '../../../kernel/errors';
 import {
   deliver,
   SubscriptionProgress,

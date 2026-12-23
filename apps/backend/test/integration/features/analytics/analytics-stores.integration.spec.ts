@@ -13,7 +13,7 @@ import {
   type StartedMongoDBContainer,
 } from '@testcontainers/mongodb';
 import { createClient, type ClickHouseClient } from '@clickhouse/client';
-import { toTenantId } from '../../../../src/common/keyspace';
+import { toTenantId } from '../../../../src/kernel/keyspace';
 import { ClickHouseOlapEngine } from '../../../../src/infrastructure/olap/adapters/clickhouse/clickhouse-olap.engine';
 import { OlapClient } from '../../../../src/infrastructure/olap/olap.client';
 import {

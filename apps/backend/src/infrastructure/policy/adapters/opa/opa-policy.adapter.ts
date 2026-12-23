@@ -1,9 +1,9 @@
 import {
   CircuitBreaker,
   CircuitBreakerOpenError,
-} from '../../../../common/circuit-breaker/circuit-breaker';
-import { AppError } from '../../../../common/errors';
-import { createLogger } from '../../../../common/observability/logger';
+} from '../../../../kernel/circuit-breaker/circuit-breaker';
+import { AppError } from '../../../../kernel/errors';
+import { createLogger } from '../../../../kernel/observability/logger';
 import { probeCapability, type CapabilityHealth } from '../../../capability';
 import type { PolicyInput, PolicyPort } from '../../policy.port';
 

@@ -9,7 +9,7 @@ import { randomUUID } from 'crypto';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { createClient, type ClickHouseClient } from '@clickhouse/client';
-import { toTenantId } from '../../../../src/common/keyspace';
+import { toTenantId } from '../../../../src/kernel/keyspace';
 import { ClickHouseOlapEngine } from '../../../../src/infrastructure/olap/adapters/clickhouse/clickhouse-olap.engine';
 import { OlapClient } from '../../../../src/infrastructure/olap/olap.client';
 import { TrackingRepository } from '../../../../src/features/tracking/repositories/tracking.repository';

@@ -1,6 +1,6 @@
 import type { ConfigService } from '@nestjs/config';
 import type { ConnectionOptions, JobsOptions } from 'bullmq';
-import { resolveKeyspaceSettings } from '../../../../common/keyspace';
+import { resolveKeyspaceSettings } from '../../../../kernel/keyspace';
 import type { EnqueueOptions, JobRetention } from '../../jobs.port';
 
 /**

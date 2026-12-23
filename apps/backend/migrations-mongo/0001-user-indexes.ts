@@ -4,10 +4,10 @@ import {
   USER_COLLECTION,
   USER_INDEXES,
   USER_PROVIDER_INDEX,
-} from '../src/modules/user/constants/user.indexes';
+} from '../src/foundation/user/constants/user.indexes';
 
 /**
- * The users indexes (src/modules/user/constants/user.indexes.ts). Before
+ * The users indexes (src/foundation/user/constants/user.indexes.ts). Before
  * the provider index becomes unique, any live duplicate provider identity
  * (two accounts created by concurrent first OAuth sign-ins) is reported by
  * id and the step stops: which account to keep is a decision for a person.

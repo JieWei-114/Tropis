@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { TenantId } from '../../../common/keyspace';
-import { createLogger } from '../../../common/observability/logger';
+import type { TenantId } from '../../../kernel/keyspace';
+import { createLogger } from '../../../kernel/observability/logger';
 import {
   REALTIME,
   type RealtimePort,

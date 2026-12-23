@@ -1,4 +1,4 @@
-import { toTenantId, type TenantId } from '../../../common/keyspace';
+import { toTenantId, type TenantId } from '../../../kernel/keyspace';
 import { capabilityUp, CapabilityDisabledError } from '../../capability';
 import { DisabledGraphAdapter } from '../adapters/disabled/disabled-graph.adapter';
 import { GraphClient } from '../graph.client';

@@ -1,6 +1,6 @@
 import { Schema, type Connection, type Model } from 'mongoose';
-import type { TenantId } from '../../../common/keyspace';
-import { runGlobal } from '../../../common/tenant/tenant.context';
+import type { TenantId } from '../../../kernel/keyspace';
+import { runGlobal } from '../../../kernel/tenant/tenant.context';
 import {
   TENANT_A,
   TENANT_B,

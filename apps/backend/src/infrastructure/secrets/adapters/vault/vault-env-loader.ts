@@ -1,4 +1,4 @@
-import { createLogger } from '../../../../common/observability/logger';
+import { createLogger } from '../../../../kernel/observability/logger';
 
 /** The part of a Vault client the loader uses. */
 export interface VaultKvClient {

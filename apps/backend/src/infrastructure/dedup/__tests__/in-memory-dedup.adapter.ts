@@ -1,4 +1,4 @@
-import type { DedupKey } from '../../../common/keyspace';
+import type { DedupKey } from '../../../kernel/keyspace';
 import {
   assertPositiveInteger,
   capabilityUp,

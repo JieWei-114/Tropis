@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import type Redis from 'ioredis';
-import type { LockKey } from '../../../../common/keyspace';
+import type { LockKey } from '../../../../kernel/keyspace';
 import {
   assertPositiveInteger,
   probeCapability,

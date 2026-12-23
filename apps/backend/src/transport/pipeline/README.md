@@ -1,0 +1,28 @@
+# transport/pipeline/
+
+The steps every inbound request goes through, whichever transport carries it,
+and the pieces the transports share to run them. One order everywhere:
+
+| Step                  | HTTP                                        | RPC                            | WebSocket handshake                 |
+| --------------------- | ------------------------------------------- | ------------------------------ | ----------------------------------- |
+| Client address        | `req.ips` (trust proxy 1)                   | `clientAddress()`              | `clientAddressOf()`                 |
+| Rate limit by address | `ThrottlerBehindProxyGuard`                 | `rateLimitInterceptor('ip')`   | `RateLimitGate`, `default` throttle |
+| Authentication        | `JwtAuthGuard`                              | authentication interceptor     | `TokenVerifier`                     |
+| Rate limit by user    | —                                           | `rateLimitInterceptor('user')` | —                                   |
+| Tenant scope          | `TenantMiddleware`, `HttpTenantInterceptor` | tenant interceptor             | the token's tenant room             |
+| Authorization (OPA)   | `AuthorizeGuard`                            | authorization interceptor      | `realtime/subscribe`                |
+| Audit                 | `AuditInterceptor` (`@Audited`)             | audit interceptor (`@Audited`) | every handshake, `realtime.connect` |
+
+Shared here:
+
+- `client-address.ts`: the right-most X-Forwarded-For hop, the one the
+  gateway appended; the RPC and WebSocket transports count by it.
+- `rate-limit.ts`: `RateLimitGate`, the counter step with its two rules:
+  over the limit answers `RATE_LIMITED` with `retryAfterSeconds`, and an
+  unavailable store lets the request through (logged once per outage).
+
+HTTP keeps Nest's own guards and interceptors (the throttler guard counts the
+same way, with the same limits from `http/guards/throttle-limits.ts`).
+
+**May import**: `kernel/`, `infrastructure/` (ports only), `config/`.
+**Used by**: `rpc/`, `realtime/`.

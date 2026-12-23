@@ -1,5 +1,6 @@
 import { build } from 'esbuild';
 import { readdir, rm } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
 /**
@@ -8,7 +9,10 @@ import { basename, join } from 'node:path';
  * cannot). Each bundle holds only the source its root module reaches;
  * packages stay external and come from node_modules.
  */
-const ROLES = ['public', 'private', 'worker', 'scheduler'];
+const ROLES = Object.keys(
+  JSON.parse(readFileSync(new URL('./roles.json', import.meta.url), 'utf8'))
+    .roles,
+);
 
 /**
  * Temporal loads workflow definitions by path (require.resolve next to the

@@ -79,7 +79,7 @@ echo ">>> Submitting job..."
 RUN_RESP=$(curl -s -X POST "$FLINK/jars/${JAR_ID}/run" \
   -H "Content-Type: application/json" \
   -d "{
-    \"entryClass\": \"com.app.flink.jobs.${JOB}\",
+    \"entryClass\": \"dev.tropis.flink.jobs.${JOB}\",
     \"programArgs\": \"${ARGS}\"
   }")
 

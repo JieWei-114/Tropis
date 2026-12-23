@@ -1,6 +1,6 @@
 # open-telemetry/opentelemetry-collector as a DaemonSet: reads the container
 # logs of the tropis namespaces on each node and sends them to Loki over
-# OTLP. Apps only write JSON lines to stdout (common/observability/logger.ts);
+# OTLP. Apps only write JSON lines to stdout (kernel/observability/logger.ts);
 # shipping is the platform's job, so a log line survives the pod that wrote it.
 mode: daemonset
 image:

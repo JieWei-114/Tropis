@@ -1,5 +1,5 @@
 import type { DatabaseCredentials } from '../../../secrets/secrets.port';
-import { createLogger } from '../../../../common/observability/logger';
+import { createLogger } from '../../../../kernel/observability/logger';
 
 const logger = createLogger('relational');
 

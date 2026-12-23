@@ -1,6 +1,6 @@
 import { Test } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
-import { captureLogs } from '../../../common/observability/__tests__/harness';
+import { captureLogs } from '../../../kernel/observability/__tests__/harness';
 import { nearMisses, validatedConfigModule } from '../validated-config';
 
 describe('validatedConfigModule', () => {

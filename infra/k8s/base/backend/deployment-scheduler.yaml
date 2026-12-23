@@ -37,7 +37,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: backend
-          image: ghcr.io/tropis/backend-scheduler:latest # docker build --target scheduler
+          image: ghcr.io/tropis/backend-scheduler:latest # docker build --target role --build-arg ROLE=scheduler
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

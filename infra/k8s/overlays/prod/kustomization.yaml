@@ -26,7 +26,7 @@ images:
     newTag: set-by-deploy
   - name: ghcr.io/tropis/backend-scheduler
     newTag: set-by-deploy
-  - name: ghcr.io/tropis/frontend
+  - name: ghcr.io/tropis/helm
     newTag: set-by-deploy
   - name: ghcr.io/tropis/harbor
     newTag: set-by-deploy
@@ -70,7 +70,7 @@ patches:
   # the HPA's choice. The base keeps one for clusters without an HPA.
   - target:
       kind: Deployment
-      name: backend-public|backend-worker|frontend
+      name: backend-public|backend-worker|helm
     patch: |-
       - op: remove
         path: /spec/replicas

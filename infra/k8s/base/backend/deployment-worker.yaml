@@ -50,7 +50,7 @@ spec:
               app: backend-worker
       containers:
         - name: backend
-          image: ghcr.io/tropis/backend-worker:latest # docker build --target worker
+          image: ghcr.io/tropis/backend-worker:latest # docker build --target role --build-arg ROLE=worker
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

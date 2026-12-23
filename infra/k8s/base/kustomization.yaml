@@ -20,10 +20,10 @@ resources:
   - opa/deployment.yaml
   - opa/service.yaml
   - opa/pdb.yaml
-  # frontend/ = helm, the admin console (static SPA served by nginx)
-  - frontend/deployment.yaml
-  - frontend/service.yaml
-  - frontend/pdb.yaml
+  # helm, the admin console (static SPA served by nginx)
+  - helm/deployment.yaml
+  - helm/service.yaml
+  - helm/pdb.yaml
   # harbor/ = the public site (Next.js SSR/SSG — a Node server, not static)
   - harbor/deployment.yaml
   - harbor/service.yaml

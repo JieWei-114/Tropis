@@ -26,6 +26,6 @@
 /infra/vault/                   @JieWei-114
 /infra/k8s/components/external-secrets/ @JieWei-114
 /infra/k8s/overlays/prod/       @JieWei-114
-/apps/backend/src/modules/auth/ @JieWei-114
+/apps/backend/src/foundation/auth/ @JieWei-114
 /apps/backend/src/config/       @JieWei-114
 /.github/                       @JieWei-114

@@ -25,7 +25,7 @@
 
 import { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
-import { createLogger } from '../../../../common/observability/logger';
+import { createLogger } from '../../../../kernel/observability/logger';
 import {
   capabilityDisabled,
   capabilityDown,

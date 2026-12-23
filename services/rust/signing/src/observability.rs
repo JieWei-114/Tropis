@@ -9,7 +9,7 @@
 //!   full URL) set, spans are exported over OTLP/HTTP; unset, nothing is
 //!   exported. Sampling follows the standard `OTEL_TRACES_SAMPLER` variables.
 //! - Metrics: the backend's RED names and labels
-//!   (`apps/backend/src/common/observability/metrics.ts`) plus the verify
+//!   (`apps/backend/src/kernel/observability/metrics.ts`) plus the verify
 //!   outcomes, served at `:OPS_PORT/metrics`.
 
 use std::time::Duration;

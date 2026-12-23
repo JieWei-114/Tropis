@@ -1,4 +1,4 @@
-import { defineKey } from '../../../common/keyspace';
+import { defineKey } from '../../../kernel/keyspace';
 import { CapabilityDisabledError } from '../../capability';
 import type { DedupPort } from '../../dedup/dedup.port';
 import {

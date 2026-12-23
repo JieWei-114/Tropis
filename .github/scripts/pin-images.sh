@@ -19,7 +19,11 @@ tag="$2"
 # Registry paths must be lowercase; tr, not ${,,}: staging is pinned by hand,
 # often on macOS, whose bash 3.2 lacks it.
 repo="ghcr.io/$(tr '[:upper:]' '[:lower:]' <<<"$GITHUB_REPOSITORY")"
-images=(backend-public backend-private backend-worker backend-scheduler frontend harbor opa signing)
+# The backend's roles (apps/backend/roles.json), then the other images.
+roles_file="$(dirname "$0")/../../apps/backend/roles.json"
+images=()
+while IFS= read -r role; do images+=("backend-$role"); done < <(jq -r '.roles | keys_unsorted[]' "$roles_file")
+images+=(helm harbor opa signing)
 
 pins=()
 for image in "${images[@]}"; do

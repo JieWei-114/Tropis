@@ -1,6 +1,6 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createLogger } from '../../../common/observability/logger';
+import { createLogger } from '../../../kernel/observability/logger';
 import {
   EventConsumer,
   type ConsumerHandle,

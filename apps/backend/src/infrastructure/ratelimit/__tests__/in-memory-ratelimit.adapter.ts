@@ -1,4 +1,4 @@
-import type { RateLimitKey } from '../../../common/keyspace';
+import type { RateLimitKey } from '../../../kernel/keyspace';
 import { capabilityUp, type CapabilityHealth } from '../../capability';
 import { InMemoryTtlMap } from '../../capability/__tests__/in-memory-ttl-map';
 import { assertRateLimitPolicy, toRateLimitResult } from '../ratelimit.policy';

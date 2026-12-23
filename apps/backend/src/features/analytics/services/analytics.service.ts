@@ -1,11 +1,11 @@
 import { Injectable, Inject } from '@nestjs/common';
-import { createLogger } from '../../../common/observability/logger';
+import { createLogger } from '../../../kernel/observability/logger';
 import {
   DOCUMENTS,
   type DocumentsPort,
 } from '../../../infrastructure/documents/documents.port';
 import { randomUUID } from 'crypto';
-import type { TenantId } from '../../../common/keyspace';
+import type { TenantId } from '../../../kernel/keyspace';
 import {
   CACHE,
   type CachePort,

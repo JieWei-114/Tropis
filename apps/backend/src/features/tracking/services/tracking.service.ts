@@ -1,13 +1,13 @@
 import { Injectable, Inject } from '@nestjs/common';
-import type { TenantId } from '../../../common/keyspace';
-import { AppError, isAppError } from '../../../common/errors';
+import type { TenantId } from '../../../kernel/keyspace';
+import { AppError, isAppError } from '../../../kernel/errors';
 import {
   TENANT_DIRECTORY,
   assertTenantActive,
   type TenantDirectory,
   type TenantRecord,
-} from '../../../common/tenant/tenant-directory.port';
-import { createLogger } from '../../../common/observability/logger';
+} from '../../../kernel/tenant/tenant-directory.port';
+import { createLogger } from '../../../kernel/observability/logger';
 import {
   CACHE,
   type CachePort,

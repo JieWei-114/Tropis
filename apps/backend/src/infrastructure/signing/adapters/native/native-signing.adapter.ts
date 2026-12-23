@@ -12,7 +12,7 @@ import {
   isErrorCode,
   type ErrorCode,
 } from '@tropis/shared';
-import { AppError } from '../../../../common/errors';
+import { AppError } from '../../../../kernel/errors';
 import { ErrorInfoSchema } from '../../../../gen/google/rpc/error_details_pb';
 import { SigningService } from '../../../../gen/signing/v1/signing_pb';
 import { probeCapability, type CapabilityHealth } from '../../../capability';

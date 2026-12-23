@@ -12,13 +12,13 @@ import { bullmqPrefix } from '../adapters/bullmq/bullmq-options';
 import {
   NOTIFICATION_QUEUE,
   QUEUE_NOTIFICATION,
-} from '../../../modules/notification/constants/notification.constants';
+} from '../../../foundation/notification/constants/notification.constants';
 import {
   OUTBOX_MAINTENANCE_QUEUE,
   QUEUE_OUTBOX_MAINTENANCE,
 } from '../../outbox/outbox.constants';
-import { toTenantId } from '../../../common/keyspace';
-import { runGlobal, runInTenant } from '../../../common/tenant/tenant.context';
+import { toTenantId } from '../../../kernel/keyspace';
+import { runGlobal, runInTenant } from '../../../kernel/tenant/tenant.context';
 import { JOB_TENANT_FIELD } from '../job-tenant';
 import {
   JobQueueRegistry,

@@ -1,7 +1,7 @@
 import type { EventEnvelope } from '@tropis/shared';
 import type { ClaimState, DedupPort } from '../../dedup/dedup.port';
-import { runInTenant } from '../../../common/tenant/tenant.context';
-import { toTenantId, type DedupKey } from '../../../common/keyspace';
+import { runInTenant } from '../../../kernel/tenant/tenant.context';
+import { toTenantId, type DedupKey } from '../../../kernel/keyspace';
 import { EventConsumer } from '../event-consumer';
 import type { MessageHandler, MessagingPort } from '../messaging.port';
 

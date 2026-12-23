@@ -1,7 +1,7 @@
 import { Code, ConnectError, createRouterTransport } from '@connectrpc/connect';
 import { HEADERS } from '@tropis/shared';
 import { ErrorInfoSchema } from '../../../gen/google/rpc/error_details_pb';
-import { AppError } from '../../../common/errors';
+import { AppError } from '../../../kernel/errors';
 import { SigningService } from '../../../gen/signing/v1/signing_pb';
 import { InprocessSigningAdapter } from '../adapters/inprocess/inprocess-signing.adapter';
 import { NativeSigningAdapter } from '../adapters/native/native-signing.adapter';

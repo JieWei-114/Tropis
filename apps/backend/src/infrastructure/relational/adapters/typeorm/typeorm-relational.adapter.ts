@@ -1,5 +1,5 @@
 import type { DataSource } from 'typeorm';
-import { isTenantId, type TenantId } from '../../../../common/keyspace';
+import { isTenantId, type TenantId } from '../../../../kernel/keyspace';
 import { probeCapability, type CapabilityHealth } from '../../../capability';
 import {
   RELATIONAL_TENANT_ROLE,

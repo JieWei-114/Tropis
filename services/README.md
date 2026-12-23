@@ -22,7 +22,7 @@ Placement, the proto-only contract, naming and the Rust service anatomy:
    [docs/project-structure.md](../docs/project-structure.md). Rust: copy
    `rust/signing/` (the reference implementation) to `rust/<service>/` and
    rename the crate; the workspace picks it up through `services/rust/*`.
-   Flink: add a job class in `flink/src/main/java/com/app/flink/jobs/` and
+   Flink: add a job class in `flink/src/main/java/dev/tropis/flink/jobs/` and
    submit it with `JOB=<class>`. A first service on a new runtime creates
    `services/<runtime>/` with that runtime's toolchain config inside it, or
    at the repo root when the toolchain needs a workspace root (as Cargo does).

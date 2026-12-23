@@ -1,5 +1,5 @@
 import type Redis from 'ioredis';
-import { defineKey } from '../../../common/keyspace';
+import { defineKey } from '../../../kernel/keyspace';
 import { RedisDedupAdapter } from '../adapters/redis/redis-dedup.adapter';
 
 const KEY = defineKey({

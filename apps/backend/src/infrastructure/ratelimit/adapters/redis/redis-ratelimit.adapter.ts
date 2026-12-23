@@ -1,5 +1,5 @@
 import type Redis from 'ioredis';
-import type { RateLimitKey } from '../../../../common/keyspace';
+import type { RateLimitKey } from '../../../../kernel/keyspace';
 import { probeCapability, type CapabilityHealth } from '../../../capability';
 import type {
   RateLimitPolicy,

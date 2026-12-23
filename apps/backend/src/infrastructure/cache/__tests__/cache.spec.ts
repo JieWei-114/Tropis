@@ -1,4 +1,4 @@
-import { defineKey, toTenantId, type KvKey } from '../../../common/keyspace';
+import { defineKey, toTenantId, type KvKey } from '../../../kernel/keyspace';
 import { DisabledCacheAdapter } from '../adapters/disabled/disabled-cache.adapter';
 import { CacheClient, jitteredTtl } from '../cache.client';
 import {

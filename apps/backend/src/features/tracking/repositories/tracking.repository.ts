@@ -1,8 +1,8 @@
 import { Injectable, Inject } from '@nestjs/common';
-import type { TenantId } from '../../../common/keyspace';
-import { AppError } from '../../../common/errors/app-error';
+import type { TenantId } from '../../../kernel/keyspace';
+import { AppError } from '../../../kernel/errors/app-error';
 import { CapabilityDisabledError } from '../../../infrastructure/capability';
-import { createLogger } from '../../../common/observability/logger';
+import { createLogger } from '../../../kernel/observability/logger';
 import {
   OLAP,
   type OlapParams,

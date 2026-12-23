@@ -1,7 +1,7 @@
 //! Caller identity: every SigningService call carries the caller's
 //! `x-service-token`, compared constant-time against `SERVICE_TOKEN` — the
 //! backend's internal-tier identity
-//! (`apps/backend/src/infrastructure/rpc/interceptors/service-identity.interceptor.ts`).
+//! (`apps/backend/src/transport/rpc/interceptors/service-identity.interceptor.ts`).
 //! Without it ComputeSignature would be a signing oracle for every key to
 //! anyone who reaches the port. Health is not guarded, so probes need no
 //! token.

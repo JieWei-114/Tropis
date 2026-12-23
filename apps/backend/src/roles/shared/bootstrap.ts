@@ -3,10 +3,10 @@ import type { INestApplicationContext, Type } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Logger } from 'nestjs-pino';
 import { EventEmitter } from 'events';
-import { createLogger } from '../../common/observability/logger';
-import { serviceInfo } from '../../common/observability/service-info';
-import { OpsServer } from '../../modules/health/ops-server';
-import { HealthProbesService } from '../../modules/health/services/health-probes.service';
+import { createLogger } from '../../kernel/observability/logger';
+import { serviceInfo } from '../../kernel/observability/service-info';
+import { OpsServer } from '../../foundation/health/ops-server';
+import { HealthProbesService } from '../../foundation/health/services/health-probes.service';
 
 /** Stops a surface accepting new work and waits for its in-flight calls. */
 export type StopAccepting = () => Promise<void>;

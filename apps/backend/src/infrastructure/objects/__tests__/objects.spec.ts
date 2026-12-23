@@ -1,7 +1,7 @@
 import { CapabilityDisabledError } from '../../capability';
 import { DisabledObjectsAdapter } from '../adapters/disabled/disabled-objects.adapter';
 import { S3ObjectsAdapter } from '../adapters/s3/s3-objects.adapter';
-import { toTenantId } from '../../../common/keyspace';
+import { toTenantId } from '../../../kernel/keyspace';
 
 const T = toTenantId('acme');
 

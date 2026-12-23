@@ -2,7 +2,7 @@ import { createAdapter } from '@socket.io/redis-adapter';
 import { Emitter } from '@socket.io/redis-emitter';
 import type Redis from 'ioredis';
 import type { Server } from 'socket.io';
-import type { TenantId } from '../../../../common/keyspace';
+import type { TenantId } from '../../../../kernel/keyspace';
 import { probeCapability, type CapabilityHealth } from '../../../capability';
 import type { RealtimeAdapter } from '../../realtime.port';
 import {

@@ -2,8 +2,9 @@
  * Architecture rules for apps/backend — enforces the layering documented in
  * docs/project-structure.md. Run locally with `pnpm lint:arch`.
  *
- * Tiers:        infrastructure/ (capabilities) and common/ (cross-cutting)
- *               → modules/ (foundation modules) → features/ (product
+ * Tiers:        kernel/ (depends on nothing) → infrastructure/ (outbound
+ *               capabilities), transport/ (inbound: rpc, http, realtime),
+ *               common/ (cross-cutting) → foundation/ → features/ (product
  *               features); roles/ compose them. Nothing depends on a tier
  *               above it, and features never depend on each other.
  * Layering:     controllers/, gateways/, processors/ → services/ →
@@ -19,6 +20,10 @@
  */
 
 // Driver packages: the technology behind a capability port.
+/** The deployable roles and what each may reach (roles.json). */
+const { roles: ROLES } = require('./roles.json');
+const ROLE_NAMES = Object.keys(ROLES).join('|');
+
 const DRIVER_PACKAGES =
   'node_modules/(' +
   [
@@ -61,13 +66,13 @@ const ADAPTERS = '^src/infrastructure/[^/]+/adapters/';
 const CONNECTIONS = '^src/infrastructure/connections/';
 
 /** Business code: foundation modules and product features. */
-const BUSINESS = '^src/(modules|features)/';
+const BUSINESS = '^src/(foundation|features)/';
 /** A module's or feature's own folder, captured as $1. */
-const UNIT = '^src/(?:modules|features)/([^/]+)/';
+const UNIT = '^src/(?:foundation|features)/([^/]+)/';
 
 /** Inbound transports: controllers, gateways, processors. */
 const TRANSPORTS =
-  '^src/(modules|features)/[^/]+/(controllers|gateways|processors)/';
+  '^src/(foundation|features)/[^/]+/(controllers|gateways|processors)/';
 
 /** What only the worker role runs: consumers, job and workflow workers, the relay. */
 const BACKGROUND_WORK = [
@@ -90,13 +95,57 @@ const INBOUND_API = [
   '\\.controller\\.ts$',
   '/gateways/',
   '\\.gateway\\.ts$',
-  '^src/infrastructure/rpc/',
+  '^src/transport/rpc/',
 ];
 
 const DASHBOARD = [
   '^src/infrastructure/jobs/jobs-dashboard\\.module\\.ts$',
   '^src/infrastructure/jobs/adapters/bullmq/(bull-board|bullmq-dashboard)',
 ];
+
+/**
+ * The rule for one role (roles.json): a role without background work may not
+ * reach consumers, job or workflow workers or the relay; one without crons no
+ * *.schedule.ts; one without a public inbound API no controllers or gateways
+ * (an internal-RPC-only role keeps its internal handlers and the RPC server);
+ * one without `dashboard` no operator UI.
+ */
+function roleLimits(name, role) {
+  const inbound = new Set(role.inbound);
+  const publicApi = ['http', 'rpc-public', 'realtime'].some((t) =>
+    inbound.has(t),
+  );
+  const path = [];
+  let pathNot;
+  if (!role.background) path.push(...BACKGROUND_WORK);
+  if (!role.crons) path.push('\\.schedule\\.ts$');
+  if (!publicApi && inbound.has('rpc-internal')) {
+    path.push(
+      '/controllers/',
+      '\\.controller\\.ts$',
+      '/gateways/',
+      '\\.gateway\\.ts$',
+    );
+    pathNot = [
+      '-internal\\.rpc\\.controller\\.ts$',
+      '^src/foundation/health/controllers/health\\.rpc\\.controller\\.ts$',
+    ];
+  } else if (!publicApi) {
+    path.push(...INBOUND_API);
+  }
+  if (!inbound.has('dashboard')) path.push(...DASHBOARD);
+  return {
+    name: `role-${name}-limits`,
+    severity: 'error',
+    comment:
+      `The ${name} role serves ${role.inbound.join(', ') || 'no inbound traffic'}` +
+      `${role.background ? ', runs background work' : ''}` +
+      `${role.crons ? ', triggers crons' : ''}` +
+      ' (roles.json), and reaches nothing else.',
+    from: { path: `^src/roles/${name}/` },
+    to: { path, ...(pathNot ? { pathNot } : {}), reachable: true },
+  };
+}
 
 module.exports = {
   forbidden: [
@@ -110,6 +159,25 @@ module.exports = {
     },
 
     // ── Tiers: foundation never depends on what is built on it ──
+    // ── Layers (D-08, src/<layer>/README.md) ──
+    {
+      name: 'kernel-depends-on-nothing',
+      severity: 'error',
+      comment:
+        'kernel/ (tenant context, keyspace, errors, logging, redaction) is what ' +
+        'everything else stands on, so it imports nothing else in src/.',
+      from: { path: '^src/kernel/' },
+      to: { path: '^src/', pathNot: '^src/kernel/' },
+    },
+    {
+      name: 'infrastructure-outbound-only',
+      severity: 'error',
+      comment:
+        'infrastructure/ is the way out (stores, brokers, providers): it never ' +
+        'reaches the inbound transports, cross-cutting services, business code or roles.',
+      from: { path: '^src/infrastructure/' },
+      to: { path: '^src/(transport|common|foundation|features|roles)/' },
+    },
     {
       name: 'foundation-not-into-business',
       severity: 'error',
@@ -120,7 +188,7 @@ module.exports = {
         'Product flows register into the foundation (JobsModule.forFeature, ' +
         'WorkflowModule.forFeature, @Authorize resources, metric providers) instead.',
       from: {
-        path: '^src/(infrastructure|common|config)/',
+        path: '^src/(kernel|infrastructure|common|transport|config)/',
         pathNot: TEST_FILES,
       },
       to: { path: BUSINESS },
@@ -147,10 +215,10 @@ module.exports = {
       name: 'modules-not-into-features',
       severity: 'error',
       comment:
-        'Foundation modules (src/modules/) run in every product; a product feature ' +
+        'Foundation modules (src/foundation/) run in every product; a product feature ' +
         '(src/features/) is optional. A foundation module importing a feature could ' +
         'not boot without it, so removing the feature would break the foundation.',
-      from: { path: '^src/modules/' },
+      from: { path: '^src/foundation/' },
       to: { path: '^src/features/' },
     },
     {
@@ -164,17 +232,64 @@ module.exports = {
       to: { path: '^src/features/', pathNot: '^src/features/$1/' },
     },
     {
-      name: 'features-use-module-public-surface',
+      name: 'units-use-public-surface',
       severity: 'error',
       comment:
-        "A feature reaches a foundation module only through its public surface: the module's " +
-        '*.module.ts files and its services/, constants/, interfaces/ and dto/. Everything ' +
-        'else (repositories, schemas, transports, CQRS internals) may change without notice.',
-      from: { path: '^src/features/' },
+        'A module or feature reaches another unit only through its public surface: the ' +
+        "unit's *.module.ts files and its services/, constants/, interfaces/ and dto/. " +
+        'Everything else (repositories, schemas, transports, CQRS internals) may change ' +
+        'without notice. Which units may reach which is the tier rules above.',
+      from: { path: '^src/(foundation|features)/([^/]+)/' },
       to: {
-        path: '^src/modules/',
-        pathNot:
-          '^src/modules/[^/]+/([^/]+\\.module\\.ts$|(services|constants|interfaces|dto)/)',
+        path: '^src/(foundation|features)/',
+        pathNot: [
+          '^src/$1/$2/',
+          '^src/(foundation|features)/[^/]+/([^/]+\\.module\\.ts$|(services|constants|interfaces|dto)/)',
+        ],
+      },
+    },
+    // ── Inside a unit: transports → services → repositories → schemas ──
+    {
+      name: 'no-upward-layer-imports',
+      severity: 'error',
+      comment:
+        'Inside a unit the layers point down: transports (controllers, gateways, ' +
+        'processors) use services, services use repositories, repositories use ' +
+        'schemas. A lower layer importing a higher one ties storage to the transport.',
+      from: {
+        path: '^src/(foundation|features)/([^/]+)/(services|repositories|schemas|commands|queries)/',
+      },
+      to: {
+        path: [
+          '^src/$1/$2/(controllers|gateways|processors)/',
+          '^src/$1/$2/(services|commands|queries)/',
+        ],
+        pathNot: '^src/$1/$2/(services|commands|queries)/',
+      },
+    },
+    {
+      name: 'storage-not-into-services',
+      severity: 'error',
+      comment:
+        'Repositories and schemas are the storage layer: they never call back into ' +
+        "the unit's services, commands or queries.",
+      from: {
+        path: '^src/(foundation|features)/([^/]+)/(repositories|schemas)/',
+      },
+      to: { path: '^src/$1/$2/(services|commands|queries)/' },
+    },
+    {
+      name: 'services-not-into-schemas',
+      severity: 'error',
+      comment:
+        'Services reach storage through repositories; a schema import (other than ' +
+        'its types) lets a service query the model directly.',
+      from: {
+        path: '^src/(foundation|features)/([^/]+)/(services|commands|queries)/',
+      },
+      to: {
+        path: '^src/$1/$2/schemas/',
+        dependencyTypesNot: ['type-only'],
       },
     },
 
@@ -187,7 +302,7 @@ module.exports = {
         'return a DTO. They never import a repository or a schema — go through services/. ' +
         'Domain enums transports need live in constants/ for this reason.',
       from: { path: TRANSPORTS },
-      to: { path: '^src/(modules|features)/[^/]+/(repositories|schemas)/' },
+      to: { path: '^src/(foundation|features)/[^/]+/(repositories|schemas)/' },
     },
     {
       name: 'no-cross-unit-repositories-or-schemas',
@@ -197,9 +312,9 @@ module.exports = {
         'never its repositories/ or schemas/.',
       from: { path: UNIT },
       to: {
-        path: '^src/(?:modules|features)/([^/]+)/(repositories|schemas)/',
+        path: '^src/(?:foundation|features)/([^/]+)/(repositories|schemas)/',
         pathNot: [
-          '^src/modules/$1/(repositories|schemas)/',
+          '^src/foundation/$1/(repositories|schemas)/',
           '^src/features/$1/(repositories|schemas)/',
         ],
       },
@@ -241,8 +356,8 @@ module.exports = {
           ADAPTERS,
           CONNECTIONS,
           TEST_FILES,
-          '^src/(modules|features)/[^/]+/(repositories|schemas)/',
-          '^src/(modules|features)/[^/]+/[^/]+\\.module\\.ts$',
+          '^src/(foundation|features)/[^/]+/(repositories|schemas)/',
+          '^src/(foundation|features)/[^/]+/[^/]+\\.module\\.ts$',
           '^src/infrastructure/outbox/outbox\\.(schema|service|module)\\.ts$',
         ],
       },
@@ -278,7 +393,7 @@ module.exports = {
         'Business code depends on a capability port (<capability>.port.ts) and its DI ' +
         'token, never on an adapter: the adapter is chosen by configuration in the ' +
         "capability's module, so importing one bypasses that choice.",
-      from: { path: '^src/(modules|features|common)/' },
+      from: { path: '^src/(foundation|features|common|kernel|transport)/' },
       to: { path: ADAPTERS },
     },
     {
@@ -287,7 +402,7 @@ module.exports = {
       comment:
         'Shared driver clients (src/infrastructure/connections/) exist for adapters. ' +
         'Business code reaching one bypasses the port it should use.',
-      from: { path: '^src/(modules|features|common)/' },
+      from: { path: '^src/(foundation|features|common|kernel|transport)/' },
       to: { path: CONNECTIONS },
     },
     {
@@ -314,12 +429,9 @@ module.exports = {
       name: 'roles-are-composition-roots',
       severity: 'error',
       comment:
-        'A role root composes building blocks; nothing but another root or an ' +
-        'entry point imports it, so a feature can never pull a whole role in.',
-      from: {
-        path: '^src/',
-        pathNot: ['^src/roles/', '^src/main\\.ts$', '^src/app\\.module\\.ts$'],
-      },
+        'A role root composes building blocks; nothing outside src/roles/ (the ' +
+        'roots and their entry points) imports it, so a feature can never pull a whole role in.',
+      from: { path: '^src/', pathNot: '^src/roles/' },
       to: { path: '^src/roles/' },
     },
     {
@@ -327,74 +439,18 @@ module.exports = {
       severity: 'error',
       comment:
         'A role reaches shared building blocks (src/roles/shared/), modules and ' +
-        'features, never another role: only the `all` root (app.module.ts) combines them.',
-      from: { path: '^src/roles/(public|private|worker|scheduler)/' },
+        'features, never another role: only the `all` root (roles/all/all.module.ts, ' +
+        'not in roles.json) combines them.',
+      from: { path: `^src/roles/(${ROLE_NAMES})/` },
       to: {
-        path: '^src/roles/(public|private|worker|scheduler)/',
+        path: `^src/roles/(${ROLE_NAMES})/`,
         pathNot: '^src/roles/$1/',
       },
     },
-    {
-      name: 'public-role-no-background-work',
-      severity: 'error',
-      comment:
-        'The public role serves requests only: consumers, job and workflow workers, ' +
-        'workflow definitions, the outbox relay and cron triggers belong to ' +
-        'worker/scheduler, so scaling the API never multiplies background work.',
-      from: { path: '^src/roles/public/' },
-      to: {
-        path: [...BACKGROUND_WORK, '\\.schedule\\.ts$'],
-        reachable: true,
-      },
-    },
-    {
-      name: 'private-role-internal-rpc-only',
-      severity: 'error',
-      comment:
-        'The private role opens the internal RPC listener only: no HTTP ' +
-        'controllers, public RPC services, gateways, dashboard or background work.',
-      from: { path: '^src/roles/private/' },
-      to: {
-        path: [
-          '/controllers/',
-          '\\.controller\\.ts$',
-          '/gateways/',
-          '\\.gateway\\.ts$',
-          ...BACKGROUND_WORK,
-          '\\.schedule\\.ts$',
-          ...DASHBOARD,
-        ],
-        pathNot: [
-          '-internal\\.rpc\\.controller\\.ts$',
-          '^src/modules/health/controllers/health\\.rpc\\.controller\\.ts$',
-        ],
-        reachable: true,
-      },
-    },
-    {
-      name: 'worker-role-no-inbound-api',
-      severity: 'error',
-      comment:
-        'The worker role has no inbound API: no controllers, gateways, RPC server ' +
-        'or dashboard, and no cron triggers (the scheduler owns those).',
-      from: { path: '^src/roles/worker/' },
-      to: {
-        path: [...INBOUND_API, '\\.schedule\\.ts$', ...DASHBOARD],
-        reachable: true,
-      },
-    },
-    {
-      name: 'scheduler-role-only-enqueues',
-      severity: 'error',
-      comment:
-        'The scheduler only triggers: each cron enqueues a job the worker runs. ' +
-        'It reaches no inbound API and none of the code that does the work.',
-      from: { path: '^src/roles/scheduler/' },
-      to: {
-        path: [...INBOUND_API, ...BACKGROUND_WORK, ...DASHBOARD],
-        reachable: true,
-      },
-    },
+    // One rule per role, derived from roles.json: what its root may not
+    // reach given the traffic it serves (inbound), whether it runs
+    // background work and whether it triggers crons.
+    ...Object.entries(ROLES).map(([name, role]) => roleLimits(name, role)),
     {
       name: 'crons-only-in-schedules',
       severity: 'error',

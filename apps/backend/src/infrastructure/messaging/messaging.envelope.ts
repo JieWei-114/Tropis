@@ -16,9 +16,9 @@ import {
   recordSpanError,
   runInExtractedSpan,
   tracer,
-} from '../../common/observability/propagation';
-import { isTenantId } from '../../common/keyspace';
-import { currentTenant, runInTenant } from '../../common/tenant/tenant.context';
+} from '../../kernel/observability/propagation';
+import { isTenantId } from '../../kernel/keyspace';
+import { currentTenant, runInTenant } from '../../kernel/tenant/tenant.context';
 import type { MessageHandler, PublishOptions } from './messaging.port';
 import { consumerLabels, consumerMetrics } from './messaging.metrics';
 

@@ -1,6 +1,6 @@
 import { createAsyncIterable } from '@connectrpc/connect/protocol';
 import { WorkflowNotFoundError, type Client } from '@temporalio/client';
-import { toTenantId } from '../../../common/keyspace';
+import { toTenantId } from '../../../kernel/keyspace';
 import {
   CapabilityDisabledError,
   CapabilityUnavailableError,

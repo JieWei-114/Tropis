@@ -33,7 +33,7 @@ submit: build
 	  | xargs -I{} curl -s -X POST \
 	      "$(FLINK)/jars/{}/run" \
 	      -H "Content-Type: application/json" \
-	      -d '{"entryClass":"com.app.flink.jobs.$(JOB)","programArgs":"$(ARGS)"}'
+	      -d '{"entryClass":"dev.tropis.flink.jobs.$(JOB)","programArgs":"$(ARGS)"}'
 
 ## Tail Flink TaskManager logs
 logs:

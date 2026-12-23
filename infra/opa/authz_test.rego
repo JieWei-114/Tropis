@@ -33,3 +33,16 @@ test_only_admin_creates_users if {
   not authz.allow with input as {"roles": ["editor"], "resource": "user", "action": "create"}
   not authz.allow with input as {"roles": ["viewer"], "resource": "user", "action": "create"}
 }
+
+# Every role may hold a realtime connection (the WebSocket handshake asks
+# for realtime/subscribe); a token with no known role may not.
+test_every_role_subscribes_to_realtime if {
+  every role in ["admin", "editor", "viewer", "member"] {
+    authz.allow with input as {"roles": [role], "resource": "realtime", "action": "subscribe"}
+  }
+}
+
+test_no_role_no_realtime if {
+  not authz.allow with input as {"roles": [], "resource": "realtime", "action": "subscribe"}
+  not authz.allow with input as {"roles": ["member"], "resource": "realtime", "action": "publish"}
+}

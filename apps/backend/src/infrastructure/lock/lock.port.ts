@@ -1,4 +1,4 @@
-import type { LockKey } from '../../common/keyspace';
+import type { LockKey } from '../../kernel/keyspace';
 import type { HealthCheckable } from '../capability';
 
 /**

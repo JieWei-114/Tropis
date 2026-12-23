@@ -1,4 +1,4 @@
-// Login flow — POST /api/auth/login (REST, apps/backend/src/modules/auth/
+// Login flow — POST /api/auth/login (REST, apps/backend/src/foundation/auth/
 // controllers/auth.controller.ts). Password login returns JWT access +
 // refresh tokens; we also hit GET /api/auth/me with the access token to
 // exercise the JWT guard path.

@@ -15,16 +15,16 @@ spec:
   policyTypes:
     - Ingress
 ---
-# 2. Allow the gateway to reach the frontend (nginx on 8080).
+# 2. Allow the gateway to reach helm, the console (nginx on 8080).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: allow-frontend-from-ingress
+  name: allow-helm-from-ingress
   namespace: tropis
 spec:
   podSelector:
     matchLabels:
-      app: frontend
+      app: helm
   policyTypes:
     - Ingress
   ingress:
@@ -172,7 +172,7 @@ spec:
 #    namespace egress-isolated: a pod may only send traffic that some egress
 #    policy allows. This policy allows DNS for all of them; policies 5 to 6
 #    add the backend's, internal RPC callers' and the backup jobs' outbound
-#    paths. helm (frontend) and harbor can resolve names but open no other
+#    paths. helm and harbor can resolve names but open no other
 #    connection.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

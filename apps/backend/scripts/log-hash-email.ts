@@ -6,7 +6,7 @@
  *   LOG_HASH_KEY="$(vault kv get -field=LOG_HASH_KEY secret/tropis)" \
  *     pnpm --filter @tropis/backend log:hash-email alice@example.com
  */
-import { hashEmail } from '../src/common/observability/redaction';
+import { hashEmail } from '../src/kernel/observability/redaction';
 
 const emails = process.argv.slice(2);
 if (emails.length === 0 || !process.env.LOG_HASH_KEY) {

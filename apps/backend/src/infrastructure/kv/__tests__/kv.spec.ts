@@ -1,4 +1,4 @@
-import { defineKey, type CacheKey } from '../../../common/keyspace';
+import { defineKey, type CacheKey } from '../../../kernel/keyspace';
 import { CapabilityDisabledError } from '../../capability';
 import { DisabledKvAdapter } from '../adapters/disabled/disabled-kv.adapter';
 import { decodeKvValue, KvDecodeError, resolveKvLifetime } from '../kv.codec';

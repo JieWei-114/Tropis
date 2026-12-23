@@ -95,7 +95,7 @@ So **merging the release PR is the production deploy button** only when the `REL
 
 1. **Issue**: a _Bug report_ becomes #456 "WS disconnects after token refresh", label `bug`.
 2. **Branch**: `git switch -c fix/456-ws-token-refresh`.
-3. **Repro test first**: a failing test in `apps/backend/src/modules/websocket/__tests__/` that proves the disconnect.
+3. **Repro test first**: a failing test in `apps/backend/src/transport/realtime/__tests__/` that proves the disconnect.
 4. **Fix and commit**:
 
    ```

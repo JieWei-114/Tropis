@@ -1,7 +1,7 @@
 import type { DynamicModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { envValidationSchema } from '../../config/env.validation';
-import { createLogger } from '../../common/observability/logger';
+import { createLogger } from '../../kernel/observability/logger';
 import { secretsLoaded } from '../../infrastructure/secrets/secrets-env';
 import { applyRenamedKeys } from '../../config/renamed-keys';
 

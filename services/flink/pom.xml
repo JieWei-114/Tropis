@@ -4,7 +4,7 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
 
-  <groupId>com.app</groupId>
+  <groupId>dev.tropis</groupId>
   <artifactId>flink-jobs</artifactId>
   <version>0.0.1</version>
   <packaging>jar</packaging>
@@ -156,7 +156,7 @@
               </filters>
               <transformers>
                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
-                  <mainClass>com.app.flink.jobs.PulsarToClickHouseJob</mainClass>
+                  <mainClass>dev.tropis.flink.jobs.PulsarToClickHouseJob</mainClass>
                 </transformer>
                 <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
               </transformers>

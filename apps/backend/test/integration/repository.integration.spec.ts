@@ -11,15 +11,15 @@ import {
   MongoDBContainer,
   StartedMongoDBContainer,
 } from '@testcontainers/mongodb';
-import { UserRepository } from '../../src/modules/user/repositories/user.repository';
+import { UserRepository } from '../../src/foundation/user/repositories/user.repository';
 import {
   User,
   UserSchema,
   UserStatus,
-} from '../../src/modules/user/schemas/user.schema';
+} from '../../src/foundation/user/schemas/user.schema';
 import { describeWithDocker } from '../support/docker';
-import { toTenantId } from '../../src/common/keyspace';
-import { runGlobal } from '../../src/common/tenant/tenant.context';
+import { toTenantId } from '../../src/kernel/keyspace';
+import { runGlobal } from '../../src/kernel/tenant/tenant.context';
 
 const A = toTenantId('tenant-a');
 const B = toTenantId('tenant-b');

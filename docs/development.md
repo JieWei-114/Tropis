@@ -56,7 +56,7 @@ Elasticsearch are the slowest to start. If something fails, see [Troubleshooting
 What runs where:
 
 - `make dev` (= `pnpm dev`) runs the backend (`nest start --watch`, entry
-  `src/main.ts`: the `all` role, so public, private, worker and scheduler run in
+  `src/roles/all/main.ts`: the `all` role, so public, private, worker and scheduler run in
   one process) and **helm** (the console, `vite`), together. Deployments run
   each role as its own process ([architecture.md](architecture.md#backend-roles));
   to run one locally, `pnpm --filter @tropis/backend build` and then
@@ -339,7 +339,7 @@ Pulsar Manager runs inside the Docker network).
 Every cache, kv, lock, ratelimit and dedup key follows the keyspace
 `{app}:{env}:{t.<tenantId>|global}:{capability}:{module}:{name}:{version}[:id]`
 (`KEYSPACE_APP` / `KEYSPACE_ENV`), built only by `defineKey()` in the owning
-module's `constants/` (rules: `apps/backend/src/common/keyspace/keyspace.ts`).
+module's `constants/` (rules: `apps/backend/src/kernel/keyspace/keyspace.ts`).
 
 ```bash
 docker exec -it tropis_redis redis-cli                                                   # interactive shell
@@ -527,7 +527,9 @@ Service names, methods and message shapes are defined in
 ### WebSockets
 
 Socket.io namespace `/ws` on port 3100. The JWT goes in the handshake `auth`
-object (an `Authorization: Bearer` header also works). A socket joins only its
+object (an `Authorization: Bearer` header also works). The handshake is rate
+limited per client address, and the token's roles need `realtime/subscribe`
+in the policy (every built-in role has it). A socket joins only its
 tenant room, its own user room and one room per role of its member record, so
 every push reaches one tenant, some roles of one tenant, or one user; the
 socket is disconnected when its token expires or stops verifying, and moves
@@ -599,7 +601,7 @@ docker compose -f infra/docker/docker-compose.yml restart opa
 - **Web UI** (`tools`): http://localhost:8233 — running / completed / failed
   workflows, event history, signals, terminate.
 - **Workflow:** `userOnboardingWorkflow` (a durable follow-up timer), defined in
-  `apps/backend/src/modules/user/workflows/onboarding.workflow.ts` with its activities in
+  `apps/backend/src/foundation/onboarding/workflows/onboarding.workflow.ts` with its activities in
   `onboarding.activities.ts`, executed by the worker role (one Temporal worker per registered
   queue, here `user-onboarding`; in-process under `make dev`), started by `OnboardingService`
   when the user consumer applies `identity.user.created`, and read
@@ -630,7 +632,7 @@ in the backend's own output.
 
 The app enqueues jobs itself (for example the welcome notification on user
 create; the scheduler role enqueues `outbox-maintenance` sweeps). Queues:
-`notification` (declared by `modules/notification/` with `JobsModule.forFeature`),
+`notification` (declared by `foundation/notification/` with `JobsModule.forFeature`),
 `outbox-maintenance` (declared by `infrastructure/outbox/`) and `dead-letter`
 (owned by the jobs capability, `src/infrastructure/jobs/jobs.registry.ts`). Bull Board, mounted only in the
 `all` role (`make dev`) outside production, without authentication, and
@@ -911,9 +913,9 @@ Rollback rules for production:
 ### MongoDB migrations
 
 Every MongoDB index is declared once, with the query it serves, in the
-owning module (`modules/user/constants/user.indexes.ts`,
+owning module (`foundation/user/constants/user.indexes.ts`,
 `infrastructure/outbox/outbox.indexes.ts`,
-`modules/notification/constants/notification.indexes.ts`). The schema
+`foundation/notification/constants/notification.indexes.ts`). The schema
 reads that declaration, so development and test build the indexes at boot
 (`autoIndex`); everywhere else a step in `apps/backend/migrations-mongo/`
 builds them (`scripts/mongo-migrate.ts`):
@@ -1113,7 +1115,7 @@ Symptom: browser console `CORS policy` errors on calls to `localhost:50051`.
 - OPTIONS preflight fails but the origin is listed: the request sends a header
   beyond the Connect protocol headers and `Authorization`, `X-Request-Id`,
   `X-Tenant-Id`, `Traceparent` and `Tracestate`, which is all
-  `infrastructure/rpc/rpc-cors.ts` allows.
+  `transport/rpc/rpc-cors.ts` allows.
 - Check the listener is up with `nc -z localhost 50051`.
 
 ### Port conflicts

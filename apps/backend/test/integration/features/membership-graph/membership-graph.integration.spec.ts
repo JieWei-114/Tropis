@@ -1,4 +1,4 @@
-import { toTenantId } from '../../../../src/common/keyspace';
+import { toTenantId } from '../../../../src/kernel/keyspace';
 import { Neo4jGraphEngine } from '../../../../src/infrastructure/graph/adapters/neo4j/neo4j-graph.engine';
 import { GraphClient } from '../../../../src/infrastructure/graph/graph.client';
 import { MembershipGraphService } from '../../../../src/features/membership-graph/services/membership-graph.service';

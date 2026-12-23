@@ -4,7 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { DEFAULT_EVENT_SCHEMA_VERSION } from '@tropis/shared';
-import { injectTraceContext } from '../../common/observability/propagation';
+import { injectTraceContext } from '../../kernel/observability/propagation';
 import type { DocumentsTransaction } from '../documents/documents.port';
 import { assertIndexes } from '../documents/indexes';
 import { sessionOf } from '../documents/transaction';

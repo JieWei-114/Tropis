@@ -102,7 +102,7 @@ test-e2e: ## Full-stack E2E: compose up + backend + frontend preview + Playwrigh
 	pnpm --filter @tropis/backend test:e2e; \
 	pnpm --filter @tropis/backend build; \
 	pnpm --filter @tropis/helm build; \
-	(cd apps/backend && RATE_LIMIT_AUTH=$(E2E_RATE_LIMIT_AUTH) SIGNUP_RATE_LIMIT_IP=$(E2E_SIGNUP_RATE_LIMIT) SIGNUP_RATE_LIMIT_TENANT=$(E2E_SIGNUP_RATE_LIMIT) exec node dist/main.js) > "$$logs/e2e-backend.log" 2>&1 & be_pid=$$!; \
+	(cd apps/backend && RATE_LIMIT_AUTH=$(E2E_RATE_LIMIT_AUTH) SIGNUP_RATE_LIMIT_IP=$(E2E_SIGNUP_RATE_LIMIT) SIGNUP_RATE_LIMIT_TENANT=$(E2E_SIGNUP_RATE_LIMIT) exec node dist/roles/all/main.js) > "$$logs/e2e-backend.log" 2>&1 & be_pid=$$!; \
 	echo "Waiting for backend readiness (http://localhost:9464/readyz)…"; \
 	ok=0; for i in $$(seq 1 90); do curl -sf http://localhost:9464/readyz >/dev/null 2>&1 && { ok=1; break; }; sleep 2; done; \
 	[ "$$ok" -eq 1 ] || { echo "backend never became ready"; exit 1; }; \
