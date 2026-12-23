@@ -56,26 +56,6 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Every image the release tag's CI run pushed as <version>, resolved to
-      # the digest the registry serves, and checked against the provenance CI
-      # signed for this repository: an image pushed by anything else fails.
-      # The version tag, not sha-<commit>: a push to main and the release tag
-      # on the same commit both write sha-<commit>, and the deploy must take
-      # the build of the run it follows.
-      - name: Resolve and verify the scanned images
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
-          for image in backend-public backend-private backend-worker backend-scheduler frontend harbor opa signing; do
-            digest=$(docker buildx imagetools inspect "$repo/$image:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
-            [[ "$digest" == sha256:* ]] || { echo "no image $repo/$image:$VERSION"; exit 1; }
-            gh attestation verify "oci://$repo/$image@$digest" --repo "$GITHUB_REPOSITORY" >/dev/null
-            echo "$image $repo/$image@$digest"
-            key=$(echo "${image//-/_}" | tr '[:lower:]' '[:upper:]')
-            echo "DIGEST_REF_$key=$repo/$image@$digest" >> "$GITHUB_ENV"
-          done
-
       - name: Install kubectl
         uses: azure/setup-kubectl@776406bce94f63e41d621b960d78ee25c8b76ede # v4.0.1
 
@@ -90,21 +70,20 @@ jobs:
           printf '%s' "$KUBE_CONFIG" | base64 -d > ~/.kube/config
           chmod 600 ~/.kube/config
 
-      - name: Pin image digests and SERVICE_VERSION in the Kustomize overlay
-        working-directory: infra/k8s/overlays/prod
+      # Every image the release tag's CI run pushed as <version>, resolved to
+      # the digest the registry serves, checked against the provenance CI
+      # signed, and pinned in the overlay (.github/scripts/pin-images.sh).
+      # The version tag, not sha-<commit>: a push to main and the release tag
+      # on the same commit both write sha-<commit>, and the deploy must take
+      # the build of the run it follows.
+      - name: Pin verified image digests and SERVICE_VERSION in the overlay
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          kustomize edit set image \
-            "ghcr.io/tropis/backend-public=$DIGEST_REF_BACKEND_PUBLIC" \
-            "ghcr.io/tropis/backend-private=$DIGEST_REF_BACKEND_PRIVATE" \
-            "ghcr.io/tropis/backend-worker=$DIGEST_REF_BACKEND_WORKER" \
-            "ghcr.io/tropis/backend-scheduler=$DIGEST_REF_BACKEND_SCHEDULER" \
-            "ghcr.io/tropis/frontend=$DIGEST_REF_FRONTEND" \
-            "ghcr.io/tropis/harbor=$DIGEST_REF_HARBOR" \
-            "ghcr.io/tropis/opa=$DIGEST_REF_OPA" \
-            "ghcr.io/tropis/signing=$DIGEST_REF_SIGNING"
+          .github/scripts/pin-images.sh infra/k8s/overlays/prod "$VERSION"
+          cd infra/k8s/overlays/prod
           kustomize edit set configmap backend-config --namespace tropis \
             --from-literal="SERVICE_VERSION=$VERSION"
-          kustomize build . | grep -E '^\s+(- )?image:' | sort -u
 
       # ── GitOps alternative (Argo CD) ───────────────────────────────────
       # For true GitOps, don't kubectl apply from CI. Instead COMMIT the
@@ -144,22 +123,31 @@ jobs:
 
       # If the rollout fails, revert every deployment to the previous
       # revision and fail the job so the broken tag is flagged.
+      # Each Deployment is rolled back on its own: one that cannot be (no
+      # earlier revision on a first deploy, or a Deployment this release
+      # added) is reported and the others still roll back, instead of the
+      # first failure stopping the loop under `bash -e`. The job fails
+      # either way: the release did not roll out.
       - name: Rollback on rollout failure
         if: failure() && steps.rollout.outcome == 'failure'
         run: |
-          echo "Rollout failed — rolling back to previous revision"
-          for role in public private worker scheduler; do
-            kubectl rollout undo deployment/backend-$role -n tropis
-          done
-          kubectl rollout undo deployment/frontend -n tropis
-          kubectl rollout undo deployment/harbor   -n tropis
-          kubectl rollout undo deployment/opa      -n tropis || true # no earlier revision on the first deploy
+          echo "Rollout failed — rolling back to the previous revisions"
+          deployments=(backend-public backend-private backend-worker backend-scheduler frontend harbor opa)
           if kubectl get deployment/signing -n tropis >/dev/null 2>&1; then
-            kubectl rollout undo deployment/signing -n tropis || true
+            deployments+=(signing)
           fi
-          for role in public private worker scheduler; do
-            kubectl rollout status deployment/backend-$role -n tropis --timeout=180s
+          rolled=() not_rolled=() unhealthy=()
+          for d in "${deployments[@]}"; do
+            if kubectl rollout undo "deployment/$d" -n tropis; then
+              rolled+=("$d")
+            else
+              not_rolled+=("$d")
+            fi
           done
-          kubectl rollout status deployment/frontend -n tropis --timeout=60s
-          kubectl rollout status deployment/harbor   -n tropis --timeout=90s
+          for d in "${rolled[@]}"; do
+            kubectl rollout status "deployment/$d" -n tropis --timeout=180s || unhealthy+=("$d")
+          done
+          echo "rolled back:        ${rolled[*]:-none}"
+          echo "not rolled back:    ${not_rolled[*]:-none} (no earlier revision: check them by hand)"
+          echo "unhealthy after it: ${unhealthy[*]:-none}"
           exit 1

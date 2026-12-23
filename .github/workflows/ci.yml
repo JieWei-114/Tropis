@@ -656,6 +656,17 @@ jobs:
           docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/etc/prometheus:ro" \
             "$PROMETHEUS_IMAGE" check rules /etc/prometheus/alerts.yml /etc/prometheus/alerts-k8s.yml
 
+      - name: Every alert has its runbook
+        run: node infra/prometheus/check-runbooks.mjs
+
+      # The observability stack's Helm releases, rendered at their pinned
+      # versions with the repository's values (a chart with a values schema
+      # rejects an unknown key here).
+      - name: Render the monitoring stack
+        run: |
+          docker run --rm --entrypoint bash -e TEMPLATE=1 -v "$PWD/infra:/infra:ro" \
+            alpine/helm:3.16.4 /infra/k8s/monitoring/install.sh
+
       # prometheus-k8s.yml reads the in-cluster service account token and CA,
       # and promtool checks that those files exist, so empty stand-ins are
       # mounted where Kubernetes would put them.
@@ -695,6 +706,11 @@ jobs:
 
       - name: Check formatting
         run: npx prettier --check .
+
+      # Every path the docs name exists (moved or deleted files leave stale
+      # references that only this notices).
+      - name: Paths named in the docs exist
+        run: node .github/scripts/check-doc-paths.mjs
 
   # ── SDK ────────────────────────────────────────────────────────────
   # Type-checks, builds and tests the SDK, so stale generated code or a
@@ -1010,6 +1026,17 @@ jobs:
       - name: Lint protos
         run: $BUF lint
 
+      - name: RPC names follow the AIP standard verbs
+        run: node .github/scripts/check-rpc-names.mjs
+
+      # The partner API's OpenAPI (docs/api/) is generated from the
+      # google.api.http annotations and committed; a proto change that moves
+      # it without regenerating fails here.
+      - name: Partner OpenAPI is in sync with the protos
+        run: |
+          $BUF generate --template buf.gen.openapi.yaml
+          git diff --exit-code -- docs/api
+
       # Against the branch the pull request targets. The checkout is detached
       # at the merge commit, so the base branch is fetched as a local branch
       # for buf's git input to resolve.
@@ -1020,6 +1047,16 @@ jobs:
         run: |
           git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/heads/${BASE_REF}"
           $BUF breaking --against ".git#branch=${BASE_REF}"
+
+      # A push straight to main or develop (no pull request, so the check
+      # above never ran) is checked against the commit the branch pointed at
+      # before the push. A new branch (no previous commit) and a release tag
+      # (its commit was already checked on main) have nothing to compare.
+      - name: Breaking change check (push)
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/') && github.event.before != '0000000000000000000000000000000000000000'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: $BUF breaking --against ".git#ref=${BEFORE}"
 
       # Codegen drift. `buf lint` says the protos are well formed; it says
       # nothing about whether packages/sdk/src/gen was regenerated after they
