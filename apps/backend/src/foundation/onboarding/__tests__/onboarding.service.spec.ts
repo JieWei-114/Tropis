@@ -16,11 +16,13 @@ describe('OnboardingService', () => {
     start: jest.Mock;
     count: jest.Mock;
     list: jest.Mock;
+    describe: jest.Mock;
   };
   let service: OnboardingService;
 
   beforeEach(() => {
     port = {
+      describe: jest.fn(),
       isAvailable: jest.fn().mockReturnValue(true),
       start: jest
         .fn()
@@ -41,6 +43,39 @@ describe('OnboardingService', () => {
         getOrThrow: () => 1234,
       } as unknown as ConfigService,
     );
+  });
+
+  describe('watch', () => {
+    const run = (status: string, closeTime: number | null = null) => ({
+      workflowId: 'onboarding-u1',
+      status,
+      startTime: 0,
+      closeTime,
+    });
+    const watched = async (signal = new AbortController().signal) => {
+      const statuses: string[] = [];
+      for await (const item of service.watch(ACME, 'u1', signal)) {
+        statuses.push(item.status);
+      }
+      return statuses;
+    };
+
+    it('reports each change once and ends when the run closes', async () => {
+      port.describe
+        .mockResolvedValueOnce(run('RUNNING'))
+        .mockResolvedValueOnce(run('RUNNING'))
+        .mockResolvedValueOnce(run('COMPLETED', 1));
+      expect(await watched()).toEqual(['RUNNING', 'COMPLETED']);
+      expect(port.describe).toHaveBeenCalledWith(ACME, 'onboarding-u1');
+    });
+
+    it('stops asking the engine once the caller is gone', async () => {
+      const abort = new AbortController();
+      port.describe.mockResolvedValue(run('RUNNING'));
+      setTimeout(() => abort.abort(), 50);
+      expect(await watched(abort.signal)).toEqual(['RUNNING']);
+      expect(port.describe).toHaveBeenCalledTimes(1);
+    });
   });
 
   // Reproduces the leak: any signed-in user listed every tenant's

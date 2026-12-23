@@ -1,5 +1,5 @@
 import { IQuery, QueryHandler, IQueryHandler } from '@nestjs/cqrs';
-import type { KeysetPosition } from '@tropis/shared';
+import type { KeysetPosition } from '../../../kernel/pagination';
 import { UserRepository } from '../repositories/user.repository';
 import { UserTransformer } from '../transformers/user.transformer';
 import { IUserResponse } from '../interfaces/user.interface';

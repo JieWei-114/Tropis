@@ -20,11 +20,9 @@ describe('UserEventHandlers', () => {
     );
 
     expect(realtime.publishToTenant).not.toHaveBeenCalled();
-    expect(realtime.publishToRoles).toHaveBeenCalledWith(
-      tenant,
-      ['admin'],
-      'user.created',
-      { userId: 'u1', name: 'Alice' },
-    );
+    expect(realtime.publishToRoles).toHaveBeenCalledWith(tenant, ['admin'], {
+      case: 'userCreated',
+      value: { userId: 'u1', name: 'Alice' },
+    });
   });
 });

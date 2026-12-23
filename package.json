@@ -9,7 +9,7 @@
     "frontend": "pnpm --filter @tropis/helm dev",
     "dev": "concurrently \"pnpm backend\" \"pnpm frontend\"",
     "build": "pnpm -r build",
-    "build:packages": "pnpm --filter @tropis/shared --filter @tropis/contracts-errors --filter @tropis/contracts-events build",
+    "build:packages": "pnpm --filter @tropis/shared exec tsc -b . ../contracts-errors ../contracts-events",
     "test": "pnpm -r test",
     "lint": "pnpm -r lint",
     "test:e2e": "pnpm --filter @tropis/e2e exec playwright test",

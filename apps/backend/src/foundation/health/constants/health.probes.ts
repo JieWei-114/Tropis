@@ -59,6 +59,7 @@ export const READINESS_PROBES: Readonly<
   public: ['documents', 'kv', 'policy', 'messaging'],
   admin: ['documents', 'kv', 'policy'],
   internal: ['documents', 'kv'],
+  realtime: ['documents', 'kv', 'policy'],
   worker: ['documents', 'lock', 'dedup', 'messaging', 'consumers', 'jobs'],
   scheduler: ['jobs'],
 };

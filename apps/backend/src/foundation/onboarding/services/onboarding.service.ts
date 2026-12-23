@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { TenantId } from '../../../kernel/keyspace';
@@ -11,6 +12,7 @@ import {
   ONBOARDING_ID_PREFIX,
   ONBOARDING_SUMMARY_LIMIT,
   ONBOARDING_TIMEOUT_MARGIN_MS,
+  ONBOARDING_WATCH_INTERVAL_MS,
   ONBOARDING_WORKFLOW,
   type OnboardingInput,
 } from '../constants/onboarding.constants';
@@ -102,6 +104,33 @@ export class OnboardingService {
       summary: { running, completed },
       items: executions.map(toItem),
     };
+  }
+
+  /**
+   * One user's run now, then again each time its status changes, ending when
+   * it closes or `signal` aborts. Yields nothing when the user has no run.
+   * The engine has no way to be told, so it is asked; one describe a second
+   * per watcher is a lookup by id.
+   */
+  async *watch(
+    tenantId: TenantId,
+    userId: string,
+    signal: AbortSignal,
+  ): AsyncGenerator<OnboardingItem> {
+    let last: string | undefined;
+    while (!signal.aborted) {
+      const run = await this.workflows.describe(
+        tenantId,
+        `${ONBOARDING_ID_PREFIX}${userId}`,
+      );
+      if (!run) return;
+      if (run.status !== last) yield toItem(run);
+      if (run.closeTime !== null) return;
+      last = run.status;
+      await sleep(ONBOARDING_WATCH_INTERVAL_MS, undefined, { signal }).catch(
+        () => undefined, // aborted: the loop ends
+      );
+    }
   }
 }
 

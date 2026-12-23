@@ -29,7 +29,7 @@ see [development.md](development.md).
 ├── e2e/                   Playwright browser E2E suite (@tropis/e2e, black-box, full stack)
 ├── load/                  k6 load scenarios (black-box, performance)
 ├── devtools/              Local CLI tools that poke the running stack
-│                          (@tropis/devtools — ws-listen, outbox-status, outbox-dead, sdk-repl)
+│                          (@tropis/devtools — realtime-listen, outbox-status, outbox-dead, sdk-repl)
 ├── infra/                 docker-compose, k8s (base + components + overlays), otel,
 │                          prometheus/grafana, vault, temporal, clickhouse, postgres,
 │                          argocd, backup
@@ -50,15 +50,15 @@ app, so apps ship no dev-only code.
 
 The backend is split into what every product needs and what one product adds:
 
-| Tier               | Folder                             | What it is                                                                                                                          |
-| ------------------ | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Kernel             | `apps/backend/src/kernel/`         | Tenant context, keyspace, errors, logging, metrics, redaction, credential ports: imports nothing else in `src/`                     |
-| Capabilities       | `apps/backend/src/infrastructure/` | The ways out: one port per capability (cache, messaging, jobs, workflow, …) with its adapters; technology lives only here           |
-| Transports         | `apps/backend/src/transport/`      | The ways in: the RPC server (`rpc/`), the HTTP guards, filters and access decorators (`http/`), the WebSocket gateway (`realtime/`) |
-| Cross-cutting      | `apps/backend/src/common/`         | Services that need infrastructure but are no business unit: the audit trail                                                         |
-| Foundation modules | `apps/backend/src/foundation/`     | `identity`, `auth`, `api-keys`, `user`, `tenant`, `health`, `notification`: every product runs them                                 |
-| Product features   | `apps/backend/src/features/`       | `analytics`, `tracking`, `membership-graph`: optional, removable, extractable                                                       |
-| Composition        | `apps/backend/src/roles/`          | One root module per role (the roles and what each serves: `apps/backend/roles.json`); enabling a feature is importing it here       |
+| Tier               | Folder                             | What it is                                                                                                                                  |
+| ------------------ | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kernel             | `apps/backend/src/kernel/`         | Tenant context, keyspace, errors, logging, metrics, redaction, credential ports: imports nothing else in `src/`                             |
+| Capabilities       | `apps/backend/src/infrastructure/` | The ways out: one port per capability (cache, messaging, jobs, workflow, …) with its adapters; technology lives only here                   |
+| Transports         | `apps/backend/src/transport/`      | The ways in: the RPC server (`rpc/`), the HTTP guards, filters and access decorators (`http/`), the event stream and presence (`realtime/`) |
+| Cross-cutting      | `apps/backend/src/common/`         | Services that need infrastructure but are no business unit: the audit trail                                                                 |
+| Foundation modules | `apps/backend/src/foundation/`     | `identity`, `auth`, `api-keys`, `user`, `tenant`, `health`, `notification`: every product runs them                                         |
+| Product features   | `apps/backend/src/features/`       | `analytics`, `tracking`, `membership-graph`: optional, removable, extractable                                                               |
+| Composition        | `apps/backend/src/roles/`          | One root module per role (the roles and what each serves: `apps/backend/roles.json`); enabling a feature is importing it here               |
 
 Each tier depends only on the tiers above it in this table (the kernel on
 nothing; infrastructure on the kernel only; transports never on business
@@ -393,7 +393,7 @@ Foundation modules:
 | `user`           | Every layer except `utils/` and `gateways/`, plus CQRS folders `commands/`, `queries/`, `events/`; the closest live example. Identity and the user store; other units read users through `UserService` (`findRecipient`, `findManyByIds`, `findMember`), never its repository. Module files: `user.module.ts` (users, CQRS, storage; exports `UserService`, and `UserRepository` for this unit's own api and worker modules), `user-api.module.ts` (sign-up and one's own account), `user-admin.module.ts` (`UserAdminService`), `user-internal.module.ts`, `user-worker.module.ts` (the user events consumer: directory, cache, welcome email, starting onboarding) |
 | `user-directory` | `services/` (`UserSearchService`, `UserSimilarityService`), `constants/` (`USER_SEARCH_INDEX`, `USER_VECTOR_COLLECTION`); `user-directory.module.ts`. Search and similarity over read models of the user store, indexed from the profile fields the user projection passes (`DirectoryEntry`)                                                                                                                                                                                                                                                                                                                                                                        |
 | `onboarding`     | `services/` (`OnboardingService`: start, summary), `workflows/` (the Temporal workflow, its activities and worker definition), `constants/`; `onboarding.module.ts` (start, in the worker, and read, in the admin role through `UserAdminService/ListOnboarding`), `onboarding-worker.module.ts` (worker: runs the workflow; the follow-up email through `NOTIFIER`)                                                                                                                                                                                                                                                                                                 |
-| `auth`           | `controllers/`, `services/` (including the one `TokenVerifier` for REST, RPC and WebSocket), `dto/`, `interfaces/`, `constants/`, `decorators/` (`@OAuthProvider`), `guards/` (the JWT auth guard, the OAuth-configured guard) and `strategies/` (OAuth providers)                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `auth`           | `controllers/`, `services/` (including the one `TokenVerifier` for REST, RPC and realtime), `dto/`, `interfaces/`, `constants/`, `decorators/` (`@OAuthProvider`), `guards/` (the JWT auth guard, the OAuth-configured guard) and `strategies/` (OAuth providers)                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `tenant`         | `tenant-directory.module.ts` (imported by auth and user), `services/` (`TenantDirectoryService`, the `TENANT_DIRECTORY` port from `kernel/tenant/`, cached 60 s), `repositories/`, `schemas/` (the `tenants` collection), `constants/`; `tenant-admin.module.ts` + `controllers/` and `dto/` (`TenantAdminService`, admin role)                                                                                                                                                                                                                                                                                                                                      |
 | `ops`            | `ops-admin.module.ts` + `controllers/`, `dto/`, `constants/` (`OpsAdminService`, admin role): dead outbox rows, jobs and messages through the `OutboxService`, `JOBS` and `MESSAGING` ports, and the stack report from the health probes                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `notification`   | `interfaces/` (`NOTIFIER`, the one thing other modules use: `queueEmail()` and `sendEmailNow()` by template name), `processors/` (the `notification` job handler), `services/` (the email templates, rendered at send time from `UserService.findRecipient()`; delivery through the `MAIL` and `REALTIME` ports), `constants/` (the queue definition, `EMAIL_TEMPLATE`); one `notification.module.ts`, imported by worker modules                                                                                                                                                                                                                                    |
@@ -688,11 +688,12 @@ src/roles/
 │   ├── core.module.ts       validated config, observability, tenant context, event emitter, metrics registry, ops listener
 │   ├── validated-config.ts  Vault KV into process.env, then the validated ConfigModule
 │   ├── bootstrap.ts         bootstrapRole(): process guards, surfaces, ops port; shutdownRole() on SIGTERM/SIGINT
-│   ├── http.surface.ts      Express app + HTTP config (public, all)
+│   ├── http.surface.ts      Express app + HTTP config (public, realtime, all)
 │   └── rpc.surface.ts       RPC listeners per tier
-├── public/                  role.ts, main.ts, public.module.ts     HTTP, public RPC, WebSocket
+├── public/                  role.ts, main.ts, public.module.ts     HTTP, public RPC
 ├── admin/      role.ts, main.ts, admin.module.ts      admin RPC
 ├── internal/   role.ts, main.ts, internal.module.ts   internal RPC
+├── realtime/                role.ts, main.ts, realtime.module.ts   event stream, presence
 ├── worker/                  role.ts, main.ts, worker.module.ts     consumers, relay, job workers, workflow workers
 └── scheduler/               role.ts, main.ts, scheduler.module.ts  cron triggers that enqueue jobs
 ```
@@ -813,7 +814,7 @@ The kind suffix says what the file implements:
 | `messaging`  | `MESSAGING`                                                                         | `pulsar`, `kafka`, `disabled` (plus `EventConsumer`, the consumer rules)                                                                       |
 | `jobs`       | `JOBS`                                                                              | `bullmq` (queue registry, `@JobHandler`, Bull Board, `DeadLetterJob`)                                                                          |
 | `workflow`   | `WORKFLOW`                                                                          | `temporal` (client, one worker per registered queue), `disabled`                                                                               |
-| `realtime`   | `REALTIME`                                                                          | `redis` (Socket.IO emitter + adapter), `local`                                                                                                 |
+| `realtime`   | `REALTIME`                                                                          | `redis` (a stream per tenant; presence in hashes and pub/sub), `local`                                                                         |
 | `secrets`    | `SECRETS`                                                                           | `vault`, `env`                                                                                                                                 |
 | `policy`     | `POLICY`                                                                            | `opa-wasm` (the compiled policy, in process)                                                                                                   |
 | `mail`       | `MAIL`                                                                              | `smtp`, `log`                                                                                                                                  |
@@ -870,10 +871,8 @@ the frontend. Code lives here only when both sides must agree on a contract
 ```
 packages/shared/src/
 ├── events/     event-types.ts (ANALYTICS_EVENT_TYPES),
-│               realtime-events.ts (WebSocket event names),
 │               tracking-events.ts (TRACKING_EVENTS — see tracking-plan.md)
 ├── http/       headers.ts, native-clients.ts
-├── pagination/ page-token.ts
 └── index.ts    barrel
 ```
 
@@ -928,9 +927,9 @@ components/        # Shared *presentational* components used by 2+ features (Toa
 │                  #   input, label, select, table) — copied-in, owned code restyled
 │                  #   onto the design tokens in index.css (edit freely)
 state/
-├── zustand/       # Global client state (authStore, toastStore)
+├── zustand/       # Global client state (authStore, presenceStore, toastStore)
 └── tanstack/      # Server-state cache: queryClient + query hooks — DEFAULT for API data
-lib/               # SDK wiring: api.ts, tracking.ts, websocket.ts, env.ts, error.ts,
+lib/               # SDK wiring: api.ts, tracking.ts, realtime.ts, env.ts, error.ts,
                    #   webVitals.ts, utils.ts (shadcn `cn`), forms.ts, i18n.ts
 locales/           # en/common.json (default), zh/common.json
 ```
@@ -965,15 +964,16 @@ approved cases ([api-conventions.md](api-conventions.md)).
 Browser → NestJS :50051 (Connect protocol, binary protobuf over HTTP/1.1 or HTTP/2, no proxy)
 ```
 
-| `packages/sdk/src/`  | Content                                                           |
-| -------------------- | ----------------------------------------------------------------- |
-| `gen/`               | buf-generated proto types (`make proto`)                          |
-| `client/`            | Connect RPC transport and typed service clients                   |
-| `rest/`              | REST helpers                                                      |
-| `realtime/`          | Socket.io realtime client                                         |
-| `tracking/`          | Tracking SDK — batches events, flushes via `navigator.sendBeacon` |
-| `auth/`, `errors/`   | Token handling, typed errors                                      |
-| `api.ts`, `index.ts` | `createApi` facade and exports                                    |
+| `packages/sdk/src/`   | Content                                                                                               |
+| --------------------- | ----------------------------------------------------------------------------------------------------- |
+| `gen/`                | buf-generated proto types (`make proto`)                                                              |
+| `client/`             | Connect RPC transport and typed service clients                                                       |
+| `rest/`               | REST helpers                                                                                          |
+| `realtime/`           | Event stream and presence (`@tropis/sdk/realtime`)                                                    |
+| `signing/`, `server/` | Request signing for servers (`@tropis/sdk/server`); a browser app may not import it (`no-server-sdk`) |
+| `tracking/`           | Tracking SDK — batches events, flushes via `navigator.sendBeacon`                                     |
+| `auth/`, `errors/`    | Token handling, typed errors                                                                          |
+| `api.ts`, `index.ts`  | `createApi` facade and exports                                                                        |
 
 ### Forms convention (react-hook-form + zod)
 

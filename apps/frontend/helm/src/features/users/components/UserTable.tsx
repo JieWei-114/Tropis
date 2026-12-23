@@ -4,6 +4,7 @@ import type { User } from '../../../lib/api';
 import { ROLES } from '../useUserRoles';
 import { ConfirmButton } from '../../../components/ConfirmButton';
 import { useAuthStore } from '../../../state/zustand/authStore';
+import { usePresenceStore } from '../../../state/zustand/presenceStore';
 import { isPendingUser } from '../../../state/tanstack/useUsersQuery';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -53,6 +54,7 @@ export function UserTable({
     role: string;
   } | null>(null);
   const me = useAuthStore((s) => s.userId);
+  const online = usePresenceStore((s) => s.online);
 
   if (users.length === 0) {
     return (
@@ -87,6 +89,7 @@ export function UserTable({
         {users.map((u) => {
           // A row still being created has no real id: nothing can act on it.
           const pending = isPendingUser(u);
+          const presence = online?.get(u.id);
           return (
             <TableRow
               key={u.id}
@@ -126,7 +129,21 @@ export function UserTable({
                   </button>
                 )}
               </TableCell>
-              <TableCell>{u.name}</TableCell>
+              <TableCell>
+                <span className="inline-flex items-center gap-1.5">
+                  {u.name}
+                  {presence && (
+                    <span
+                      role="img"
+                      title={t(`users.presence.${presence}`)}
+                      aria-label={t(`users.presence.${presence}`)}
+                      className={`h-2 w-2 shrink-0 rounded-full ${
+                        presence === 'active' ? 'bg-success' : 'bg-faint'
+                      }`}
+                    />
+                  )}
+                </span>
+              </TableCell>
               <TableCell className="font-mono text-xs text-primary-soft">
                 {u.email}
               </TableCell>

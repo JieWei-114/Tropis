@@ -22,7 +22,7 @@ export function createHttpApp(
   return NestFactory.create<NestExpressApplication>(root, { bufferLogs: true });
 }
 
-/** The HTTP API on PORT: REST exceptions, Swagger (non-production) and /ws. */
+/** The HTTP API on PORT: REST exceptions, Swagger (non-production), and in the realtime role its streams and sockets. */
 export const httpSurface: Surface = async (context, listening) => {
   const app = context as NestExpressApplication;
   const config = app.get(ConfigService);
@@ -78,7 +78,6 @@ export const httpSurface: Surface = async (context, listening) => {
   trackUpgrades(app.getHttpServer());
   await app.listen(port);
   listening.httpPort = port;
-  listening.websocketPath = '/ws';
   listening.docsPath = env !== 'production' ? '/api/docs' : undefined;
 
   return () => stopAccepting(app.getHttpServer());

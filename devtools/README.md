@@ -24,7 +24,7 @@ is devtools' own copy; the backend seeder keeps its own minimal variant in
 - **Apps never import devtools** — the dependency is one-way, so apps ship no
   dev-only code.
 - Tools reach apps only through their **public surfaces** (RPC, REST,
-  WebSocket, MongoDB), never TypeScript imports into an app's `src/`, so an
+  the event stream, MongoDB), never TypeScript imports into an app's `src/`, so an
   app can change its internals without breaking a tool. `@tropis/sdk` is
   allowed because it is a published client.
 - A tool that changes something goes through the admin RPC tier, as an

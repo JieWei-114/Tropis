@@ -41,6 +41,17 @@ spec:
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
+  name: backend-realtime
+  namespace: tropis
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: backend-realtime
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
   name: backend-worker
   namespace: tropis
 spec:

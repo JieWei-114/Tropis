@@ -1,5 +1,5 @@
 # One Dockerfile, one image per role: build a role with `--target <role>`
-# (public, admin, internal, worker, scheduler). Every role image carries only its own
+# (roles.json). Every role image carries only its own
 # bundle (dist/<role>/, see esbuild.config.mjs) on the same production
 # node_modules. The default target is `public`.
 #
@@ -32,8 +32,7 @@ COPY packages/shared/ ./packages/shared/
 COPY packages/contracts-errors/ ./packages/contracts-errors/
 COPY packages/contracts-events/ ./packages/contracts-events/
 
-# The backend depends on the workspace packages' build output.
-RUN pnpm build:packages
+# Builds the workspace packages first (prebuild).
 RUN pnpm --filter @tropis/backend build
 
 # ── Production dependencies ───────────────────────────────────────────────────

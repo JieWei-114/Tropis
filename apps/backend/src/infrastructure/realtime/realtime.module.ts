@@ -13,35 +13,42 @@ import {
   REDIS_CACHE_CLIENT,
   RedisCacheConnectionModule,
 } from '../connections/redis/redis-connection.module';
+import { LocalPresenceAdapter } from './adapters/local/local-presence.adapter';
 import { LocalRealtimeAdapter } from './adapters/local/local-realtime.adapter';
+import { RedisPresenceAdapter } from './adapters/redis/redis-presence.adapter';
 import { RedisRealtimeAdapter } from './adapters/redis/redis-realtime.adapter';
 import { RealtimeHealthIndicator } from './realtime.health';
 import {
+  PRESENCE,
   REALTIME,
   REALTIME_ADAPTERS,
-  REALTIME_TRANSPORT,
+  REALTIME_FEED,
+  type PresenceAdapter,
   type RealtimeAdapter,
 } from './realtime.port';
-import { realtimeChannelKey } from './realtime.rooms';
+import { realtimeKeys } from './realtime.rooms';
 
-const REALTIME_ADAPTER_INSTANCE = Symbol('REALTIME_ADAPTER_INSTANCE');
+interface Adapters {
+  feed: RealtimeAdapter;
+  presence: PresenceAdapter;
+}
+
+const ADAPTERS = Symbol('REALTIME_ADAPTER_INSTANCES');
 
 @Injectable()
 class RealtimeShutdown implements OnApplicationShutdown {
-  constructor(
-    @Inject(REALTIME_ADAPTER_INSTANCE)
-    private readonly adapter: RealtimeAdapter,
-  ) {}
+  constructor(@Inject(ADAPTERS) private readonly adapters: Adapters) {}
 
-  onApplicationShutdown(): Promise<void> {
-    return this.adapter.close();
+  async onApplicationShutdown(): Promise<void> {
+    const { feed, presence } = this.adapters;
+    await Promise.all([feed.close(), presence.close()]);
   }
 }
 
 /**
- * Provides REALTIME (RealtimePort, for producers in any role) and
- * REALTIME_TRANSPORT (for the gateway that holds sockets), one adapter
- * chosen by REALTIME_ADAPTER.
+ * Provides REALTIME (for producers in any role), and REALTIME_FEED and
+ * PRESENCE (for the role holding client connections), over the technology
+ * REALTIME_ADAPTER names.
  */
 @Module({})
 export class RealtimeModule {
@@ -60,33 +67,48 @@ export class RealtimeModule {
       ],
       providers: [
         {
-          provide: REALTIME_ADAPTER_INSTANCE,
+          provide: ADAPTERS,
           inject: [
             ConfigService,
             { token: REDIS_CACHE_CLIENT, optional: true },
           ],
-          useFactory: (
-            config: ConfigService,
-            redis?: Redis,
-          ): RealtimeAdapter => {
+          useFactory: (config: ConfigService, redis?: Redis): Adapters => {
             const adapter = selectAdapter(
               'REALTIME_ADAPTER',
               config.get<string>('REALTIME_ADAPTER'),
               REALTIME_ADAPTERS,
               'redis',
             );
-            if (adapter === 'local') return new LocalRealtimeAdapter();
+            if (adapter === 'local') {
+              return {
+                feed: new LocalRealtimeAdapter(),
+                presence: new LocalPresenceAdapter(),
+              };
+            }
             if (!redis)
               throw new Error('REALTIME_ADAPTER=redis requires RedisModule');
-            return new RedisRealtimeAdapter(redis, realtimeChannelKey());
+            const keys = realtimeKeys();
+            return {
+              feed: new RedisRealtimeAdapter(redis, keys),
+              presence: new RedisPresenceAdapter(redis, keys),
+            };
           },
         },
-        { provide: REALTIME, useExisting: REALTIME_ADAPTER_INSTANCE },
-        { provide: REALTIME_TRANSPORT, useExisting: REALTIME_ADAPTER_INSTANCE },
+        {
+          provide: REALTIME,
+          inject: [ADAPTERS],
+          useFactory: ({ feed }: Adapters) => feed,
+        },
+        { provide: REALTIME_FEED, useExisting: REALTIME },
+        {
+          provide: PRESENCE,
+          inject: [ADAPTERS],
+          useFactory: ({ presence }: Adapters) => presence,
+        },
         RealtimeShutdown,
         RealtimeHealthIndicator,
       ],
-      exports: [REALTIME, REALTIME_TRANSPORT, RealtimeHealthIndicator],
+      exports: [REALTIME, REALTIME_FEED, PRESENCE, RealtimeHealthIndicator],
     });
   }
 }

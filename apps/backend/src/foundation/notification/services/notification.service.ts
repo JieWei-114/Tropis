@@ -17,7 +17,6 @@ import {
   QUEUE_NOTIFICATION,
   type NotificationJobData,
 } from '../constants/notification.constants';
-import { REALTIME_EVENTS } from '@tropis/shared';
 
 export interface EmailPayload {
   to: string;
@@ -117,12 +116,10 @@ export class NotificationService {
   }
 
   async sendPush(payload: PushPayload): Promise<void> {
-    await this.realtime.publishToUser(
-      payload.tenantId,
-      payload.userId,
-      REALTIME_EVENTS.NOTIFICATION,
-      { message: payload.message },
-    );
+    await this.realtime.publishToUser(payload.tenantId, payload.userId, {
+      case: 'notification',
+      value: { message: payload.message },
+    });
     this.logger.info('push-sent', 'In-app push sent', {
       'user.id': payload.userId,
     });

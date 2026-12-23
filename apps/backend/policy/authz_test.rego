@@ -95,6 +95,8 @@ test_who_sees_the_stack if only({"operator", "admin"}, "stack", "read")
 
 test_every_role_subscribes_to_realtime if only(roles, "realtime", "subscribe")
 
+test_only_admins_see_who_is_online if only({"admin"}, "presence", "list")
+
 test_unknowns_are_denied if {
   not can("root", "user", "read")
   not can("admin", "no-such-resource", "read")

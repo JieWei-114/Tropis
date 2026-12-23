@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { UserTable } from '../components/UserTable';
 import { useAuthStore } from '../../../state/zustand/authStore';
+import { usePresenceStore } from '../../../state/zustand/presenceStore';
 
 describe('UserTable', () => {
   beforeEach(() => {
@@ -36,6 +37,16 @@ describe('UserTable', () => {
     // status renders as a Badge
     expect(screen.getByText('active')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /delete/i })).toBeInTheDocument();
+  });
+
+  it('marks who is online, and nobody while that is not known', () => {
+    const others = [user, { ...user, id: 'user-2', name: 'Bob' }];
+    usePresenceStore.setState({ online: new Map([['user-2', 'away']]) });
+    render(<UserTable users={others} onEdit={vi.fn()} onDelete={vi.fn()} />);
+    const marks = () => screen.queryAllByRole('img').map((e) => e.title);
+    expect(marks()).toEqual(['Away']);
+    act(() => usePresenceStore.setState({ online: null }));
+    expect(marks()).toEqual([]);
   });
 
   it('requires delete confirmation before calling onDelete', async () => {

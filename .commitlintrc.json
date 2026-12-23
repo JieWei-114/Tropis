@@ -11,7 +11,7 @@
         "tracking",
         "audit",
         "notification",
-        "websocket",
+        "realtime",
         "workflows",
         "health",
         "metrics",

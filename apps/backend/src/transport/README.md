@@ -8,7 +8,8 @@ sees it.
 - `http/`: the HTTP side: guards, filters, middleware, interceptors, the
   access decorators (`@Public`, `@Authorize`, `@RequireSignature`) and the
   observability module that wires the HTTP filter and metrics.
-- `realtime/`: the WebSocket gateway.
+- `realtime/`: the connections that stay open: the event stream (SSE) and
+  presence (Socket.IO), and what they share (limits, expiry, re-checks).
 - `pipeline/`: the steps every request runs, in one order on every
   transport, and the pieces they share (client address, rate limit).
 

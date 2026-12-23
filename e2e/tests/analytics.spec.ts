@@ -3,7 +3,7 @@ import { loginAsAdmin, uniqueId } from './helpers';
 
 test.describe('analytics', () => {
   // Events travel MongoDB → Pulsar → processor → ClickHouse, then reach the UI
-  // over the Socket.io /ws stream (+ the stats endpoints);
+  // over the event stream (+ the stats endpoints);
   // allow generous, polled timeouts end-to-end.
   test.setTimeout(180_000);
 
@@ -26,7 +26,7 @@ test.describe('analytics', () => {
       timeout: 20_000,
     });
 
-    // Live feed (WebSocket) should eventually show our event; re-fire
+    // Live feed (event stream) should eventually show our event; re-fire
     // periodically in case the first one raced the stream subscription.
     const feedItem = page.locator('.feed-item', { hasText: userId });
     await expect(async () => {

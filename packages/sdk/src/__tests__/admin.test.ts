@@ -8,6 +8,7 @@ import {
 } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { createApi } from '../api';
+import { jwt } from '../auth/__tests__/storage';
 import {
   CreateUserRequestSchema,
   ListOnboardingResponseSchema,
@@ -35,14 +36,17 @@ function answer<D extends DescMessage>(schema: D, body: MessageInitShape<D>) {
 }
 const sent = async (req: Request) => new Uint8Array(await req.arrayBuffer());
 
-const admin = () =>
-  createApi({
+const token = jwt();
+const admin = () => {
+  const api = createApi({
     rpcBaseUrl: 'http://rpc.test',
     adminRpcBaseUrl: 'http://admin.test',
     restBaseUrl: 'http://api.test',
     tenantId: 'acme',
-    getToken: () => 'tok',
-  }).admin;
+  });
+  api.session.setToken(token);
+  return api.admin;
+};
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -72,7 +76,7 @@ describe('api admin', () => {
     expect(calls[0]!.url).toBe(
       'http://admin.test/tropis.user.admin.v1.UserAdminService/ListUsers',
     );
-    expect(calls[0]!.headers.get('authorization')).toBe('Bearer tok');
+    expect(calls[0]!.headers.get('authorization')).toBe('Bearer ' + token);
     expect(calls[0]!.headers.get('x-tenant-id')).toBe('acme');
     expect(
       fromBinary(ListUsersRequestSchema, await sent(calls[0]!)),

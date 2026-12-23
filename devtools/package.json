@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "ws-listen": "tsx src/ws-listen.ts",
+    "realtime-listen": "tsx src/realtime-listen.ts",
     "outbox-status": "tsx src/outbox-status.ts",
     "outbox-dead": "tsx src/outbox-dead.ts",
     "jobs-dlq": "tsx src/jobs-dlq.ts",
@@ -19,7 +19,6 @@
     "@types/node": "^24.0.0",
     "dotenv": "^16.4.7",
     "mongoose": "^9.13.6",
-    "socket.io-client": "^4.8.4",
     "tsx": "^4.23.12",
     "typescript": "^5.7.3"
   },

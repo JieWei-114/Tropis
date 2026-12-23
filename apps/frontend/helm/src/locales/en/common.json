@@ -23,8 +23,8 @@
     "analytics": "Analytics",
     "users": "Users",
     "stack": "Stack",
-    "wsLive": "live",
-    "wsConnecting": "connecting…",
+    "live": "Live",
+    "connecting": "Connecting…",
     "language": "Change language",
     "skipToContent": "Skip to content"
   },
@@ -146,6 +146,10 @@
       "changeAvatarTitle": "Click to change avatar",
       "uploadAvatarTitle": "Upload avatar (MinIO)",
       "avatarAlt": "{{name}}'s avatar"
+    },
+    "presence": {
+      "active": "Online",
+      "away": "Away"
     },
     "onboarding": {
       "sent": "Follow-up sent",

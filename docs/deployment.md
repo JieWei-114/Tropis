@@ -73,6 +73,7 @@ needs the pnpm workspace or the shared `proto/` directory.
 | backend-public    | `apps/backend/Dockerfile` `--target role --build-arg ROLE=public`    | `node:22-bookworm-slim`, `node dist/role/main.js`         | 3100, 50051, 9464 | uid 1001 (`appuser`)                 | yes             |
 | backend-admin     | `apps/backend/Dockerfile` `--target role --build-arg ROLE=admin`     | `node:22-bookworm-slim`, `node dist/role/main.js`         | 50071, 9464       | uid 1001 (`appuser`)                 | yes             |
 | backend-internal  | `apps/backend/Dockerfile` `--target role --build-arg ROLE=internal`  | `node:22-bookworm-slim`, `node dist/role/main.js`         | 50061, 9464       | uid 1001 (`appuser`)                 | yes             |
+| backend-realtime  | `apps/backend/Dockerfile` `--target role --build-arg ROLE=realtime`  | `node:22-bookworm-slim`, `node dist/role/main.js`         | 3100, 9464        | uid 1001 (`appuser`)                 | yes             |
 | backend-worker    | `apps/backend/Dockerfile` `--target role --build-arg ROLE=worker`    | `node:22-bookworm-slim`, `node dist/role/main.js`         | 9464              | uid 1001 (`appuser`)                 | yes             |
 | backend-scheduler | `apps/backend/Dockerfile` `--target role --build-arg ROLE=scheduler` | `node:22-bookworm-slim`, `node dist/role/main.js`         | 9464              | uid 1001 (`appuser`)                 | yes             |
 | helm              | `apps/frontend/helm/Dockerfile`                                      | `nginx:alpine` serving helm (the console)                 | 8080              | uid 101 (`nginx`), set by Kubernetes | yes             |
@@ -82,7 +83,7 @@ needs the pnpm workspace or the shared `proto/` directory.
 The backend's roles and their ports are listed once, in `apps/backend/roles.json`: the bundler, the architecture rules, the CI image matrix, the deploy's rollout and rollback and the image pins all read it, so adding or renaming a role is that file plus its `src/roles/<name>/` directory.
 
 ```bash
-for r in public admin internal worker scheduler; do
+for r in public admin internal realtime worker scheduler; do
   docker build -f apps/backend/Dockerfile --target role --build-arg ROLE=$r -t tropis/backend-$r:local .
 done
 docker build -f apps/frontend/helm/Dockerfile    -t tropis/helm:local .
@@ -118,7 +119,8 @@ binary never needs a newer glibc than the runtime has. Both base images are
 pinned by digest; Dependabot bumps tag and digest together. Ports: 50052 gRPC,
 9464 `/metrics`.
 
-Ports: 3100 HTTP and WebSocket and 50051 the public RPC tier (public); 50071
+Ports: 3100 HTTP and 50051 the public RPC tier (public); 3100 the event stream
+and the presence socket (realtime); 50071
 the admin RPC tier (admin); 50061 the internal RPC tier (internal); 9464 the ops port on every role (`/livez`,
 `/readyz`, `/metrics`), which no Service or ingress routes.
 
@@ -140,7 +142,7 @@ inlined by `vite build`, so they are fixed per image:
 | Variable             | Value                                                                                       | Local-dev default        | Dockerfile `ARG` | Passed by CI (`docker` job) |
 | -------------------- | ------------------------------------------------------------------------------------------- | ------------------------ | ---------------- | --------------------------- |
 | `VITE_API_BASE_URL`  | Bare API origin, **without** `/api` (the SDK appends it), e.g. `https://api.yourdomain.com` | `http://localhost:3100`  | yes              | yes (`PROD_API_BASE_URL`)   |
-| `VITE_WS_URL`        | Socket.io origin, e.g. `https://api.yourdomain.com`                                         | `http://localhost:3100`  | yes              | yes (`PROD_WS_URL`)         |
+| `VITE_WS_URL`        | Origin of the presence socket (Socket.IO), e.g. `https://api.yourdomain.com`                | `http://localhost:3100`  | yes              | yes (`PROD_WS_URL`)         |
 | `VITE_RPC_URL`       | Backend public RPC origin (Connect protocol), e.g. `https://rpc.yourdomain.com`             | `http://localhost:50051` | yes              | yes (`PROD_RPC_URL`)        |
 | `VITE_ADMIN_RPC_URL` | Backend admin RPC origin (Connect protocol), e.g. `https://admin-rpc.yourdomain.com`        | `http://localhost:50071` | yes              | yes (`PROD_ADMIN_RPC_URL`)  |
 | `VITE_SITE_URL`      | The console's own origin, used for absolute SEO URLs                                        | `http://localhost:5173`  | yes              | yes (`PROD_CONSOLE_URL`)    |
@@ -189,7 +191,7 @@ Nothing pushes `latest`. Paths are lowercased first, because registry paths
 must be lowercase and `github.repository` keeps the original case.
 
 The manifests use the placeholder names
-`ghcr.io/tropis/{backend-public,backend-admin,backend-internal,backend-worker,backend-scheduler,helm,harbor}`;
+`ghcr.io/tropis/{backend-public,backend-admin,backend-internal,backend-realtime,backend-worker,backend-scheduler,helm,harbor}`;
 the overlay `images:` block maps them to the real registry path, so
 `infra/k8s/base` does not need editing. `deploy-prod.yml` pins every image by
 digest (`name@sha256:...`) with `.github/scripts/pin-images.sh` on the runner only,
@@ -202,7 +204,7 @@ runner copy and git is also why CI deploys and Argo CD self-heal conflict
 Manual build and push:
 
 ```bash
-for r in public admin internal worker scheduler; do
+for r in public admin internal realtime worker scheduler; do
   docker build -f apps/backend/Dockerfile --target role --build-arg ROLE=$r -t ghcr.io/<owner>/<repo>/backend-$r:v1.2.3 .
   docker push ghcr.io/<owner>/<repo>/backend-$r:v1.2.3
 done
@@ -245,7 +247,7 @@ kubectl get nodes                                  # wait for Ready
 make up                                            # host datastores (Mongo replica set initiated)
 
 # kind has its own image store: build on the host, then load explicitly
-ROLES="public admin internal worker scheduler"
+ROLES="public admin internal realtime worker scheduler"
 for r in $ROLES; do docker build -f apps/backend/Dockerfile --target role --build-arg ROLE=$r -t tropis/backend-$r:local .; done
 docker build -f apps/frontend/helm/Dockerfile   -t tropis/helm:local .
 docker build -f apps/frontend/harbor/Dockerfile -t tropis/harbor:local .
@@ -270,7 +272,7 @@ kubectl -n tropis port-forward svc/backend-admin-svc 50071:50071 # admin RPC (Co
 ```
 
 The overlay's `config.env` sets `CORS_ORIGIN=http://localhost:8088`, the forwarded
-helm origin. The backend applies that one allow-list to REST, Socket.io and the
+helm origin. The backend applies that one allow-list to REST, realtime and the
 public and admin RPC listeners, so the forwarded console's calls pass CORS.
 
 A pod turns Ready once boot has finished (`/readyz` answers 503
@@ -334,7 +336,7 @@ API server rejects a pod that drops any of these, instead of a reviewer having
 to notice. Every multi-replica Deployment spreads its pods
 across zones and nodes (`topologySpreadConstraints`, `ScheduleAnyway`, so a
 small cluster still schedules). Base replicas: backend-public 2,
-backend-admin 2, backend-internal 2, backend-worker 2, backend-scheduler 1 (strategy `Recreate`),
+backend-admin 2, backend-internal 2, backend-realtime 2, backend-worker 2, backend-scheduler 1 (strategy `Recreate`),
 helm 2, harbor 2. Backend pods carry `prometheus.io/scrape|port|path`
 annotations for the ops port (`9464`, `/metrics`); no Service routes that
 port, so Prometheus scrapes the pods directly. Readiness fails only on a
@@ -347,7 +349,7 @@ on it (every 5 s, up to 180 s) passes early; `/readyz` answers 503
 (MongoDB, PostgreSQL) that can take minutes, and a boot that passes
 `BOOT_TIMEOUT_MS` (150 s) exits the process so it is restarted.
 
-Termination is a two-stage drain. backend-public, backend-admin and backend-internal
+Termination is a two-stage drain. backend-public, backend-admin, backend-internal and backend-realtime
 sleep 10 s in `preStop` while still serving, so the endpoint removal reaches every
 proxy (kube-proxy, the gateway's Envoy, which can take longer than 5 s) before
 SIGTERM; then `/readyz` flips, the listeners stop accepting and drain
@@ -373,6 +375,7 @@ on; memory keeps a limit, because it is not compressible.
 | backend-public    | startup + liveness `GET /livez`, readiness `GET /readyz` on 9464                           | 100m / 256Mi, — / 512Mi  |
 | backend-admin     | same                                                                                       | 50m / 128Mi, — / 512Mi   |
 | backend-internal  | same                                                                                       | 50m / 128Mi, — / 512Mi   |
+| backend-realtime  | same                                                                                       | 100m / 256Mi, — / 512Mi  |
 | backend-worker    | same                                                                                       | 100m / 256Mi, — / 1Gi    |
 | backend-scheduler | same                                                                                       | 25m / 96Mi, — / 256Mi    |
 | helm              | readiness + liveness `GET /` on 8080                                                       | 50m / 64Mi, 200m / 128Mi |
@@ -387,8 +390,8 @@ load, while a slow render should only take the pod out of rotation.
 | Setting           | prod (`overlays/prod`)                                                                                            | staging (`overlays/staging`)                                                                                             |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | Namespace         | `tropis` (from the base)                                                                                          | `tropis-staging` (namespace transformer)                                                                                 |
-| Replicas          | admin 2, internal 2, scheduler 1, harbor 2; public, worker and helm: HPA                                          | admin 1, internal 1, scheduler 1, harbor 2 (base); public, worker and helm: HPA                                          |
-| HPA               | backend public 3–10, worker 3–10, helm 2–6                                                                        | backend public 1–2, worker 1–2, helm 1–2                                                                                 |
+| Replicas          | admin 2, internal 2, scheduler 1, harbor 2; public, realtime, worker and helm: HPA                                | admin 1, internal 1, scheduler 1, harbor 2 (base); public, realtime, worker and helm: HPA                                |
+| HPA               | backend public 3–10, realtime 2–10, worker 3–10, helm 2–6                                                         | backend public 1–2, realtime 1–2, worker 1–2, helm 1–2                                                                   |
 | Requests          | base                                                                                                              | backend public and worker 50m/128Mi, helm 25m/32Mi                                                                       |
 | `LOG_LEVEL`       | `info`                                                                                                            | `info`                                                                                                                   |
 | Trace sampling    | `parentbased_traceidratio`, 0.1                                                                                   | every trace (SDK default)                                                                                                |
@@ -522,10 +525,10 @@ was retired upstream in March 2026 and gets no security fixes.
   hosts would make Envoy Gateway turn HTTP/2 off on every listener (it reports
   `OverlappingTLSConfig`), and gRPC clients need HTTP/2 on `rpc.`.
 - **Timeouts**: Envoy ends a request after 15 s unless the route sets
-  `timeouts.request`. `api` allows an hour (a Socket.io WebSocket is one long
-  request), `rpc` 16 minutes (above the 15-minute stream lifetime; unary
-  calls end at the server's 10 s deadline). The console, the site and
-  `admin-rpc` stay at 15 s. `ClientTrafficPolicy` keeps an idle connection an hour.
+  `timeouts.request`. The realtime paths of `api` allow an hour (a stream is
+  one long request), `rpc` and `admin-rpc` 16 minutes (above the 15-minute
+  stream lifetime; unary calls end at the server's 10 s deadline). The rest of
+  `api`, the console and the site stay at 15 s. `ClientTrafficPolicy` keeps an idle connection an hour.
 - **Body size**: Envoy streams request bodies and sets no size limit; the
   backend's own limits apply (5 MB avatar, 1 MiB per RPC message).
 - **Client addresses**: rate limits and lockouts key on the right-most
@@ -536,6 +539,8 @@ was retired upstream in March 2026 and gets no security fixes.
   the networks in its `clientCIDRs`, so the console's administration pages work
   only from the office or VPN. It is a second fence: every call still needs a
   token whose role the policy allows.
+- **Realtime**: `/api/realtime` and `/socket.io` on `api.` go to
+  `backend-realtime-svc`, every other path to `backend-svc`.
 - **Nothing else is routed**: the internal role, the worker, the scheduler and
   every ops port (9464: health and metrics) have no route.
 - **RPC**: browsers call the backend's public RPC listener with the Connect
@@ -622,8 +627,8 @@ from a step-load measurement on the target cluster and tune min/max from it
 (see [testing.md](testing.md#load-tests)); `HpaAtMaxReplicas` fires when an
 HPA has no room left. The cluster needs metrics-server.
 
-backend-public, backend-admin, backend-internal, backend-worker, helm and
-harbor each have a PodDisruptionBudget with `maxUnavailable: 1`, not `minAvailable: 1`:
+backend-public, backend-admin, backend-internal, backend-realtime,
+backend-worker, helm and harbor each have a PodDisruptionBudget with `maxUnavailable: 1`, not `minAvailable: 1`:
 with a single replica (staging, or an HPA at its floor) `minAvailable: 1`
 allows no eviction at all and blocks every node drain and cluster upgrade.
 The scheduler has none: a drain restarts it and the next tick enqueues again.
@@ -860,6 +865,7 @@ compromised pod gives away one role's credentials, not all of them:
 | `api-keys-secret`          | backend-public and backend-admin, or the keys service in their place |
 | `backend-admin-secret`     | backend-admin                                                        |
 | `backend-internal-secret`  | backend-internal                                                     |
+| `backend-realtime-secret`  | backend-realtime                                                     |
 | `backend-worker-secret`    | backend-worker                                                       |
 | `backend-scheduler-secret` | backend-scheduler                                                    |
 | `backup-stores-secret`     | the backup CronJob, with `backup-s3`                                 |
@@ -1121,7 +1127,7 @@ throwaway staging).
 | Role  | Holds                                                                                        | Production server settings                                                                                                                                    |
 | ----- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | state | token revocations, refresh sessions, locks, dedup claims, rate-limit counters, BullMQ queues | its own instance; `maxmemory-policy noeviction`; `appendonly yes` + `appendfsync everysec`; a replica with automatic failover (Sentinel or a managed service) |
-| cache | the read cache, realtime pub/sub                                                             | `maxmemory-policy allkeys-lru`; no persistence                                                                                                                |
+| cache | the read cache, realtime feeds and presence                                                  | `maxmemory-policy allkeys-lru`; no persistence                                                                                                                |
 
 Why state is strict: a lost key changes behaviour. An evicted or
 restart-lost revocation makes a revoked token work again, a lost lockout
@@ -1235,15 +1241,15 @@ point-in-time restore and failover.
 Every role is stateless apart from the items below; prod runs backend-public
 and backend-worker at 3 replicas and more under the HPAs.
 
-| Concern                                                                        | Multi-replica behaviour                                                                                                                                                                                                      |
-| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Outbox relay                                                                   | Runs in every worker replica; a per-aggregate lease in Redis (45 s, renewed every 5 s while a publish is in flight) keeps each aggregate on one replica at a time and its events in order. Safe                              |
-| BullMQ jobs                                                                    | Workers claim jobs atomically in Redis. Safe to scale                                                                                                                                                                        |
-| Scheduled triggers                                                             | The scheduler only enqueues; job ids are per tick, so extra scheduler replicas enqueue each tick once                                                                                                                        |
-| Temporal worker                                                                | Runs in the worker role (`WorkflowWorkerModule`), so workflow capacity scales with worker replicas                                                                                                                           |
-| WebSockets                                                                     | With `REALTIME_ADAPTER=redis` (the default) a publish from any process reaches the sockets held by every public replica through Redis pub/sub. The SDK uses the `websocket` transport only, so no sticky sessions are needed |
-| Global rate limit                                                              | `@nestjs/throttler` counts through the `ratelimit` port in Redis, so `RATE_LIMIT_DEFAULT` / `RATE_LIMIT_AUTH` / `RATE_LIMIT_REFRESH` hold across every public replica. Safe                                                  |
-| Login lockout, sign-up limits, token blacklist, signing nonces, tenant records | Redis. Safe across replicas                                                                                                                                                                                                  |
+| Concern                                                                        | Multi-replica behaviour                                                                                                                                                                                                                                               |
+| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Outbox relay                                                                   | Runs in every worker replica; a per-aggregate lease in Redis (45 s, renewed every 5 s while a publish is in flight) keeps each aggregate on one replica at a time and its events in order. Safe                                                                       |
+| BullMQ jobs                                                                    | Workers claim jobs atomically in Redis. Safe to scale                                                                                                                                                                                                                 |
+| Scheduled triggers                                                             | The scheduler only enqueues; job ids are per tick, so extra scheduler replicas enqueue each tick once                                                                                                                                                                 |
+| Temporal worker                                                                | Runs in the worker role (`WorkflowWorkerModule`), so workflow capacity scales with worker replicas                                                                                                                                                                    |
+| Realtime connections                                                           | With `REALTIME_ADAPTER=redis` (the default) a publish from any process reaches the clients of every realtime replica, and a client that lands on another replica resumes there. The SDK uses Socket.IO's `websocket` transport only, so no sticky sessions are needed |
+| Global rate limit                                                              | `@nestjs/throttler` counts through the `ratelimit` port in Redis, so `RATE_LIMIT_DEFAULT` / `RATE_LIMIT_AUTH` / `RATE_LIMIT_REFRESH` hold across every public replica. Safe                                                                                           |
+| Login lockout, sign-up limits, token blacklist, signing nonces, tenant records | Redis. Safe across replicas                                                                                                                                                                                                                                           |
 
 ## Rollback
 
@@ -1608,7 +1614,7 @@ cd apps/desktop && pnpm tauri dev                # window against the Vite dev s
 The shells serve their bundle from a custom scheme, not a network origin, so
 `CORS_ORIGIN` does not cover them. These origins are constants, always allowed
 by the backend (`NATIVE_APP_ORIGINS` in
-`apps/backend/src/config/cors.constants.ts`, used for REST, Socket.io and the
+`apps/backend/src/config/cors.constants.ts`, used for REST, realtime and the
 public RPC listener):
 
 | Client                           | Origin                   |

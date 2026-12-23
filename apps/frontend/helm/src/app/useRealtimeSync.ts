@@ -1,22 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
-import { connectWs, type WsEvent } from '../lib/websocket';
+import { eventStream, presence, type RealtimeEvent } from '../lib/realtime';
 import { queryClient, queryKeys } from '../state/tanstack/queryClient';
+import { usePresenceStore } from '../state/zustand/presenceStore';
 
 /**
- * Keeps the socket open while signed in and keeps the cached data in step
- * with it. A push says "this changed", not what it is now, so it refetches
- * from the API, which stays the source of truth: a user event refetches the
- * users queries, and a reconnect (not the first connect) refetches every
- * query on screen, because whatever was pushed while the socket was down is
- * lost. Returns whether the socket is connected, for the live badge.
+ * While signed in: keeps the cached data in step with what the server pushes,
+ * and knows who is online. A push says "this changed", not what it is now, so
+ * it refetches from the API, which stays the source of truth. A reconnect
+ * needs nothing: the stream resumes where it was, and says `resync` when it
+ * could not, which refetches every query on screen. Returns whether the
+ * stream is open, for the live badge.
  */
 export function useRealtimeSync(
   authed: boolean,
-  onEvent: (e: WsEvent) => void,
+  onEvent: (e: RealtimeEvent) => void,
 ): boolean {
-  const [connected, setConnected] = useState(false);
+  const [open, setOpen] = useState(false);
   // The latest handler, read at delivery: a new one (a language switch
-  // re-creates it) must not reopen the socket.
+  // re-creates it) must not reopen the stream.
   const eventHandler = useRef(onEvent);
   useEffect(() => {
     eventHandler.current = onEvent;
@@ -24,31 +25,33 @@ export function useRealtimeSync(
 
   useEffect(() => {
     if (!authed) return;
-    let up = false;
-    let everUp = false;
-    const disconnect = connectWs(
-      (e) => {
-        if (e.name === 'user.created' || e.name === 'user.updated') {
-          void queryClient.invalidateQueries({
-            queryKey: queryKeys.users.all(),
-          });
-        }
-        eventHandler.current(e);
-      },
-      (now) => {
-        if (now && !up && everUp) {
+    const { setOnline } = usePresenceStore.getState();
+    const refetch = (queryKey: readonly string[]) =>
+      void queryClient.invalidateQueries({ queryKey });
+    const offEvents = eventStream.subscribe((e) => {
+      switch (e.payload.case) {
+        case 'userCreated':
+          refetch(queryKeys.users.all());
+          refetch(queryKeys.workflows.all()); // their onboarding starts now
+          break;
+        case 'userUpdated':
+          refetch(queryKeys.users.all());
+          refetch(queryKeys.me()); // one's own account, roles included
+          break;
+        case 'resync':
           void queryClient.invalidateQueries({ refetchType: 'active' });
-        }
-        up = now;
-        everUp ||= now;
-        setConnected(now);
-      },
-    );
+          break;
+      }
+      eventHandler.current(e);
+    }, setOpen);
+    const offPresence = presence.subscribe(setOnline);
     return () => {
-      disconnect();
-      setConnected(false);
+      offEvents();
+      offPresence();
+      setOpen(false);
+      setOnline(null);
     };
   }, [authed]);
 
-  return connected;
+  return open;
 }

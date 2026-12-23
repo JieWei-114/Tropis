@@ -1,74 +1,133 @@
 import { toTenantId } from '../../../kernel/keyspace';
+import { LocalPresenceAdapter } from '../adapters/local/local-presence.adapter';
 import { LocalRealtimeAdapter } from '../adapters/local/local-realtime.adapter';
-import { RedisRealtimeAdapter } from '../adapters/redis/redis-realtime.adapter';
-import { realtimeChannelKey, tenantRoom, userRoom } from '../realtime.rooms';
-import { describeRealtimePort } from './realtime.conformance';
-import { startGatewayNode } from './realtime-harness';
+import { FeedHub, type FeedEntry, type FeedHistory } from '../feed-hub';
+import { FEED_HISTORY_LENGTH } from '../realtime.port';
+import { realtimeKeys, tenantRoom, userRoom } from '../realtime.rooms';
+import {
+  describePresencePort,
+  describeRealtimePort,
+} from './realtime.conformance';
 
 const ACME = toTenantId('acme');
 const GLOBEX = toTenantId('globex');
 
-describe('realtime rooms', () => {
+describe('realtime rooms and keys', () => {
   it('scopes every room to one tenant', () => {
     expect(tenantRoom(ACME)).toBe('t.acme');
     expect(userRoom(ACME, 'u1')).toBe('t.acme:user:u1');
     expect(userRoom(ACME, 'u1')).not.toBe(userRoom(GLOBEX, 'u1'));
   });
 
-  it('escapes ids so a user id cannot forge another room', () => {
+  it('escapes ids so a user id cannot forge another room or key', () => {
     expect(userRoom(ACME, 'x:user:y')).toBe('t.acme:user:x%3Auser%3Ay');
+    const keys = realtimeKeys({ app: 'tropis', env: 'prod' });
+    expect(keys.connections(ACME, 'a:b')).toBe(
+      'tropis:prod:t.acme:realtime:connections:v1:a%3Ab',
+    );
   });
 
   it('rejects an unbranded or invalid tenant', () => {
     expect(() => tenantRoom('a:b' as never)).toThrow();
   });
 
-  it('prefixes the channel with the keyspace app and env', () => {
-    expect(realtimeChannelKey({ app: 'tropis', env: 'prod' })).toBe(
-      'tropis:prod:global:realtime:socket-io:v1',
-    );
+  it('prefixes channels with the keyspace app and env', () => {
+    const keys = realtimeKeys({ app: 'tropis', env: 'prod' });
+    expect(keys.feedChannel).toBe('tropis:prod:global:realtime:feed:v1');
+    expect(keys.feed(ACME)).toBe('tropis:prod:t.acme:realtime:feed:v1');
+  });
+});
+
+describe('FeedHub', () => {
+  const entry = (id: string): FeedEntry => ({
+    id,
+    rooms: [tenantRoom(ACME)],
+    event: '{"notification":{}}',
+  });
+  const history = () => {
+    const port: jest.Mocked<FeedHistory> = {
+      position: jest.fn().mockResolvedValue('5-0'),
+      after: jest.fn().mockResolvedValue([]),
+    };
+    return port;
+  };
+  const rooms = [tenantRoom(ACME)];
+
+  it('holds live entries back until a gap is filled, so none is skipped', async () => {
+    // Arrange: a live entry arrives while the gap is still being read.
+    const past = history();
+    const hub = new FeedHub(past);
+    const seen: string[] = [];
+    await hub.subscribe(ACME, { rooms }, (m) => seen.push(m.id));
+    let answer: (entries: FeedEntry[]) => void = () => undefined;
+    past.after.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+
+    // Act
+    const caught = hub.catchUp();
+    hub.dispatch(ACME, entry('8-0'));
+    answer([entry('6-0'), entry('7-0')]);
+    await caught;
+
+    // Assert
+    expect(past.after).toHaveBeenCalledWith(ACME, '5-0');
+    expect(seen).toEqual(['6-0', '7-0', '8-0']);
+  });
+
+  it('tells clients to refetch when the gap cannot be read', async () => {
+    const past = history();
+    const hub = new FeedHub(past);
+    const seen: string[] = [];
+    await hub.subscribe(ACME, { rooms }, (m) => seen.push(m.data));
+    past.after.mockRejectedValue(new Error('redis down'));
+
+    await hub.catchUp();
+
+    expect(seen).toEqual(['{"id":"5-0","resync":{}}']);
+  });
+
+  it('forgets a subscriber whose past could not be read', async () => {
+    const past = history();
+    past.position.mockRejectedValue(new Error('redis down'));
+    const hub = new FeedHub(past);
+    const deliver = jest.fn();
+    await expect(hub.subscribe(ACME, { rooms }, deliver)).rejects.toThrow();
+
+    hub.dispatch(ACME, entry('6-0'));
+    expect(deliver).not.toHaveBeenCalled();
   });
 });
 
 describe('LocalRealtimeAdapter', () => {
-  it('drops publishes when this process holds no sockets', async () => {
+  it('keeps a bounded past', async () => {
     const adapter = new LocalRealtimeAdapter();
-    await expect(
-      adapter.publishToTenant(ACME, 'x', {}),
-    ).resolves.toBeUndefined();
-    expect((await adapter.health()).status).toBe('up');
-  });
-});
-
-describe('RedisRealtimeAdapter', () => {
-  it('publishes to the tenant-scoped room channel under the keyspace key', async () => {
-    const redis = {
-      publish: jest.fn().mockResolvedValue(1),
-      ping: jest.fn().mockResolvedValue('PONG'),
-    };
-    const key = realtimeChannelKey({ app: 'tropis', env: 'test' });
-    const adapter = new RedisRealtimeAdapter(redis as never, key);
-
-    await adapter.publishToUser(ACME, 'u1', 'notification', { a: 1 });
-    await adapter.publishToTenant(GLOBEX, 'news', {});
-
-    const channels = (redis.publish.mock.calls as [string][]).map(
-      ([channel]) => channel,
+    const { position } = await adapter.subscribe(
+      ACME,
+      { rooms: [] },
+      () => undefined,
     );
-    expect(channels).toEqual([
-      `${key}#/ws#${userRoom(ACME, 'u1')}#`,
-      `${key}#/ws#${tenantRoom(GLOBEX)}#`,
-    ]);
-    expect((await adapter.health()).status).toBe('up');
+    for (let i = 0; i <= FEED_HISTORY_LENGTH; i++) {
+      await adapter.publishToTenant(ACME, {
+        case: 'trackingBatch',
+        value: { eventCount: i },
+      });
+    }
+    expect(await adapter.after(ACME, position)).toBeNull();
   });
 });
 
-describeRealtimePort('local', async () => {
+describeRealtimePort('local', () => {
   const adapter = new LocalRealtimeAdapter();
-  const node = await startGatewayNode(adapter);
-  return {
+  return Promise.resolve({
     publisher: adapter,
-    nodes: [node],
-    teardown: () => node.close(),
-  };
+    nodes: [adapter, adapter],
+    teardown: () => adapter.close(),
+  });
+});
+
+describePresencePort('local', () => {
+  const adapter = new LocalPresenceAdapter();
+  return Promise.resolve({
+    nodes: [adapter],
+    teardown: () => adapter.close(),
+  });
 });

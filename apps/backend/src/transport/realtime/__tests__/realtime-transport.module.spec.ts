@@ -6,6 +6,7 @@ jest.mock('ioredis', () => ({
     quit: jest.fn().mockResolvedValue('OK'),
     duplicate: jest.fn().mockReturnThis(),
     on: jest.fn(),
+    defineCommand: jest.fn(),
     subscribe: jest.fn().mockResolvedValue(undefined),
     psubscribe: jest.fn().mockResolvedValue(undefined),
   })),
@@ -15,8 +16,8 @@ import { Global, Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { TOKEN_VERIFIER } from '../../../kernel/auth/token-verifier.port';
-import { NotificationGateway } from '../gateways/notification.gateway';
-import { WebsocketModule } from '../websocket.module';
+import { PresenceGateway } from '../gateways/presence.gateway';
+import { RealtimeTransportModule } from '../realtime-transport.module';
 
 /** Stands in for the role's global AuthModule, which provides TOKEN_VERIFIER. */
 @Global()
@@ -26,7 +27,7 @@ import { WebsocketModule } from '../websocket.module';
 })
 class GlobalTokenVerifierModule {}
 
-describe('WebsocketModule', () => {
+describe('RealtimeTransportModule', () => {
   // A transport never imports a business module (D-08): the gateway's token
   // verifier comes from the global module the role loads, so the module
   // resolves with nothing but that global provider beside it. Its other
@@ -53,17 +54,17 @@ describe('WebsocketModule', () => {
               RATE_LIMIT_AUTH: 5,
               RATE_LIMIT_REFRESH: 30,
               OLAP_ADAPTER: 'disabled',
+              REALTIME_MAX_CONNECTIONS: 10,
+              REALTIME_MAX_CONNECTIONS_PER_USER: 5,
             }),
           ],
         }),
         GlobalTokenVerifierModule,
-        WebsocketModule,
+        RealtimeTransportModule,
       ],
     }).compile();
 
-    expect(moduleRef.get(NotificationGateway)).toBeInstanceOf(
-      NotificationGateway,
-    );
+    expect(moduleRef.get(PresenceGateway)).toBeInstanceOf(PresenceGateway);
     await moduleRef.close();
   });
 });

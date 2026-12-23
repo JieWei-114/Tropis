@@ -64,4 +64,8 @@ export const queryKeys = {
     recent: () => ['analytics', 'recent'] as const,
     minutely: (m: number) => ['analytics', 'minutely', m] as const,
   },
+  workflows: {
+    all: () => ['workflows'] as const,
+    onboarding: () => ['workflows', 'onboarding'] as const,
+  },
 };

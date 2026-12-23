@@ -11,6 +11,7 @@ groups:
           absent(up{job="nestjs", role="public"})
             or absent(up{job="nestjs", role="admin"})
             or absent(up{job="nestjs", role="internal"})
+            or absent(up{job="nestjs", role="realtime"})
             or absent(up{job="nestjs", role="worker"})
             or absent(up{job="nestjs", role="scheduler"})
         for: 5m

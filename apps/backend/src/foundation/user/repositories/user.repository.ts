@@ -8,7 +8,7 @@ import { TenantScopedRepository } from '../../../infrastructure/documents/tenant
 import { sessionOf } from '../../../infrastructure/documents/transaction';
 import { USER_REQUIRED_INDEXES } from '../constants/user.indexes';
 import { User, UserDocument } from '../schemas/user.schema';
-import type { KeysetPosition } from '@tropis/shared';
+import type { KeysetPosition } from '../../../kernel/pagination';
 
 /** One keyset page and where the next one continues (null on the last). */
 export interface KeysetPageResult<T> {

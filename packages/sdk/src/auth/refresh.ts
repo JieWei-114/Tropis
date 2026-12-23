@@ -18,7 +18,7 @@ import {
   HEADERS,
   NATIVE_CLIENT_HEADER_VALUE,
 } from '@tropis/shared';
-import { clearToken, setToken } from './token';
+import type { TokenStore } from './token';
 import type { SecureTokenStore } from './session-store';
 import { resolveTraceparent, type TraceparentProvider } from '../trace/index';
 
@@ -51,6 +51,7 @@ export interface RefresherOptions {
 
 const REFRESH_TIMEOUT_MS = 10_000;
 
+/** Per server: the cookie two tabs would race for is that server's. */
 const LOCK_NAME = 'tropis-auth-refresh';
 
 /** Headers every cookie-authenticated auth endpoint requires. */
@@ -75,15 +76,16 @@ interface LockManagerLike {
   request<T>(name: string, callback: () => Promise<T>): Promise<T>;
 }
 
-function withLock<T>(run: () => Promise<T>): Promise<T> {
+function withLock<T>(name: string, run: () => Promise<T>): Promise<T> {
   const locks = (
     globalThis.navigator as { locks?: LockManagerLike } | undefined
   )?.locks;
-  return locks ? locks.request(LOCK_NAME, run) : run();
+  return locks ? locks.request(name, run) : run();
 }
 
 export function createRefresher(
   restBaseUrl: string,
+  tokens: Pick<TokenStore, 'setToken' | 'clearToken'>,
   options: RefresherOptions = {},
 ): SessionRefresher {
   const {
@@ -113,7 +115,7 @@ export function createRefresher(
 
   const endSession = async (): Promise<RefreshOutcome> => {
     if (store) await quietly(() => store.clear());
-    clearToken();
+    tokens.clearToken();
     return { status: 'ended' };
   };
 
@@ -166,12 +168,12 @@ export function createRefresher(
         return endSession();
       }
     }
-    setToken(data.accessToken);
+    tokens.setToken(data.accessToken);
     return { status: 'refreshed', token: data.accessToken };
   };
 
   const outcome = (): Promise<RefreshOutcome> => {
-    inFlight ??= withLock(run).finally(() => {
+    inFlight ??= withLock(`${LOCK_NAME}:${base}`, run).finally(() => {
       inFlight = null;
     });
     return inFlight;

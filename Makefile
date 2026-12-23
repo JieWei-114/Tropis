@@ -32,7 +32,7 @@ COMPOSE_ONESHOTS := mongo-rs-reconfig|vault-init
 COMPOSE_WAIT_TIMEOUT ?= 300
 
 .DEFAULT_GOAL := help
-.PHONY: help install dev up up-core up-all up-graph up-kafka up-stream up-keys up-obs up-tools down logs test test-int test-e2e load-test lint build seed promote-admin promote-operator policy tenant-create api-key-create migrate migrate-mongo proto backup restore rust-build rust-test android desktop pulsar-tail pulsar-send auth-keys ws-listen outbox-status outbox-dead outbox-redrive outbox-skip jobs-dlq jobs-dlq-replay messaging-dlq messaging-dlq-redrive sdk-repl wf-demo k8s k8s-ui
+.PHONY: help install dev up up-core up-all up-graph up-kafka up-stream up-keys up-obs up-tools down logs test test-int test-e2e load-test lint build seed promote-admin promote-operator policy tenant-create api-key-create migrate migrate-mongo proto backup restore rust-build rust-test android desktop pulsar-tail pulsar-send auth-keys realtime-listen outbox-status outbox-dead outbox-redrive outbox-skip jobs-dlq jobs-dlq-replay messaging-dlq messaging-dlq-redrive sdk-repl wf-demo k8s k8s-ui
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -163,8 +163,8 @@ api-key-create: ## Issue a partner API key: make api-key-create NAME=<partner> [
 auth-keys: ## Print a new set of private keys (JWT_PRIVATE_KEY, JWT_PUBLIC_KEYS, AUTH_HMAC_KEY, API_KEY_SEAL_KEY)
 	@pnpm --silent --filter @tropis/devtools auth-keys
 
-ws-listen: ## Print every Socket.io /ws event live (TOKEN=<jwt> optional; defaults to logging in as the seeded admin admin@example.com)
-	TOKEN=$(TOKEN) pnpm --filter @tropis/devtools ws-listen
+realtime-listen: ## Print everything the server pushes to the seeded admin: the event stream and who is online
+	pnpm --filter @tropis/devtools realtime-listen
 
 outbox-status: ## Outbox snapshot: counts by status + oldest pending/failed rows (needs MongoDB: make up)
 	pnpm --filter @tropis/devtools outbox-status

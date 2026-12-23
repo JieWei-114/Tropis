@@ -1,0 +1,110 @@
+# backend-realtime: what is pushed to clients, the event stream (SSE,
+# /api/realtime) and the presence socket (Socket.IO, /socket.io). Its own role
+# because it scales on open connections, not on requests, and because a
+# rollout of the public API then drops nobody's connection.
+# Reached through backend-realtime-svc, on two paths of api.<domain>.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend-realtime
+  namespace: tropis
+  labels:
+    app: backend-realtime
+    component: backend
+spec:
+  replicas: 2
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app: backend-realtime
+  template:
+    metadata:
+      labels:
+        app: backend-realtime
+        component: backend
+      annotations:
+        prometheus.io/scrape: 'true'
+        prometheus.io/port: '9464'
+        prometheus.io/path: /metrics
+    spec:
+      # Two-stage drain: preStop (10s) keeps serving while the endpoint
+      # removal reaches every proxy (kube-proxy, the gateway's Envoy); SIGTERM then
+      # flips /readyz, stops accepting and drains in-flight calls (at most
+      # 10s, DRAIN_TIMEOUT_MS) before it tears down connections, all within
+      # the 20s shutdown deadline (bootstrap.ts shutdownDeadlineMs). Grace =
+      # preStop 10s + deadline 20s + 5s margin, so the app always exits on
+      # its own before a SIGKILL.
+      terminationGracePeriodSeconds: 35
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001 # matches the numeric uid baked into the backend images
+        runAsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: backend-realtime
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: backend-realtime
+      containers:
+        - name: backend
+          image: ghcr.io/tropis/backend-realtime:latest # docker build --target role --build-arg ROLE=realtime
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          ports:
+            - containerPort: 3100
+              name: http
+            # Ops listener: /livez, /readyz, /metrics. No Service or route reaches it.
+            - containerPort: 9464
+              name: ops
+          lifecycle:
+            preStop:
+              exec:
+                command: ['sleep', '10']
+          envFrom:
+            - configMapRef:
+                name: backend-config
+            - secretRef:
+                name: backend-realtime-secret
+          # Readiness: this role's dependency probes. Liveness: the process
+          # only, so a dependency outage never restarts the pod.
+          # The ops listener opens first, so /livez answers at once and the
+          # startup probe passes early; /readyz stays 503 ("starting") until
+          # boot finishes (connection retries can take minutes), and the
+          # process exits on its own if boot passes BOOT_TIMEOUT_MS.
+          startupProbe:
+            httpGet:
+              path: /livez
+              port: ops
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: ops
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: ops
+            periodSeconds: 20
+          # No CPU limit, memory limited: see deployment-public.yaml.
+          resources:
+            requests:
+              cpu: '100m'
+              memory: '256Mi'
+            limits:
+              memory: '512Mi'

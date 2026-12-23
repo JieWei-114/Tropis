@@ -110,10 +110,9 @@ describe('TrackingProcessor', () => {
     await deliver(batch('e1'));
 
     expect(realtime.publishToTenant).toHaveBeenCalledTimes(1);
-    expect(realtime.publishToTenant).toHaveBeenCalledWith(
-      TENANT,
-      'tracking.event',
-      expect.objectContaining({ count: 1 }),
-    );
+    expect(realtime.publishToTenant).toHaveBeenCalledWith(TENANT, {
+      case: 'trackingBatch',
+      value: { eventCount: 1 },
+    });
   });
 });

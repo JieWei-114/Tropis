@@ -33,7 +33,7 @@ import { useKeyboardAwareInputs } from './useKeyboardAwareInputs';
 import { ThemeProvider, useTheme, type Theme } from './ThemeProvider';
 import { tracker } from '../lib/tracking';
 import { TRACKING_EVENTS } from '@tropis/shared';
-import type { WsEvent } from '../lib/websocket';
+import type { RealtimeEvent } from '../lib/realtime';
 import { useRealtimeSync } from './useRealtimeSync';
 import { useAuthStore } from '../state/zustand/authStore';
 import { useToastStore } from '../state/zustand/toastStore';
@@ -180,34 +180,34 @@ function AppInner() {
     [login, leaveOAuthCallback],
   );
 
-  const handleWsEvent = useCallback(
-    (e: WsEvent) => {
-      if (e.name === 'user.created') {
-        const name = e.data.name || t('toasts.someone');
+  const announce = useCallback(
+    ({ payload }: RealtimeEvent) => {
+      if (payload.case === 'userCreated') {
+        const name = payload.value.name || t('toasts.someone');
         push({
           type: 'success',
           title: t('toasts.newUserTitle'),
           message: t('toasts.newUserJoined', { name }),
         });
-      } else if (e.name === 'user.updated') {
+      } else if (payload.case === 'userUpdated') {
         // Sent only to the user whose account it is.
         push({
           type: 'info',
           title: t('toasts.userUpdatedTitle'),
           message: t('toasts.userUpdatedBody'),
         });
-      } else if (e.name === 'notification') {
+      } else if (payload.case === 'notification') {
         push({
           type: 'info',
           title: t('toasts.notification'),
-          message: e.data.message,
+          message: payload.value.message,
         });
       }
     },
     [push, t],
   );
 
-  const wsOn = useRealtimeSync(authed, handleWsEvent);
+  const live = useRealtimeSync(authed, announce);
 
   // OAuth providers redirect here with a one-time code; it is handled before
   // the auth gate because the visitor is not signed in yet.
@@ -300,13 +300,13 @@ function AppInner() {
           <div className="mt-auto flex flex-col gap-3 border-t border-border-soft pt-4">
             <span
               className={`inline-flex items-center gap-[6px] self-start rounded-full border px-2.5 py-[3px] text-[11px] font-semibold ${
-                wsOn
+                live
                   ? 'border-success/25 bg-success/10 text-success'
                   : 'border-border bg-surface text-muted'
               }`}
             >
               <span className="h-1.5 w-1.5 animate-blink rounded-full bg-current" />
-              WS {wsOn ? t('nav.wsLive') : t('nav.wsConnecting')}
+              {live ? t('nav.live') : t('nav.connecting')}
             </span>
             <div className="flex items-center gap-2 px-0.5">
               <LanguageSwitcher />
@@ -335,13 +335,13 @@ function AppInner() {
             </span>
             <span
               className={`ml-auto inline-flex shrink-0 items-center gap-[5px] rounded-full border px-2 py-[2px] text-[10px] font-semibold ${
-                wsOn
+                live
                   ? 'border-success/25 bg-success/10 text-success'
                   : 'border-border bg-surface text-muted'
               }`}
             >
               <span className="h-1.5 w-1.5 animate-blink rounded-full bg-current" />
-              WS
+              {live ? t('nav.live') : t('nav.connecting')}
             </span>
             <LanguageSwitcher />
             <ThemeToggle />

@@ -8,7 +8,8 @@ import {
 import { ANALYTICS_LIVE_FEED_ROLES } from '../constants/analytics.constants';
 import type { IEventLog } from '../interfaces/analytics.interface';
 import { AnalyticsRepository } from '../repositories/analytics.repository';
-import { REALTIME_EVENTS } from '@tropis/shared';
+import type { JsonObject } from '@bufbuild/protobuf';
+import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 
 /** The OLAP write and live feed of one recorded analytics event. */
 @Injectable()
@@ -38,12 +39,16 @@ export class AnalyticsSinkService {
   /** Cosmetic live-feed push; never throws, so a stored event is not redelivered. */
   async publishLive(tenantId: TenantId, event: IEventLog): Promise<void> {
     await this.realtime
-      .publishToRoles(
-        tenantId,
-        ANALYTICS_LIVE_FEED_ROLES,
-        REALTIME_EVENTS.ANALYTICS_EVENT,
-        event,
-      )
+      .publishToRoles(tenantId, ANALYTICS_LIVE_FEED_ROLES, {
+        case: 'analyticsEvent',
+        value: {
+          eventId: event.eventId,
+          eventType: event.eventType,
+          userId: event.userId,
+          metadata: event.metadata as JsonObject,
+          eventTime: timestampFromMs(event.timestamp),
+        },
+      })
       .catch((err: unknown) =>
         this.logger.warn(
           'live-push-failed',

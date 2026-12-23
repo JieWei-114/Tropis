@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ErrorBoundary } from '../features/errors';
 import { Seo } from '../features/seo';
 import { errorMessage } from '../lib/error';
-import { connectWs } from '../lib/websocket';
+import { eventStream, toAnalyticsEvent } from '../lib/realtime';
 import { queryKeys } from '../state/tanstack/queryClient';
 import {
   pushRecentEvent,
@@ -56,11 +56,12 @@ export function AnalyticsPage() {
   }, [qc]);
 
   useEffect(() => {
-    // One WebSocket stream feeds both stories: 'analytics.event' pushes the live
-    // feed + stats, 'tracking.event' throttle-refreshes the behavior insights.
-    const unsubscribe = connectWs((e) => {
-      if (e.name === 'analytics.event') {
-        pushRecentEvent(qc, e.data);
+    // The event stream feeds both stories: an analytics event goes into the live
+    // feed and refreshes the stats, a tracking batch refreshes the behavior
+    // insights, both throttled.
+    const unsubscribe = eventStream.subscribe(({ payload }) => {
+      if (payload.case === 'analyticsEvent') {
+        pushRecentEvent(qc, toAnalyticsEvent(payload.value));
         // Throttled like the tracking branch — a burst of events would
         // otherwise fire two RPCs per message.
         const now = Date.now();
@@ -68,7 +69,7 @@ export function AnalyticsPage() {
           lastStatsRefetch.current = now;
           refreshStats();
         }
-      } else if (e.name === 'tracking.event') {
+      } else if (payload.case === 'trackingBatch') {
         setLive(true);
         clearTimeout(liveTimer.current);
         liveTimer.current = setTimeout(() => setLive(false), 8000);

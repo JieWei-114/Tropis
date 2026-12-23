@@ -15,6 +15,7 @@ plugins:
       - tropis.analytics.v1
       - tropis.auth.v1
       - tropis.health.v1
+      - tropis.realtime.v1
       - tropis.tracking.v1
       - tropis.user.v1
       - tropis.apikey.admin.v1

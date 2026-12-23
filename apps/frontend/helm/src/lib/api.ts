@@ -52,8 +52,8 @@ export function onNativeOAuthCallback(
   return shell ? onOAuthCallback(shell, onCode) : () => undefined;
 }
 
-// Access-token store (memory only, lives in the SDK)
-export { getToken, setToken, onTokenChange } from '@tropis/sdk';
+// The session's access token (memory only, lives in the client)
+export const { getToken, setToken, onTokenChange } = api.session;
 
 // Domain types
 export type {
@@ -95,6 +95,7 @@ export const searchUsers = api.admin.searchUsers;
 export const findSimilarUsers = api.admin.findSimilarUsers;
 export const setUserRoles = api.admin.setUserRoles;
 export const listOnboardingWorkflows = api.admin.listOnboardingWorkflows;
+export const watchOnboarding = api.admin.watchOnboarding;
 export const getStack = api.admin.getStack;
 
 // Analytics

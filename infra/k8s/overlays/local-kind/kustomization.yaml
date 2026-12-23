@@ -26,6 +26,9 @@ images:
   - name: ghcr.io/tropis/backend-internal
     newName: tropis/backend-internal
     newTag: local
+  - name: ghcr.io/tropis/backend-realtime
+    newName: tropis/backend-realtime
+    newTag: local
   - name: ghcr.io/tropis/backend-worker
     newName: tropis/backend-worker
     newTag: local

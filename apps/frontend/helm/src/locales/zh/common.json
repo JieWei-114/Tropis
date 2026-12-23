@@ -23,8 +23,8 @@
     "analytics": "数据分析",
     "users": "用户",
     "stack": "技术栈",
-    "wsLive": "已连接",
-    "wsConnecting": "连接中…",
+    "live": "已连接",
+    "connecting": "连接中…",
     "language": "切换语言",
     "skipToContent": "跳转到正文"
   },
@@ -146,6 +146,10 @@
       "changeAvatarTitle": "点击更换头像",
       "uploadAvatarTitle": "上传头像（MinIO）",
       "avatarAlt": "{{name}} 的头像"
+    },
+    "presence": {
+      "active": "在线",
+      "away": "离开"
     },
     "onboarding": {
       "sent": "已跟进",

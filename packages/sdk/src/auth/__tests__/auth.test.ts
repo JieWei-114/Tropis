@@ -1,12 +1,6 @@
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  clearLegacyTokens,
-  clearToken,
-  getToken,
-  onTokenChange,
-  setToken,
-} from '../token';
+import { clearLegacyTokens, createTokenStore } from '../token';
 import { createRefresher } from '../refresh';
 import {
   OAUTH_VERIFIER_KEY,
@@ -18,8 +12,15 @@ import {
 import { createApi } from '../../api';
 import { jwt, memoryStorage } from './storage';
 
+// A client's own store, new for every test.
+let tokens = createTokenStore();
+const getToken = () => tokens.getToken();
+const setToken = (token: string) => tokens.setToken(token);
+
+beforeEach(() => {
+  tokens = createTokenStore();
+});
 afterEach(() => {
-  clearToken();
   vi.unstubAllGlobals();
 });
 
@@ -40,7 +41,7 @@ describe('token store', () => {
 
   it('answers null for an expired token without dropping it', () => {
     const changes: Array<string | null> = [];
-    onTokenChange((t) => changes.push(t));
+    tokens.onTokenChange((t) => changes.push(t));
     const expired = jwt(-10);
     setToken(expired);
     expect(getToken()).toBeNull();
@@ -49,10 +50,10 @@ describe('token store', () => {
 
   it('notifies listeners on set and clear', () => {
     const changes: Array<string | null> = [];
-    const off = onTokenChange((t) => changes.push(t));
+    const off = tokens.onTokenChange((t) => changes.push(t));
     const token = jwt();
     setToken(token);
-    clearToken();
+    tokens.clearToken();
     off();
     setToken(jwt());
     expect(changes).toEqual([token, null]);
@@ -82,7 +83,7 @@ describe('cookie refresher', () => {
       );
 
     await expect(
-      createRefresher('http://api.test/', { fetchImpl })(),
+      createRefresher('http://api.test/', tokens, { fetchImpl })(),
     ).resolves.toBe(token);
 
     const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
@@ -104,7 +105,7 @@ describe('cookie refresher', () => {
           );
         }),
     );
-    const pending = createRefresher('http://api.test', {
+    const pending = createRefresher('http://api.test', tokens, {
       fetchImpl,
       timeoutMs: 1000,
     })();
@@ -118,7 +119,7 @@ describe('cookie refresher', () => {
       .fn()
       .mockResolvedValue(new Response(null, { status: 204 }));
     await expect(
-      createRefresher('http://api.test', { fetchImpl })(),
+      createRefresher('http://api.test', tokens, { fetchImpl })(),
     ).resolves.toBeNull();
     expect(getToken()).toBeNull();
   });
@@ -128,7 +129,7 @@ describe('cookie refresher', () => {
       async () =>
         new Response(JSON.stringify({ accessToken: jwt() }), { status: 200 }),
     );
-    const refresh = createRefresher('http://api.test', { fetchImpl });
+    const refresh = createRefresher('http://api.test', tokens, { fetchImpl });
     const [a, b] = await Promise.all([refresh(), refresh()]);
     expect(a).toBe(b);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
@@ -141,9 +142,9 @@ describe('cookie refresher', () => {
       async () =>
         new Response(JSON.stringify({ accessToken: jwt() }), { status: 200 }),
     );
-    await createRefresher('http://api.test', { fetchImpl })();
+    await createRefresher('http://api.test', tokens, { fetchImpl })();
     expect(request).toHaveBeenCalledWith(
-      'tropis-auth-refresh',
+      'tropis-auth-refresh:http://api.test/api/auth',
       expect.any(Function),
     );
   });
@@ -154,7 +155,7 @@ describe('cookie refresher', () => {
       .fn()
       .mockResolvedValue(new Response(null, { status: 401 }));
     await expect(
-      createRefresher('http://api.test', { fetchImpl })(),
+      createRefresher('http://api.test', tokens, { fetchImpl })(),
     ).resolves.toBeNull();
     expect(getToken()).toBeNull();
   });
@@ -164,7 +165,7 @@ describe('cookie refresher', () => {
     setToken(token);
     const fetchImpl = vi.fn().mockRejectedValue(new TypeError('offline'));
     await expect(
-      createRefresher('http://api.test', { fetchImpl })(),
+      createRefresher('http://api.test', tokens, { fetchImpl })(),
     ).resolves.toBeNull();
     expect(getToken()).toBe(token);
   });
@@ -215,11 +216,22 @@ describe('api session', () => {
       );
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(api().restoreSession()).resolves.toBe(true);
+    const a = api();
+    await expect(a.restoreSession()).resolves.toBe(true);
 
-    expect(getToken()).toBe(token);
+    expect(a.session.getToken()).toBe(token);
     expect(local.length).toBe(0);
     expect(fetchMock.mock.calls[0][0]).toBe('http://api.test/api/auth/refresh');
+  });
+
+  // Reproduces the gap: the token was the module's, so a client made for one
+  // user called with the token of another.
+  it('keeps the token of each client to itself', async () => {
+    const [a, b] = [api(), api()];
+    const token = jwt();
+    a.session.setToken(token);
+    expect(a.session.getToken()).toBe(token);
+    expect(b.session.getToken()).toBeNull();
   });
 
   it('reports no session when the cookie is missing', async () => {
@@ -227,8 +239,9 @@ describe('api session', () => {
       'fetch',
       vi.fn().mockResolvedValue(new Response(null, { status: 401 })),
     );
-    await expect(api().restoreSession()).resolves.toBe(false);
-    expect(getToken()).toBeNull();
+    const a = api();
+    await expect(a.restoreSession()).resolves.toBe(false);
+    expect(a.session.getToken()).toBeNull();
   });
 
   it('logs in into memory and logs out everywhere', async () => {
@@ -243,10 +256,10 @@ describe('api session', () => {
     const a = api();
 
     await a.login('a@b.co', 'password1');
-    expect(a.getToken()).toBe(token);
+    expect(a.session.getToken()).toBe(token);
     await a.logout();
 
-    expect(getToken()).toBeNull();
+    expect(a.session.getToken()).toBeNull();
     expect(fetchMock.mock.calls[1][0]).toBe('http://api.test/api/auth/logout');
   });
 
@@ -275,7 +288,7 @@ describe('api session', () => {
     expect(createHash('sha256').update(body.verifier).digest('base64url')).toBe(
       challenge,
     );
-    expect(getToken()).toBe(token);
+    expect(a.session.getToken()).toBe(token);
   });
 
   it('refuses a callback this tab did not start', async () => {
@@ -315,7 +328,10 @@ describe('native refresher', () => {
     const fetchImpl = vi
       .fn()
       .mockResolvedValue(json({ accessToken: token, refreshToken: 'rt-2' }));
-    const refresh = createRefresher('http://api.test/', { fetchImpl, store });
+    const refresh = createRefresher('http://api.test/', tokens, {
+      fetchImpl,
+      store,
+    });
 
     await expect(refresh()).resolves.toBe(token);
 
@@ -332,7 +348,7 @@ describe('native refresher', () => {
 
   it('reports no session without calling the server when the store is empty', async () => {
     const fetchImpl = vi.fn();
-    const refresh = createRefresher('http://api.test', {
+    const refresh = createRefresher('http://api.test', tokens, {
       fetchImpl,
       store: memoryStore(),
     });
@@ -345,7 +361,7 @@ describe('native refresher', () => {
     async (status) => {
       setToken(jwt());
       const store = memoryStore('rt-1');
-      const refresh = createRefresher('http://api.test', {
+      const refresh = createRefresher('http://api.test', tokens, {
         fetchImpl: vi.fn().mockResolvedValue(new Response(null, { status })),
         store,
       });
@@ -357,7 +373,7 @@ describe('native refresher', () => {
 
   it('keeps the stored token on a network failure or an outage', async () => {
     const store = memoryStore('rt-1');
-    const refresh = createRefresher('http://api.test', {
+    const refresh = createRefresher('http://api.test', tokens, {
       fetchImpl: vi
         .fn()
         .mockRejectedValueOnce(new TypeError('offline'))
@@ -375,7 +391,10 @@ describe('native refresher', () => {
     const fetchImpl = vi
       .fn()
       .mockResolvedValue(json({ accessToken: jwt(), refreshToken: 'rt-2' }));
-    const refresh = createRefresher('http://api.test', { fetchImpl, store });
+    const refresh = createRefresher('http://api.test', tokens, {
+      fetchImpl,
+      store,
+    });
     await Promise.all([refresh(), refresh(), refresh()]);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
@@ -383,7 +402,7 @@ describe('native refresher', () => {
   it('ends the session when the rotated token cannot be stored', async () => {
     const store = memoryStore('rt-1');
     store.set.mockRejectedValue(new Error('keyring unavailable'));
-    const refresh = createRefresher('http://api.test', {
+    const refresh = createRefresher('http://api.test', tokens, {
       fetchImpl: vi
         .fn()
         .mockResolvedValue(json({ accessToken: jwt(), refreshToken: 'rt-2' })),
@@ -396,7 +415,7 @@ describe('native refresher', () => {
 
   it('ends the session when a native answer carries no refresh token', async () => {
     const store = memoryStore('rt-1');
-    const refresh = createRefresher('http://api.test', {
+    const refresh = createRefresher('http://api.test', tokens, {
       fetchImpl: vi.fn().mockResolvedValue(json({ accessToken: jwt() })),
       store,
     });
@@ -427,7 +446,7 @@ describe('api native session', () => {
 
     await a.login('a@b.co', 'password1');
     expect(store.value).toBe('rt-1');
-    expect(getToken()).toBe(token);
+    expect(a.session.getToken()).toBe(token);
     const [, loginInit] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(loginInit.credentials).toBe('omit');
     expect(
@@ -442,7 +461,7 @@ describe('api native session', () => {
       `Bearer ${token}`,
     );
     expect(store.value).toBeNull();
-    expect(getToken()).toBeNull();
+    expect(a.session.getToken()).toBeNull();
   });
 
   it('refuses a native login answer without a refresh token', async () => {
@@ -451,10 +470,9 @@ describe('api native session', () => {
       'fetch',
       vi.fn().mockResolvedValue(json({ accessToken: jwt() })),
     );
-    await expect(api(store).login('a@b.co', 'password1')).rejects.toThrow(
-      /no token/,
-    );
-    expect(getToken()).toBeNull();
+    const a = api(store);
+    await expect(a.login('a@b.co', 'password1')).rejects.toThrow(/no token/);
+    expect(a.session.getToken()).toBeNull();
   });
 
   it('restores the session from the secure store on launch', async () => {

@@ -1,12 +1,17 @@
 /**
- * Shared RPC plumbing for the dev tools (ws-listen, …): a health check and a
+ * Shared RPC plumbing for the dev tools (outbox-dead, …): a health check and a
  * login through the @tropis/sdk Connect clients, the same path the browser
  * takes to the backend's public RPC listener.
  *
  * Devtools owns this copy; apps/backend/scripts/lib/rpc.ts keeps a minimal
  * variant for the seeder — devtools is never imported by apps.
  */
-import { createAdminSdk, createSdk, type AdminSdk } from '@tropis/sdk';
+import {
+  createAdminSdk,
+  createSdk,
+  parseApiError,
+  type AdminSdk,
+} from '@tropis/sdk';
 
 const HEALTH_URL = process.env.HEALTH_URL ?? 'http://localhost:3100/api/health';
 const RPC_URL = process.env.RPC_URL ?? 'http://localhost:50051';
@@ -59,12 +64,18 @@ export async function operatorSdk(): Promise<AdminSdk> {
   });
 }
 
-/** Runs a tool's main; a failure is one line and exit code 1. */
+/**
+ * Runs a tool's main; a failure is one line and exit code 1, with a line for
+ * each field the server refused.
+ */
 export function run(tool: string, main: () => Promise<void>): void {
   main().catch((err: unknown) => {
     console.error(
       `${tool} failed: ${err instanceof Error ? err.message : String(err)}`,
     );
+    for (const { field, description } of parseApiError(err).fieldErrors) {
+      console.error(`  ${field}: ${description}`);
+    }
     process.exit(1);
   });
 }

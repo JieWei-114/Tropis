@@ -5,9 +5,9 @@
 #      valid conventional commits — checked by reviewers; the commit-msg hook
 #      only warns).
 #   2. release-please maintains a "release PR" that accumulates those commits:
-#      it bumps the version in the root package.json and updates CHANGELOG.md.
-#   3. Merging the release PR creates a vX.Y.Z tag + GitHub release.
-#   4. That tag matches deploy-prod.yml's trigger (`v[0-9]+.[0-9]+.[0-9]+`).
+#      it bumps the versions and updates the changelogs.
+#   3. Merging the release PR creates the tags + GitHub releases.
+#   4. The vX.Y.Z tag matches deploy-prod.yml's trigger (`v[0-9]+.[0-9]+.[0-9]+`).
 #      GitHub does not start workflows from events created by the default
 #      GITHUB_TOKEN, so a PAT or GitHub App token stored in the
 #      RELEASE_PLEASE_TOKEN secret is required for the tag to start the
@@ -15,13 +15,13 @@
 #      it still opens release PRs and creates tags, but the tag does not
 #      start deploy-prod.yml.
 #
-# Release type: `node` against the root package.json.
-# Rationale: this pnpm monorepo is versioned as a whole — one root version,
-# one tag, one deploy of all images. `node` (vs `simple`) reuses the existing
-# root package.json "version" field as the single source of truth, so no extra
-# version.txt file is needed and release-please's default tag format is
-# v<version>, matching deploy-prod.yml. If per-package versioning is ever
-# needed, switch to a manifest config.
+# Two things have a version (release-please-config.json; the current ones are
+# in .release-please-manifest.json):
+#   - the repository (root package.json, tag vX.Y.Z): one version and one
+#     deploy for all images, because they are built and shipped together;
+#   - @tropis/sdk (packages/sdk, tag sdk-vX.Y.Z): a consumer outside this
+#     repository pins it, so its version says what changed for them and moves
+#     only when the SDK does. Its tag does not match deploy-prod.yml's.
 
 name: Release Please
 
@@ -41,6 +41,5 @@ jobs:
       - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4.4.1
         with:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
-          release-type: node
-          # include-component-in-tag defaults to false for single-package
-          # setups → tags are plain vX.Y.Z, which deploy-prod.yml expects.
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json

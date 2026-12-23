@@ -4,7 +4,7 @@ What everything else in the backend stands on: the tenant context
 (`tenant/`), the keyspace that names every cache, lock and queue key
 (`keyspace/`), the error catalog types (`errors/`), logging, metrics,
 tracing propagation and redaction (`observability/`), the credential ports
-(`auth/`), the circuit breaker and small utilities.
+(`auth/`), page tokens (`pagination/`), the circuit breaker and small utilities.
 
 **May import**: nothing else in `src/` (`kernel-depends-on-nothing`), only
 packages. Everything may import kernel.

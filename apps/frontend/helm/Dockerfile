@@ -54,9 +54,7 @@ RUN for key in VITE_API_BASE_URL VITE_RPC_URL VITE_ADMIN_RPC_URL VITE_WS_URL VIT
       fi; \
     done
 
-# `tsc -b` resolves @tropis/shared's and the error catalog's types from
-# their build output.
-RUN pnpm --filter @tropis/shared --filter @tropis/contracts-errors build
+# Builds the workspace packages it uses first (prebuild).
 RUN pnpm --filter @tropis/helm build
 # The CSP's connect-src names the same endpoints the bundle was built with,
 # and the build fails if the inline-script hash in nginx.conf is stale.

@@ -35,11 +35,17 @@ export class HttpMetricsMiddleware implements NestMiddleware {
       };
       const seconds = Number(process.hrtime.bigint() - start) / 1e9;
       this.metrics.httpRequests.inc(labels);
-      this.metrics.httpDuration.observe(labels, seconds);
+      // How long an event stream stays open is the client's choice, not how
+      // fast the server answers; it would drown the latency of real requests.
+      if (!isEventStream(res))
+        this.metrics.httpDuration.observe(labels, seconds);
     });
     next();
   }
 }
+
+const isEventStream = (res: Response): boolean =>
+  String(res.getHeader('content-type')).startsWith('text/event-stream');
 
 /**
  * The matched route template. A 404 answered by a wildcard route is Nest's
