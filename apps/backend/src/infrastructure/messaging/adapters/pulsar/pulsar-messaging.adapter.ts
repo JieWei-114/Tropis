@@ -570,7 +570,12 @@ export class PulsarMessagingAdapter
     const created = this.pulsar
       .createProducer({
         topic: this.topicName(topic),
-        batchingType: 'KeyBasedBatching',
+        // Dead letters are stored one by one: an operator redrives some and
+        // leaves others, and the broker drops a batch only once every message
+        // in it is acknowledged.
+        ...(topic.endsWith(deadLetterTopic(''))
+          ? { batchingEnabled: false }
+          : { batchingType: 'KeyBasedBatching' as const }),
         sendTimeoutMs: MESSAGING_PUBLISH_TIMEOUT_MS,
       })
       .catch((err) => {

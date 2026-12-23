@@ -232,6 +232,41 @@ export function describeMessagingPort(
         ]);
       });
 
+      // Reproduces the bug: messages that died together were stored as one
+      // batch, which the broker drops only once all of it is acknowledged, so
+      // a redriven message stayed listed and the next redrive sent it again.
+      it('drops a redriven message from the dead letters, also one of several that died at once', async () => {
+        const topic = newTopic();
+        const ids = Array.from({ length: 6 }, (_, i) => `dead-${i}`);
+        let fixed = false;
+        const handled: string[] = [];
+        await subscribe(topic, 'broken', (_data, envelope) => {
+          if (!fixed) throw new PoisonMessageError('cannot be handled yet');
+          handled.push(envelope.id);
+        });
+        await Promise.all(
+          ids.map((id) =>
+            broker.publish(
+              topic,
+              { id },
+              { event: { id, type: 'conformance.dead', tenantId: 'acme' } },
+            ),
+          ),
+        );
+        const listed = async () =>
+          (await broker.deadMessages(topic, 'broken', 10)).map(
+            (m) => m.eventId,
+          );
+        const deadline = Date.now() + timeout;
+        while ((await listed()).length < ids.length && Date.now() < deadline);
+
+        fixed = true;
+        expect(await broker.redriveDeadMessages(topic, 'broken', 2)).toBe(2);
+        await waitFor(() => handled.length === 2, timeout, 'the redriven two');
+
+        expect([...handled, ...(await listed())].sort()).toEqual(ids);
+      });
+
       it('finds nothing where nothing died', async () => {
         const topic = newTopic();
         await subscribe(topic, 'healthy', () => undefined);
