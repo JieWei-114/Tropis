@@ -84,8 +84,7 @@ describe('AnalyticsProcessor', () => {
     expect(publishToRoles).toHaveBeenCalledWith(
       TENANT,
       ['admin', 'editor', 'viewer'],
-      'analytics.event',
-      expect.anything(),
+      expect.objectContaining({ case: 'analyticsEvent' }),
     );
   });
 });

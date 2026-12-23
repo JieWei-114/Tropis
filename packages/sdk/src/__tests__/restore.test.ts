@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApi } from '../api';
-import { clearToken, getToken } from '../auth/token';
 import { NetworkError } from '../errors/index';
 
 const api = () =>
@@ -9,7 +8,6 @@ const api = () =>
 describe('restoreSession', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
-    clearToken();
   });
 
   // Reproduces the gap: starting offline answered "no session", so the
@@ -47,7 +45,8 @@ describe('restoreSession', () => {
         Promise.resolve(Response.json({ accessToken: fresh }, { status: 200 })),
       ),
     );
-    await expect(api().restoreSession()).resolves.toBe(true);
-    expect(getToken()).toBe(fresh);
+    const a = api();
+    await expect(a.restoreSession()).resolves.toBe(true);
+    expect(a.session.getToken()).toBe(fresh);
   });
 });

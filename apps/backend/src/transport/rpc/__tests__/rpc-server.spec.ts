@@ -99,6 +99,7 @@ describe('RpcServer (live listeners)', () => {
     findById: jest.fn(),
     findAccountByEmail: jest.fn(),
   };
+  const onboarding = { watch: jest.fn() };
   const auditLog = { record: jest.fn() };
   const policy = policyMock();
   const lockout = { assertRpcLoginAllowed: jest.fn() };
@@ -145,7 +146,7 @@ describe('RpcServer (live listeners)', () => {
         HealthRpcController,
         { provide: UserService, useValue: userService },
         { provide: UserSearchService, useValue: {} },
-        { provide: OnboardingService, useValue: {} },
+        { provide: OnboardingService, useValue: onboarding },
         { provide: AuditLogService, useValue: auditLog },
         { provide: POLICY, useValue: policy },
         { provide: LoginLockoutService, useValue: lockout },
@@ -238,6 +239,47 @@ describe('RpcServer (live listeners)', () => {
           action: 'read',
         }),
       );
+    });
+
+    describe('a server stream', () => {
+      const watch = async (userId: string) => {
+        const seen: string[] = [];
+        const runs = createClient(
+          UserAdminService,
+          connect(ports.adminPort),
+        ).watchOnboarding(
+          { userId },
+          { headers: { authorization: `Bearer ${token({})}` } },
+        );
+        for await (const run of runs) seen.push(run.status);
+        return seen;
+      };
+
+      it('sends each message of the handler, in the caller tenant', async () => {
+        onboarding.watch.mockImplementation(function* () {
+          yield { workflowId: 'w', userId: 'u1', status: 'RUNNING' };
+          yield { workflowId: 'w', userId: 'u1', status: 'COMPLETED' };
+        });
+        expect(await watch('u1')).toEqual(['RUNNING', 'COMPLETED']);
+        expect(onboarding.watch).toHaveBeenCalledWith(
+          'acme',
+          'u1',
+          expect.any(AbortSignal),
+        );
+      });
+
+      it('answers NOT_FOUND when there is nothing to watch', async () => {
+        onboarding.watch.mockImplementation(function* () {});
+        await expectCode(watch('u1'), Code.NotFound);
+      });
+
+      // Only unary requests used to be checked against their rules.
+      it('validates the request and asks the policy like a unary call', async () => {
+        await expectCode(watch(''), Code.InvalidArgument);
+        policy.decide.mockResolvedValue(DENIED);
+        await expectCode(watch('u1'), Code.PermissionDenied);
+        expect(onboarding.watch).not.toHaveBeenCalled();
+      });
     });
 
     it('answers gRPC-Web over HTTP/1.1 and keeps handler error codes', async () => {

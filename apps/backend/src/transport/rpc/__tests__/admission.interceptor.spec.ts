@@ -23,6 +23,7 @@ import {
   admissionInterceptor,
   STREAM_DEFAULTS,
 } from '../interceptors/admission.interceptor';
+import { AppError } from '../../../kernel/errors';
 import { errorsInterceptor } from '../interceptors/errors.interceptor';
 import { RpcListener } from '../rpc-listener';
 import type { RpcRequestHandler } from '../rpc-cors';
@@ -164,6 +165,9 @@ describe('admissionInterceptor: streams', () => {
     check: () => ({ status: ServingStatus.SERVING }),
     async *watch(_req: unknown, ctx: HandlerContext) {
       yield { status: ServingStatus.SERVING };
+      const failure = ctx.requestHeader.get('x-fail');
+      if (failure === 'domain') throw new AppError('USER_NOT_FOUND');
+      if (failure === 'bug') throw new Error('secret internals');
       await new Promise<void>((resolve) => {
         if (ctx.signal.aborted) resolve();
         ctx.signal.addEventListener('abort', () => resolve(), { once: true });
@@ -205,13 +209,13 @@ describe('admissionInterceptor: streams', () => {
   });
 
   /** Opens a Watch from `address`; resolves once its first message came. */
-  const watch = async (address: string) => {
+  const watch = async (address: string, fail = '') => {
     const transport = createConnectTransport({
       baseUrl: `http://127.0.0.1:${port}`,
       httpVersion: '1.1',
     });
     const it = createClient(Health, transport)
-      .watch({}, { headers: { 'x-forwarded-for': address } })
+      .watch({}, { headers: { 'x-forwarded-for': address, 'x-fail': fail } })
       [Symbol.asyncIterator]();
     const first = await it.next();
     const rest = (async () => {
@@ -259,5 +263,18 @@ describe('admissionInterceptor: streams', () => {
     expect(Date.now() - started).toBeGreaterThanOrEqual(LIFETIME_MS - 50);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(await openStreams()).toBe(0);
+  });
+
+  // Reproduces the gap: only the opening of a stream was mapped, so what a
+  // handler threw between messages reached the client as a bare UNKNOWN.
+  it.each([
+    ['domain', Code.NotFound],
+    ['bug', Code.Internal],
+  ])('maps a %s error thrown mid-stream', async (fail, code) => {
+    const { first, rest } = await watch('192.0.2.7', fail);
+    expect(first.done).toBe(false);
+    const err = await rest.catch((e: unknown) => ConnectError.from(e));
+    expect(err).toMatchObject({ code });
+    expect((err as ConnectError).message).not.toContain('secret');
   });
 });

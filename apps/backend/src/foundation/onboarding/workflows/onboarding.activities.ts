@@ -17,7 +17,6 @@ import type {
   FollowUpInput,
   OnboardingActivityFns,
 } from '../constants/onboarding.constants';
-import { REALTIME_EVENTS } from '@tropis/shared';
 
 /** The onboarding workflow's activities, run by the worker of ONBOARDING_QUEUE. */
 @Injectable()
@@ -69,14 +68,10 @@ export class OnboardingActivities implements WorkflowActivityProvider {
     // would make Temporal retry the activity and resend the email.
     try {
       if (isTenantId(tenantId)) {
-        await this.realtime.publishToUser(
-          tenantId,
-          userId,
-          REALTIME_EVENTS.NOTIFICATION,
-          {
-            message: `Onboarding follow-up sent to ${name}`,
-          },
-        );
+        await this.realtime.publishToUser(tenantId, userId, {
+          case: 'notification',
+          value: { message: `Onboarding follow-up sent to ${name}` },
+        });
       }
     } catch (err) {
       this.logger.warn(

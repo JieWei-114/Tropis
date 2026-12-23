@@ -80,12 +80,10 @@ describe('NotificationService', () => {
       userId: 'u1',
       message: 'Welcome aboard',
     });
-    expect(realtime.publishToUser).toHaveBeenCalledWith(
-      'acme',
-      'u1',
-      'notification',
-      { message: 'Welcome aboard' },
-    );
+    expect(realtime.publishToUser).toHaveBeenCalledWith('acme', 'u1', {
+      case: 'notification',
+      value: { message: 'Welcome aboard' },
+    });
   });
 
   it('sendAll calls all channels and does not throw on partial failure', async () => {

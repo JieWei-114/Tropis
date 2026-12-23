@@ -62,8 +62,8 @@ spec:
 #    50051; the browser calls the RPC listener directly over the Connect
 #    protocol). helm and harbor pods get no path here: helm is a static SPA
 #    and harbor renders without calling the backend, so their browsers go
-#    through the gateway. Of the other backend roles only admin accepts
-#    traffic from outside the namespace (3b2).
+#    through the gateway. Of the other backend roles only admin and
+#    realtime accept traffic from outside the namespace (3b2, 3b3).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -135,6 +135,27 @@ spec:
       ports:
         - protocol: TCP
           port: 50071
+---
+# 3b3. Realtime (event stream and presence socket, HTTP 3100): the gateway only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-backend-realtime
+  namespace: tropis
+spec:
+  podSelector:
+    matchLabels:
+      app: backend-realtime
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: envoy-gateway-system
+      ports:
+        - protocol: TCP
+          port: 3100
 ---
 # 3c. Ops port (9464: /livez, /readyz, /metrics) on every backend role —
 #     reachable only from the monitoring namespace (Prometheus). Kubelet
@@ -209,7 +230,7 @@ spec:
         - protocol: TCP
           port: 27018 # MongoDB host-mapped port (overlays/local-kind)
         - protocol: TCP
-          port: 6379 # Redis (cache, BullMQ, Socket.io adapter)
+          port: 6379 # Redis (cache, BullMQ, realtime events)
         - protocol: TCP
           port: 6380 # Redis over TLS (managed Redis)
         - protocol: TCP

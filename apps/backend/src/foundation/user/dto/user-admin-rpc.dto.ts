@@ -45,6 +45,13 @@ export class ListSimilarUsersRpcDto extends PageSizeRequest {
   userId!: string;
 }
 
+export class WatchOnboardingRpcDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(ID_MAX)
+  userId!: string;
+}
+
 export class SetUserRolesRpcDto extends UserIdRequest {
   // `operator` is not among them: it reaches past the tenant.
   @IsArray()

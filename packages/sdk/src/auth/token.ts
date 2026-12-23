@@ -3,33 +3,55 @@
  * localStorage or sessionStorage, so script injected into the page cannot
  * read a token that outlives the tab; the session survives a reload through
  * the httpOnly refresh cookie instead (restoreSession in api.ts).
+ *
+ * Each client has its own store. One shared by the module would hand the
+ * token of one user to a client made for another, e.g. in a server that
+ * renders for many users at once, or in two tests in one process.
  */
 
 export type TokenListener = (token: string | null) => void;
 
-let accessToken: string | null = null;
-const listeners = new Set<TokenListener>();
+export interface TokenStore {
+  /**
+   * The current access token, or null when there is none or it has expired.
+   * An expired token stays stored: the next call answers 401, the client
+   * refreshes, and only a failed refresh clears it.
+   */
+  getToken: () => string | null;
+  setToken: (token: string) => void;
+  clearToken: () => void;
+  /** Calls `listener` on every change of the stored token; returns the unsubscribe. */
+  onTokenChange: (listener: TokenListener) => () => void;
+}
 
-function notify(): void {
-  for (const listener of listeners) {
-    try {
-      listener(accessToken);
-    } catch {
-      /* a listener must not break the store */
+export function createTokenStore(): TokenStore {
+  let accessToken: string | null = null;
+  const listeners = new Set<TokenListener>();
+
+  const store = (token: string | null): void => {
+    if (token === accessToken) return;
+    accessToken = token;
+    for (const listener of listeners) {
+      try {
+        listener(token);
+      } catch {
+        /* a listener must not break the store */
+      }
     }
-  }
-}
+  };
 
-export function setToken(token: string): void {
-  if (token === accessToken) return;
-  accessToken = token;
-  notify();
-}
-
-export function clearToken(): void {
-  if (accessToken === null) return;
-  accessToken = null;
-  notify();
+  return {
+    getToken: () =>
+      accessToken && !isExpired(accessToken) ? accessToken : null,
+    setToken: store,
+    clearToken: () => store(null),
+    onTokenChange(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
 }
 
 function isExpired(token: string): boolean {
@@ -41,24 +63,6 @@ function isExpired(token: string): boolean {
   } catch {
     return true;
   }
-}
-
-/**
- * The current access token, or null when there is none or it has expired.
- * An expired token stays stored: the next call answers 401, the client
- * refreshes, and only a failed refresh clears it.
- */
-export function getToken(): string | null {
-  if (!accessToken || isExpired(accessToken)) return null;
-  return accessToken;
-}
-
-/** Calls `listener` on every change of the stored token; returns the unsubscribe. */
-export function onTokenChange(listener: TokenListener): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
 }
 
 /** localStorage keys older SDK versions stored the tokens under. */

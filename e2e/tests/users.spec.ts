@@ -72,4 +72,14 @@ test.describe('users CRUD', () => {
       });
     }).toPass({ timeout: 60_000, intervals: [3_000] });
   });
+
+  test('the signed-in admin shows as online', async ({ page }) => {
+    await loginAsAdmin(page);
+    await page
+      .getByPlaceholder(/Search by name or email/)
+      .fill('admin@example.com');
+    await expect(
+      rowFor(page, 'admin@example.com').getByRole('img', { name: 'Online' }),
+    ).toBeVisible({ timeout: 20_000 });
+  });
 });

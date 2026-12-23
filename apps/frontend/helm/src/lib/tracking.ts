@@ -10,7 +10,8 @@
  * `tracker.identify(userId)` after login.
  */
 
-import { createTracker, getToken } from '@tropis/sdk';
+import { createTracker } from '@tropis/sdk/tracking';
+import { getToken } from './api';
 import { env } from './env';
 
 export const tracker = createTracker({

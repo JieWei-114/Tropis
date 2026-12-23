@@ -23,6 +23,15 @@ const TEST_FILES = '(__tests__|\\.test\\.tsx?$)';
 module.exports = {
   forbidden: [
     {
+      name: 'no-server-sdk',
+      severity: 'error',
+      comment:
+        '@tropis/sdk/server signs requests with an API secret; in a browser ' +
+        'bundle that secret is public.',
+      from: {},
+      to: { path: '(^@tropis/sdk/server|packages/sdk/src/(server|signing)/)' },
+    },
+    {
       name: 'no-circular',
       severity: 'error',
       comment:

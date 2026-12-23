@@ -1,7 +1,12 @@
 import { defineConfig } from 'tsup';
 
 export default defineConfig({
-  entry: ['src/index.ts'],
+  entry: {
+    index: 'src/index.ts',
+    realtime: 'src/realtime/index.ts',
+    tracking: 'src/tracking/index.ts',
+    server: 'src/server/index.ts',
+  },
   format: ['esm'],
   // @tropis/shared is a private workspace package: the published SDK carries
   // what it uses from it inside both the JS bundle (noExternal) and the

@@ -1,4 +1,9 @@
 // @tropis/sdk — typed client SDK generated from the v1 protos.
+//
+// Entry points of their own, so an app ships only what it uses:
+//   @tropis/sdk/realtime  the event stream and presence
+//   @tropis/sdk/tracking  the user-behavior tracker
+//   @tropis/sdk/server    request signing; never in a browser
 
 // Typed RPC clients (Connect protocol)
 export {
@@ -53,15 +58,6 @@ export {
   type HealthStatus,
 } from './rest/index';
 
-// Realtime (Socket.io)
-export {
-  connectRealtime,
-  isRealtimeConnected,
-  type RealtimeOptions,
-  type WsEvent,
-  type WsEventName,
-} from './realtime/index';
-
 // Errors
 export {
   parseApiError,
@@ -76,37 +72,18 @@ export {
 } from './errors/index';
 export { Code, ConnectError } from '@connectrpc/connect';
 
-// Access-token store (memory only; the refresh token is an httpOnly cookie,
-// or a SecureTokenStore in a native shell)
-export {
-  getToken,
-  setToken,
-  clearToken,
-  onTokenChange,
-  clearLegacyTokens,
-  type TokenListener,
-} from './auth/token';
-export {
-  createRefresher,
-  type Refresher,
-  type RefresherOptions,
-  type RefreshOutcome,
-  type SessionRefresher,
-} from './auth/refresh';
+// The session of a client (`api.session`): the access token, in memory only,
+// and its refresh. The refresh token is an httpOnly cookie, or in the
+// SecureTokenStore of a native shell.
+export type { Session } from './auth/session';
+export type { TokenListener, TokenStore } from './auth/token';
+export type { RefreshOutcome, SessionRefresher } from './auth/refresh';
 export type { SecureTokenStore } from './auth/session-store';
 export {
   OAUTH_VERIFIER_KEY,
   createCodeVerifier,
   codeChallenge,
 } from './auth/pkce';
-
-// Tracking (user-behavior tracker)
-export {
-  createTracker,
-  type Tracker,
-  type TrackerOptions,
-  type TrackedEvent,
-} from './tracking/index';
 
 // W3C Trace Context
 export {
@@ -115,16 +92,6 @@ export {
   isValidTraceparent,
   type TraceparentProvider,
 } from './trace/index';
-
-// Request signing (server-to-server HMAC — docs/api-conventions.md;
-// never use in browsers: secrets don't belong in client-side JS)
-export {
-  signRequest,
-  createSignedFetch,
-  type SignRequestInput,
-  type SignedHeaders,
-  type SignedFetchOptions,
-} from './signing/index';
 
 // Raw generated types (namespaced — EmptyRequest etc. exist in several packages)
 export * as authv1 from './gen/auth/v1/auth_pb';

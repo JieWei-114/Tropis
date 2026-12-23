@@ -2,12 +2,10 @@ import * as Joi from 'joi';
 import { DEFAULT_CORS_ORIGIN } from '../cors.constants';
 import { connection } from './rules';
 
-/** The public edge: what browsers and partners reach. */
-export const edgeEnv = {
+/** The HTTP listener of the roles browsers and partners reach. */
+export const httpEnv = {
   // HTTP
   PORT: Joi.number().default(3100),
-  // Public RPC listener (Connect, gRPC and gRPC-Web on one port).
-  RPC_PUBLIC_PORT: Joi.number().default(50051),
   // A comma-separated list of WEB origins. The packaged clients' origins are
   // constants appended in cors.constants.ts, not configuration.
   CORS_ORIGIN: connection(
@@ -31,7 +29,4 @@ export const edgeEnv = {
     DEFAULT_CORS_ORIGIN,
     'a comma-separated list of absolute URLs (the console origins)',
   ),
-  // Secure flag of the refresh cookie; default: on unless NODE_ENV is
-  // development or test.
-  COOKIE_SECURE: Joi.boolean().optional(),
 } satisfies Joi.SchemaMap;

@@ -13,6 +13,9 @@ export const ONBOARDING_ID_PREFIX = 'onboarding-';
  */
 export const ONBOARDING_TIMEOUT_MARGIN_MS = 15 * 60 * 1000;
 
+/** How often a watched run is looked up. */
+export const ONBOARDING_WATCH_INTERVAL_MS = 1_000;
+
 /** Most recent executions the onboarding summary lists. */
 export const ONBOARDING_SUMMARY_LIMIT = 200;
 

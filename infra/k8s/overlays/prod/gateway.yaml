@@ -121,10 +121,12 @@ spec:
         - name: helm-svc
           port: 80
 ---
-# Backend REST API + WebSocket (Socket.io): the public role only. The
-# internal, worker and scheduler roles and every ops port (9464: health, metrics) have no route here.
-# Envoy cuts a request at 15 s unless the route says otherwise; a WebSocket
-# is one long request, so this route allows an hour (as the ingress did).
+# Backend HTTP. What stays open, the event stream (/api/realtime) and the
+# presence socket (/socket.io), goes to the realtime role; Envoy cuts a request
+# at 15 s unless the route says otherwise, so those two get an hour, after
+# which the client reconnects where it was. The rest is the public role, at the
+# default. The internal, worker and scheduler roles and every ops port (9464:
+# health, metrics) have no route here.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -135,11 +137,21 @@ spec:
     - name: public
       sectionName: api
   rules:
-    - backendRefs:
-        - name: backend-svc
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api/realtime
+        - path:
+            type: PathPrefix
+            value: /socket.io
+      backendRefs:
+        - name: backend-realtime-svc
           port: 3100
       timeouts:
         request: 3600s
+    - backendRefs:
+        - name: backend-svc
+          port: 3100
 ---
 # Browser RPC → the backend's RPC listener (:50051). It serves gRPC, gRPC-Web
 # and the Connect protocol on one port, and browsers use Connect over plain
@@ -163,8 +175,8 @@ spec:
         request: 960s
 ---
 # Admin RPC → the admin role (:50071): the services the console calls to
-# manage users, tenants and the stack. Unary only, so Envoy's default 15 s
-# covers the server's 10 s deadline.
+# manage users, tenants and the stack. Streams (WatchOnboarding) live as long
+# as on the public listener, so the route allows the same.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -178,6 +190,8 @@ spec:
     - backendRefs:
         - name: backend-admin-svc
           port: 50071
+      timeouts:
+        request: 960s
 ---
 # Who reaches that route at all: the networks listed, everyone else is
 # refused by the gateway. The placeholder is a private range, so until it is
@@ -204,7 +218,7 @@ spec:
             - 10.0.0.0/8 # ← replace (office or VPN egress addresses)
 ---
 # Envoy Gateway's client-side settings for this Gateway: an idle connection
-# (an open WebSocket between messages) is kept an hour, and the client
+# (a WebSocket or event stream between messages) is kept an hour, and the client
 # address the backend rate-limits by is the one Envoy saw (it appends it to
 # X-Forwarded-For, the right-most hop the backend reads).
 apiVersion: gateway.envoyproxy.io/v1alpha1

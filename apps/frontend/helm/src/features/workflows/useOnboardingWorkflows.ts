@@ -3,12 +3,23 @@
  * (UserAdminService.ListOnboarding, admins only). Feeds the per-user
  * follow-up badge (Users) and the running/completed counts on the Stack
  * page's Temporal row.
+ *
+ * Kept current without polling: a new run arrives as a `userCreated` event
+ * (useRealtimeSync), and the end of one over the server stream
+ * WatchOnboarding. Only the run that started first is watched. They all wait
+ * equally long, so it ends first; the list is then read again and the next
+ * one takes its place. One stream, however many runs: over HTTP/1.1 a browser
+ * has six connections per host, which a stream per row would use up.
  */
-import { useQuery } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   listOnboardingWorkflows,
+  watchOnboarding,
+  type OnboardingWorkflow,
   type OnboardingWorkflows,
 } from '../../lib/api';
+import { queryKeys } from '../../state/tanstack/queryClient';
 
 const EMPTY: OnboardingWorkflows = {
   available: false,
@@ -16,19 +27,66 @@ const EMPTY: OnboardingWorkflows = {
   items: [],
 };
 
+/**
+ * The list may show a run as running a moment longer than the run itself
+ * does; reading it at once would find the same run to watch, over and over.
+ */
+const SETTLE_MS = 2_000;
+/** After a stream that broke, before the list is read again. */
+const RETRY_MS = 10_000;
+
 export function useOnboardingWorkflows() {
+  const qc = useQueryClient();
   const query = useQuery({
-    queryKey: ['workflows', 'onboarding'],
+    queryKey: queryKeys.workflows.onboarding(),
     queryFn: ({ signal }): Promise<OnboardingWorkflows> =>
       listOnboardingWorkflows({ signal }),
     staleTime: 10_000,
-    // Stop polling once the endpoint answers "forbidden" — it will not change
-    // for this user, and a 10s interval would re-fire it forever.
     retry: false,
-    refetchInterval: (q) => (q.state.error ? false : 10_000),
   });
-
   const data = query.data ?? EMPTY;
+
+  const watched = firstRunning(data.items)?.userId;
+  // Part of the effect: the same run, still there after a broken stream, is
+  // watched again once the list was read again.
+  const readAt = query.dataUpdatedAt;
+  useEffect(() => {
+    if (!watched) return;
+    const stop = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const readAgainIn = (ms: number) => {
+      if (stop.signal.aborted) return;
+      timer = setTimeout(
+        () =>
+          void qc.invalidateQueries({ queryKey: queryKeys.workflows.all() }),
+        ms,
+      );
+    };
+    void (async () => {
+      try {
+        for await (const run of watchOnboarding(watched, {
+          signal: stop.signal,
+        })) {
+          if (run.closeTime) readAgainIn(SETTLE_MS);
+        }
+      } catch {
+        readAgainIn(RETRY_MS);
+      }
+    })();
+    return () => {
+      stop.abort();
+      clearTimeout(timer);
+    };
+  }, [watched, readAt, qc]);
+
   const byUser = new Map(data.items.map((w) => [w.userId, w]));
   return { ...query, data, byUser };
+}
+
+function firstRunning(
+  runs: OnboardingWorkflow[],
+): OnboardingWorkflow | undefined {
+  return runs
+    .filter((r) => r.status === 'RUNNING')
+    .sort((a, b) => (a.startTime ?? '').localeCompare(b.startTime ?? ''))[0];
 }

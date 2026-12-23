@@ -108,7 +108,7 @@ export function sharedSession(): (page: Page) => Promise<void> {
   return (page: Page) => loginAsAdmin(page);
 }
 
-/** The sidebar WebSocket status badge — present on every authenticated page. */
-export function wsBadge(page: Page) {
-  return page.getByText(/^WS (live|connecting)/).first();
+/** The sidebar badge once the event stream is open. */
+export function liveBadge(page: Page) {
+  return page.getByText('Live', { exact: true }).first();
 }

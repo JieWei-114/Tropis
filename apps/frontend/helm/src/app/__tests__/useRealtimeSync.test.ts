@@ -8,85 +8,98 @@ import {
   type MockInstance,
 } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import type { WsEvent } from '../../lib/websocket';
+import type { OnlineUsers, RealtimeEvent } from '../../lib/realtime';
 import { queryClient } from '../../state/tanstack/queryClient';
+import { usePresenceStore } from '../../state/zustand/presenceStore';
 import { useRealtimeSync } from '../useRealtimeSync';
 
-const socket = vi.hoisted(() => ({
-  onEvent: null as ((e: WsEvent) => void) | null,
-  onStatus: null as ((connected: boolean) => void) | null,
+const server = vi.hoisted(() => ({
+  onEvent: null as ((e: RealtimeEvent) => void) | null,
+  onStatus: null as ((open: boolean) => void) | null,
+  onOnline: null as ((online: OnlineUsers | null) => void) | null,
   opened: 0,
+  closed: 0,
 }));
-vi.mock('../../lib/websocket', () => ({
-  connectWs: (
-    onEvent: (e: WsEvent) => void,
-    onStatus: (connected: boolean) => void,
-  ) => {
-    socket.onEvent = onEvent;
-    socket.onStatus = onStatus;
-    socket.opened += 1;
-    onStatus(false);
-    return () => {};
+vi.mock('../../lib/realtime', () => ({
+  eventStream: {
+    subscribe: (
+      onEvent: (e: RealtimeEvent) => void,
+      onStatus: (open: boolean) => void,
+    ) => {
+      Object.assign(server, { onEvent, onStatus });
+      server.opened += 1;
+      return () => (server.closed += 1);
+    },
+  },
+  presence: {
+    subscribe: (onOnline: (online: OnlineUsers | null) => void) => {
+      server.onOnline = onOnline;
+      return () => (server.closed += 1);
+    },
   },
 }));
 
-const deliver = (e: WsEvent) => socket.onEvent?.(e);
-const status = (connected: boolean) => socket.onStatus?.(connected);
+const deliver = (payload: object) =>
+  act(() => server.onEvent?.({ payload } as RealtimeEvent));
 
 describe('useRealtimeSync', () => {
   let invalidate: MockInstance<typeof queryClient.invalidateQueries>;
   beforeEach(() => {
-    socket.opened = 0;
+    Object.assign(server, { opened: 0, closed: 0 });
     invalidate = vi
       .spyOn(queryClient, 'invalidateQueries')
       .mockResolvedValue(undefined);
   });
   afterEach(() => vi.restoreAllMocks());
 
-  // Reproduces the gap: user events only showed a toast, so the open list
-  // kept the old rows until something else refetched it.
-  it('refetches the users queries on a user event and still hands it on', () => {
+  it.each([
+    ['userCreated', [['users'], ['workflows']]],
+    ['userUpdated', [['users'], ['me']]],
+  ])('refetches what a %s event changed, and hands it on', (name, keys) => {
     const onEvent = vi.fn();
     renderHook(() => useRealtimeSync(true, onEvent));
-    const event: WsEvent = { name: 'user.updated', data: { userId: 'u1' } };
-
-    act(() => deliver(event));
-    expect(invalidate).toHaveBeenCalledWith({
-      queryKey: ['users'],
-    });
-    expect(onEvent).toHaveBeenCalledWith(event);
+    deliver({ case: name, value: { userId: 'u1' } });
+    expect(invalidate.mock.calls.map(([f]) => f?.queryKey)).toEqual(keys);
+    expect(onEvent).toHaveBeenCalledTimes(1);
   });
 
-  // Reproduces the gap: after a reconnect nothing refetched what was pushed
-  // while the socket was down.
-  it('refetches what is on screen after a reconnect, not on the first connect', () => {
+  // The stream resumes, so a reconnect alone means nothing was missed.
+  it('refetches what is on screen when told to, not on a reconnect', () => {
     const { result } = renderHook(() => useRealtimeSync(true, vi.fn()));
-
-    act(() => status(true));
-    expect(result.current).toBe(true);
+    for (const open of [true, false, true]) {
+      act(() => server.onStatus?.(open));
+      expect(result.current).toBe(open);
+    }
     expect(invalidate).not.toHaveBeenCalled();
 
-    act(() => status(false));
-    expect(result.current).toBe(false);
-    act(() => status(true));
-    expect(invalidate).toHaveBeenCalledWith({
-      refetchType: 'active',
-    });
+    deliver({ case: 'resync', value: {} });
+    expect(invalidate).toHaveBeenCalledWith({ refetchType: 'active' });
   });
 
-  it('keeps the socket when the handler changes, and uses the new one', () => {
+  it('keeps the stream when the handler changes, and uses the new one', () => {
     const first = vi.fn();
     const second = vi.fn();
     const { rerender } = renderHook(
       ({ onEvent }) => useRealtimeSync(true, onEvent),
       { initialProps: { onEvent: first } },
     );
-    act(() => status(true));
-    // A language switch gives a new handler; the socket stays as it is.
+    // A language switch gives a new handler; the stream stays as it is.
     rerender({ onEvent: second });
-    act(() => deliver({ name: 'notification', data: { message: 'hi' } }));
-    expect(socket.opened).toBe(1);
+    deliver({ case: 'notification', value: { message: 'hi' } });
+    expect(server.opened).toBe(1);
     expect(second).toHaveBeenCalledTimes(1);
     expect(first).not.toHaveBeenCalled();
+  });
+
+  it('knows who is online while signed in, and nothing after', () => {
+    const { rerender } = renderHook(
+      ({ authed }) => useRealtimeSync(authed, vi.fn()),
+      { initialProps: { authed: true } },
+    );
+    act(() => server.onOnline?.(new Map([['u1', 'away']])));
+    expect(usePresenceStore.getState().online?.get('u1')).toBe('away');
+    rerender({ authed: false });
+    expect(usePresenceStore.getState().online).toBeNull();
+    expect(server.closed).toBe(2);
   });
 });

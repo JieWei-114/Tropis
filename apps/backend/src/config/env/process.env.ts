@@ -24,7 +24,15 @@ export const processEnv = {
       'any.required': 'NODE_ENV is required: development, test or production',
     }),
   SERVICE_ROLE: Joi.string()
-    .valid('all', 'public', 'admin', 'internal', 'worker', 'scheduler')
+    .valid(
+      'all',
+      'public',
+      'admin',
+      'internal',
+      'realtime',
+      'worker',
+      'scheduler',
+    )
     .optional(),
   SERVICE_VERSION: Joi.string().optional().allow(''),
   // Ops listener on every role: /livez, /readyz, /metrics. Never exposed

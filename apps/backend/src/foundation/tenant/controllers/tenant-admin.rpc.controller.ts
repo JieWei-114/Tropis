@@ -5,7 +5,7 @@ import {
   decodeOffsetPageToken,
   encodeOffsetPageToken,
   resolvePageSize,
-} from '@tropis/shared';
+} from '../../../kernel/pagination';
 import { Audited } from '../../../common/audit/audited.decorator';
 import {
   TenantAdminService,

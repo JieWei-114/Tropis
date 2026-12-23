@@ -14,12 +14,8 @@ import {
   type RequestOptions,
   type RestClient,
 } from './rest/index';
-import {
-  clearLegacyTokens,
-  clearToken,
-  getToken as getStoredToken,
-  setToken,
-} from './auth/token';
+import { clearLegacyTokens, createTokenStore } from './auth/token';
+import type { Session } from './auth/session';
 import { createRefresher } from './auth/refresh';
 import { NetworkError } from './errors/index';
 import { beginPkce, takePkceVerifier } from './auth/pkce';
@@ -90,11 +86,6 @@ export interface ApiOptions {
   adminRpcBaseUrl?: string;
   /** REST API origin (avatar upload etc.). */
   restBaseUrl: string;
-  /**
-   * Returns the current bearer token, or null. Defaults to the SDK's
-   * in-memory store, which login, refresh and logout write.
-   */
-  getToken?: () => string | null;
   /** Per-RPC deadline in milliseconds. */
   timeoutMs?: number;
   /**
@@ -130,9 +121,15 @@ export interface Api {
   clients: Sdk;
   rest: RestClient;
 
+  /**
+   * This client's access token (in memory only) and its refresh. Give it to
+   * what connects on its own: @tropis/sdk/realtime, @tropis/sdk/tracking.
+   */
+  session: Session;
+  /** Stops listening for sign-outs in other tabs; the client is done with. */
+  close: () => void;
+
   // Auth
-  /** Current access token (memory only), or null. */
-  getToken: () => string | null;
   login: (email: string, password: string) => Promise<void>;
   /**
    * Restores the session on app start from the refresh cookie (native: the
@@ -201,14 +198,17 @@ export interface Api {
   ) => Promise<TrackingInsights>;
 }
 
-/** Tabs of one app tell each other about a logout. */
+/**
+ * Tabs of one app tell each other about a logout. Named after the server,
+ * because the session they share is that server's cookie.
+ */
 const AUTH_CHANNEL = 'tropis-auth';
 
-function authChannel(): BroadcastChannel | undefined {
+function authChannel(restBaseUrl: string): BroadcastChannel | undefined {
   try {
     return typeof BroadcastChannel === 'undefined'
       ? undefined
-      : new BroadcastChannel(AUTH_CHANNEL);
+      : new BroadcastChannel(`${AUTH_CHANNEL}:${restBaseUrl}`);
   } catch {
     return undefined;
   }
@@ -222,15 +222,16 @@ export function createApi(
 ): ApiWithAdmin;
 export function createApi(options: ApiOptions): Api;
 export function createApi(options: ApiOptions): Api | ApiWithAdmin {
-  const getToken = options.getToken ?? getStoredToken;
+  const tokens = createTokenStore();
+  const { getToken, setToken, clearToken } = tokens;
   const store = options.secureTokenStore;
   const nativeSession = store !== undefined;
   // Shared single-flight refresher — both transports refresh-on-401 through it.
-  const refresh = createRefresher(options.restBaseUrl, {
+  const refresh = createRefresher(options.restBaseUrl, tokens, {
     traceparent: options.traceparent,
     store,
   });
-  const channel = authChannel();
+  const channel = authChannel(options.restBaseUrl);
   channel?.addEventListener('message', (e: MessageEvent) => {
     if (e.data === 'logout') clearToken();
   });
@@ -281,7 +282,8 @@ export function createApi(options: ApiOptions): Api | ApiWithAdmin {
     clients,
     rest,
 
-    getToken,
+    session: { ...tokens, refresh },
+    close: () => channel?.close(),
 
     async login(email, password) {
       // Login over REST (not RPC): the REST endpoint runs the full
@@ -483,6 +485,7 @@ export function createApi(options: ApiOptions): Api | ApiWithAdmin {
   if (!options.adminRpcBaseUrl) return api;
   const admin = createAdminApi(
     createAdminSdk({ ...rpc, baseUrl: options.adminRpcBaseUrl }),
+    refresh,
   );
   return { ...api, admin };
 }

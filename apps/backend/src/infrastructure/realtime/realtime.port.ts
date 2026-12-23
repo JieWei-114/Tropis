@@ -1,59 +1,140 @@
-import type { RealtimeEventName, RealtimePayloads } from '@tropis/shared';
+import type { MessageInitShape } from '@bufbuild/protobuf';
+import type { RealtimeEventSchema } from '../../gen/realtime/v1/realtime_pb';
 import type { TenantId } from '../../kernel/keyspace';
 import type { HealthCheckable } from '../capability';
 
 /**
- * Realtime — server-to-client push to sockets held by any process. Targets
- * are a tenant room, the rooms of some roles inside a tenant, or one user's
- * room inside a tenant; there is no broadcast to every socket, so no push
- * crosses tenants. A push carrying data not every member may see (another
- * user's details) targets a role room, never the tenant room. Delivery is
- * best-effort: a socket that is not connected when the push is published
- * never receives it.
+ * Realtime — what the server tells signed-in clients without being asked.
+ * Producers in any role publish through REALTIME; the realtime role, which
+ * holds the client connections, reads REALTIME_FEED and hands each client
+ * what its rooms receive.
  *
- * Event names and payloads are the shared contract (`REALTIME_EVENTS` in
- * @tropis/shared), so a push the SDK would reject does not compile.
+ * Targets are a whole tenant, the holders of some roles in a tenant, or one
+ * user of a tenant; there is no broadcast to everyone, so no push crosses
+ * tenants. A push carrying data not every member may see (another user's
+ * details) targets roles, never the tenant.
+ *
+ * The contract is proto/realtime/v1: a payload it does not name does not
+ * compile.
  */
 export const REALTIME = Symbol('REALTIME');
 
-/**
- * Gateway-side hook of the same adapter: the process that holds sockets
- * attaches its Socket.IO server so publishes from any process reach them.
- */
-export const REALTIME_TRANSPORT = Symbol('REALTIME_TRANSPORT');
+/** The reading side, for the process that holds client connections. */
+export const REALTIME_FEED = Symbol('REALTIME_FEED');
+
+/** Who is online, over every process. */
+export const PRESENCE = Symbol('PRESENCE');
+
+/** One case of RealtimeEvent.payload; `resync` is the feed's own to send. */
+export type RealtimePayload = Extract<
+  NonNullable<MessageInitShape<typeof RealtimeEventSchema>['payload']>,
+  {
+    case:
+      | 'userCreated'
+      | 'userUpdated'
+      | 'notification'
+      | 'analyticsEvent'
+      | 'trackingBatch';
+  }
+>;
 
 export interface RealtimePort extends HealthCheckable {
-  /** Every open socket of one user of one tenant. */
-  publishToUser<N extends RealtimeEventName>(
+  /** Every open connection of one user of one tenant. */
+  publishToUser(
     tenantId: TenantId,
     userId: string,
-    event: N,
-    data: RealtimePayloads[N],
+    payload: RealtimePayload,
   ): Promise<void>;
-  /**
-   * Every open socket of the tenant's users holding any of `roles`, each
-   * socket once.
-   */
-  publishToRoles<N extends RealtimeEventName>(
+  /** The tenant's users holding any of `roles`, each connection once. */
+  publishToRoles(
     tenantId: TenantId,
     roles: readonly string[],
-    event: N,
-    data: RealtimePayloads[N],
+    payload: RealtimePayload,
   ): Promise<void>;
-  /** Every open socket of one tenant. */
-  publishToTenant<N extends RealtimeEventName>(
+  /** Every open connection of one tenant. */
+  publishToTenant(tenantId: TenantId, payload: RealtimePayload): Promise<void>;
+}
+
+/** One event as a client gets it. */
+export interface FeedMessage {
+  /** Its position in the tenant's feed. */
+  id: string;
+  /** RealtimeEvent as protobuf JSON, its id included. */
+  data: string;
+}
+
+export interface FeedSubscription {
+  /**
+   * The newest position this subscriber is past, whether or not the event
+   * there was for it. Resuming from it misses nothing.
+   */
+  readonly position: string;
+  /** Replaces what it listens to, e.g. after the user's roles changed. */
+  setRooms(rooms: readonly string[]): void;
+  close(): void;
+}
+
+export interface RealtimeFeed {
+  /**
+   * Delivers every event published to one of `rooms` from now on. With
+   * `after`, the events since that position come first; when some of them
+   * are no longer kept, one `resync` event comes instead. In order, each
+   * once. Rejects when the store cannot be read.
+   */
+  subscribe(
     tenantId: TenantId,
-    event: N,
-    data: RealtimePayloads[N],
+    options: { rooms: readonly string[]; after?: string },
+    deliver: (message: FeedMessage) => void,
+  ): Promise<FeedSubscription>;
+}
+
+export type OnlineState = 'active' | 'away';
+
+export interface UserPresenceState {
+  userId: string;
+  state: OnlineState | 'offline';
+}
+
+/**
+ * Presence is kept per connection and read per user: active when any of the
+ * user's connections is, away when all are, offline when there is none. A
+ * connection not set again within PRESENCE_TTL_MS no longer counts, so those
+ * of a process that died go away by themselves.
+ */
+export interface PresencePort {
+  /** Sets a connection's state, or keeps it alive by setting it again. */
+  set(
+    tenantId: TenantId,
+    userId: string,
+    connectionId: string,
+    state: OnlineState,
+  ): Promise<void>;
+  clear(
+    tenantId: TenantId,
+    userId: string,
+    connectionId: string,
+  ): Promise<void>;
+  /** Everyone online in the tenant. */
+  list(tenantId: TenantId): Promise<UserPresenceState[]>;
+  /** Hears each user whose state changed, whichever process set it. */
+  onChange(
+    listener: (tenantId: TenantId, change: UserPresenceState) => void,
   ): Promise<void>;
 }
 
-export interface RealtimeTransport {
-  /** The socket server the gateway holds; its type is the adapter's concern. */
-  attach(server: object): void;
+/** How long a connection counts as online after it was last set. */
+export const PRESENCE_TTL_MS = 90_000;
+
+/** Events kept per tenant for a client that reconnects. */
+export const FEED_HISTORY_LENGTH = 1_000;
+/** A feed nothing was published to for this long is dropped. */
+export const FEED_HISTORY_TTL_S = 3_600;
+
+export interface RealtimeAdapter extends RealtimePort, RealtimeFeed {
+  close(): Promise<void>;
 }
 
-export interface RealtimeAdapter extends RealtimePort, RealtimeTransport {
+export interface PresenceAdapter extends PresencePort {
   close(): Promise<void>;
 }
 

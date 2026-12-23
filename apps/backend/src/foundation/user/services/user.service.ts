@@ -30,7 +30,7 @@ import {
   ListUsersPageQuery,
   type UsersKeysetPage,
 } from '../queries/list-users.query';
-import type { KeysetPosition } from '@tropis/shared';
+import type { KeysetPosition } from '../../../kernel/pagination';
 import { TenantContext } from '../../../kernel/tenant/tenant.context';
 import { SignupPolicyService } from './signup-policy.service';
 

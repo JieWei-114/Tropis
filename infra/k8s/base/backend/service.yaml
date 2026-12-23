@@ -31,6 +31,22 @@ spec:
       port: 50071
       targetPort: 50071
 ---
+# Pushes to clients: the event stream and the presence socket. No session
+# affinity: a stream resumes on any pod, and the socket uses the WebSocket
+# transport only, one connection from start to end.
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend-realtime-svc
+  namespace: tropis
+spec:
+  selector:
+    app: backend-realtime
+  ports:
+    - name: http
+      port: 3100
+      targetPort: 3100
+---
 # Internal RPC tier — a SEPARATE Service over the internal role, so the public
 # backend-svc can never route to the internal listener. ClusterIP only;
 # combined with NetworkPolicy (namespace-only ingress on 50061) and the

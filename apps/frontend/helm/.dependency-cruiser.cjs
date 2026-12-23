@@ -17,7 +17,7 @@
  *                 pages, state or lib imports.
  *   - state/      three-layer state (local/zustand/tanstack) — may use lib,
  *                 never UI code.
- *   - lib/        SDK wiring (api, tracking, websocket, env, error) — leaf
+ *   - lib/        SDK wiring (api, tracking, realtime, env, error) — leaf
  *                 layer, imports only packages/.
  */
 
@@ -98,10 +98,19 @@ module.exports = {
       to: { path: '^src/(features|pages|components|app)/' },
     },
     {
+      name: 'no-server-sdk',
+      severity: 'error',
+      comment:
+        '@tropis/sdk/server signs requests with an API secret; in a browser ' +
+        'bundle that secret is public.',
+      from: { path: '^src/' },
+      to: { path: '(^@tropis/sdk/server|packages/sdk/src/(server|signing)/)' },
+    },
+    {
       name: 'lib-is-a-leaf',
       severity: 'error',
       comment:
-        'src/lib wires up the SDK (api, tracking, websocket, env, error) and depends ' +
+        'src/lib wires up the SDK (api, tracking, realtime, env, error) and depends ' +
         'only on packages/ — never on state, features, pages or components.',
       from: { path: '^src/lib/' },
       to: { path: '^src/(features|pages|components|state|app)/' },

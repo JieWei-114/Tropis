@@ -4,14 +4,14 @@ import {
   registerAndLogin,
   login,
   expectAuthenticated,
-  wsBadge,
+  liveBadge,
 } from './helpers';
 
 test.describe('auth', () => {
   test('register a fresh user and land authenticated', async ({ page }) => {
     await registerAndLogin(page);
-    // Authenticated shell shows the websocket status badge in the sidebar.
-    await expect(wsBadge(page)).toBeVisible();
+    // The shell opens the event stream.
+    await expect(liveBadge(page)).toBeVisible();
   });
 
   test('existing user can sign in', async ({ page }) => {

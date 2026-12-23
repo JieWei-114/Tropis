@@ -1,7 +1,7 @@
 # Rules for the backend and Pulsar, loaded by the Compose Prometheus
 # (prometheus.yml) and by a cluster Prometheus (prometheus-k8s.yml, which also
 # loads alerts-k8s.yml). Both name the backend scrape job `nestjs` and give
-# each series a `role` (public, admin, internal, worker, scheduler; `all` locally).
+# each series a `role` (public, admin, internal, realtime, worker, scheduler; `all` locally).
 #
 # A rate or max() over series that are not scraped returns nothing, so such a
 # rule is silent exactly when the target is gone. The `absent()` rules in

@@ -1,7 +1,10 @@
 import type { MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import type { HandlerContext, ServiceImpl } from '@connectrpc/connect';
-import { decodePageToken, encodeKeysetPageToken } from '@tropis/shared';
+import {
+  decodePageToken,
+  encodeKeysetPageToken,
+} from '../../../kernel/pagination';
 import { Audited } from '../../../common/audit/audited.decorator';
 import {
   UserAdminService,
@@ -13,11 +16,13 @@ import {
   type ListSimilarUsersRequest,
   type ListUsersRequest,
   type ListUsersResponseSchema,
+  type OnboardingRunSchema,
   type SearchUsersRequest,
   type SearchUsersResponseSchema,
   type SetUserRolesRequest,
   type UpdateUserRequest,
   type UserSchema,
+  type WatchOnboardingRequest,
 } from '../../../gen/user/admin/v1/user_admin_pb';
 import { AppError } from '../../../kernel/errors';
 import { Authorize } from '../../../transport/http/authz/authorize.decorator';
@@ -27,7 +32,10 @@ import {
 } from '../../../transport/rpc/rpc-authz.service';
 import { RpcService } from '../../../transport/rpc/rpc-service.decorator';
 import { RpcValidate } from '../../../transport/rpc/rpc-validate.decorator';
-import { OnboardingService } from '../../onboarding/services/onboarding.service';
+import {
+  OnboardingService,
+  type OnboardingItem,
+} from '../../onboarding/services/onboarding.service';
 import { UserSearchService } from '../../user-directory/services/user-search.service';
 import { USER_RESOURCE } from '../constants/user.constants';
 import { UserRole } from '../constants/user.enums';
@@ -36,6 +44,7 @@ import {
   ListUsersRpcDto,
   SearchUsersRpcDto,
   SetUserRolesRpcDto,
+  WatchOnboardingRpcDto,
 } from '../dto/user-admin-rpc.dto';
 import {
   CreateUserRpcDto,
@@ -50,6 +59,16 @@ type User = MessageInitShape<typeof UserSchema>;
 
 const timestamp = (iso?: string | null) =>
   iso ? timestampFromDate(new Date(iso)) : undefined;
+
+const toRun = (
+  run: OnboardingItem,
+): MessageInitShape<typeof OnboardingRunSchema> => ({
+  workflowId: run.workflowId,
+  userId: run.userId,
+  status: run.status,
+  startTime: timestamp(run.startTime),
+  closeTime: timestamp(run.closeTime),
+});
 
 function toMessage(u: IUserResponse): User {
   return {
@@ -207,14 +226,32 @@ export class UserAdminRpcController implements ServiceImpl<
     return {
       available,
       ...summary,
-      runs: items.map((run) => ({
-        workflowId: run.workflowId,
-        userId: run.userId,
-        status: run.status,
-        startTime: timestamp(run.startTime),
-        closeTime: timestamp(run.closeTime),
-      })),
+      runs: items.map(toRun),
     };
+  }
+
+  /**
+   * A server stream: progress is worth a message each time it changes, and
+   * the call ends by itself when the run does. The admission interceptor
+   * bounds how many are open and for how long; the client opens it again.
+   */
+  @Authorize(USER_RESOURCE, 'list')
+  @RpcValidate(WatchOnboardingRpcDto)
+  async *watchOnboarding(
+    req: WatchOnboardingRequest,
+    ctx: HandlerContext,
+  ): AsyncGenerator<MessageInitShape<typeof OnboardingRunSchema>> {
+    const { tenantId } = this.authz.caller(ctx);
+    let found = false;
+    for await (const run of this.onboarding.watch(
+      tenantId,
+      req.userId,
+      ctx.signal,
+    )) {
+      found = true;
+      yield toRun(run);
+    }
+    if (!found && !ctx.signal.aborted) throw new AppError('NOT_FOUND');
   }
 
   /**

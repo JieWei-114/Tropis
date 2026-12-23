@@ -6,9 +6,9 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
-    "build": "tsc",
-    "build:watch": "tsc --watch",
-    "test": "tsc && node --test \"src/**/__tests__/*.test.mjs\""
+    "build": "tsc -b",
+    "build:watch": "tsc -b --watch",
+    "test": "tsc -b && node --test \"src/**/__tests__/*.test.mjs\""
   },
   "devDependencies": {
     "typescript": "^5.7.3"

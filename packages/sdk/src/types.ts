@@ -1,44 +1,62 @@
 /**
  * The domain types both facades (api.ts, admin.ts) speak, in a file of their
  * own so neither has to import the other for them.
+ *
+ * Fields that go through unchanged are picked from the generated messages, so
+ * renaming or retyping one in a proto fails the build here instead of
+ * drifting apart. Written out are only those the facade changes: a narrower
+ * type, or a Timestamp as epoch ms.
  */
+import type {
+  EventResponse,
+  EventStat,
+  MinutelyStat as MinutelyStatMessage,
+  StatsResponse,
+} from './gen/analytics/v1/analytics_pb';
+import type {
+  DailyUnique,
+  EventCount,
+  FunnelStep,
+  PageCount,
+  RecentTrackEvent,
+} from './gen/tracking/v1/tracking_pb';
+import type { CurrentUserResponse } from './gen/auth/v1/auth_pb';
+import type { UserResponse } from './gen/user/v1/user_pb';
 
-export interface User {
-  id: string;
-  name: string;
-  email: string;
-  age: number;
+export interface User extends Pick<
+  UserResponse,
+  'id' | 'name' | 'email' | 'age' | 'loginCount'
+> {
   status: 'active' | 'inactive';
-  loginCount: number;
   /** admin | editor | viewer | member | operator */
   roles: string[];
 }
 
-export interface AnalyticsEvent {
-  eventId: string;
-  eventType: string;
-  userId: string;
+export interface AnalyticsEvent extends Pick<
+  EventResponse,
+  'eventId' | 'eventType' | 'userId'
+> {
   metadata: Record<string, unknown>;
   timestamp: number;
 }
 
-export interface EventTypeStat {
-  eventType: string;
-  count: number;
+export interface EventTypeStat extends Pick<EventStat, 'eventType' | 'count'> {
   lastSeen: number;
 }
 
-export interface AnalyticsStats {
-  totalEvents: number;
+export interface AnalyticsStats extends Pick<
+  StatsResponse,
+  'totalEvents' | 'fromCache'
+> {
   byType: EventTypeStat[];
   cachedAt: number;
-  fromCache: boolean;
 }
 
-export interface MinutelyStat {
+export interface MinutelyStat extends Pick<
+  MinutelyStatMessage,
+  'eventType' | 'count'
+> {
   windowMs: number;
-  eventType: string;
-  count: number;
 }
 
 export interface CreateUserPayload {
@@ -100,35 +118,18 @@ export type EventType =
 
 // ── Tracking (user-behavior) insights ────────────────────────────────────────
 
-export interface TrackingPageCount {
-  page: string;
-  count: number;
-}
+export type TrackingPageCount = Pick<PageCount, 'page' | 'count'>;
+export type TrackingEventCount = Pick<EventCount, 'eventName' | 'count'>;
+/** `day` is YYYY-MM-DD. */
+export type TrackingDailyUnique = Pick<DailyUnique, 'day' | 'uniques'>;
+export type TrackingFunnelStep = Pick<FunnelStep, 'step' | 'users'>;
 
-export interface TrackingEventCount {
-  eventName: string;
-  count: number;
-}
-
-export interface TrackingDailyUnique {
-  day: string; // YYYY-MM-DD
-  uniques: number;
-}
-
-export interface TrackingRecentEvent {
-  eventId: string;
-  eventName: string;
-  anonymousId: string;
-  userId: string;
-  sessionId: string;
-  page: string;
+export interface TrackingRecentEvent extends Pick<
+  RecentTrackEvent,
+  'eventId' | 'eventName' | 'anonymousId' | 'userId' | 'sessionId' | 'page'
+> {
   props: Record<string, unknown>;
   timestamp: number;
-}
-
-export interface TrackingFunnelStep {
-  step: string;
-  users: number;
 }
 
 export interface TrackingInsights {
@@ -140,8 +141,7 @@ export interface TrackingInsights {
 }
 
 /** The signed-in user (AuthService.GetCurrentUser). */
-export interface CurrentUser {
-  userId: string;
-  email: string;
-  roles: string[];
-}
+export type CurrentUser = Pick<
+  CurrentUserResponse,
+  'userId' | 'email' | 'roles'
+>;

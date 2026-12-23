@@ -801,7 +801,8 @@ jobs:
           distribution: temurin
           cache: maven
 
-      # Unit and MiniCluster tests, then the shaded jar.
+      # Unit and MiniCluster tests, then the shaded jar. Maven Central limits
+      # shared runners (429); .mvn/maven.config has Maven wait and try again.
       - name: Test and package
         run: mvn clean verify -q
 

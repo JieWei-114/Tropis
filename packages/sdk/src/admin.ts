@@ -13,8 +13,13 @@ import type {
   UserPage,
 } from './types';
 import { PATCHABLE } from './types';
+import { Code, ConnectError } from '@connectrpc/connect';
+import type { Refresher } from './auth/refresh';
 import type { AdminSdk } from './client/index';
-import type { User as AdminUser } from './gen/user/admin/v1/user_admin_pb';
+import type {
+  OnboardingRun,
+  User as AdminUser,
+} from './gen/user/admin/v1/user_admin_pb';
 import type { RequestOptions } from './rest/index';
 
 export interface OnboardingWorkflow {
@@ -88,6 +93,15 @@ export interface AdminApi {
   listOnboardingWorkflows: (
     request?: RequestOptions,
   ) => Promise<OnboardingWorkflows>;
+  /**
+   * The user's onboarding run as it is now, then each change until it is
+   * over. Rejects with NotFound when there is no run. Pass a `signal` to stop
+   * watching.
+   */
+  watchOnboarding: (
+    userId: string,
+    request?: RequestOptions,
+  ) => AsyncIterable<OnboardingWorkflow>;
   getStack: (request?: RequestOptions) => Promise<Stack>;
 }
 
@@ -106,7 +120,18 @@ function toUser(u: AdminUser): User {
   };
 }
 
-export function createAdminApi(clients: AdminSdk): AdminApi {
+const toOnboarding = (r: OnboardingRun): OnboardingWorkflow => ({
+  workflowId: r.workflowId,
+  userId: r.userId,
+  status: r.status,
+  startTime: iso(r.startTime),
+  closeTime: iso(r.closeTime),
+});
+
+export function createAdminApi(
+  clients: AdminSdk,
+  refresh?: Refresher,
+): AdminApi {
   const { users, ops } = clients;
   return {
     clients,
@@ -180,14 +205,45 @@ export function createAdminApi(clients: AdminSdk): AdminApi {
       return {
         available: res.available,
         summary: { running: res.running, completed: res.completed },
-        items: res.runs.map((r) => ({
-          workflowId: r.workflowId,
-          userId: r.userId,
-          status: r.status,
-          startTime: iso(r.startTime),
-          closeTime: iso(r.closeTime),
-        })),
+        items: res.runs.map(toOnboarding),
       };
+    },
+
+    async *watchOnboarding(userId, request) {
+      let last: OnboardingWorkflow | undefined;
+      let refreshed = false;
+      // The server ends every stream after a while (15 min); a run that is
+      // not over by then is watched on.
+      while (!last?.closeTime) {
+        let answered = false;
+        try {
+          // 0: no deadline. The transport's is for calls that answer once.
+          for await (const run of users.watchOnboarding(
+            { userId },
+            { signal: request?.signal, timeoutMs: 0 },
+          )) {
+            answered = true;
+            refreshed = false;
+            const now = toOnboarding(run);
+            // Watched on, it starts with what was last seen.
+            if (now.status === last?.status) continue;
+            last = now;
+            yield now;
+          }
+        } catch (err) {
+          // The transport refreshes and repeats unary calls only: a stream
+          // cannot be repeated without its reader noticing, except here,
+          // before the first message.
+          const expired =
+            ConnectError.from(err).code === Code.Unauthenticated &&
+            !refreshed &&
+            !!refresh;
+          if (!expired || !(await refresh())) throw err;
+          refreshed = true;
+          continue;
+        }
+        if (!answered) return;
+      }
     },
 
     async getStack(request) {

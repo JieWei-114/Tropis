@@ -9,10 +9,8 @@
 # Each job is guarded by a secrets-existence check and skips cleanly when the
 # secret is absent, so this workflow is safe to keep on master today.
 #
-# Versioning: release-please manages the root package.json version (see
-# release-please.yml). Before publishing, set packages/sdk "version" to match
-# the repo release — or wire this workflow to run on release tags once you
-# adopt a release-please manifest config for per-package versions.
+# Versioning: release-please keeps the version and changelog of packages/sdk
+# (release-please.yml). Run this workflow on its tag, sdk-vX.Y.Z.
 
 name: Publish SDK & Protos
 
@@ -72,7 +70,7 @@ jobs:
         working-directory: packages/sdk
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        # --no-git-checks: workflow_dispatch runs from master, not a release tag.
+        # --no-git-checks: a checked-out tag is not a branch.
         run: pnpm publish --provenance --no-git-checks
 
   push-bsr:

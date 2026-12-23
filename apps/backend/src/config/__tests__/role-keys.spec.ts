@@ -34,6 +34,14 @@ const REACHED_NOT_USED: Partial<Record<Role, string[]>> = {
     'KEYS_SERVICE_URL',
     'KEYS_SERVICE_TOKEN',
   ],
+  // It only verifies tokens; http-exception and rpc code it shares with the
+  // public role names the rest.
+  realtime: [
+    'JWT_PRIVATE_KEY',
+    'KEYS_SERVICE_URL',
+    'KEYS_SERVICE_TOKEN',
+    'SERVICE_TOKEN',
+  ],
 };
 
 /**

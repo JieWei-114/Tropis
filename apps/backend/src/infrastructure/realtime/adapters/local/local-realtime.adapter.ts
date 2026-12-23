@@ -1,54 +1,99 @@
-import type { Namespace, Server } from 'socket.io';
 import type { TenantId } from '../../../../kernel/keyspace';
-import { createLogger } from '../../../../kernel/observability';
 import { capabilityUp, type CapabilityHealth } from '../../../capability';
-import type { RealtimeAdapter } from '../../realtime.port';
 import {
-  REALTIME_NAMESPACE,
-  roleRoom,
-  tenantRoom,
-  userRoom,
-} from '../../realtime.rooms';
+  FeedHub,
+  comparePositions,
+  encodeEvent,
+  type FeedEntry,
+  type FeedHistory,
+} from '../../feed-hub';
+import {
+  FEED_HISTORY_LENGTH,
+  type FeedMessage,
+  type FeedSubscription,
+  type RealtimeAdapter,
+  type RealtimePayload,
+} from '../../realtime.port';
+import { roleRoom, tenantRoom, userRoom } from '../../realtime.rooms';
 
 /**
- * In-process delivery for a single node: a publish reaches only sockets
- * held by this process. A process that attached no server drops publishes
- * (warned once), which is why multi-process deployments select `redis`.
+ * The feed inside one process, for a single node: a publish reaches only the
+ * clients this process holds, so roles deployed apart select `redis`.
  */
-export class LocalRealtimeAdapter implements RealtimeAdapter {
-  private readonly logger = createLogger('realtime');
-  private namespace?: Namespace;
-  private warned = false;
+export class LocalRealtimeAdapter implements RealtimeAdapter, FeedHistory {
+  private readonly hub = new FeedHub(this);
+  private readonly feeds = new Map<TenantId, FeedEntry[]>();
+  private last = { ms: 0, seq: 0 };
 
-  attach(server: Server): void {
-    this.namespace = server.of(REALTIME_NAMESPACE);
-  }
-
-  publishToUser(
-    tenantId: TenantId,
-    userId: string,
-    event: string,
-    data: unknown,
-  ): Promise<void> {
-    return this.emit(userRoom(tenantId, userId), event, data);
+  publishToUser(tenantId: TenantId, userId: string, payload: RealtimePayload) {
+    return this.publish(tenantId, [userRoom(tenantId, userId)], payload);
   }
 
   publishToRoles(
     tenantId: TenantId,
     roles: readonly string[],
-    event: string,
-    data: unknown,
-  ): Promise<void> {
-    const rooms = roles.map((role) => roleRoom(tenantId, role));
-    return rooms.length ? this.emit(rooms, event, data) : Promise.resolve();
+    payload: RealtimePayload,
+  ) {
+    return this.publish(
+      tenantId,
+      roles.map((role) => roleRoom(tenantId, role)),
+      payload,
+    );
   }
 
-  publishToTenant(
+  publishToTenant(tenantId: TenantId, payload: RealtimePayload) {
+    return this.publish(tenantId, [tenantRoom(tenantId)], payload);
+  }
+
+  private publish(
     tenantId: TenantId,
-    event: string,
-    data: unknown,
+    rooms: string[],
+    payload: RealtimePayload,
   ): Promise<void> {
-    return this.emit(tenantRoom(tenantId), event, data);
+    if (rooms.length) {
+      const entry = this.append(tenantId, rooms, encodeEvent(payload));
+      this.hub.dispatch(tenantId, entry);
+    }
+    return Promise.resolve();
+  }
+
+  private append(
+    tenantId: TenantId,
+    rooms: string[],
+    event: string,
+  ): FeedEntry {
+    const ms = Math.max(Date.now(), this.last.ms);
+    this.last = { ms, seq: ms === this.last.ms ? this.last.seq + 1 : 0 };
+    const entry = { id: `${ms}-${this.last.seq}`, rooms, event };
+    const feed = this.feeds.get(tenantId) ?? [];
+    feed.push(entry);
+    if (feed.length > FEED_HISTORY_LENGTH) feed.shift();
+    this.feeds.set(tenantId, feed);
+    return entry;
+  }
+
+  subscribe(
+    tenantId: TenantId,
+    options: { rooms: readonly string[]; after?: string },
+    deliver: (message: FeedMessage) => void,
+  ): Promise<FeedSubscription> {
+    return this.hub.subscribe(tenantId, options, deliver);
+  }
+
+  position(tenantId: TenantId): Promise<string> {
+    const last =
+      this.feeds.get(tenantId)?.at(-1) ?? this.append(tenantId, [], '{}');
+    return Promise.resolve(last.id);
+  }
+
+  after(tenantId: TenantId, id: string): Promise<FeedEntry[] | null> {
+    const feed = this.feeds.get(tenantId) ?? [];
+    if (!feed.length || comparePositions(feed[0].id, id) > 0) {
+      return Promise.resolve(null);
+    }
+    return Promise.resolve(
+      feed.filter((entry) => comparePositions(entry.id, id) > 0),
+    );
   }
 
   health(): Promise<CapabilityHealth> {
@@ -56,25 +101,6 @@ export class LocalRealtimeAdapter implements RealtimeAdapter {
   }
 
   close(): Promise<void> {
-    return Promise.resolve();
-  }
-
-  private emit(
-    room: string | string[],
-    event: string,
-    data: unknown,
-  ): Promise<void> {
-    if (!this.namespace) {
-      if (!this.warned) {
-        this.warned = true;
-        this.logger.warn(
-          'local-no-server',
-          'REALTIME_ADAPTER=local in a process without sockets; publishes are dropped',
-        );
-      }
-      return Promise.resolve();
-    }
-    this.namespace.to(room).emit(event, data);
     return Promise.resolve();
   }
 }

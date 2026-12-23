@@ -48,8 +48,6 @@ const DRIVER_PACKAGES =
     '@bull-board/[^/]+',
     'node-vault',
     'socket.io',
-    '@socket.io/redis-adapter',
-    '@socket.io/redis-emitter',
     // Cryptography: business code uses the ports in infrastructure/crypto.
     'bcrypt',
     '@open-policy-agent/opa-wasm',

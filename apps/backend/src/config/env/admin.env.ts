@@ -1,5 +1,5 @@
 import * as Joi from 'joi';
-import { edgeEnv } from './edge.env';
+import { httpEnv } from './http.env';
 
 /** The admin edge: what the console reaches. */
 export const adminEnv = {
@@ -7,5 +7,5 @@ export const adminEnv = {
   // rule can keep it off the internet.
   RPC_ADMIN_PORT: Joi.number().default(50071),
   // The console calls it from the browser, from the same origins.
-  CORS_ORIGIN: edgeEnv.CORS_ORIGIN,
+  CORS_ORIGIN: httpEnv.CORS_ORIGIN,
 } satisfies Joi.SchemaMap;

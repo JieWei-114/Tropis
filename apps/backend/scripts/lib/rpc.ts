@@ -4,7 +4,7 @@
  * admin RPC listeners.
  *
  * Kept intentionally to only what those scripts need; the dev tools
- * (ws-listen, outbox-status, sdk-repl) live in devtools/ with their own helper.
+ * (realtime-listen, outbox-status, sdk-repl) live in devtools/ with their own helper.
  */
 import {
   createClient,

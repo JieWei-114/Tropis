@@ -1,14 +1,17 @@
 import * as Joi from 'joi';
+import { accessEnv } from './env/access.env';
 import { adminEnv } from './env/admin.env';
 import { apiKeysEnv } from './env/api-keys.env';
 import { backgroundEnv } from './env/background.env';
 import { domainEnv } from './env/domain.env';
-import { edgeEnv } from './env/edge.env';
+import { httpEnv } from './env/http.env';
 import { integrationEnv } from './env/integration.env';
 import { internalEnv } from './env/internal.env';
 import { messagingEnv } from './env/messaging.env';
 import { objectsEnv } from './env/objects.env';
 import { processEnv } from './env/process.env';
+import { publicEnv } from './env/public.env';
+import { realtimeEnv } from './env/realtime.env';
 import { redisEnv } from './env/redis.env';
 import { rpcEnv } from './env/rpc.env';
 import { signInEnv } from './env/sign-in.env';
@@ -19,6 +22,7 @@ export const ROLES = [
   'public',
   'admin',
   'internal',
+  'realtime',
   'worker',
   'scheduler',
 ] as const;
@@ -35,9 +39,11 @@ const ROLE_ENV: Record<Role, Joi.SchemaMap> = {
     ...processEnv,
     ...redisEnv,
     ...domainEnv,
+    ...accessEnv,
     ...rpcEnv,
     ...messagingEnv,
-    ...edgeEnv,
+    ...httpEnv,
+    ...publicEnv,
     ...signInEnv,
     ...apiKeysEnv,
     ...objectsEnv,
@@ -46,6 +52,7 @@ const ROLE_ENV: Record<Role, Joi.SchemaMap> = {
     ...processEnv,
     ...redisEnv,
     ...domainEnv,
+    ...accessEnv,
     ...rpcEnv,
     ...messagingEnv,
     ...integrationEnv,
@@ -56,8 +63,17 @@ const ROLE_ENV: Record<Role, Joi.SchemaMap> = {
     ...processEnv,
     ...redisEnv,
     ...domainEnv,
+    ...accessEnv,
     ...rpcEnv,
     ...internalEnv,
+  },
+  realtime: {
+    ...processEnv,
+    ...redisEnv,
+    ...domainEnv,
+    ...accessEnv,
+    ...httpEnv,
+    ...realtimeEnv,
   },
   worker: {
     ...processEnv,

@@ -5,10 +5,11 @@ resources:
   - namespace.yaml
   - networkpolicy.yaml
   # One Deployment per backend role (apps/backend/src/roles/); Services only
-  # for those with an inbound API: public, admin and internal.
+  # for those with an inbound API: public, admin, realtime and internal.
   - backend/deployment-public.yaml
   - backend/deployment-admin.yaml
   - backend/deployment-internal.yaml
+  - backend/deployment-realtime.yaml
   - backend/deployment-worker.yaml
   - backend/deployment-scheduler.yaml
   - backend/service.yaml

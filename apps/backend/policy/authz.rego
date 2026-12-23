@@ -54,6 +54,7 @@ role_permissions := {
     "api_key":   {"list", "create", "rotate", "revoke"},
     "analytics": {"read", "write"},
     "stack":     {"read"},
+    "presence":  {"list"},
   }),
   "editor": object.union(own_account, {"analytics": {"read", "write"}}),
   "viewer": object.union(own_account, {"analytics": {"read"}}),

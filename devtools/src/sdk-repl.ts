@@ -8,12 +8,8 @@
  * Transport note: the SDK's connect-web Connect transport needs a WHATWG
  * fetch — Node 22 ships one, so the REPL takes the exact browser path:
  * SDK → backend public RPC listener :50051 (Connect protocol), no proxy in
- * between. Only the backend has to be up (`make dev`). Every RPC the facade
- * exposes is unary, so all of them work over Node's fetch. Live event streams
- * are WebSocket, not RPC — use `make ws-listen` for those.
- *
- * The SDK's token store expects `localStorage`; Node has none, so a tiny
- * in-memory shim is installed before the SDK is imported.
+ * between. Only the backend has to be up (`make dev`). What the server pushes
+ * is printed by `make realtime-listen`.
  *
  * Login: admin@example.com / Password123! (the `make seed` admin) — override
  * with SDK_EMAIL / SDK_PASSWORD, or endpoints with RPC_URL /
@@ -23,21 +19,8 @@
  * not ts-node, because the SDK is an ESM TypeScript workspace package).
  */
 
-// localStorage shim — MUST be in place before the SDK module initialises.
-const store = new Map<string, string>();
-(globalThis as Record<string, unknown>).localStorage = {
-  getItem: (k: string) => store.get(k) ?? null,
-  setItem: (k: string, v: string) => void store.set(k, String(v)),
-  removeItem: (k: string) => void store.delete(k),
-  clear: () => store.clear(),
-  key: (i: number) => [...store.keys()][i] ?? null,
-  get length() {
-    return store.size;
-  },
-};
-
 import * as repl from 'node:repl';
-import { createApi, getToken } from '@tropis/sdk';
+import { createApi } from '@tropis/sdk';
 
 const RPC_URL = process.env.RPC_URL ?? 'http://localhost:50051';
 const ADMIN_RPC_URL = process.env.ADMIN_RPC_URL ?? 'http://localhost:50071';
@@ -50,7 +33,6 @@ async function main(): Promise<void> {
     rpcBaseUrl: RPC_URL,
     adminRpcBaseUrl: ADMIN_RPC_URL,
     restBaseUrl: REST_URL,
-    getToken,
     tenantId: process.env.TENANT_ID ?? 'dev',
   });
 
@@ -78,7 +60,7 @@ async function main(): Promise<void> {
 
   const r = repl.start({ prompt: 'sdk> ' });
   r.context.api = api;
-  r.context.token = getToken();
+  r.context.token = api.session.getToken();
   r.on('exit', () => process.exit(0));
 }
 

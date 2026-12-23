@@ -3,6 +3,7 @@ import { JobsDashboardModule } from '../../infrastructure/jobs/jobs-dashboard.mo
 import { AdminModule } from '../admin/admin.module';
 import { InternalModule } from '../internal/internal.module';
 import { PublicModule } from '../public/public.module';
+import { RealtimeRoleModule } from '../realtime/realtime.module';
 import { SchedulerModule } from '../scheduler/scheduler.module';
 import { WorkerModule } from '../worker/worker.module';
 
@@ -16,6 +17,7 @@ import { WorkerModule } from '../worker/worker.module';
     PublicModule,
     AdminModule,
     InternalModule,
+    RealtimeRoleModule,
     WorkerModule,
     SchedulerModule,
     // Not part of any deployed role: it has no login of its own.
