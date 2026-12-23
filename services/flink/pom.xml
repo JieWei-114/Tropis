@@ -17,7 +17,7 @@
     <flink.connector.pulsar.version>4.1.0-1.18</flink.connector.pulsar.version>
     <flink.connector.jdbc.version>3.1.2-1.18</flink.connector.jdbc.version>
     <clickhouse.jdbc.version>0.6.3</clickhouse.jdbc.version>
-    <jackson.version>2.18.12</jackson.version>
+    <jackson.version>2.23.1</jackson.version>
     <!-- The event contracts (proto/events/v1): the runtime and the protoc the
          plugin below generates the Java classes with, one version. -->
     <protobuf.version>4.37.1</protobuf.version>
