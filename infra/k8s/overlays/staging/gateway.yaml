@@ -122,6 +122,54 @@ spec:
         - name: backend-svc
           port: 3100
 ---
+# Browser telemetry → the collector's browser receiver (infra/k8s/monitoring).
+# On the API's own host, so the console needs no further origin, and a path no
+# browser blocklist knows. Nobody signs in to it, hence the rate below.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: browser-otlp
+  namespace: tropis
+spec:
+  parentRefs:
+    - name: public
+      sectionName: api
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /otlp
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: /
+      backendRefs:
+        - name: otel-gateway
+          namespace: monitoring
+          port: 4319
+---
+# Per Envoy replica, over all clients: telemetry is worth losing, the
+# collector is not.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: browser-otlp
+  namespace: tropis
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: browser-otlp
+  rateLimit:
+    type: Local
+    local:
+      rules:
+        - limit:
+            requests: 100
+            unit: Second
+---
 # Browser RPC → the backend's RPC listener (:50051). It serves gRPC, gRPC-Web
 # and the Connect protocol on one port, and browsers use Connect over plain
 # HTTP/1.1, so the gateway proxies ordinary HTTP. Unary calls end at the

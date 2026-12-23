@@ -39,6 +39,13 @@ ARG VITE_ADMIN_RPC_URL
 ARG VITE_WS_URL
 ARG VITE_SITE_URL
 ARG VITE_TENANT_ID
+# Optional: browser telemetry (src/lib/telemetry.ts), off without a URL.
+ARG VITE_OTLP_URL=
+ARG VITE_TRACES_SAMPLE_RATIO=
+ARG VITE_RELEASE=
+ENV VITE_OTLP_URL=$VITE_OTLP_URL \
+    VITE_TRACES_SAMPLE_RATIO=$VITE_TRACES_SAMPLE_RATIO \
+    VITE_RELEASE=$VITE_RELEASE
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL \
     VITE_RPC_URL=$VITE_RPC_URL \
     VITE_ADMIN_RPC_URL=$VITE_ADMIN_RPC_URL \
@@ -61,6 +68,15 @@ RUN pnpm --filter @tropis/helm build
 RUN node apps/frontend/helm/scripts/render-nginx-conf.mjs \
       apps/frontend/helm/nginx.conf apps/frontend/helm/dist/index.html \
       > /app/nginx.conf
+
+# The source maps hold the source, so nginx never gets them.
+RUN mkdir /sourcemaps && find apps/frontend/helm/dist -name '*.map' -exec mv {} /sourcemaps/ \;
+
+# ── Source maps only ───────────────────────────────────────────────────────────
+# docker build --target sourcemaps --output <dir> …: what `make symbolicate`
+# reads. CI keeps them for each released image.
+FROM scratch AS sourcemaps
+COPY --from=builder /sourcemaps /
 
 # ── Stage 2: production image ──────────────────────────────────────────────────
 FROM nginx:alpine AS runner

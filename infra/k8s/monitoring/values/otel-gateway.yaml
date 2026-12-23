@@ -11,8 +11,42 @@ presets:
   # Tags each span with its pod and Deployment, found by the sender's IP.
   kubernetesAttributes:
     enabled: true
+ports:
+  otlp-browser:
+    enabled: true
+    containerPort: 4319
+    servicePort: 4319
+    protocol: TCP
 config:
+  receivers:
+    # Browsers send here, through the gateway's /otlp path
+    # (overlays/*/gateway.yaml, which limits the rate). See
+    # infra/otel/otel-collector.yaml for why it is a receiver of its own.
+    otlp/browser:
+      protocols:
+        http:
+          endpoint: 0.0.0.0:4319
+          max_request_body_size: 262144
+          cors:
+            allowed_origins:
+              - https://app.yourdomain.com # ← replace (the console)
+              - https://staging-app.yourdomain.com # ← replace
+              - tauri://localhost
+              - http://tauri.localhost
+              - capacitor://localhost
+              - https://localhost
+  processors:
+    filter/browser:
+      error_mode: ignore
+      traces:
+        span:
+          - resource.attributes["service.name"] != "tropis-helm"
+      logs:
+        log_record:
+          - resource.attributes["service.name"] != "tropis-helm"
   exporters:
+    otlphttp/loki:
+      endpoint: http://loki.monitoring.svc:3100/otlp
     otlp/tempo:
       endpoint: tempo.monitoring.svc:4317
       tls:
@@ -23,7 +57,15 @@ config:
         receivers: [otlp]
         processors: [memory_limiter, k8sattributes, batch]
         exporters: [otlp/tempo]
-      # Metrics are scraped by Prometheus; logs come from the agents.
+      traces/browser:
+        receivers: [otlp/browser]
+        processors: [memory_limiter, filter/browser, batch]
+        exporters: [otlp/tempo]
+      logs/browser:
+        receivers: [otlp/browser]
+        processors: [memory_limiter, filter/browser, batch]
+        exporters: [otlphttp/loki]
+      # Metrics are scraped by Prometheus; the pods' logs come from the agents.
       metrics: null
       logs: null
 resources:

@@ -1,0 +1,19 @@
+# Lets the product's gateways send browser telemetry to the collector: a route
+# may name a Service in another namespace only when that namespace grants it.
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: browser-otlp
+  namespace: monitoring
+spec:
+  from:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespace: tropis
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespace: tropis-staging
+  to:
+    - group: ''
+      kind: Service
+      name: otel-gateway

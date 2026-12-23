@@ -1,3 +1,4 @@
+mod crash;
 mod oauth;
 mod secure_store;
 
@@ -25,6 +26,10 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(PendingCallback::default())
         .setup(|app| {
+            let data = app.path().app_data_dir()?;
+            crash::install(&data);
+            app.manage(crash::CrashFile::in_dir(&data));
+
             let service = app.config().identifier.clone();
             app.manage(SessionVault::new(Box::new(KeyringBackend::new(&service))));
 
@@ -47,6 +52,7 @@ pub fn run() {
             secure_store::session_token_clear,
             oauth::open_oauth_url,
             oauth::take_oauth_callback,
+            crash::take_crash_report,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

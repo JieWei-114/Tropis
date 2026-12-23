@@ -1,4 +1,5 @@
 import { TRACKING_EVENTS } from '@tropis/shared';
+import { reportError } from './telemetry';
 import { tracker } from './tracking';
 
 /**
@@ -17,8 +18,8 @@ export function isChunkLoadError(error: Error): boolean {
 
 /**
  * The one place a caught UI error is reported: the console for whoever has
- * devtools open, and the tracking pipeline (`ui.error`) so a crash that only
- * users see still shows up. The message is not sent, since it can hold user
+ * devtools open, telemetry with the stack for whoever fixes it, and the
+ * tracking pipeline (`ui.error`) for how many users it reached. The message is not sent, since it can hold user
  * data; the error name, the boundary and the route say where to look.
  */
 export function reportUiError(
@@ -27,6 +28,7 @@ export function reportUiError(
   componentStack?: string | null,
 ): void {
   console.error(`[ErrorBoundary:${boundary}]`, error, componentStack);
+  reportError(error, 'boundary', { boundary });
   try {
     tracker.track(TRACKING_EVENTS.UI_ERROR.name, {
       boundary,

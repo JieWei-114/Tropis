@@ -147,7 +147,7 @@ the backend does not boot on core alone.
 | `kafka`         | `make up-kafka`  | `kafka`                                                                                                                                           |
 | `stream`        | `make up-stream` | `flink-jobmanager`, `flink-taskmanager`; the job owns OLAP writes only with `STREAM_ENGINE=flink` ([Flink](#flink))                               |
 | `keys`          | `make up-keys`   | `keys` (Rust gRPC, holds the private keys; used with `KEYS_ADAPTER=native`) — see [services/rust/keys/README.md](../services/rust/keys/README.md) |
-| `observability` | `make up-obs`    | `otel-collector`, `jaeger`, `prometheus`, `alertmanager`, `grafana`                                                                               |
+| `observability` | `make up-obs`    | `otel-collector`, `jaeger`, `loki`, `prometheus`, `alertmanager`, `grafana`                                                                       |
 | `tools`         | `make up-tools`  | `grpcui`, `pulsar-manager`, `redisinsight`, `mongo-express`, `pgadmin`, `kibana`, `clickhouse-ui`, `metabase`, `temporal-ui`, `dozzle`            |
 
 - `make up-all` enables every profile.
@@ -204,6 +204,7 @@ reachable from the network.
 | Temporal gRPC               | 7233             | `workflow`      | the backend's client and in-process worker connect here                                                                                                            |
 | Flink Web UI                | 8081             | `stream`        | http://localhost:8081                                                                                                                                              |
 | OTel Collector gRPC / HTTP  | 4317 / 4318      | `observability` | the backend sends traces to `:4318/v1/traces`                                                                                                                      |
+| OTel Collector, browsers    | 4319             | `observability` | the console sends its telemetry here (`VITE_OTLP_URL`)                                                                                                             |
 | OTel Collector metrics      | 8888 / 8889      | `observability` | self-metrics / exported app metrics (Prometheus scrapes both in-network)                                                                                           |
 | Jaeger UI / collector gRPC  | 16686 / 14250    | `observability` | http://localhost:16686                                                                                                                                             |
 | Prometheus                  | 9090             | `observability` | http://localhost:9090                                                                                                                                              |
@@ -476,7 +477,7 @@ All three are in the `observability` profile (`make up-obs`).
   `infra/prometheus/alertmanager.yml`. Its Slack `api_url` is a placeholder;
   replace it with a real webhook to receive notifications.
 - **Grafana** (http://localhost:3101, `admin` / `admin`) auto-provisions its
-  datasources (Prometheus, Jaeger, ClickHouse via the
+  datasources (Prometheus, Jaeger, Loki, ClickHouse via the
   `grafana-clickhouse-datasource` plugin) and two dashboards from
   `infra/grafana/dashboards/`: **Backend Overview** (ends with a
   _Reliability: Outbox & Dead Letters_ row) and **Tracking & Analytics (ClickHouse)**.
@@ -485,6 +486,12 @@ All three are in the `observability` profile (`make up-obs`).
   the Node auto-instrumentations (HTTP, MongoDB, Redis and the rest); how the
   trace context crosses RPC, messaging, jobs and workflows:
   [architecture.md](architecture.md#observability).
+- **Browser telemetry**: set `VITE_OTLP_URL=http://localhost:4319` in
+  `apps/frontend/helm/.env`. Jaeger then has the console's calls as
+  `tropis-helm`, each with the backend's spans under it, and Grafana's
+  _Explore_ → Loki its errors: `{service_name="tropis-helm"}`. To read a
+  minified stack, copy it and run `pbpaste | make symbolicate` (after
+  `pnpm --filter @tropis/helm build` of the same commit).
 
 ### Flink
 
@@ -773,14 +780,17 @@ schema when it needs validation or a default.
 
 ### helm (`apps/frontend/helm/.env`)
 
-| Variable             | Dev value                | Notes                                                                  |
-| -------------------- | ------------------------ | ---------------------------------------------------------------------- |
-| `VITE_RPC_URL`       | `http://localhost:50051` | backend public RPC listener (Connect protocol)                         |
-| `VITE_ADMIN_RPC_URL` | `http://localhost:50071` | backend admin RPC listener (Connect protocol)                          |
-| `VITE_WS_URL`        | `http://localhost:3100`  | Presence socket (Socket.IO); the event stream uses `VITE_API_BASE_URL` |
-| `VITE_API_BASE_URL`  | `http://localhost:3100`  | bare origin **without** `/api` — the SDK appends it                    |
-| `VITE_SITE_URL`      | `http://localhost:5173`  | public origin for absolute canonical / Open Graph URLs                 |
-| `VITE_TENANT_ID`     | `dev`                    | tenant the console signs in to (sent as `X-Tenant-ID`)                 |
+| Variable                   | Dev value                | Notes                                                                  |
+| -------------------------- | ------------------------ | ---------------------------------------------------------------------- |
+| `VITE_RPC_URL`             | `http://localhost:50051` | backend public RPC listener (Connect protocol)                         |
+| `VITE_ADMIN_RPC_URL`       | `http://localhost:50071` | backend admin RPC listener (Connect protocol)                          |
+| `VITE_WS_URL`              | `http://localhost:3100`  | Presence socket (Socket.IO); the event stream uses `VITE_API_BASE_URL` |
+| `VITE_OTLP_URL`            | unset                    | Browser telemetry endpoint; unset turns it off                         |
+| `VITE_TRACES_SAMPLE_RATIO` | `1`                      | Share of traces the browser keeps; use the backend's                   |
+| `VITE_RELEASE`             | `dev`                    | `service.version` of the console's telemetry                           |
+| `VITE_API_BASE_URL`        | `http://localhost:3100`  | bare origin **without** `/api` — the SDK appends it                    |
+| `VITE_SITE_URL`            | `http://localhost:5173`  | public origin for absolute canonical / Open Graph URLs                 |
+| `VITE_TENANT_ID`           | `dev`                    | tenant the console signs in to (sent as `X-Tenant-ID`)                 |
 
 ## Local setup tasks
 
