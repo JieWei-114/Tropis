@@ -98,13 +98,13 @@ jobs:
       - name: Build workspace packages
         run: pnpm -w build:packages
 
-      # The native signing conformance suite spawns target/debug/signing and
+      # The keys conformance suite spawns target/debug/keys and
       # skips when it is missing.
       - name: Install protoc (tonic-prost-build shells out to it)
         run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
 
       # The channel comes from rust-toolchain.toml, the one source of the
-      # Rust version (the signing Dockerfile's FROM line matches it).
+      # Rust version (the keys Dockerfile's FROM line matches it).
       - name: Read the Rust toolchain version
         id: rust
         run: echo "toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
@@ -117,8 +117,8 @@ jobs:
         with:
           workspaces: .
 
-      - name: Build the native signing service
-        run: cargo build --locked -p signing
+      - name: Build the keys service
+        run: cargo build --locked -p keys
 
       - name: Run integration tests
         run: pnpm --filter @tropis/backend test:int
@@ -246,7 +246,7 @@ jobs:
           cache: pnpm
 
       # The channel comes from rust-toolchain.toml, the one source of the
-      # Rust version (the signing Dockerfile's FROM line matches it).
+      # Rust version (the keys Dockerfile's FROM line matches it).
       - name: Read the Rust toolchain version
         id: rust
         run: echo "toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
@@ -280,7 +280,7 @@ jobs:
 
   # ── Rust services ──────────────────────────────────────────────────
   # Rust services in the Cargo workspace at the repo root (members live under
-  # services/) — currently the signing service. Includes the shared HMAC test
+  # services/) — currently the keys service. Includes the shared HMAC test
   # vector that must stay in sync with the TS backend guard and SDK signing
   # suites. apps/desktop/src-tauri is its own workspace, built by `desktop`.
   rust:
@@ -295,7 +295,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
 
       # The channel comes from rust-toolchain.toml, the one source of the
-      # Rust version (the signing Dockerfile's FROM line matches it).
+      # Rust version (the keys Dockerfile's FROM line matches it).
       - name: Read the Rust toolchain version
         id: rust
         run: echo "toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
@@ -457,10 +457,10 @@ jobs:
           sbom-path: ${{ env.IMAGE }}-sbom.spdx.json
           push-to-registry: true
 
-  # Builds the console (helm), harbor, OPA and signing images and scans each
+  # Builds the console (helm), harbor, OPA and keys images and scans each
   # with Trivy; publishes them for deploy-prod.yml the same way as the
-  # backend roles above (signing runs only in an overlay that includes
-  # infra/k8s/components/signing, but its image is published either way). The helm and harbor
+  # backend roles above (keys runs only in an overlay that includes
+  # infra/k8s/components/keys, but its image is published either way). The helm and harbor
   # bundles bake their public URLs in at build time, so they are built with
   # the production values (repository variables, Settings → Variables →
   # Actions) and the image deployed is the image scanned.
@@ -506,8 +506,8 @@ jobs:
           - image: opa
             file: infra/opa/Dockerfile
             deployed: true
-          - image: signing
-            file: services/rust/signing/Dockerfile
+          - image: keys
+            file: services/rust/keys/Dockerfile
             deployed: true
 
     steps:
@@ -818,6 +818,12 @@ jobs:
           java-version: 11
           distribution: temurin
           cache: maven
+          # Its own cache: this job resolves fewer artifacts than the test job,
+          # and with one shared key the first to finish would save for both,
+          # leaving the test job to download its plugins on every run.
+          cache-dependency-path: |
+            services/flink/pom.xml
+            .github/scripts/audit-maven.sh
 
       - name: Install osv-scanner
         run: .github/scripts/install-audit-tools.sh osv-scanner

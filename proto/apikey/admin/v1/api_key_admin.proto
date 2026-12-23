@@ -1,0 +1,59 @@
+syntax = "proto3";
+
+package tropis.apikey.admin.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// ── Partner API keys (docs/api-conventions.md, "Request signing") ────────────
+// The keys of the caller's own tenant. Every method needs the admin role.
+// Administration, so it is not in the browser SDK (buf.gen.yaml).
+service ApiKeyAdminService {
+  // Every key of the tenant, newest first. Never a secret.
+  rpc ListApiKeys (ListApiKeysRequest) returns (ListApiKeysResponse);
+  // Makes a key. Its secret is in this answer only and cannot be read again.
+  rpc CreateApiKey (CreateApiKeyRequest) returns (IssuedApiKey);
+  // Makes a successor with the same name and scopes; the old key keeps
+  // working for the overlap, so the partner can switch without an outage.
+  rpc RotateApiKey (RotateApiKeyRequest) returns (IssuedApiKey);
+  // Stops a key at once, for good.
+  rpc RevokeApiKey (RevokeApiKeyRequest) returns (ApiKey);
+}
+
+message ApiKey {
+  string id = 1; // sent as X-Api-Key; not a secret
+  string name = 2;
+  repeated string scopes = 3; // what it may call, e.g. tracking:write
+  string status = 4;          // active | expired | revoked
+  string created_by = 5;      // user id
+  google.protobuf.Timestamp created_at = 6;
+  google.protobuf.Timestamp expires_at = 7;   // unset: never
+  google.protobuf.Timestamp revoked_at = 8;   // unset: not revoked
+  google.protobuf.Timestamp last_used_at = 9; // to the hour; unset: never used
+  string replaced_by = 10; // the key it was rotated to
+}
+
+message ListApiKeysRequest {}
+
+message ListApiKeysResponse {
+  repeated ApiKey keys = 1;
+}
+
+message CreateApiKeyRequest {
+  string name = 1;
+  repeated string scopes = 2;
+  int32 expires_in_days = 3; // 0: never expires
+}
+
+message RotateApiKeyRequest {
+  string id = 1;
+  int32 overlap_hours = 2; // how long the old key still works; 0: stops at once
+}
+
+message RevokeApiKeyRequest {
+  string id = 1;
+}
+
+message IssuedApiKey {
+  ApiKey key = 1;
+  string secret = 2; // shown once
+}

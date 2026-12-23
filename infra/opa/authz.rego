@@ -18,6 +18,7 @@ role_permissions := {
   "admin": {
     "realtime":  {"subscribe"},
     "user":      {"create", "read", "list", "update", "delete", "manage_roles"},
+    "api_key":   {"list", "create", "rotate", "revoke"},
     "analytics": {"read", "write"},
   },
   "editor": {

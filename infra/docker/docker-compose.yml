@@ -9,7 +9,7 @@ name: tropis
 #   objects     MinIO                 workflow  Temporal + its PostgreSQL
 #   secrets     Vault + vault-init    kv-scale  Aerospike
 #   kafka       Kafka (KRaft)         stream    Flink jobmanager/taskmanager
-#   signing     Rust signing service
+#   keys        Rust keys service
 #   observability  OTel/Jaeger/Prometheus/Alertmanager/Grafana
 #   tools          admin web UIs
 # `make up` selects the profiles the backend currently requires; see the
@@ -718,30 +718,34 @@ services:
       - metabase_data:/metabase-data
     restart: unless-stopped
 
-  # ── Signing (Rust gRPC — HMAC request signatures) ──────────────────
-  # Stateless polyglot example service (services/rust/signing/). Contract:
-  # proto/signing/v1/signing.proto; scheme: docs/api-conventions.md.
-  signing:
-    profiles: ['signing']
+  # ── Keys (Rust gRPC — holds the private keys) ──────────────────────
+  # Used with KEYS_ADAPTER=native (services/rust/keys/README.md). Contract:
+  # proto/keys/internal/v1/keys.proto.
+  keys:
+    profiles: ['keys']
     build:
       context: ../.. # repo root — build needs proto/
-      dockerfile: services/rust/signing/Dockerfile
-    container_name: tropis_signing
+      dockerfile: services/rust/keys/Dockerfile
+    container_name: tropis_keys
     ports:
       - '127.0.0.1:50052:50052'
       - '127.0.0.1:9465:9464' # /metrics (host 9464 is the host-run backend's ops port)
-    # Both secrets are required (the service refuses to start without them).
-    # The defaults are the dev values of apps/backend/.env.example; with
-    # SIGNING_ADAPTER=native the backend must send the same SERVICE_TOKEN.
+    # Every secret is required (the service refuses to start without it). The
+    # defaults are the dev values of apps/backend/.env.example, so a backend
+    # switched to it keeps its sessions.
     environment:
       GRPC_PORT: 50052
       OPS_PORT: 9464
-      API_KEYS: '${API_KEYS:-{"svc-ingest":{"secret":"dev-only-signing-secret-change-me-32chars","tenantId":"dev"}}}'
-      SERVICE_TOKEN: '${SERVICE_TOKEN:-dev-only-service-token-change-me-32chars}'
+      JWT_PRIVATE_KEY: '${JWT_PRIVATE_KEY:-YUyULvhdpgh0OL6iZsLemUTk_aY9TTkRN8fvCJPaoJ0}'
+      AUTH_HMAC_KEY: '${AUTH_HMAC_KEY:-dev-only-auth-hmac-key-change-me-32chars}'
+      AUTH_HMAC_KEY_PREVIOUS: '${AUTH_HMAC_KEY_PREVIOUS:-}'
+      API_KEY_SEAL_KEY: '${API_KEY_SEAL_KEY:-NkfwXy2uB1mQ0Zr8sV5tKc3LhJpDeGiAoTnWqYx4R7E}'
+      API_KEY_SEAL_KEY_PREVIOUS: '${API_KEY_SEAL_KEY_PREVIOUS:-}'
+      KEYS_SERVICE_TOKEN: '${KEYS_SERVICE_TOKEN:-dev-only-keys-service-token-change-me}'
       # Local stop: no load balancer to wait for.
       SHUTDOWN_DELAY_MS: 0
-      OTEL_EXPORTER_OTLP_ENDPOINT: '${SIGNING_OTLP_ENDPOINT:-}'
-      OTEL_SERVICE_NAME: tropis-signing
+      OTEL_EXPORTER_OTLP_ENDPOINT: '${KEYS_OTLP_ENDPOINT:-}'
+      OTEL_SERVICE_NAME: tropis-keys
     restart: unless-stopped
 
 volumes:

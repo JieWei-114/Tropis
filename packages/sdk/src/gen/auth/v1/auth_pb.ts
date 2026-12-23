@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file auth/v1/auth.proto.
  */
 export const file_auth_v1_auth: GenFile = /*@__PURE__*/
-  fileDesc("ChJhdXRoL3YxL2F1dGgucHJvdG8SDnRyb3Bpcy5hdXRoLnYxIi8KDExvZ2luUmVxdWVzdBINCgVlbWFpbBgBIAEoCRIQCghwYXNzd29yZBgCIAEoCSIlCg1Mb2dpblJlc3BvbnNlEhQKDGFjY2Vzc190b2tlbhgBIAEoCSIOCgxFbXB0eVJlcXVlc3QiIQoMVG9rZW5SZXF1ZXN0Eg0KBXRva2VuGAEgASgJOgIYASI1ChNDdXJyZW50VXNlclJlc3BvbnNlEg8KB3VzZXJfaWQYASABKAkSDQoFZW1haWwYAiABKAkyqAEKC0F1dGhTZXJ2aWNlEkQKBUxvZ2luEhwudHJvcGlzLmF1dGgudjEuTG9naW5SZXF1ZXN0Gh0udHJvcGlzLmF1dGgudjEuTG9naW5SZXNwb25zZRJTCg5HZXRDdXJyZW50VXNlchIcLnRyb3Bpcy5hdXRoLnYxLkVtcHR5UmVxdWVzdBojLnRyb3Bpcy5hdXRoLnYxLkN1cnJlbnRVc2VyUmVzcG9uc2ViBnByb3RvMw");
+  fileDesc("ChJhdXRoL3YxL2F1dGgucHJvdG8SDnRyb3Bpcy5hdXRoLnYxIi8KDExvZ2luUmVxdWVzdBINCgVlbWFpbBgBIAEoCRIQCghwYXNzd29yZBgCIAEoCSIlCg1Mb2dpblJlc3BvbnNlEhQKDGFjY2Vzc190b2tlbhgBIAEoCSIOCgxFbXB0eVJlcXVlc3QiIQoMVG9rZW5SZXF1ZXN0Eg0KBXRva2VuGAEgASgJOgIYASJEChNDdXJyZW50VXNlclJlc3BvbnNlEg8KB3VzZXJfaWQYASABKAkSDQoFZW1haWwYAiABKAkSDQoFcm9sZXMYAyADKAkyrQEKC0F1dGhTZXJ2aWNlEkkKBUxvZ2luEhwudHJvcGlzLmF1dGgudjEuTG9naW5SZXF1ZXN0Gh0udHJvcGlzLmF1dGgudjEuTG9naW5SZXNwb25zZSIDiAIBElMKDkdldEN1cnJlbnRVc2VyEhwudHJvcGlzLmF1dGgudjEuRW1wdHlSZXF1ZXN0GiMudHJvcGlzLmF1dGgudjEuQ3VycmVudFVzZXJSZXNwb25zZWIGcHJvdG8z");
 
 /**
  * @generated from message tropis.auth.v1.LoginRequest
@@ -100,6 +100,14 @@ export type CurrentUserResponse = Message<"tropis.auth.v1.CurrentUserResponse"> 
    * @generated from field: string email = 2;
    */
   email: string;
+
+  /**
+   * The caller's roles in the tenant, read now. Access tokens carry none, so
+   * this is how a client learns what to show; the server decides regardless.
+   *
+   * @generated from field: repeated string roles = 3;
+   */
+  roles: string[];
 };
 
 /**
@@ -116,7 +124,11 @@ export const CurrentUserResponseSchema: GenMessage<CurrentUserResponse> = /*@__P
  */
 export const AuthService: GenService<{
   /**
+   * Deprecated: sessions are REST (POST /api/auth/login, /api/auth/native/login).
+   * This answers an access token only, with nothing to renew it.
+   *
    * @generated from rpc tropis.auth.v1.AuthService.Login
+   * @deprecated
    */
   login: {
     methodKind: "unary";

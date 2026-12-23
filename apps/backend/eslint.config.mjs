@@ -105,8 +105,12 @@ export default tseslint.config(
     },
   },
   {
-    // One-off CLI scripts print to the terminal.
+    // One-off CLI scripts print to the terminal and, with no Nest app to
+    // inject models, open their own Mongo connection (scripts/lib/db.ts).
     files: ['scripts/**'],
-    rules: { 'no-console': 'off' },
+    rules: {
+      'no-console': 'off',
+      'no-restricted-imports': ['error', { paths: LOGGER_IMPORTS }],
+    },
   },
 );

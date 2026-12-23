@@ -1,7 +1,7 @@
-import { JwtService } from '@nestjs/jwt';
+import type { ConfigService } from '@nestjs/config';
+import { testCredentials } from '../../identity/__tests__/test-credentials';
 import { Code } from '@connectrpc/connect';
 import * as bcrypt from 'bcrypt';
-import * as jwt from 'jsonwebtoken';
 import { toTenantId } from '../../../kernel/keyspace';
 import {
   runInTenant,
@@ -16,7 +16,7 @@ import {
   LoginLockoutService,
 } from '../services/login-lockout.service';
 import { SessionService } from '../services/session.service';
-import { UserService } from '../../user/services/user.service';
+import type { MemberDirectory } from '../../../kernel/auth/member-directory.port';
 import { UserStatus } from '../../user/constants/user.enums';
 import { RpcAuthzService } from '../../../transport/rpc/rpc-authz.service';
 import {
@@ -26,10 +26,11 @@ import {
 } from '../../../transport/rpc/testing/rpc-test-context';
 import type { TenantDirectory } from '../../../kernel/tenant/tenant-directory.port';
 import {
-  TEST_JWT_SECRET,
+  testKeyedHmac,
+  testTokenKeys,
+  testTokenSigner,
   activeTenant,
   signAccessToken,
-  testConfig,
   testTokenVerifier,
 } from './token-fixtures';
 
@@ -45,7 +46,7 @@ describe('AuthRpcController', () => {
   let controller: AuthRpcController;
   let authz: RpcAuthzService;
   let userService: {
-    findByEmailWithPassword: jest.Mock;
+    findAccountByEmail: jest.Mock;
     recordLogin: jest.Mock;
   };
   let rateLimit: InMemoryRateLimitAdapter;
@@ -66,22 +67,23 @@ describe('AuthRpcController', () => {
     tenants = { find: jest.fn().mockResolvedValue(activeTenant()) };
     const kv = new InMemoryKvAdapter();
     userService = {
-      findByEmailWithPassword: jest.fn().mockResolvedValue(null),
+      findAccountByEmail: jest.fn().mockResolvedValue(null),
       recordLogin: jest.fn().mockResolvedValue(undefined),
     };
+    const credentials = testCredentials();
+    credentials.accounts.set('u1', { passwordHash });
     rateLimit = new InMemoryRateLimitAdapter();
     const lockout = new LoginLockoutService(rateLimit, kv);
     const auth = new AuthService(
-      userService as unknown as UserService,
-      new JwtService({
-        secret: TEST_JWT_SECRET,
-        signOptions: { expiresIn: '15m' },
-      }),
-      testConfig(),
+      userService as unknown as MemberDirectory,
+      testTokenSigner(),
+      testKeyedHmac(),
+      { getOrThrow: () => '15m' } as unknown as ConfigService,
       kv,
       lockout,
       new SessionService(kv),
       tenants as unknown as TenantDirectory,
+      credentials.service,
     );
     authz = new RpcAuthzService(testTokenVerifier().verifier, {} as never);
     controller = new AuthRpcController(
@@ -98,7 +100,7 @@ describe('AuthRpcController', () => {
     roles: ['editor'],
     tenantId: 'acme',
     status: UserStatus.ACTIVE,
-    passwordHash,
+    tokenVersion: 0,
     ...overrides,
   });
 
@@ -118,27 +120,24 @@ describe('AuthRpcController', () => {
       await expect(errorCode(login(email, password))).resolves.toBe(
         'AUTH_INVALID_CREDENTIALS',
       );
-      expect(userService.findByEmailWithPassword).not.toHaveBeenCalled();
+      expect(userService.findAccountByEmail).not.toHaveBeenCalled();
     },
   );
 
-  it('issues a revocable token carrying the user, roles and tenant', async () => {
-    userService.findByEmailWithPassword.mockResolvedValue(activeUser());
+  it('issues a revocable token carrying the user and tenant', async () => {
+    userService.findAccountByEmail.mockResolvedValue(activeUser());
 
     const res = await login('a@example.com', 'password1');
 
-    const claims = jwt.verify(
-      res.accessToken as string,
-      TEST_JWT_SECRET,
-    ) as Record<string, unknown>;
+    const claims = await testTokenKeys().verify(res.accessToken as string);
     expect(claims).toMatchObject({
       sub: 'u1',
       email: 'a@example.com',
-      roles: ['editor'],
       tenantId: 'acme',
     });
+    expect(claims).not.toHaveProperty('roles');
     expect(typeof claims.jti).toBe('string');
-    expect(userService.findByEmailWithPassword).toHaveBeenCalledWith(
+    expect(userService.findAccountByEmail).toHaveBeenCalledWith(
       ACME,
       'a@example.com',
     );
@@ -154,7 +153,7 @@ describe('AuthRpcController', () => {
     'refuses a login in a tenant that is not active (%p)',
     async (tenant, expected) => {
       tenants.find.mockResolvedValue(tenant);
-      userService.findByEmailWithPassword.mockResolvedValue(activeUser());
+      userService.findAccountByEmail.mockResolvedValue(activeUser());
       await expect(
         errorCode(login('a@example.com', 'password1')),
       ).resolves.toBe(expected);
@@ -162,7 +161,7 @@ describe('AuthRpcController', () => {
   );
 
   it('rejects a wrong password', async () => {
-    userService.findByEmailWithPassword.mockResolvedValue(activeUser());
+    userService.findAccountByEmail.mockResolvedValue(activeUser());
     await expect(errorCode(login('a@example.com', 'wrong'))).resolves.toBe(
       'AUTH_INVALID_CREDENTIALS',
     );
@@ -171,7 +170,7 @@ describe('AuthRpcController', () => {
   // Reproduces the gap: RPC login skipped the account status check, so a
   // suspended account could still obtain a token over RPC.
   it('rejects an inactive account', async () => {
-    userService.findByEmailWithPassword.mockResolvedValue(
+    userService.findAccountByEmail.mockResolvedValue(
       activeUser({ status: UserStatus.INACTIVE }),
     );
     await expect(errorCode(login('a@example.com', 'password1'))).resolves.toBe(
@@ -181,7 +180,7 @@ describe('AuthRpcController', () => {
 
   // Reproduces the gap: RPC login skipped the failed-attempt lockout.
   it('locks the account after repeated failures, even with the right password', async () => {
-    userService.findByEmailWithPassword.mockResolvedValue(activeUser());
+    userService.findAccountByEmail.mockResolvedValue(activeUser());
     for (let i = 0; i < LOCKOUT_MAX_ATTEMPTS; i++) {
       await login('a@example.com', 'wrong').catch(() => undefined);
     }
@@ -191,7 +190,7 @@ describe('AuthRpcController', () => {
   });
 
   it('keeps lockouts per tenant', async () => {
-    userService.findByEmailWithPassword.mockResolvedValue(activeUser());
+    userService.findAccountByEmail.mockResolvedValue(activeUser());
     for (let i = 0; i < LOCKOUT_MAX_ATTEMPTS; i++) {
       await login('a@example.com', 'wrong').catch(() => undefined);
     }
@@ -205,11 +204,11 @@ describe('AuthRpcController', () => {
       for (let i = 0; i < 10; i++) {
         await login('same@example.com', 'x').catch(() => undefined);
       }
-      userService.findByEmailWithPassword.mockClear();
+      userService.findAccountByEmail.mockClear();
       await expect(errorCode(login('same@example.com', 'x'))).resolves.toBe(
         'RATE_LIMITED',
       );
-      expect(userService.findByEmailWithPassword).not.toHaveBeenCalled();
+      expect(userService.findAccountByEmail).not.toHaveBeenCalled();
     });
 
     it('fails open when the ratelimit store is down', async () => {
@@ -221,14 +220,14 @@ describe('AuthRpcController', () => {
   });
 
   describe('getCurrentUser', () => {
-    it('echoes the verified subject', async () => {
+    it('names the verified caller and their current roles', async () => {
       const token = signAccessToken({ sub: 'u1', email: 'a@example.com' });
       expect(
         controller.getCurrentUser(
           {} as never,
           await rpcTestContext(authz, bearer(token)),
         ),
-      ).toEqual({ userId: 'u1', email: 'a@example.com' });
+      ).toEqual({ userId: 'u1', email: 'a@example.com', roles: ['admin'] });
     });
 
     it.each([

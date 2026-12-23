@@ -73,6 +73,7 @@ test('every code that business code used before the catalog still resolves', () 
     'USER_LAST_ADMIN',
     'OAUTH_NOT_CONFIGURED',
     'API_KEY_UNKNOWN',
+    'API_KEY_INACTIVE',
     'SIGNATURE_INVALID',
     'SIGNATURE_EXPIRED',
     'NONCE_REUSED',

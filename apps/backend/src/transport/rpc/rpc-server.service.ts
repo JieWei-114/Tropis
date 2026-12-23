@@ -227,12 +227,12 @@ export class RpcServer implements BeforeApplicationShutdown {
           'The internal RPC listener needs a service caller: set SERVICE_CALLER_TOKENS (one token per calling service) or SERVICE_TOKEN',
         );
       }
-      // The shared SERVICE_TOKEN has no tenant list, so it may act for any
-      // tenant; production needs every caller bound (env validation already
+      // The shared SERVICE_TOKEN has no tenant or method list, so it may do
+      // anything; production needs every caller bound (env validation already
       // refuses the unbound entries of SERVICE_CALLER_TOKENS).
       if (this.strictProduction() && callers.some((c) => c.unbound)) {
         throw new Error(
-          'In production the internal RPC listener needs SERVICE_CALLER_TOKENS with each caller\'s tenants ({"<caller>": {"token": "...", "tenants": ["<tenant>"]}}); the shared SERVICE_TOKEN cannot be held to tenants',
+          'In production the internal RPC listener needs SERVICE_CALLER_TOKENS with each caller\'s tenants and methods ({"<caller>": {"token": "...", "tenants": ["<tenant>"], "methods": ["<service>/<Method>"]}}); the shared SERVICE_TOKEN cannot be held to any',
         );
       }
       const listener = new RpcListener(handlerFor('internal'));

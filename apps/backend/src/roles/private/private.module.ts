@@ -1,18 +1,19 @@
 import { Module } from '@nestjs/common';
 import { RpcModule } from '../../transport/rpc/rpc.module';
-import { AuthModule } from '../../foundation/auth/auth.module';
+import { TokenVerifierModule } from '../../foundation/auth/token-verifier.module';
 import { HealthRpcModule } from '../../foundation/health/health-rpc.module';
 import { UserInternalModule } from '../../foundation/user/user-internal.module';
 import { CoreModule } from '../shared/core.module';
 
 /**
  * Private role: the internal-tier RPC listener only, reachable inside the
- * cluster. AuthModule provides the token verifier the RPC server needs.
+ * cluster. TokenVerifierModule gives the RPC server its token
+ * check; nothing here can issue a token.
  */
 @Module({
   imports: [
     CoreModule,
-    AuthModule,
+    TokenVerifierModule,
     RpcModule.forRoot(),
     HealthRpcModule,
     UserInternalModule,

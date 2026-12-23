@@ -1,8 +1,6 @@
 import { Injectable, Inject } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
-import * as bcrypt from 'bcrypt';
-import { randomUUID, createHmac, createHash, timingSafeEqual } from 'crypto';
+import { randomUUID, createHash } from 'crypto';
 import { AppError } from '../../../kernel/errors';
 import { toTenantId, type TenantId } from '../../../kernel/keyspace';
 import { createLogger } from '../../../kernel/observability/logger';
@@ -12,10 +10,22 @@ import {
   type TenantDirectory,
 } from '../../../kernel/tenant/tenant-directory.port';
 import { KV, type KvPort } from '../../../infrastructure/kv/kv.port';
-import { UserService } from '../../user/services/user.service';
+import { durationSeconds } from '../../../config/duration';
+import {
+  KEYED_HMAC,
+  type KeyedHmacPort,
+} from '../../../infrastructure/crypto/keyed-hmac.port';
+import {
+  TOKEN_SIGNER,
+  type TokenSignerPort,
+} from '../../../infrastructure/crypto/token.port';
+import {
+  MEMBER_DIRECTORY,
+  type MemberAccount,
+  type MemberDirectory,
+} from '../../../kernel/auth/member-directory.port';
+import { CredentialsService } from '../../identity/services/credentials.service';
 import { LoginDto } from '../dto/login.dto';
-import { UserStatus } from '../../user/constants/user.enums';
-import { IUserWithPassword } from '../../user/interfaces/user.interface';
 import {
   REFRESH_TOKEN_KEY,
   REFRESH_TOKEN_TTL_SECONDS,
@@ -23,8 +33,6 @@ import {
 } from '../constants/auth.constants';
 import { LoginLockoutService } from './login-lockout.service';
 import { SessionService } from './session.service';
-
-type TokenableUser = IUserWithPassword;
 
 interface RefreshTokenClaims {
   tenantId: TenantId;
@@ -35,10 +43,6 @@ interface RefreshTokenClaims {
 /** What the store keeps per live refresh token: the token version it was issued under. */
 interface RefreshTokenRecord {
   tv: number;
-}
-
-function tokenVersionOf(user: TokenableUser): number {
-  return user.tokenVersion ?? 0;
 }
 
 function storedVersion(value: unknown): number {
@@ -55,18 +59,22 @@ export interface AuthTokens {
 export class AuthService {
   private readonly logger = createLogger('auth');
 
-  private readonly refreshSecret: string;
+  private readonly accessTtlSeconds: number;
 
   constructor(
-    private readonly userService: UserService,
-    private readonly jwtService: JwtService,
+    @Inject(MEMBER_DIRECTORY) private readonly members: MemberDirectory,
+    @Inject(TOKEN_SIGNER) private readonly tokens: TokenSignerPort,
+    @Inject(KEYED_HMAC) private readonly hmac: KeyedHmacPort,
     config: ConfigService,
     @Inject(KV) private readonly kv: KvPort,
     private readonly lockout: LoginLockoutService,
     private readonly sessions: SessionService,
     @Inject(TENANT_DIRECTORY) private readonly tenants: TenantDirectory,
+    private readonly credentials: CredentialsService,
   ) {
-    this.refreshSecret = config.getOrThrow<string>('JWT_SECRET');
+    this.accessTtlSeconds = durationSeconds(
+      config.getOrThrow<string>('JWT_EXPIRES_IN'),
+    );
   }
 
   /** The stored key holds a HASH of the tokenId, so a store read can't yield
@@ -76,11 +84,9 @@ export class AuthService {
     return REFRESH_TOKEN_KEY.forTenant(tenantId, userId, h);
   }
 
-  /** HMAC over tenant, user and token id, so none can be swapped. */
-  private signRefresh({ tenantId, userId, tokenId }: RefreshTokenClaims) {
-    return createHmac('sha256', this.refreshSecret)
-      .update(`${tenantId}\n${userId}\n${tokenId}`)
-      .digest('hex');
+  /** What the refresh token's HMAC covers: tenant, user and token id, so none can be swapped. */
+  private refreshPayload({ tenantId, userId, tokenId }: RefreshTokenClaims) {
+    return `${tenantId}\n${userId}\n${tokenId}`;
   }
 
   /** Password login: an access + refresh token pair. */
@@ -118,33 +124,35 @@ export class AuthService {
     tenantId: TenantId,
     dto: LoginDto,
     ip: string,
-  ): Promise<IUserWithPassword> {
+  ): Promise<MemberAccount> {
     if (!dto.email || !dto.password) {
       throw new AppError('AUTH_INVALID_CREDENTIALS');
     }
     const tenant = await this.tenants.find(tenantId);
     if (!tenant || tenant.status !== 'active') {
+      // The same password work as a real attempt, here and for an unknown
+      // email below, so the response time tells neither apart either.
+      await this.credentials.verifyPassword(tenantId, null, dto.password);
       throw new AppError('AUTH_INVALID_CREDENTIALS');
     }
     await this.lockout.assertNotLocked(tenantId, dto.email, ip);
 
-    const user = await this.userService.findByEmailWithPassword(
+    const user = await this.members.findAccountByEmail(tenantId, dto.email);
+    const valid = await this.credentials.verifyPassword(
       tenantId,
-      dto.email,
+      user?.id ?? null,
+      dto.password,
     );
-    const valid =
-      !!user?.passwordHash &&
-      (await bcrypt.compare(dto.password, user.passwordHash));
     if (!user || !valid) {
       await this.lockout.recordFailure(tenantId, dto.email, ip);
       throw new AppError('AUTH_INVALID_CREDENTIALS');
     }
-    if (user.status !== UserStatus.ACTIVE) {
+    if (user.status !== 'active') {
       throw new AppError('AUTH_ACCOUNT_INACTIVE');
     }
 
     await this.lockout.reset(tenantId, dto.email, ip);
-    this.userService
+    this.members
       .recordLogin(tenantId, user.id)
       .catch((err: unknown) =>
         this.logger.warn(
@@ -159,8 +167,8 @@ export class AuthService {
   }
 
   /** Issue a fresh access + refresh token pair (used after OAuth and on token refresh). */
-  async issueTokenPair(user: TokenableUser): Promise<AuthTokens> {
-    const accessToken = this.signAccessToken(user);
+  async issueTokenPair(user: MemberAccount): Promise<AuthTokens> {
+    const accessToken = await this.signAccessToken(user);
     const refreshToken = await this.createRefreshToken(user);
     return { accessToken, refreshToken };
   }
@@ -182,7 +190,7 @@ export class AuthService {
     }
 
     if (refreshToken) {
-      const parsed = this.decodeRefreshToken(refreshToken);
+      const parsed = await this.decodeRefreshToken(refreshToken);
       if (parsed) {
         await this.kv.del(this.refreshKey(parsed));
         // Fire-and-forget session invalidation (SessionService logs its own failures)
@@ -195,11 +203,11 @@ export class AuthService {
    * The tenant and user a refresh token names, when its signature is ours;
    * no store lookup, so a rotated or revoked token still names its owner.
    */
-  refreshTokenOwner(
+  async refreshTokenOwner(
     refreshToken: string | undefined,
-  ): { tenantId: TenantId; userId: string } | null {
+  ): Promise<{ tenantId: TenantId; userId: string } | null> {
     if (!refreshToken) return null;
-    const parsed = this.decodeRefreshToken(refreshToken);
+    const parsed = await this.decodeRefreshToken(refreshToken);
     return parsed ? { tenantId: parsed.tenantId, userId: parsed.userId } : null;
   }
 
@@ -215,7 +223,7 @@ export class AuthService {
    * nothing, so a suspension or a credential change ends the refresh chain.
    */
   async refresh(refreshToken: string): Promise<AuthTokens> {
-    const parsed = this.decodeRefreshToken(refreshToken);
+    const parsed = await this.decodeRefreshToken(refreshToken);
     if (!parsed) throw new AppError('AUTH_TOKEN_INVALID');
     await this.assertTenantActive(parsed.tenantId);
 
@@ -226,17 +234,17 @@ export class AuthService {
     const existed = await this.kv.del(key);
     if (!existed) throw new AppError('AUTH_TOKEN_REVOKED');
 
-    const user = await this.userService.findByIdForAuth(
+    const user = await this.members.findAccountById(
       parsed.tenantId,
       parsed.userId,
     );
     if (!user) throw new AppError('AUTH_TOKEN_INVALID');
     // A password, email, role or status change since this token was issued
     // ended its session.
-    if (storedVersion(record) !== tokenVersionOf(user)) {
+    if (storedVersion(record) !== user.tokenVersion) {
       throw new AppError('AUTH_TOKEN_REVOKED');
     }
-    if (user.status !== UserStatus.ACTIVE) {
+    if (user.status !== 'active') {
       void this.sessions.invalidate(parsed.tenantId, parsed.userId);
       throw new AppError('AUTH_ACCOUNT_INACTIVE');
     }
@@ -249,35 +257,44 @@ export class AuthService {
 
   // ── Private helpers ───────────────────────────────────────────────────────
 
-  private signAccessToken(user: TokenableUser): string {
-    const id = user.id;
-    return this.jwtService.sign({
-      sub: id,
+  /**
+   * No roles in the token: they are read from the member record on every
+   * call, and a copy here would only be out of date (AuthService.GetCurrentUser
+   * tells a client its roles).
+   */
+  private signAccessToken(user: MemberAccount): Promise<string> {
+    const claims = {
+      sub: user.id,
       email: user.email,
-      roles: user.roles ?? [],
       tenantId: tenantOf(user),
       jti: randomUUID(),
-      tv: tokenVersionOf(user),
-    });
+      tv: user.tokenVersion,
+    };
+    return this.tokens.sign(claims, this.accessTtlSeconds);
   }
 
-  private async createRefreshToken(user: TokenableUser): Promise<string> {
+  private async createRefreshToken(user: MemberAccount): Promise<string> {
     const claims: RefreshTokenClaims = {
       tenantId: tenantOf(user),
       userId: user.id,
       tokenId: randomUUID(),
     };
-    const record: RefreshTokenRecord = { tv: tokenVersionOf(user) };
+    const record: RefreshTokenRecord = { tv: user.tokenVersion };
     await this.kv.set(this.refreshKey(claims), record, {
       ttlSeconds: REFRESH_TOKEN_TTL_SECONDS,
     });
-    const sig = this.signRefresh(claims);
+    const sig = await this.hmac.tag(
+      'refresh-token',
+      this.refreshPayload(claims),
+    );
     return Buffer.from(JSON.stringify({ ...claims, sig })).toString(
       'base64url',
     );
   }
 
-  private decodeRefreshToken(token: string): RefreshTokenClaims | null {
+  private async decodeRefreshToken(
+    token: string,
+  ): Promise<RefreshTokenClaims | null> {
     try {
       const raw = Buffer.from(token, 'base64url').toString('utf8');
       const parsed = JSON.parse(raw) as Record<string, unknown>;
@@ -295,12 +312,13 @@ export class AuthService {
         userId,
         tokenId,
       };
-      // Verify HMAC integrity (constant-time) — a tampered/forged structure
-      // is rejected before any store lookup.
-      const expected = this.signRefresh(claims);
-      const a = Buffer.from(sig, 'utf8');
-      const b = Buffer.from(expected, 'utf8');
-      if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+      // A tampered or forged structure is rejected before any store lookup.
+      const genuine = await this.hmac.verify(
+        'refresh-token',
+        this.refreshPayload(claims),
+        sig,
+      );
+      if (!genuine) return null;
       return claims;
     } catch {
       return null;
@@ -308,6 +326,6 @@ export class AuthService {
   }
 }
 
-function tenantOf(user: TokenableUser): TenantId {
+function tenantOf(user: MemberAccount): TenantId {
   return toTenantId(user.tenantId);
 }

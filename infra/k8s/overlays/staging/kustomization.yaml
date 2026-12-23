@@ -16,7 +16,7 @@ resources:
   - gateway.yaml
   - vault-path.yaml
 
-# backend-secret from Vault (secret/tropis-staging), never from git.
+# The Secrets of every role from Vault (secret/tropis-staging), never from git.
 components:
   - ../../components/external-secrets
   # Nightly off-site backup (needs the BACKUP_S3_* keys in Vault).
@@ -41,8 +41,8 @@ images:
     newTag: set-by-deploy
   - name: ghcr.io/tropis/opa
     newTag: set-by-deploy
-  # Used only when components/signing is listed in `components:`.
-  - name: ghcr.io/tropis/signing
+  # Used only when components/keys is listed in `components:`.
+  - name: ghcr.io/tropis/keys
     newTag: set-by-deploy
 
 # Staging-specific config overrides (merged on top of base ConfigMap)

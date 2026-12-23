@@ -15,7 +15,7 @@ const alice = {
 
 describe('UserModal', () => {
   beforeEach(() => {
-    useAuthStore.setState({ userId: 'user-1', roles: ['admin'] });
+    useAuthStore.setState({ userId: 'user-1' });
   });
 
   // Reproduces the gap: the modal never sent currentPassword, so changing
@@ -56,7 +56,7 @@ describe('UserModal', () => {
   });
 
   it('does not ask an admin editing someone else for a password', async () => {
-    useAuthStore.setState({ userId: 'admin-9', roles: ['admin'] });
+    useAuthStore.setState({ userId: 'admin-9' });
     const ui = userEvent.setup();
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(<UserModal user={alice} onClose={vi.fn()} onSave={onSave} />);

@@ -5,6 +5,8 @@ import { AuditOutcome } from './audit.constants';
 export interface IAuditEntry {
   action: string;
   actorUserId: string;
+  /** The internal service that made the call, on the internal tier only. */
+  caller?: string;
   /** Absent for a platform-scope action (no tenant resolved). */
   tenantId?: TenantId;
   resource: string;

@@ -26,10 +26,11 @@ plugins:
       - disable_default_errors=false
 inputs:
   - directory: .
-    # The internal tier, the signing service and the vendored infrastructure
+    # The internal tier and the vendored infrastructure
     # contracts are never exposed to partners.
     exclude_paths:
       - proto/user/internal
+      - proto/keys
       - proto/signing
       - proto/grpc
       - proto/google

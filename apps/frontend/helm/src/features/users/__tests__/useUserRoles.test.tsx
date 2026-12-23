@@ -8,6 +8,7 @@ vi.mock('../../../lib/api', () => ({
   getToken: vi.fn(() => null),
   getUserRoles: vi.fn(),
   setUserRoles: vi.fn(),
+  fetchCurrentUser: vi.fn(),
   // The auth store (who is signed in) subscribes to token changes.
   onTokenChange: vi.fn(),
   setToken: vi.fn(),
@@ -16,6 +17,7 @@ vi.mock('../../../lib/api', () => ({
 }));
 
 import * as api from '../../../lib/api';
+import { useAuthStore } from '../../../state/zustand/authStore';
 import { useUserRoles } from '../useUserRoles';
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -26,8 +28,33 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 describe('useUserRoles', () => {
+  // Reproduces the gap: `isAdmin` came from the roles signed into the token,
+  // so a demoted admin kept the admin controls until it expired.
+  it('asks the server whether the signed-in user is an admin', async () => {
+    (api.getUserRoles as Mock).mockResolvedValue({
+      items: [],
+      nextPageToken: '',
+      totalSize: 0,
+    });
+    (api.fetchCurrentUser as Mock).mockResolvedValue({
+      userId: 'u1',
+      email: 'a@b.test',
+      roles: ['admin'],
+    });
+    useAuthStore.setState({ authed: false });
+    const { result } = renderHook(() => useUserRoles(), { wrapper });
+    expect(result.current.isAdmin).toBe(false);
+    expect(api.fetchCurrentUser).not.toHaveBeenCalled();
+
+    act(() => useAuthStore.setState({ authed: true }));
+    await waitFor(() => expect(result.current.isAdmin).toBe(true));
+    act(() => useAuthStore.setState({ authed: false }));
+    expect(result.current.isAdmin).toBe(false);
+  });
+
   it('reads every page of the roles listing into one map', async () => {
     (api.getUserRoles as Mock)
+      .mockReset()
       .mockResolvedValueOnce({
         items: [{ userId: 'u1', roles: ['admin'] }],
         nextPageToken: 'next',

@@ -24,7 +24,7 @@ export const PROBE_KEYS = [
   'secrets',
   'policy',
   'mail',
-  'signing',
+  'keys',
 ] as const;
 
 export type ProbeKey = (typeof PROBE_KEYS)[number];

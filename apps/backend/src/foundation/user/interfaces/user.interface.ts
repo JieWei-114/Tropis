@@ -13,9 +13,8 @@ export interface IUserResponse {
   updatedAt?: string;
 }
 
-// Used internally by AuthService only — never sent over the wire
-export interface IUserWithPassword extends IUserResponse {
-  passwordHash: string;
+/** An account with what sessions depend on; never sent over the wire. */
+export interface IUserAccount extends IUserResponse {
   tenantId: string;
   /** Bumped on a password, email, role or status change; older tokens stop working. */
   tokenVersion: number;

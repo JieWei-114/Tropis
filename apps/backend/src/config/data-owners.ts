@@ -41,7 +41,9 @@ export interface DataOwnership {
 export type DataStore = keyof DataOwnership;
 
 export const DATA_OWNERS = {
+  'foundation/api-keys': { mongo: ['api_keys'] },
   'foundation/auth': { keys: ['auth'] },
+  'foundation/identity': { mongo: ['credentials'] },
   'foundation/notification': { mongo: ['notification_ledger'] },
   'foundation/tenant': { mongo: ['tenants'], keys: ['tenant'] },
   'foundation/user': { mongo: ['users'], keys: ['user'] },

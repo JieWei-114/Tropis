@@ -41,7 +41,7 @@ const migration: MongoMigration = {
         `Live users share a provider identity; merge or soft-delete all but one, then re-run: ${JSON.stringify(duplicates)}`,
       );
     }
-    for (const spec of USER_INDEXES) {
+    for (const spec of [...USER_INDEXES, USER_PROVIDER_INDEX]) {
       log(`${spec.name}: ${await ensureIndex(db, USER_COLLECTION, spec)}`);
     }
   },

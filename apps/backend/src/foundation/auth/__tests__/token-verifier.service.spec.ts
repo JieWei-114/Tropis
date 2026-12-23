@@ -1,11 +1,11 @@
 import { toTenantId } from '../../../kernel/keyspace';
 import { UserRole, UserStatus } from '../../user/constants/user.enums';
-import { ACCOUNT_SUSPENDED_KEY } from '../../user/constants/user.constants';
 import { TOKEN_REVOKED_KEY } from '../constants/auth.constants';
 import {
   TEST_TENANT,
   activeTenant,
   signAccessToken,
+  UNTRUSTED_JWT_KEY,
   testTokenVerifier,
 } from './token-fixtures';
 
@@ -32,11 +32,7 @@ describe('TokenVerifierService', () => {
   it('rejects a forged, expired or incomplete token', async () => {
     const { verifier } = testTokenVerifier();
     await expect(
-      code(
-        verifier.verify(
-          signAccessToken({}, {}, 'another-secret-another-secret'),
-        ),
-      ),
+      code(verifier.verify(signAccessToken({}, {}, UNTRUSTED_JWT_KEY))),
     ).resolves.toBe('AUTH_TOKEN_INVALID');
     await expect(
       code(verifier.verify(signAccessToken({}, { expiresIn: -10 }))),
@@ -88,18 +84,6 @@ describe('TokenVerifierService', () => {
 
   it('rejects the token of a suspended account (record status)', async () => {
     const { verifier } = testTokenVerifier(UserStatus.INACTIVE);
-    await expect(code(verifier.verify(signAccessToken()))).resolves.toBe(
-      'AUTH_ACCOUNT_INACTIVE',
-    );
-  });
-
-  it('rejects the token of a suspended account (suspension marker)', async () => {
-    const { verifier, kv } = testTokenVerifier();
-    await kv.set(
-      ACCOUNT_SUSPENDED_KEY.forTenant(toTenantId(TEST_TENANT), 'user-1'),
-      'inactive',
-      { ttlSeconds: 60 },
-    );
     await expect(code(verifier.verify(signAccessToken()))).resolves.toBe(
       'AUTH_ACCOUNT_INACTIVE',
     );

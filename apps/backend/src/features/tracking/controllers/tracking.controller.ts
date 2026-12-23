@@ -55,7 +55,7 @@ export class TrackingController {
    * (SignatureGuard binds it), never an unsigned header.
    */
   @Public() // skips JWT — identity comes from the API key, not a user token
-  @RequireSignature()
+  @RequireSignature('tracking:write')
   @Post('secure')
   @HttpCode(HttpStatus.ACCEPTED)
   @Throttle({ default: { limit: 600, ttl: 60_000 } })

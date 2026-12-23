@@ -39,7 +39,7 @@ updates:
       time: '09:00'
     open-pull-requests-limit: 5
 
-  # ── Rust — root Cargo workspace (services/rust/signing) ─────────────────
+  # ── Rust — root Cargo workspace (services/rust/keys) ─────────────────
   - package-ecosystem: cargo
     directory: /
     schedule:
@@ -63,7 +63,7 @@ updates:
       - dependency-name: '*'
         update-types: ['version-update:semver-major']
 
-  # ── Docker base images (backend, helm, harbor, signing) ────────────
+  # ── Docker base images (backend, helm, harbor, keys) ────────────
   - package-ecosystem: docker
     directory: /apps/backend
     schedule:
@@ -93,7 +93,7 @@ updates:
       time: '09:00'
     open-pull-requests-limit: 3
   - package-ecosystem: docker
-    directory: /services/rust/signing
+    directory: /services/rust/keys
     schedule:
       interval: weekly
       day: monday

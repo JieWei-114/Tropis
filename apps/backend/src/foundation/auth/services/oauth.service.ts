@@ -8,9 +8,12 @@ import {
   type TenantId,
 } from '../../../kernel/keyspace';
 import { KV, type KvPort } from '../../../infrastructure/kv/kv.port';
-import { UserService } from '../../user/services/user.service';
-import { UserStatus } from '../../user/constants/user.enums';
-import type { IUserWithPassword } from '../../user/interfaces/user.interface';
+import {
+  MEMBER_DIRECTORY,
+  type MemberAccount,
+  type MemberDirectory,
+} from '../../../kernel/auth/member-directory.port';
+import { CredentialsService } from '../../identity/services/credentials.service';
 import {
   OAUTH_SIGNIN_CODE_KEY,
   OAUTH_SIGNIN_CODE_TTL_SECONDS,
@@ -72,7 +75,8 @@ const codeKey = (code: string) =>
 @Injectable()
 export class OAuthService {
   constructor(
-    private readonly userService: UserService,
+    @Inject(MEMBER_DIRECTORY) private readonly members: MemberDirectory,
+    private readonly credentials: CredentialsService,
     private readonly authService: AuthService,
     private readonly config: ConfigService,
     @Inject(KV) private readonly kv: KvPort,
@@ -135,12 +139,9 @@ export class OAuthService {
     }
     const tenantId = toTenantId(stored.tenantId);
     await this.authService.assertTenantActive(tenantId);
-    const user = await this.userService.findByIdForAuth(
-      tenantId,
-      stored.userId,
-    );
+    const user = await this.members.findAccountById(tenantId, stored.userId);
     if (!user) throw new AppError('OAUTH_CODE_INVALID');
-    if (user.status !== UserStatus.ACTIVE) {
+    if (user.status !== 'active') {
       throw new AppError('AUTH_ACCOUNT_INACTIVE');
     }
     return this.authService.issueTokenPair(user);
@@ -150,35 +151,41 @@ export class OAuthService {
     profile: OAuthUserProfile,
     clientIp: string,
     tenantId: TenantId,
-  ): Promise<IUserWithPassword> {
+  ): Promise<MemberAccount> {
     await this.authService.assertTenantActive(tenantId);
 
-    const existing = await this.userService.findByProvider(
+    const existing = await this.findByProvider(profile, tenantId);
+    const account =
+      existing ?? (await this.create(profile, clientIp, tenantId));
+
+    if (account.status !== 'active') {
+      throw new AppError('AUTH_ACCOUNT_INACTIVE');
+    }
+    return account;
+  }
+
+  private async findByProvider(
+    profile: OAuthUserProfile,
+    tenantId: TenantId,
+  ): Promise<MemberAccount | null> {
+    const userId = await this.credentials.findUserIdByProvider(
       tenantId,
       profile.provider,
       profile.providerId,
     );
-    const account =
-      existing ?? (await this.create(profile, clientIp, tenantId));
-
-    if (account.status !== UserStatus.ACTIVE) {
-      throw new AppError('AUTH_ACCOUNT_INACTIVE');
-    }
-    return account;
+    return userId ? this.members.findAccountById(tenantId, userId) : null;
   }
 
   private async create(
     profile: OAuthUserProfile,
     clientIp: string,
     tenantId: TenantId,
-  ): Promise<IUserWithPassword> {
-    if (
-      await this.userService.findByEmailWithPassword(tenantId, profile.email)
-    ) {
+  ): Promise<MemberAccount> {
+    if (await this.members.findAccountByEmail(tenantId, profile.email)) {
       throw new AppError('OAUTH_ACCOUNT_EXISTS');
     }
     try {
-      return await this.userService.signUpWithProvider(
+      return await this.members.signUpWithProvider(
         tenantId,
         {
           name: profile.name,

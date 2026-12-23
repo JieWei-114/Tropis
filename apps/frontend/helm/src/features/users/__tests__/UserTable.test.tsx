@@ -6,7 +6,7 @@ import { useAuthStore } from '../../../state/zustand/authStore';
 
 describe('UserTable', () => {
   beforeEach(() => {
-    useAuthStore.setState({ userId: 'someone-else', roles: [] });
+    useAuthStore.setState({ userId: 'someone-else' });
   });
 
   const user = {
@@ -93,7 +93,7 @@ describe('UserTable', () => {
   // Reproduces the gap: an admin could remove their own admin role without
   // any warning and lock themselves out of user management.
   it('warns an admin who is about to demote themselves', async () => {
-    useAuthStore.setState({ userId: user.id, roles: ['admin'] });
+    useAuthStore.setState({ userId: user.id });
     const ui = userEvent.setup();
     render(
       <UserTable

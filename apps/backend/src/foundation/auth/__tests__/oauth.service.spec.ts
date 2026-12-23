@@ -3,7 +3,8 @@ import { createHash } from 'crypto';
 import { AppError } from '../../../kernel/errors';
 import { toTenantId } from '../../../kernel/keyspace';
 import { InMemoryKvAdapter } from '../../../infrastructure/kv/__tests__/in-memory-kv.adapter';
-import type { UserService } from '../../user/services/user.service';
+import type { MemberDirectory } from '../../../kernel/auth/member-directory.port';
+import { testCredentials } from '../../identity/__tests__/test-credentials';
 import { UserStatus } from '../../user/constants/user.enums';
 import type { AuthService } from '../services/auth.service';
 import { OAuthService } from '../services/oauth.service';
@@ -29,28 +30,27 @@ const account = (overrides = {}) => ({
   status: UserStatus.ACTIVE,
   roles: ['member'],
   loginCount: 0,
-  passwordHash: '',
+  tokenVersion: 0,
   tenantId: 'acme',
   ...overrides,
 });
 
 describe('OAuthService', () => {
   let users: {
-    findByProvider: jest.Mock;
-    findByEmailWithPassword: jest.Mock;
+    findAccountByEmail: jest.Mock;
     signUpWithProvider: jest.Mock;
-    findByIdForAuth: jest.Mock;
+    findAccountById: jest.Mock;
   };
   let auth: { assertTenantActive: jest.Mock; issueTokenPair: jest.Mock };
   let kv: InMemoryKvAdapter;
+  let credentials: ReturnType<typeof testCredentials>;
   let service: OAuthService;
 
   beforeEach(() => {
     users = {
-      findByProvider: jest.fn().mockResolvedValue(null),
-      findByEmailWithPassword: jest.fn().mockResolvedValue(null),
+      findAccountByEmail: jest.fn().mockResolvedValue(null),
       signUpWithProvider: jest.fn().mockResolvedValue(account()),
-      findByIdForAuth: jest.fn().mockResolvedValue(account()),
+      findAccountById: jest.fn().mockResolvedValue(account()),
     };
     auth = {
       assertTenantActive: jest.fn().mockResolvedValue(undefined),
@@ -59,8 +59,10 @@ describe('OAuthService', () => {
         .mockResolvedValue({ accessToken: 'at', refreshToken: 'rt' }),
     };
     kv = new InMemoryKvAdapter();
+    credentials = testCredentials();
     service = new OAuthService(
-      users as unknown as UserService,
+      users as unknown as MemberDirectory,
+      credentials.service,
       auth as unknown as AuthService,
       { get: () => 'acme' } as unknown as ConfigService,
       kv,
@@ -107,7 +109,7 @@ describe('OAuthService', () => {
       accessToken: 'at',
       refreshToken: 'rt',
     });
-    expect(users.findByIdForAuth).toHaveBeenCalledWith(ACME, 'u1');
+    expect(users.findAccountById).toHaveBeenCalledWith(ACME, 'u1');
     await expect(service.exchange(code, VERIFIER)).rejects.toMatchObject({
       code: 'OAUTH_CODE_INVALID',
     });
@@ -121,7 +123,7 @@ describe('OAuthService', () => {
 
   it('refuses a code whose account was suspended in the meantime', async () => {
     const code = await service.signIn(profile, 'ip', CHALLENGE, ACME);
-    users.findByIdForAuth.mockResolvedValue(
+    users.findAccountById.mockResolvedValue(
       account({ status: UserStatus.INACTIVE }),
     );
     await expect(service.exchange(code, VERIFIER)).rejects.toMatchObject({
@@ -184,9 +186,7 @@ describe('OAuthService', () => {
     // existing account with the same email, so whoever registered that email
     // with a password first (or the provider account holder, later) got in.
     it('refuses to link to an account created with a password', async () => {
-      users.findByEmailWithPassword.mockResolvedValue(
-        account({ passwordHash: 'hash', provider: undefined }),
-      );
+      users.findAccountByEmail.mockResolvedValue(account());
       await expect(
         service.signIn(profile, 'ip', CHALLENGE, ACME),
       ).rejects.toMatchObject({ code: 'OAUTH_ACCOUNT_EXISTS' });
@@ -194,20 +194,21 @@ describe('OAuthService', () => {
     });
 
     it('refuses to link to an account created through another provider', async () => {
-      users.findByEmailWithPassword.mockResolvedValue(
-        account({ provider: 'google', providerId: 'g-9' }),
-      );
+      users.findAccountByEmail.mockResolvedValue(account());
       await expect(
         service.signIn(profile, 'ip', CHALLENGE, ACME),
       ).rejects.toMatchObject({ code: 'OAUTH_ACCOUNT_EXISTS' });
     });
 
     it('signs in to the account of the same provider and subject', async () => {
-      users.findByProvider.mockResolvedValue(account());
+      credentials.accounts.set('u1', {
+        provider: 'github',
+        providerId: 'gh-1',
+      });
       await expect(
         service.signIn(profile, 'ip', CHALLENGE, ACME),
       ).resolves.toEqual(expect.any(String));
-      expect(users.findByProvider).toHaveBeenCalledWith(ACME, 'github', 'gh-1');
+      expect(users.findAccountById).toHaveBeenCalledWith(ACME, 'u1');
       expect(users.signUpWithProvider).not.toHaveBeenCalled();
     });
 

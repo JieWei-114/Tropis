@@ -2,22 +2,21 @@ version: v2
 clean: true
 plugins:
   # Public SDK (packages/sdk): TypeScript message/service schemas for
-  # @bufbuild/protobuf v2 + @connectrpc/connect v2. Public tier only: the
-  # internal tier (tropis.user.internal.v1), the signing service (called
-  # server-to-server with a service token; API secrets never reach a
-  # browser) and the vendored gRPC infrastructure contracts are not part of
-  # the client surface (docs/api-conventions.md).
+  # @bufbuild/protobuf v2 + @connectrpc/connect v2. An allowlist of the
+  # public tier: a new contract reaches a browser only once it is named
+  # here, so forgetting one leaves it out instead of leaking an internal
+  # service (docs/api-conventions.md).
   - local: packages/sdk/node_modules/.bin/protoc-gen-es
     out: packages/sdk/src/gen
     opt:
       - target=ts
-    exclude_types:
-      - tropis.user.internal.v1
-      - tropis.signing.v1
-      - grpc.health.v1
-      - grpc.reflection.v1
-      - grpc.reflection.v1alpha
-      - tropis.events.v1
+    types:
+      - tropis.analytics.v1
+      - tropis.auth.v1
+      - tropis.health.v1
+      - tropis.tracking.v1
+      - tropis.user.v1
+      - google.rpc
   # Backend (apps/backend): every contract it serves, both tiers plus the
   # standard health and reflection services, so handlers compile against the
   # same generated types as the SDK. The event contracts come from

@@ -34,14 +34,14 @@ Record what you checked in the PR's **test evidence**, so the reviewer knows wha
 
 Where they live:
 
-| Workspace               | Runner                  | Location                                                                                                                                           |
-| ----------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/backend`          | Jest (`ts-jest`)        | `src/**/__tests__/*.spec.ts` (modules, `transport/http/guards`, `infrastructure/*`, `config`); one exception: `src/config/grpc-reflection.spec.ts` |
-| `apps/frontend/helm`    | Vitest, jsdom           | `src/**/__tests__/*.test.ts(x)` (Testing Library, setup in `src/setupTests.ts`)                                                                    |
-| `apps/frontend/harbor`  | Vitest, jsdom           | `**/__tests__/*.test.ts(x)` (`vitest.config.mts`)                                                                                                  |
-| `packages/sdk`          | `tsc --noEmit` + Vitest | `src/**/__tests__/*.test.ts`                                                                                                                       |
-| `packages/shared`       | `tsc` + `node --test`   | `src/**/__tests__/*.test.mjs` (error catalog, event envelope)                                                                                      |
-| `services/rust/signing` | `cargo test`            | `#[cfg(test)]` modules in `src/` and `tests/` (run from the repo root, the Cargo workspace)                                                        |
+| Workspace              | Runner                  | Location                                                                                                                                           |
+| ---------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/backend`         | Jest (`ts-jest`)        | `src/**/__tests__/*.spec.ts` (modules, `transport/http/guards`, `infrastructure/*`, `config`); one exception: `src/config/grpc-reflection.spec.ts` |
+| `apps/frontend/helm`   | Vitest, jsdom           | `src/**/__tests__/*.test.ts(x)` (Testing Library, setup in `src/setupTests.ts`)                                                                    |
+| `apps/frontend/harbor` | Vitest, jsdom           | `**/__tests__/*.test.ts(x)` (`vitest.config.mts`)                                                                                                  |
+| `packages/sdk`         | `tsc --noEmit` + Vitest | `src/**/__tests__/*.test.ts`                                                                                                                       |
+| `packages/shared`      | `tsc` + `node --test`   | `src/**/__tests__/*.test.mjs` (error catalog, event envelope)                                                                                      |
+| `services/rust/keys`   | `cargo test`            | `#[cfg(test)]` modules in `src/` and `tests/` (run from the repo root, the Cargo workspace)                                                        |
 
 Rules:
 
@@ -56,7 +56,7 @@ const module = await Test.createTestingModule({
 }).compile();
 ```
 
-- The request-signing HMAC test vector is shared across three suites: the backend guard (`transport/http/guards/__tests__/signature.guard.spec.ts`), the SDK (`packages/sdk/src/signing/__tests__/signing.test.ts`) and the Rust signing service. The rule for changing it: [api-conventions.md](api-conventions.md#request-signing-server-to-server-rest).
+- The request-signing HMAC test vector is shared across three suites: the backend guard (`transport/http/guards/__tests__/signature.guard.spec.ts`), the SDK (`packages/sdk/src/signing/__tests__/signing.test.ts`) and the Rust keys service. The rule for changing it: [api-conventions.md](api-conventions.md#request-signing-server-to-server-rest).
 
 ## Integration tests
 
@@ -79,7 +79,7 @@ Suites:
 
 Each capability defines its contract once, as a shared suite in `src/infrastructure/<capability>/__tests__/<capability>.conformance.ts` (`describe<Capability>Port`). `test/conformance/<capability>.conformance.spec.ts` runs it against each real adapter, and where an in-memory fake or local adapter exists (cache, dedup, kv, lock, ratelimit, messaging, realtime, search, vector, signing, workflow over an in-memory Temporal client, secrets over the env adapter and an in-memory Vault client) the unit spec next to the suite runs it against that too, so every adapter proves the same behavior and a new adapter is done when the suite passes against it.
 
-The suite needs only Docker. It runs serially (`--runInBand`, `maxWorkers: 1`) with a 240 s per-test timeout. When Docker is not available, `test/support/docker.ts` skips each suite with a warning instead of failing, so a green local run without Docker proves nothing. The native signing conformance suite also skips with a warning unless the Rust binary exists (`cargo build -p signing`, `target/debug/signing`); the CI `integration` job builds it first.
+The suite needs only Docker. It runs serially (`--runInBand`, `maxWorkers: 1`) with a 240 s per-test timeout. When Docker is not available, `test/support/docker.ts` skips each suite with a warning instead of failing, so a green local run without Docker proves nothing. The keys conformance suite also skips with a warning unless the Rust binary exists (`cargo build -p keys`, `target/debug/keys`); the CI `integration` job builds it first.
 
 ## E2E tests
 

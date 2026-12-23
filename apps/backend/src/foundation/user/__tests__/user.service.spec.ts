@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import * as bcrypt from 'bcrypt';
+import { CredentialsService } from '../../identity/services/credentials.service';
+import { testCredentials } from '../../identity/__tests__/test-credentials';
 import { NotFoundException } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -8,9 +9,6 @@ import { AppError } from '../../../kernel/errors';
 import { UserRepository } from '../repositories/user.repository';
 import { toTenantId } from '../../../kernel/keyspace';
 import { CACHE } from '../../../infrastructure/cache/cache.port';
-import { KV } from '../../../infrastructure/kv/kv.port';
-import { InMemoryKvAdapter } from '../../../infrastructure/kv/__tests__/in-memory-kv.adapter';
-import { ACCOUNT_SUSPENDED_KEY } from '../constants/user.constants';
 import { UserRole, UserStatus } from '../schemas/user.schema';
 import { IUserResponse } from '../interfaces/user.interface';
 import { TenantContext } from '../../../kernel/tenant/tenant.context';
@@ -43,7 +41,7 @@ describe('UserService', () => {
   let queryBus: MethodMocks<QueryBus>;
   let repo: MethodMocks<UserRepository>;
   let eventEmitter: { emit: jest.Mock };
-  let kv: InMemoryKvAdapter;
+  let credentials: ReturnType<typeof testCredentials>;
   let cache: { del: jest.Mock; getOrLoad: jest.Mock };
   let signupPolicy: { assertAllowed: jest.Mock };
   const TENANT = toTenantId('acme');
@@ -56,8 +54,6 @@ describe('UserService', () => {
       findAll: jest.fn(),
       findById: jest.fn(),
       findByEmail: jest.fn(),
-      findByEmailWithPassword: jest.fn(),
-      findByIdWithPassword: jest.fn(),
       findAccess: jest.fn(),
       findRolesPage: jest.fn(),
       findByIds: jest.fn(),
@@ -66,7 +62,7 @@ describe('UserService', () => {
       delete: jest.fn(),
     } as unknown as MethodMocks<UserRepository>;
 
-    kv = new InMemoryKvAdapter();
+    credentials = testCredentials();
     cache = {
       del: jest.fn().mockResolvedValue(undefined),
       getOrLoad: jest.fn((_k: unknown, _t: number, load: () => unknown) =>
@@ -87,9 +83,9 @@ describe('UserService', () => {
         { provide: QueryBus, useValue: queryBus },
         { provide: UserRepository, useValue: repo },
         { provide: EventEmitter2, useValue: eventEmitter },
-        { provide: KV, useValue: kv },
         { provide: CACHE, useValue: cache },
         { provide: SignupPolicyService, useValue: signupPolicy },
+        { provide: CredentialsService, useValue: credentials.service },
         { provide: CREDENTIAL_ATTEMPTS, useValue: attempts },
         // UserService reads the ambient tenant for every repository call.
         {
@@ -324,27 +320,6 @@ describe('UserService', () => {
     });
   });
 
-  // ── suspension marker ──────────────────────────────────────────────
-
-  describe('suspension marker', () => {
-    const marker = ACCOUNT_SUSPENDED_KEY.forTenant(TENANT, USER_ID);
-
-    it('sets the tenant-scoped marker when an update leaves the account inactive', async () => {
-      commandBus.execute.mockResolvedValue(
-        mockUser({ status: UserStatus.INACTIVE }),
-      );
-      await service.update(USER_ID, { status: UserStatus.INACTIVE });
-      await expect(kv.exists(marker)).resolves.toBe(true);
-    });
-
-    it('clears the marker when the account is active again', async () => {
-      await kv.set(marker, 'inactive', { ttlSeconds: 60 });
-      commandBus.execute.mockResolvedValue(mockUser());
-      await service.update(USER_ID, { status: UserStatus.ACTIVE });
-      await expect(kv.exists(marker)).resolves.toBe(false);
-    });
-  });
-
   // ── roles ──────────────────────────────────────────────────────────
 
   describe('listRoles', () => {
@@ -412,10 +387,15 @@ describe('UserService', () => {
   // ── current password ───────────────────────────────────────────────
 
   describe('self password or email change', () => {
-    const withHash = async (password: string) => ({
-      _id: USER_ID,
-      email: 'alice@example.com',
-      passwordHash: await bcrypt.hash(password, 4),
+    beforeEach(async () => {
+      repo.findById.mockResolvedValue({
+        _id: USER_ID,
+        email: 'alice@example.com',
+      } as never);
+      credentials.accounts.set(
+        USER_ID,
+        await credentials.service.prepare('old-password-1'),
+      );
     });
 
     // Reproduces the gap: a stolen session could change the account's
@@ -426,9 +406,6 @@ describe('UserService', () => {
     ])(
       'requires the current password to change the %s',
       async (_label, dto) => {
-        repo.findByIdWithPassword.mockResolvedValue(
-          (await withHash('old-password-1')) as never,
-        );
         await expect(
           service.update(USER_ID, dto, { userId: USER_ID }),
         ).rejects.toMatchObject({ code: 'AUTH_CURRENT_PASSWORD_REQUIRED' });
@@ -443,9 +420,6 @@ describe('UserService', () => {
     );
 
     it('counts a wrong current password toward the login lockout', async () => {
-      repo.findByIdWithPassword.mockResolvedValue(
-        (await withHash('old-password-1')) as never,
-      );
       await expect(
         service.update(
           USER_ID,
@@ -465,9 +439,6 @@ describe('UserService', () => {
     });
 
     it('refuses the check while the account is locked out', async () => {
-      repo.findByIdWithPassword.mockResolvedValue(
-        (await withHash('old-password-1')) as never,
-      );
       attempts.assertAllowed.mockRejectedValue(
         new AppError('AUTH_LOGIN_LOCKED'),
       );
@@ -482,9 +453,6 @@ describe('UserService', () => {
     });
 
     it('accepts the change with the correct current password', async () => {
-      repo.findByIdWithPassword.mockResolvedValue(
-        (await withHash('old-password-1')) as never,
-      );
       commandBus.execute.mockResolvedValue(mockUser());
       await service.update(
         USER_ID,
@@ -494,10 +462,21 @@ describe('UserService', () => {
       expect(commandBus.execute).toHaveBeenCalled();
     });
 
-    it('does not ask for it on a profile-only change', async () => {
-      repo.findByIdWithPassword.mockResolvedValue(
-        (await withHash('old-password-1')) as never,
+    it('does not ask an account that signs in through a provider', async () => {
+      credentials.accounts.set(USER_ID, {
+        provider: 'github',
+        providerId: 'gh-1',
+      });
+      commandBus.execute.mockResolvedValue(mockUser());
+      await service.update(
+        USER_ID,
+        { password: 'new-password-1' },
+        { userId: USER_ID },
       );
+      expect(commandBus.execute).toHaveBeenCalled();
+    });
+
+    it('does not ask for it on a profile-only change', async () => {
       commandBus.execute.mockResolvedValue(mockUser());
       await service.update(USER_ID, { name: 'Al' }, { userId: USER_ID });
       expect(commandBus.execute).toHaveBeenCalled();
@@ -510,7 +489,7 @@ describe('UserService', () => {
         { password: 'new-password-1' },
         { userId: 'admin-1' },
       );
-      expect(repo.findByIdWithPassword).not.toHaveBeenCalled();
+      expect(credentials.repository.findPasswordHash).not.toHaveBeenCalled();
       expect(commandBus.execute).toHaveBeenCalled();
     });
   });
@@ -548,7 +527,6 @@ describe('UserService', () => {
         name: 'Ada',
         email: 'ada@x',
         status: UserStatus.INACTIVE,
-        passwordHash: 'h',
       } as never);
 
       await expect(service.findRecipient(TENANT, USER_ID)).resolves.toEqual({

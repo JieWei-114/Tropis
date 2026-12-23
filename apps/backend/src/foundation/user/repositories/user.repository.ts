@@ -124,16 +124,6 @@ export class UserRepository
       .exec();
   }
 
-  /** Includes passwordHash; for the current-password check only. */
-  findByIdWithPassword(
-    tenantId: TenantId,
-    id: string,
-  ): Promise<UserDocument | null> {
-    return this.findOne(tenantId, { _id: id, ...LIVE })
-      .select('+passwordHash')
-      .exec();
-  }
-
   /** Soft delete: sets deletedAt; the document stays for audit. */
   delete(
     tenantId: TenantId,
@@ -154,14 +144,18 @@ export class UserRepository
    * than `limit`: none left). The document stays, with its id, tenant, roles
    * and timestamps, so the audit trail and references to the id still
    * resolve; what identifies the person goes: email (made unique per id, as
-   * the live-email index needs no slot for it), name, password hash, age, the
-   * OAuth identity and the create request's key. Each update re-checks that
-   * the row is still unanonymized, so two runs cannot both rewrite it.
+   * the live-email index needs no slot for it), name, age and the create
+   * request's key, and the credentials an unmigrated document may still
+   * hold. Each update re-checks that the row is still unanonymized, so two
+   * runs cannot both rewrite it. `eraseFirst` removes what other units keep
+   * of the account; it runs before the row is marked, so a crash in between
+   * is retried by the next run instead of leaving that data behind.
    */
   async anonymizeDeleted(
     tenantId: TenantId,
     before: Date,
     limit: number,
+    eraseFirst: (id: string) => Promise<void> = () => Promise.resolve(),
   ): Promise<number> {
     const rows = await this.find(tenantId, {
       deletedAt: { $lt: before },
@@ -175,6 +169,7 @@ export class UserRepository
     let changed = 0;
     for (const { _id } of rows) {
       const id = String(_id);
+      await eraseFirst(id);
       const res = await this.updateOne(
         tenantId,
         { _id: id, deletedAt: { $lt: before }, anonymizedAt: null },
@@ -193,6 +188,8 @@ export class UserRepository
             idempotencyRequester: '',
           },
         },
+        // The credential fields are no longer in the schema.
+        { strict: false },
       ).exec();
       changed += res.modifiedCount;
     }
@@ -330,23 +327,5 @@ export class UserRepository
 
   findByEmail(tenantId: TenantId, email: string): Promise<UserDocument | null> {
     return this.findOne(tenantId, { email, ...LIVE }).exec();
-  }
-
-  /** Includes passwordHash; for AuthService only. */
-  findByEmailWithPassword(
-    tenantId: TenantId,
-    email: string,
-  ): Promise<UserDocument | null> {
-    return this.findOne(tenantId, { email, ...LIVE })
-      .select('+passwordHash')
-      .exec();
-  }
-
-  findByProvider(
-    tenantId: TenantId,
-    provider: string,
-    providerId: string,
-  ): Promise<UserDocument | null> {
-    return this.findOne(tenantId, { provider, providerId, ...LIVE }).exec();
   }
 }

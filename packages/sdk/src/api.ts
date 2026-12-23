@@ -161,6 +161,13 @@ export interface TrackingInsights {
   funnel: TrackingFunnelStep[];
 }
 
+/** The signed-in user (AuthService.GetCurrentUser). */
+export interface CurrentUser {
+  userId: string;
+  email: string;
+  roles: string[];
+}
+
 // ── Mappers (proto messages → domain types; int64 comes back as bigint) ──────
 
 /** Epoch ms from the Timestamp field, falling back to the deprecated int64 one. */
@@ -279,6 +286,12 @@ export interface Api {
   ) => Promise<UserPage>;
   fetchUser: (id: string, request?: RequestOptions) => Promise<User>;
   fetchMe: (request?: RequestOptions) => Promise<User>;
+  /**
+   * Who the caller is and their roles in the tenant, as they are now. The
+   * access token carries no roles. For deciding what to show only: the
+   * server decides what is allowed on every call.
+   */
+  fetchCurrentUser: (request?: RequestOptions) => Promise<CurrentUser>;
   createUser: (body: CreateUserPayload) => Promise<User>;
   replaceUser: (id: string, body: ReplaceUserPayload) => Promise<User>;
   patchUser: (id: string, body: PatchUserPayload) => Promise<User>;
@@ -504,6 +517,14 @@ export function createApi(options: ApiOptions): Api {
 
     async fetchMe(request) {
       return toUser(await clients.users.getMe({}, { signal: request?.signal }));
+    },
+
+    async fetchCurrentUser(request) {
+      const { userId, email, roles } = await clients.auth.getCurrentUser(
+        {},
+        { signal: request?.signal },
+      );
+      return { userId, email, roles };
     },
 
     async createUser(body) {

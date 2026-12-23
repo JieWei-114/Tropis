@@ -39,7 +39,7 @@ export class LogoutActorGuard implements CanActivate {
       req.user = principal;
       return true;
     }
-    const owner = this.auth.refreshTokenOwner(
+    const owner = await this.auth.refreshTokenOwner(
       isNative(req) ? bodyToken(req) : refreshCookieOf(req),
     );
     if (owner) req.user = owner;

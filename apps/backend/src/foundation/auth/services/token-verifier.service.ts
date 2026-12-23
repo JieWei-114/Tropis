@@ -1,6 +1,4 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import * as jwt from 'jsonwebtoken';
 import { AppError, isAppError } from '../../../kernel/errors';
 import { isTenantId, type TenantId } from '../../../kernel/keyspace';
 import type {
@@ -8,16 +6,21 @@ import type {
   TokenVerifier,
 } from '../../../kernel/auth/token-verifier.port';
 import {
+  MEMBER_DIRECTORY,
+  type MemberDirectory,
+} from '../../../kernel/auth/member-directory.port';
+import {
   TENANT_DIRECTORY,
   type TenantDirectory,
 } from '../../../kernel/tenant/tenant-directory.port';
+import {
+  TOKEN_KEYS,
+  type TokenKeysPort,
+} from '../../../infrastructure/crypto/token.port';
 import { KV, type KvPort } from '../../../infrastructure/kv/kv.port';
-import { UserService } from '../../user/services/user.service';
-import { UserStatus } from '../../user/constants/user.enums';
-import { ACCOUNT_SUSPENDED_KEY } from '../../user/constants/user.constants';
 import { TOKEN_REVOKED_KEY } from '../constants/auth.constants';
 
-export type MemberLookup = Pick<UserService, 'findMember'>;
+export type MemberLookup = Pick<MemberDirectory, 'findMember'>;
 export type TenantLookup = Pick<TenantDirectory, 'find'>;
 
 interface AccessTokenClaims {
@@ -33,8 +36,9 @@ const nonEmpty = (v: unknown): v is string =>
   typeof v === 'string' && v.length > 0;
 
 /**
- * TokenVerifier over HS256 access tokens. The principal's roles come from
- * the member record, never from the token, so a demotion applies to tokens
+ * TokenVerifier over access tokens signed by TOKEN_SIGNER, checked with its
+ * public keys (TOKEN_KEYS). The principal's roles come from
+ * the member record; the token carries none, so a demotion applies to tokens
  * issued before it; the token's version (`tv`, 0 when absent) must equal the
  * member's tokenVersion, so a password, email, role or status change ends
  * every earlier session; the tenant must still be registered and active. Every
@@ -44,25 +48,20 @@ const nonEmpty = (v: unknown): v is string =>
  */
 @Injectable()
 export class TokenVerifierService implements TokenVerifier {
-  private readonly secret: string;
-
   constructor(
-    config: ConfigService,
+    @Inject(TOKEN_KEYS) private readonly keys: TokenKeysPort,
     @Inject(KV) private readonly kv: KvPort,
-    @Inject(UserService) private readonly members: MemberLookup,
+    @Inject(MEMBER_DIRECTORY) private readonly members: MemberLookup,
     @Inject(TENANT_DIRECTORY) private readonly tenants: TenantLookup,
-  ) {
-    this.secret = config.getOrThrow<string>('JWT_SECRET');
-  }
+  ) {}
 
   async verify(token: string): Promise<Principal> {
-    const claims = this.decode(token);
+    const claims = await this.decode(token);
     const tenantId: TenantId = claims.tenantId;
 
-    const [revoked, suspended, member, tenant] = await this.guardStores(() =>
+    const [revoked, member, tenant] = await this.guardStores(() =>
       Promise.all([
         this.kv.exists(TOKEN_REVOKED_KEY.global(claims.jti)),
-        this.kv.exists(ACCOUNT_SUSPENDED_KEY.forTenant(tenantId, claims.sub)),
         this.members.findMember(tenantId, claims.sub),
         this.tenants.find(tenantId),
       ]),
@@ -71,11 +70,11 @@ export class TokenVerifierService implements TokenVerifier {
     if (member === null || tenant === null) {
       throw new AppError('AUTH_TOKEN_INVALID');
     }
-    if (claims.tokenVersion !== (member.tokenVersion ?? 0)) {
+    if (claims.tokenVersion !== member.tokenVersion) {
       throw new AppError('AUTH_TOKEN_REVOKED');
     }
     if (tenant.status !== 'active') throw new AppError('TENANT_INACTIVE');
-    if (suspended || member.status !== UserStatus.ACTIVE) {
+    if (member.status !== 'active') {
       throw new AppError('AUTH_ACCOUNT_INACTIVE');
     }
 
@@ -89,14 +88,12 @@ export class TokenVerifierService implements TokenVerifier {
     };
   }
 
-  private decode(
+  private async decode(
     token: string,
-  ): Omit<Principal, 'roles'> & { sub: string; tokenVersion: number } {
+  ): Promise<Omit<Principal, 'roles'> & { sub: string; tokenVersion: number }> {
     let payload: AccessTokenClaims;
     try {
-      const raw = jwt.verify(token, this.secret, { algorithms: ['HS256'] });
-      if (typeof raw === 'string') throw new Error('string payload');
-      payload = raw as AccessTokenClaims;
+      payload = await this.keys.verify(token);
     } catch {
       throw new AppError('AUTH_TOKEN_INVALID');
     }

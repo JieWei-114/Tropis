@@ -1,47 +1,36 @@
-import { Global, Module, forwardRef } from '@nestjs/common';
-import { JwtModule } from '@nestjs/jwt';
-import { ConfigService } from '@nestjs/config';
-import type { StringValue } from 'ms';
-import { TOKEN_VERIFIER } from '../../kernel/auth/token-verifier.port';
+import { Global, Module } from '@nestjs/common';
 import { CREDENTIAL_ATTEMPTS } from '../../kernel/auth/credential-attempts.port';
-import { TokenVerifierService } from './services/token-verifier.service';
-import { JwtAuthGuard } from './guards/jwt-auth.guard';
-import { AuthService } from './services/auth.service';
-import { LoginLockoutService } from './services/login-lockout.service';
-import { SessionService } from './services/session.service';
-import { OAuthService } from './services/oauth.service';
+import { TokenSignerModule } from '../../infrastructure/crypto/token-signer.module';
 import { KvModule } from '../../infrastructure/kv/kv.module';
 import { RateLimitModule } from '../../infrastructure/ratelimit/ratelimit.module';
+import { IdentityModule } from '../identity/identity.module';
 import { TenantDirectoryModule } from '../tenant/tenant-directory.module';
 import { UserModule } from '../user/user.module';
+import { AuthService } from './services/auth.service';
+import { LoginLockoutService } from './services/login-lockout.service';
+import { OAuthService } from './services/oauth.service';
+import { SessionService } from './services/session.service';
+import { TokenVerifierModule } from './token-verifier.module';
 
 /**
- * Token verification and the auth services, without any transport. Global so
- * the RPC server, the HTTP guard and the WebSocket gateway reach
- * TOKEN_VERIFIER, and the user module reaches CREDENTIAL_ATTEMPTS without
- * importing auth. The endpoints are AuthApiModule.
+ * Signing people in: the credential checks, sessions, and the keys that
+ * issue tokens, without any transport (the endpoints are AuthApiModule).
+ * Loaded by the public role only; a role that just checks tokens loads
+ * TokenVerifierModule and never holds a private key. Global so the user
+ * module reaches CREDENTIAL_ATTEMPTS without importing auth.
  */
 @Global()
 @Module({
   imports: [
-    JwtModule.registerAsync({
-      inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        secret: config.getOrThrow<string>('JWT_SECRET'),
-        signOptions: {
-          expiresIn: config.getOrThrow<string>('JWT_EXPIRES_IN') as StringValue,
-        },
-      }),
-    }),
-    forwardRef(() => UserModule),
+    TokenVerifierModule,
+    TokenSignerModule.forRoot(),
     KvModule.forRoot(),
     RateLimitModule.forRoot(),
+    IdentityModule,
     TenantDirectoryModule,
+    UserModule,
   ],
   providers: [
-    TokenVerifierService,
-    { provide: TOKEN_VERIFIER, useExisting: TokenVerifierService },
-    JwtAuthGuard,
     AuthService,
     LoginLockoutService,
     { provide: CREDENTIAL_ATTEMPTS, useExisting: LoginLockoutService },
@@ -49,12 +38,11 @@ import { UserModule } from '../user/user.module';
     OAuthService,
   ],
   exports: [
-    JwtModule,
-    JwtAuthGuard,
+    TokenVerifierModule,
+    TokenSignerModule,
     AuthService,
     LoginLockoutService,
     OAuthService,
-    TOKEN_VERIFIER,
     CREDENTIAL_ATTEMPTS,
   ],
 })

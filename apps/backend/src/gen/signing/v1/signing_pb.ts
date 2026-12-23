@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file signing/v1/signing.proto.
  */
 export const file_signing_v1_signing: GenFile = /*@__PURE__*/
-  fileDesc("ChhzaWduaW5nL3YxL3NpZ25pbmcucHJvdG8SEXRyb3Bpcy5zaWduaW5nLnYxIncKF0NvbXB1dGVTaWduYXR1cmVSZXF1ZXN0Eg4KBm1ldGhvZBgBIAEoCRIMCgRwYXRoGAIgASgJEhEKCXRpbWVzdGFtcBgDIAEoAxINCgVub25jZRgEIAEoCRIMCgRib2R5GAUgASgMEg4KBmtleV9pZBgGIAEoCSItChhDb21wdXRlU2lnbmF0dXJlUmVzcG9uc2USEQoJc2lnbmF0dXJlGAEgASgJIokBChZWZXJpZnlTaWduYXR1cmVSZXF1ZXN0Eg4KBm1ldGhvZBgBIAEoCRIMCgRwYXRoGAIgASgJEhEKCXRpbWVzdGFtcBgDIAEoAxINCgVub25jZRgEIAEoCRIMCgRib2R5GAUgASgMEg4KBmtleV9pZBgGIAEoCRIRCglzaWduYXR1cmUYByABKAkiOAoXVmVyaWZ5U2lnbmF0dXJlUmVzcG9uc2USDQoFdmFsaWQYASABKAgSDgoGcmVhc29uGAIgASgJMucBCg5TaWduaW5nU2VydmljZRJrChBDb21wdXRlU2lnbmF0dXJlEioudHJvcGlzLnNpZ25pbmcudjEuQ29tcHV0ZVNpZ25hdHVyZVJlcXVlc3QaKy50cm9waXMuc2lnbmluZy52MS5Db21wdXRlU2lnbmF0dXJlUmVzcG9uc2USaAoPVmVyaWZ5U2lnbmF0dXJlEikudHJvcGlzLnNpZ25pbmcudjEuVmVyaWZ5U2lnbmF0dXJlUmVxdWVzdBoqLnRyb3Bpcy5zaWduaW5nLnYxLlZlcmlmeVNpZ25hdHVyZVJlc3BvbnNlYgZwcm90bzM");
+  fileDesc("ChhzaWduaW5nL3YxL3NpZ25pbmcucHJvdG8SEXRyb3Bpcy5zaWduaW5nLnYxIncKF0NvbXB1dGVTaWduYXR1cmVSZXF1ZXN0Eg4KBm1ldGhvZBgBIAEoCRIMCgRwYXRoGAIgASgJEhEKCXRpbWVzdGFtcBgDIAEoAxINCgVub25jZRgEIAEoCRIMCgRib2R5GAUgASgMEg4KBmtleV9pZBgGIAEoCSItChhDb21wdXRlU2lnbmF0dXJlUmVzcG9uc2USEQoJc2lnbmF0dXJlGAEgASgJIokBChZWZXJpZnlTaWduYXR1cmVSZXF1ZXN0Eg4KBm1ldGhvZBgBIAEoCRIMCgRwYXRoGAIgASgJEhEKCXRpbWVzdGFtcBgDIAEoAxINCgVub25jZRgEIAEoCRIMCgRib2R5GAUgASgMEg4KBmtleV9pZBgGIAEoCRIRCglzaWduYXR1cmUYByABKAkiOAoXVmVyaWZ5U2lnbmF0dXJlUmVzcG9uc2USDQoFdmFsaWQYASABKAgSDgoGcmVhc29uGAIgASgJMuwBCg5TaWduaW5nU2VydmljZRJrChBDb21wdXRlU2lnbmF0dXJlEioudHJvcGlzLnNpZ25pbmcudjEuQ29tcHV0ZVNpZ25hdHVyZVJlcXVlc3QaKy50cm9waXMuc2lnbmluZy52MS5Db21wdXRlU2lnbmF0dXJlUmVzcG9uc2USaAoPVmVyaWZ5U2lnbmF0dXJlEikudHJvcGlzLnNpZ25pbmcudjEuVmVyaWZ5U2lnbmF0dXJlUmVxdWVzdBoqLnRyb3Bpcy5zaWduaW5nLnYxLlZlcmlmeVNpZ25hdHVyZVJlc3BvbnNlGgOIAgFiBnByb3RvMw");
 
 /**
  * @generated from message tropis.signing.v1.ComputeSignatureRequest
@@ -161,21 +161,13 @@ export const VerifySignatureResponseSchema: GenMessage<VerifySignatureResponse> 
   messageDesc(file_signing_v1_signing, 3);
 
 /**
- * ── Signing (HMAC request-signature computation) ─────────────────────────────
- * gRPC facade over the HMAC-SHA256 request-signing scheme defined in
- * docs/api-conventions.md:
- *
- *   canonical = METHOD \n PATH \n timestamp \n nonce \n SHA256(body) hex
- *   signature = hex(HMAC-SHA256(secret, canonical))
- *
- * Implemented by the Rust service in services/rust/signing/. Internal: only
- * backend services call it, server-to-server, each call carrying the caller's
- * `x-service-token` (anything else answers PERMISSION_DENIED), so it is
- * excluded from the browser SDK's codegen (buf.gen.yaml). The service is pure
- * computation — nonce replay dedup (Redis SET NX) stays with the
- * gateway/backend caller.
+ * Deprecated: nothing serves this package any more. Use
+ * tropis.keys.internal.v1.KeysService (proto/keys/internal/v1/keys.proto),
+ * which holds the API keys itself and signs nothing on request. Kept because
+ * contracts are add-only (AGENTS.md).
  *
  * @generated from service tropis.signing.v1.SigningService
+ * @deprecated
  */
 export const SigningService: GenService<{
   /**

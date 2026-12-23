@@ -1,7 +1,7 @@
 # The Rust toolchain for both Cargo workspaces (the root one and
 # apps/desktop/src-tauri, which rustup finds by walking up). CI reads the
-# channel from this file, so local builds, CI and the signing image
-# (services/rust/signing/Dockerfile, `FROM rust:<same version>`) compile with
+# channel from this file, so local builds, CI and the keys image
+# (services/rust/keys/Dockerfile, `FROM rust:<same version>`) compile with
 # one compiler. Bump it together with that FROM line.
 [toolchain]
 channel = "1.97"

@@ -250,7 +250,7 @@ spec:
           port: 9092 # Kafka
         - protocol: TCP
           port: 7233 # Temporal frontend
-    # Signing service (SIGNING_ADAPTER=native, SIGNING_SERVICE_URL).
+    # Keys service (KEYS_ADAPTER=native, KEYS_SERVICE_URL).
     - ports:
         - protocol: TCP
           port: 50052

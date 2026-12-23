@@ -12,14 +12,14 @@ const config = (values: Record<string, string>) =>
 
 describe('EnvSecretsAdapter', () => {
   const adapter: SecretsPort = new EnvSecretsAdapter({
-    API_KEYS: '{"k":"s"}',
+    API_KEY_SEAL_KEY: '{"k":"s"}',
     EMPTY: '',
   });
 
   it('reads secrets from the environment by key', async () => {
-    await expect(adapter.getSecret('any/path', 'API_KEYS')).resolves.toBe(
-      '{"k":"s"}',
-    );
+    await expect(
+      adapter.getSecret('any/path', 'API_KEY_SEAL_KEY'),
+    ).resolves.toBe('{"k":"s"}');
     await expect(adapter.getSecret('any/path', 'EMPTY')).resolves.toBeNull();
     await expect(adapter.getSecret('any/path', 'MISSING')).resolves.toBeNull();
   });

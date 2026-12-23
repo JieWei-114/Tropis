@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: keys-svc
+  namespace: tropis
+spec:
+  selector:
+    app: keys
+  ports:
+    - name: grpc
+      port: 50052
+      targetPort: grpc

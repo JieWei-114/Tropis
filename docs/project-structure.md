@@ -56,7 +56,7 @@ The backend is split into what every product needs and what one product adds:
 | Capabilities       | `apps/backend/src/infrastructure/` | The ways out: one port per capability (cache, messaging, jobs, workflow, …) with its adapters; technology lives only here           |
 | Transports         | `apps/backend/src/transport/`      | The ways in: the RPC server (`rpc/`), the HTTP guards, filters and access decorators (`http/`), the WebSocket gateway (`realtime/`) |
 | Cross-cutting      | `apps/backend/src/common/`         | Services that need infrastructure but are no business unit: the audit trail                                                         |
-| Foundation modules | `apps/backend/src/foundation/`     | `auth`, `user`, `tenant`, `health`, `notification`: every product runs them                                                         |
+| Foundation modules | `apps/backend/src/foundation/`     | `identity`, `auth`, `api-keys`, `user`, `tenant`, `health`, `notification`: every product runs them                                 |
 | Product features   | `apps/backend/src/features/`       | `analytics`, `tracking`, `membership-graph`: optional, removable, extractable                                                       |
 | Composition        | `apps/backend/src/roles/`          | One root module per role (the roles and what each serves: `apps/backend/roles.json`); enabling a feature is importing it here       |
 
@@ -169,7 +169,7 @@ OLAP by `TrackingProcessor`; `TrackingService/GetInsights` reads it.
 - **Remaining coupling:** `TRACKING_EVENTS` in `@tropis/shared` and
   [tracking-plan.md](tracking-plan.md); it authorizes insights against the
   `analytics` resource; the `tracking-analytics` Grafana dashboard; the
-  signing tier (`SignatureGuard`, `API_KEYS`) stays foundation.
+  signed tier (`SignatureGuard`, `foundation/api-keys/`) stays foundation.
 
 ### `membership-graph`
 
@@ -202,14 +202,14 @@ The add-a-service checklist and the Rust workspace commands live in
 
 A **service** is a deployable unit; a **feature** of an existing service is a
 module inside its `domain/` (signature verification is `domain/signature.rs`
-of the signing service). A new feature of an existing domain never becomes a
+of the keys service). A new feature of an existing domain never becomes a
 new service.
 
 `services/` is organised **per runtime**, unlike `src/infrastructure/` in the
 backend, which is organised per capability. The difference is deliberate: in
 the backend the capability is what stays (cache, messaging) and the technology
 behind it is an adapter that can be swapped; here the runtime is what stays,
-and it carries many unrelated features (a Rust service for signing, another for
+and it carries many unrelated features (a Rust service for keys, another for
 image processing; one Flink job for analytics, another for fraud scoring).
 Naming the folder after one feature would tie the runtime's toolchain, CI job
 and build to that feature. So the path is `services/<runtime>/<service>/`, and
@@ -224,8 +224,8 @@ submit time. Each service keeps its **own Dockerfile** (a service is the
 deployable unit — it builds, deploys and scales independently; the image builds
 only its crate via `cargo build --release -p <crate>`).
 
-- `services/rust/signing/` — Rust gRPC service computing/verifying HMAC request
-  signatures (`tropis.signing.v1`, contract `proto/signing/v1/signing.proto`);
+- `services/rust/keys/` — Rust gRPC service holding the private keys
+  (`tropis.keys.internal.v1`, contract `proto/keys/internal/v1/keys.proto`);
   the reference implementation for the pattern.
 - `services/flink/` — Java (Maven) Flink jobs; `jobs/PulsarToClickHouseJob`
   streams `analytics-events` from Pulsar into ClickHouse.
@@ -233,7 +233,7 @@ only its crate via `cargo build --release -p <crate>`).
 ## Rust service anatomy
 
 Every Rust service under `services/rust/<name>/` follows this layout — the
-polyglot mirror of the backend module anatomy. **Copy `services/rust/signing/`
+polyglot mirror of the backend module anatomy. **Copy `services/rust/keys/`
 as the template for a new Rust service.**
 
 ```
@@ -281,7 +281,7 @@ services/rust/<name>/
 │       └── mod.rs           # backend infrastructure/: one client per system,
 │                            # behind a trait so domain/ depends on the
 │                            # abstraction. Keep the module (with a doc comment)
-│                            # even when empty, as signing does.
+│                            # even when empty, as keys does.
 └── tests/                   # Integration tests: spawn the real tonic server on
     ├── grpc_test.rs         # an ephemeral port, call it with a generated client
     │                        # — mirrors apps/backend test/integration.
@@ -314,14 +314,14 @@ without touching business logic.
 
 ### Naming convention
 
-- Folder: `services/<runtime>/<service>` (`services/rust/signing`) — the
+- Folder: `services/<runtime>/<service>` (`services/rust/keys`) — the
   runtime first, then the service's responsibility name.
 - Proto package, service name and deployment names stay **language-neutral**:
-  package `tropis.signing.v1`, crate/binary `signing`, compose service `signing`
+  package `tropis.keys.internal.v1`, crate/binary `keys`, compose service `keys`
   — so reimplementing a service on another runtime moves its folder but
   changes no contracts or deployment names.
 - Rust files: snake_case, one feature per file inside each layer
-  (`domain/signature.rs`, `grpc/signing.rs`).
+  (`domain/signature.rs`, `grpc/keys.rs`).
 
 ### Hard rules (Rust mirror of the backend hard rules)
 
@@ -372,7 +372,7 @@ layout:
 │                            # providers and the worker registration (worker role only)
 ├── dto/                     # Input validation (class-validator) + response shapes.
 ├── transformers/            # entity → dto/proto mapping. Strips internal fields
-│                            # (_id, __v, passwordHash…). The only door out.
+│                            # (_id, __v, deletedAt…). The only door out.
 ├── interfaces/              # Module-internal TypeScript types.
 ├── constants/               # Queue definitions, topics, event names, key definitions,
 │                            # error-code aliases, the authorization resource. NO magic strings.
@@ -415,7 +415,7 @@ Product features are listed in [Feature documentation](#feature-documentation).
 
 2. **Schemas never cross the API boundary.** Every response goes through a
    transformer, because a schema carries internal fields (`_id`, `__v`,
-   `passwordHash`) that must never leak.
+   `deletedAt`) that must never leak.
 
 3. **No magic strings.** Queue definitions, event names, topics and keys →
    `constants/`, so a rename happens in one place and a typo is a compile error.
@@ -499,6 +499,8 @@ test rules.
 | `roles-are-composition-roots`                 | Anything outside `src/roles/` importing a role root                                                                                                                                                                                                                                                                                 |
 | `roles-import-no-other-role`                  | One role root importing another; only the `all` root (`roles/all/all.module.ts`) combines them                                                                                                                                                                                                                                      |
 | `role-<name>-limits`                          | One rule per role, derived from `apps/backend/roles.json`: a role without `background` reaching processors, jobs, workflows or the relay; without `crons` any `*.schedule.ts`; without a public inbound API any controller or gateway (an internal-RPC-only role keeps its internal handlers); without `dashboard` the operator UIs |
+| `token-issuer-only-where-people-sign-in`      | A role other than public reaching the module that issues access tokens                                                                                                                                                                                                                                                              |
+| `passwords-only-in-identity`                  | A module or feature other than `foundation/identity/` importing the password hasher; it asks `CredentialsService` instead                                                                                                                                                                                                           |
 | `crons-only-in-schedules`                     | `@nestjs/schedule` imported outside `*.schedule.ts` and the scheduler root (`roles/scheduler/scheduler.module.ts`, which registers `ScheduleModule`)                                                                                                                                                                                |
 
 Carve-outs, and why:
@@ -794,28 +796,28 @@ The kind suffix says what the file implements:
 - `.module.ts`, `.service.ts`, `.processor.ts`, `.health.ts` keep their Nest
   meaning.
 
-| Capability   | Token        | Adapters                                                                                      |
-| ------------ | ------------ | --------------------------------------------------------------------------------------------- |
-| `documents`  | `DOCUMENTS`  | `mongoose` (plus `tenant-scope.ts`, the tenant fence for repositories, and `withTransaction`) |
-| `relational` | `RELATIONAL` | `typeorm` (PostgreSQL, row-level security, verified TLS)                                      |
-| `vector`     | `VECTOR`     | `pgvector`, `disabled`                                                                        |
-| `graph`      | `GRAPH`      | `neo4j`, `disabled`                                                                           |
-| `search`     | `SEARCH`     | `elasticsearch`, `disabled`                                                                   |
-| `olap`       | `OLAP`       | `clickhouse`, `disabled`                                                                      |
-| `objects`    | `OBJECTS`    | `s3`, `disabled`                                                                              |
-| `cache`      | `CACHE`      | `redis`, `disabled`                                                                           |
-| `kv`         | `KV`         | `redis`, `aerospike`, `disabled`                                                              |
-| `lock`       | `LOCK`       | `redis`, `disabled`                                                                           |
-| `ratelimit`  | `RATE_LIMIT` | `redis`, `disabled`                                                                           |
-| `dedup`      | `DEDUP`      | `redis`, `disabled`                                                                           |
-| `messaging`  | `MESSAGING`  | `pulsar`, `kafka`, `disabled` (plus `EventConsumer`, the consumer rules)                      |
-| `jobs`       | `JOBS`       | `bullmq` (queue registry, `@JobHandler`, Bull Board, `DeadLetterJob`)                         |
-| `workflow`   | `WORKFLOW`   | `temporal` (client, one worker per registered queue), `disabled`                              |
-| `realtime`   | `REALTIME`   | `redis` (Socket.IO emitter + adapter), `local`                                                |
-| `secrets`    | `SECRETS`    | `vault`, `env`                                                                                |
-| `policy`     | `POLICY`     | `opa` (behind a circuit breaker)                                                              |
-| `mail`       | `MAIL`       | `smtp`, `log`                                                                                 |
-| `signing`    | `SIGNING`    | `inprocess`, `native` (the Rust signing service)                                              |
+| Capability   | Token                                                                               | Adapters                                                                                                                                       |
+| ------------ | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `documents`  | `DOCUMENTS`                                                                         | `mongoose` (plus `tenant-scope.ts`, the tenant fence for repositories, and `withTransaction`)                                                  |
+| `relational` | `RELATIONAL`                                                                        | `typeorm` (PostgreSQL, row-level security, verified TLS)                                                                                       |
+| `vector`     | `VECTOR`                                                                            | `pgvector`, `disabled`                                                                                                                         |
+| `graph`      | `GRAPH`                                                                             | `neo4j`, `disabled`                                                                                                                            |
+| `search`     | `SEARCH`                                                                            | `elasticsearch`, `disabled`                                                                                                                    |
+| `olap`       | `OLAP`                                                                              | `clickhouse`, `disabled`                                                                                                                       |
+| `objects`    | `OBJECTS`                                                                           | `s3`, `disabled`                                                                                                                               |
+| `cache`      | `CACHE`                                                                             | `redis`, `disabled`                                                                                                                            |
+| `kv`         | `KV`                                                                                | `redis`, `aerospike`, `disabled`                                                                                                               |
+| `lock`       | `LOCK`                                                                              | `redis`, `disabled`                                                                                                                            |
+| `ratelimit`  | `RATE_LIMIT`                                                                        | `redis`, `disabled`                                                                                                                            |
+| `dedup`      | `DEDUP`                                                                             | `redis`, `disabled`                                                                                                                            |
+| `messaging`  | `MESSAGING`                                                                         | `pulsar`, `kafka`, `disabled` (plus `EventConsumer`, the consumer rules)                                                                       |
+| `jobs`       | `JOBS`                                                                              | `bullmq` (queue registry, `@JobHandler`, Bull Board, `DeadLetterJob`)                                                                          |
+| `workflow`   | `WORKFLOW`                                                                          | `temporal` (client, one worker per registered queue), `disabled`                                                                               |
+| `realtime`   | `REALTIME`                                                                          | `redis` (Socket.IO emitter + adapter), `local`                                                                                                 |
+| `secrets`    | `SECRETS`                                                                           | `vault`, `env`                                                                                                                                 |
+| `policy`     | `POLICY`                                                                            | `opa` (behind a circuit breaker)                                                                                                               |
+| `mail`       | `MAIL`                                                                              | `smtp`, `log`                                                                                                                                  |
+| `crypto`     | `PASSWORD_HASHER`, `TOKEN_SIGNER`, `TOKEN_KEYS`, `KEYED_HMAC`, `REQUEST_SIGNATURES` | `local`, `native` (the Rust keys service); one selector, `KEYS_ADAPTER`. Hashing and verifying tokens need no private key and are always local |
 
 The adapter env vars and their defaults:
 [development.md](development.md#environment-variables). Which technology owns
@@ -970,7 +972,6 @@ Browser → NestJS :50051 (Connect protocol, binary protobuf over HTTP/1.1 or HT
 | `rest/`              | REST helpers                                                      |
 | `realtime/`          | Socket.io realtime client                                         |
 | `tracking/`          | Tracking SDK — batches events, flushes via `navigator.sendBeacon` |
-| `signing/`           | Request signing                                                   |
 | `auth/`, `errors/`   | Token handling, typed errors                                      |
 | `api.ts`, `index.ts` | `createApi` facade and exports                                    |
 

@@ -64,7 +64,7 @@ describeWithDocker('UserRepository (integration)')(
       await runGlobal(() => model.deleteMany({}).exec());
     });
 
-    const base = { name: 'Bob', email: 'bob@example.com', passwordHash: 'x' };
+    const base = { name: 'Bob', email: 'bob@example.com' };
 
     it('creates and finds a user (defaults applied)', async () => {
       const created = await repo.create(A, base);
@@ -77,11 +77,6 @@ describeWithDocker('UserRepository (integration)')(
 
       const byEmail = await repo.findByEmail(A, 'bob@example.com');
       expect(byEmail!._id.toString()).toBe(created._id.toString());
-
-      // passwordHash hidden by default, exposed via the auth-only query
-      expect(byEmail!.passwordHash).toBeUndefined();
-      const withPw = await repo.findByEmailWithPassword(A, 'bob@example.com');
-      expect(withPw!.passwordHash).toBe('x');
     });
 
     it('updates a user', async () => {
@@ -132,7 +127,6 @@ describeWithDocker('UserRepository (integration)')(
       await repo.create(B, {
         name: 'Carol',
         email: 'carol@example.com',
-        passwordHash: 'y',
       });
 
       // cross-tenant reads see nothing
@@ -167,7 +161,7 @@ describeWithDocker('UserRepository (integration)')(
         model.aggregate([{ $match: { email: base.email } }]).exec(),
       ).rejects.toThrow(/tenant/i);
       await expect(
-        model.create({ name: 'N', email: 'n@example.com', passwordHash: 'x' }),
+        model.create({ name: 'N', email: 'n@example.com' }),
       ).rejects.toThrow(/tenant/i);
       await expect(
         model.updateOne({ tenantId: A }, { tenantId: B }).exec(),
@@ -257,22 +251,30 @@ describeWithDocker('UserRepository (integration)')(
       const now = Date.now();
       const daysAgo = (d: number) => new Date(now - d * DAY);
       const seed = (tenantId: string, email: string, deletedAt: Date | null) =>
-        runGlobal(() =>
-          model.create({
+        runGlobal(async () => {
+          const user = await model.create({
             tenantId,
             name: 'Ada',
             email,
-            passwordHash: 'hash',
             age: 36,
-            provider: 'github',
-            providerId: 'gh-1',
             deletedAt,
-          }),
-        );
+          });
+          // As a document from before credentials moved to their own
+          // collection still looks: fields the schema no longer knows.
+          await model.collection.updateOne(
+            { _id: user._id },
+            {
+              $set: {
+                passwordHash: 'hash',
+                provider: 'github',
+                providerId: 'gh-1',
+              },
+            },
+          );
+          return user;
+        });
       const raw = (id: unknown) =>
-        runGlobal(() =>
-          model.findById(id).select('+passwordHash').lean().exec(),
-        );
+        runGlobal(() => model.findById(id).lean().exec());
 
       // The retention rule: only this tenant's accounts deleted before the
       // cutoff lose their personal data, and nothing else changes.
@@ -303,6 +305,21 @@ describeWithDocker('UserRepository (integration)')(
           expect(row?.email).toBe(kept.email);
           expect(row?.anonymizedAt ?? null).toBeNull();
         }
+      });
+
+      // A crash between the two must leave the account for the next run, not
+      // mark it done with its credentials still there.
+      it('leaves an account for the next run when erasing its other data fails', async () => {
+        const old = await seed(A, 'old@example.com', daysAgo(40));
+        await expect(
+          repo.anonymizeDeleted(A, daysAgo(30), 10, () =>
+            Promise.reject(new Error('down')),
+          ),
+        ).rejects.toThrow('down');
+        expect((await raw(old._id))?.email).toBe('old@example.com');
+        await expect(repo.anonymizeDeleted(A, daysAgo(30), 10)).resolves.toBe(
+          1,
+        );
       });
 
       it('changes nothing on a second run, and works through a backlog in batches', async () => {

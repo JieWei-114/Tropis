@@ -57,7 +57,7 @@ describe('HealthProbesService', () => {
       'search',
       'objects',
       'graph',
-      'signing',
+      'keys',
       'workflow',
       'relational',
       'vector',

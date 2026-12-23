@@ -1,3 +1,4 @@
+import { testCredentials } from '../../identity/__tests__/test-credentials';
 import type { EventEmitter2 } from '@nestjs/event-emitter';
 import { toTenantId } from '../../../kernel/keyspace';
 import type { TenantContext } from '../../../kernel/tenant/tenant.context';
@@ -36,6 +37,7 @@ describe('UpdateUserHandler', () => {
     touchOtherAdmins: jest.Mock;
   };
   let outbox: { write: jest.Mock };
+  let credentials: ReturnType<typeof testCredentials>;
   let handler: UpdateUserHandler;
 
   beforeEach(() => {
@@ -46,6 +48,7 @@ describe('UpdateUserHandler', () => {
       ),
       touchOtherAdmins: jest.fn().mockResolvedValue(1),
     };
+    credentials = testCredentials();
     outbox = { write: jest.fn().mockResolvedValue(undefined) };
     handler = new UpdateUserHandler(
       repo as unknown as UserRepository,
@@ -56,6 +59,7 @@ describe('UpdateUserHandler', () => {
         withTransaction: (fn: (tx: unknown) => Promise<unknown>) => fn({}),
       } as unknown as DocumentsPort,
       { tenant: TENANT } as unknown as TenantContext,
+      credentials.service,
     );
   });
 
@@ -75,6 +79,16 @@ describe('UpdateUserHandler', () => {
   ])('ends existing sessions when %s changes', async (_label, patch) => {
     await handler.execute(new UpdateUserCommand(ID, patch));
     expect(endedSessions()).toBe(true);
+  });
+
+  it('changes the password in identity, and writes none of it to the user', async () => {
+    await handler.execute(
+      new UpdateUserCommand(ID, { password: 'new-password-1' }),
+    );
+    await expect(
+      credentials.service.verifyPassword(TENANT, ID, 'new-password-1'),
+    ).resolves.toBe(true);
+    expect((repo.update.mock.calls[0] as unknown[])[2]).toEqual({});
   });
 
   it('keeps sessions for a profile-only change', async () => {
@@ -127,6 +141,7 @@ describe('DeleteUserHandler', () => {
         withTransaction: (fn: (tx: unknown) => Promise<unknown>) => fn({}),
       } as unknown as DocumentsPort,
       { tenant: TENANT } as unknown as TenantContext,
+      testCredentials().service,
     );
     await expect(
       handler.execute(new DeleteUserCommand(ID)),

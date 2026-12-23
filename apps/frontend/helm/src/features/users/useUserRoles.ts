@@ -9,7 +9,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getUserRoles, setUserRoles } from '../../lib/api';
-import { useAuthStore } from '../../state/zustand/authStore';
+import { useMyRoles } from '../../state/tanstack/useMyRoles';
 import { parseApiError } from '../../lib/error';
 
 const ROLES_PAGE_SIZE = 100;
@@ -40,7 +40,7 @@ export type Role = (typeof ROLES)[number];
 
 export function useUserRoles() {
   const queryClient = useQueryClient();
-  const isAdmin = useAuthStore((s) => s.roles.includes('admin'));
+  const isAdmin = useMyRoles().includes('admin');
 
   const query = useQuery({
     queryKey: ['users', 'roles'],

@@ -21,6 +21,7 @@ import { TrackingApiModule } from '../../features/tracking/tracking-api.module';
 import { JobsDashboardModule } from '../../infrastructure/jobs/jobs-dashboard.module';
 import { RateLimitModule } from '../../infrastructure/ratelimit/ratelimit.module';
 import { RpcModule } from '../../transport/rpc/rpc.module';
+import { ApiKeysApiModule } from '../../foundation/api-keys/api-keys-api.module';
 import { AuthApiModule } from '../../foundation/auth/auth-api.module';
 import { JwtAuthGuard } from '../../foundation/auth/guards/jwt-auth.guard';
 import { HealthApiModule } from '../../foundation/health/health-api.module';
@@ -63,6 +64,7 @@ import { CoreModule } from '../shared/core.module';
     JobsDashboardModule,
 
     AuthApiModule,
+    ApiKeysApiModule,
     HealthApiModule,
     UserApiModule,
     OnboardingApiModule,

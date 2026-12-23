@@ -1,3 +1,4 @@
+import { testCredentials } from '../../identity/__tests__/test-credentials';
 import type { EventEmitter2 } from '@nestjs/event-emitter';
 import type { DocumentsPort } from '../../../infrastructure/documents/documents.port';
 import { toTenantId } from '../../../kernel/keyspace';
@@ -20,6 +21,7 @@ describe('CreateUserHandler idempotency', () => {
   };
   let users: Array<Record<string, unknown>>;
   let outbox: { write: jest.Mock };
+  let credentials: ReturnType<typeof testCredentials>;
   let handler: CreateUserHandler;
 
   const command = (key?: string, requester = 'ip:203.0.113.9') =>
@@ -78,6 +80,7 @@ describe('CreateUserHandler idempotency', () => {
         return Promise.resolve(user);
       }),
     };
+    credentials = testCredentials();
     outbox = { write: jest.fn().mockResolvedValue(undefined) };
     const documents = {
       withTransaction: (fn: (tx: unknown) => Promise<unknown>) => fn({}),
@@ -95,6 +98,7 @@ describe('CreateUserHandler idempotency', () => {
           return toTenantId(tenant);
         },
       } as unknown as TenantContext,
+      credentials.service,
     );
   });
 
@@ -104,6 +108,23 @@ describe('CreateUserHandler idempotency', () => {
 
     expect(repeat).toEqual(first);
     expect(repo.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('stores the password with identity and none of it on the user', async () => {
+    const { id } = await handler.execute(command());
+    await expect(
+      credentials.service.verifyPassword(toTenantId('acme'), id, 'password-1'),
+    ).resolves.toBe(true);
+    expect(JSON.stringify(repo.create.mock.calls)).not.toMatch(
+      /password|argon/,
+    );
+  });
+
+  it('refuses a short password before anything is written', async () => {
+    await expect(
+      handler.execute(new CreateUserCommand('Ada', 'ada@example.com', 'short')),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    expect(repo.create).not.toHaveBeenCalled();
   });
 
   it('keeps idempotency keys apart per tenant', async () => {

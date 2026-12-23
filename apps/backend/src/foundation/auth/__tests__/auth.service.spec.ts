@@ -1,14 +1,24 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
-import { createHash, createHmac } from 'crypto';
+import {
+  MEMBER_DIRECTORY,
+  type MemberAccount,
+  type MemberDirectory,
+} from '../../../kernel/auth/member-directory.port';
+import { CredentialsService } from '../../identity/services/credentials.service';
+import { testCredentials } from '../../identity/__tests__/test-credentials';
+import {
+  TOKEN_SIGNER,
+  type AccessTokenClaims,
+} from '../../../infrastructure/crypto/token.port';
+import { KEYED_HMAC } from '../../../infrastructure/crypto/keyed-hmac.port';
+import { createHash } from 'crypto';
 import { toTenantId } from '../../../kernel/keyspace';
 import { InMemoryKvAdapter } from '../../../infrastructure/kv/__tests__/in-memory-kv.adapter';
 import { KV } from '../../../infrastructure/kv/kv.port';
 import { AuthService } from '../services/auth.service';
 import { UserStatus } from '../../user/constants/user.enums';
-import { UserService } from '../../user/services/user.service';
 import { LoginLockoutService } from '../services/login-lockout.service';
 import { SessionService } from '../services/session.service';
 import {
@@ -16,14 +26,13 @@ import {
   TOKEN_REVOKED_KEY,
 } from '../constants/auth.constants';
 import { TENANT_DIRECTORY } from '../../../kernel/tenant/tenant-directory.port';
-import { activeTenant } from './token-fixtures';
-import type { IUserWithPassword } from '../../user/interfaces/user.interface';
+import { activeTenant, testKeyedHmac } from './token-fixtures';
 
+/** A member and, so a test states both in one place, its password hash. */
 const asUserWithPassword = (
-  fields: Partial<IUserWithPassword>,
-): IUserWithPassword => fields as IUserWithPassword;
+  fields: Partial<MemberAccount> & { passwordHash?: string },
+): MemberAccount => ({ tokenVersion: 0, ...fields }) as MemberAccount;
 
-const TEST_SECRET = 'test-jwt-secret-at-least-32-characters!!';
 const TENANT = toTenantId('initech');
 const OTHER_TENANT = toTenantId('acme');
 
@@ -38,11 +47,14 @@ describe('AuthService', () => {
   let service: AuthService;
   let userService: jest.Mocked<
     Pick<
-      UserService,
-      'findByEmailWithPassword' | 'recordLogin' | 'findByIdForAuth'
+      MemberDirectory,
+      'findAccountByEmail' | 'recordLogin' | 'findAccountById'
     >
   >;
-  let jwtService: jest.Mocked<Pick<JwtService, 'sign'>>;
+  let jwtService: {
+    sign: jest.Mock<Promise<string>, [AccessTokenClaims, number]>;
+  };
+  const hmac = testKeyedHmac();
   let kv: InMemoryKvAdapter;
   let lockout: {
     assertNotLocked: jest.Mock;
@@ -51,6 +63,7 @@ describe('AuthService', () => {
   };
   let sessions: SessionService;
   let tenants: { find: jest.Mock };
+  let credentials: ReturnType<typeof testCredentials>;
 
   const mockUserWithPassword = {
     id: 'user-123',
@@ -61,14 +74,15 @@ describe('AuthService', () => {
   };
 
   // Mirror AuthService: HMAC-sign the token so decodeRefreshToken accepts it.
-  const encodeRefreshToken = (
+  const encodeRefreshToken = async (
     userId: string,
     tokenId: string,
     tenantId = 'initech',
   ) => {
-    const sig = createHmac('sha256', TEST_SECRET)
-      .update(`${tenantId}\n${userId}\n${tokenId}`)
-      .digest('hex');
+    const sig = await hmac.tag(
+      'refresh-token',
+      `${tenantId}\n${userId}\n${tokenId}`,
+    );
     return Buffer.from(
       JSON.stringify({ tenantId, userId, tokenId, sig }),
     ).toString('base64url');
@@ -83,13 +97,13 @@ describe('AuthService', () => {
 
   beforeEach(async () => {
     userService = {
-      findByEmailWithPassword: jest.fn(),
+      findAccountByEmail: jest.fn(),
       recordLogin: jest.fn().mockResolvedValue(undefined),
-      findByIdForAuth: jest.fn(),
+      findAccountById: jest.fn(),
     };
 
     jwtService = {
-      sign: jest.fn().mockReturnValue('signed.jwt.token'),
+      sign: jest.fn().mockResolvedValue('signed.jwt.token'),
     };
 
     kv = new InMemoryKvAdapter();
@@ -103,17 +117,25 @@ describe('AuthService', () => {
     // Real instance over the same in-memory kv.
     sessions = new SessionService(kv);
     tenants = { find: jest.fn().mockResolvedValue(activeTenant()) };
+    credentials = testCredentials();
+    credentials.repository.findPasswordHash.mockImplementation(async () => {
+      const found = (await userService.findAccountByEmail.mock.results.at(-1)
+        ?.value) as { passwordHash?: string } | null | undefined;
+      return found?.passwordHash ?? null;
+    });
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
-        { provide: UserService, useValue: userService },
-        { provide: JwtService, useValue: jwtService },
-        { provide: ConfigService, useValue: { getOrThrow: () => TEST_SECRET } },
+        { provide: MEMBER_DIRECTORY, useValue: userService },
+        { provide: TOKEN_SIGNER, useValue: jwtService },
+        { provide: KEYED_HMAC, useValue: hmac },
+        { provide: ConfigService, useValue: { getOrThrow: () => '15m' } },
         { provide: KV, useValue: kv },
         { provide: LoginLockoutService, useValue: lockout },
         { provide: SessionService, useValue: sessions },
         { provide: TENANT_DIRECTORY, useValue: tenants },
+        { provide: CredentialsService, useValue: credentials.service },
       ],
     }).compile();
 
@@ -122,7 +144,7 @@ describe('AuthService', () => {
 
   describe('login', () => {
     it('throws UnauthorizedException when email is not found', async () => {
-      userService.findByEmailWithPassword.mockResolvedValue(null);
+      userService.findAccountByEmail.mockResolvedValue(null);
 
       await expect(
         service.login(TENANT, {
@@ -148,13 +170,29 @@ describe('AuthService', () => {
             password: 'secret123',
           }),
         ).rejects.toMatchObject({ code: 'AUTH_INVALID_CREDENTIALS' });
-        expect(userService.findByEmailWithPassword).not.toHaveBeenCalled();
+        expect(userService.findAccountByEmail).not.toHaveBeenCalled();
+      },
+    );
+
+    // Reproduces the timing oracle: no password work was done for an unknown
+    // email or tenant, so a fast 401 meant "no such account".
+    it.each([
+      ['email', () => userService.findAccountByEmail.mockResolvedValue(null)],
+      ['tenant', () => tenants.find.mockResolvedValue(null)],
+    ])(
+      'does the password work for an unknown %s too',
+      async (_what, arrange) => {
+        arrange();
+        await expect(
+          service.login(TENANT, { email: 'x@example.com', password: 'pw' }),
+        ).rejects.toMatchObject({ code: 'AUTH_INVALID_CREDENTIALS' });
+        expect(credentials.passwords.verify).toHaveBeenCalledWith('pw', null);
       },
     );
 
     it('signs the account token version into the access token', async () => {
       const hash = await bcrypt.hash('secret123', 10);
-      userService.findByEmailWithPassword.mockResolvedValue({
+      userService.findAccountByEmail.mockResolvedValue({
         ...mockUserWithPassword,
         passwordHash: hash,
         tokenVersion: 4,
@@ -163,9 +201,11 @@ describe('AuthService', () => {
         email: 'alice@example.com',
         password: 'secret123',
       });
-      expect(jwtService.sign).toHaveBeenCalledWith(
-        expect.objectContaining({ tv: 4 }),
-      );
+      const [claims, ttlSeconds] = jwtService.sign.mock.calls[0];
+      expect(claims).toMatchObject({ tv: 4 });
+      expect(ttlSeconds).toBe(900);
+      // Read fresh from the member record on every call instead.
+      expect(claims).not.toHaveProperty('roles');
     });
 
     it('refuses to issue a token for an account that is not active', async () => {
@@ -173,7 +213,7 @@ describe('AuthService', () => {
       // account gives a suspended user full access, including the ability to
       // reactivate itself.
       const hash = await bcrypt.hash('correct', 10);
-      userService.findByEmailWithPassword.mockResolvedValue({
+      userService.findAccountByEmail.mockResolvedValue({
         ...mockUserWithPassword,
         passwordHash: hash,
         status: UserStatus.INACTIVE,
@@ -189,7 +229,7 @@ describe('AuthService', () => {
 
     it('throws UnauthorizedException when password is wrong', async () => {
       const hash = await bcrypt.hash('correct', 10);
-      userService.findByEmailWithPassword.mockResolvedValue(
+      userService.findAccountByEmail.mockResolvedValue(
         asUserWithPassword({
           ...mockUserWithPassword,
           passwordHash: hash,
@@ -206,7 +246,7 @@ describe('AuthService', () => {
 
     it('returns access + refresh token pair on valid credentials', async () => {
       const hash = await bcrypt.hash('secret123', 10);
-      userService.findByEmailWithPassword.mockResolvedValue(
+      userService.findAccountByEmail.mockResolvedValue(
         asUserWithPassword({
           ...mockUserWithPassword,
           passwordHash: hash,
@@ -224,10 +264,10 @@ describe('AuthService', () => {
         expect.objectContaining({
           sub: 'user-123',
           email: 'alice@example.com',
-          roles: [],
           tenantId: expect.any(String) as unknown,
           jti: expect.any(String) as unknown,
         }),
+        900,
       );
       // refresh token persisted in kv, tenant-scoped, with a TTL
       const { tenantId, userId, tokenId } = JSON.parse(
@@ -245,7 +285,7 @@ describe('AuthService', () => {
     it('records a session on successful login (fire-and-forget)', async () => {
       const createSpy = jest.spyOn(sessions, 'create');
       const hash = await bcrypt.hash('secret123', 10);
-      userService.findByEmailWithPassword.mockResolvedValue(
+      userService.findAccountByEmail.mockResolvedValue(
         asUserWithPassword({
           ...mockUserWithPassword,
           passwordHash: hash,
@@ -268,7 +308,7 @@ describe('AuthService', () => {
 
     it('fires recordLogin after successful login (non-blocking)', async () => {
       const hash = await bcrypt.hash('secret123', 10);
-      userService.findByEmailWithPassword.mockResolvedValue(
+      userService.findAccountByEmail.mockResolvedValue(
         asUserWithPassword({
           ...mockUserWithPassword,
           passwordHash: hash,
@@ -293,12 +333,12 @@ describe('AuthService', () => {
           '1.2.3.4',
         ),
       ).rejects.toThrow('locked');
-      expect(userService.findByEmailWithPassword).not.toHaveBeenCalled();
+      expect(userService.findAccountByEmail).not.toHaveBeenCalled();
     });
 
     it('records a lockout failure on wrong password', async () => {
       const hash = await bcrypt.hash('correct', 10);
-      userService.findByEmailWithPassword.mockResolvedValue(
+      userService.findAccountByEmail.mockResolvedValue(
         asUserWithPassword({
           ...mockUserWithPassword,
           passwordHash: hash,
@@ -321,7 +361,7 @@ describe('AuthService', () => {
 
     it('resets the lockout counter on successful login', async () => {
       const hash = await bcrypt.hash('secret123', 10);
-      userService.findByEmailWithPassword.mockResolvedValue(
+      userService.findAccountByEmail.mockResolvedValue(
         asUserWithPassword({
           ...mockUserWithPassword,
           passwordHash: hash,
@@ -344,13 +384,15 @@ describe('AuthService', () => {
   });
 
   describe('refreshTokenOwner', () => {
-    it('names the tenant and user of a token we signed', () => {
+    it('names the tenant and user of a token we signed', async () => {
       expect(
-        service.refreshTokenOwner(encodeRefreshToken('user-123', 'tok-1')),
+        await service.refreshTokenOwner(
+          await encodeRefreshToken('user-123', 'tok-1'),
+        ),
       ).toEqual({ tenantId: 'initech', userId: 'user-123' });
     });
 
-    it('names nobody for a forged, malformed or missing token', () => {
+    it('names nobody for a forged, malformed or missing token', async () => {
       const forged = Buffer.from(
         JSON.stringify({
           tenantId: 'initech',
@@ -359,9 +401,9 @@ describe('AuthService', () => {
           sig: 'f'.repeat(64),
         }),
       ).toString('base64url');
-      expect(service.refreshTokenOwner(forged)).toBeNull();
-      expect(service.refreshTokenOwner('garbage')).toBeNull();
-      expect(service.refreshTokenOwner(undefined)).toBeNull();
+      expect(await service.refreshTokenOwner(forged)).toBeNull();
+      expect(await service.refreshTokenOwner('garbage')).toBeNull();
+      expect(await service.refreshTokenOwner(undefined)).toBeNull();
     });
   });
 
@@ -402,7 +444,7 @@ describe('AuthService', () => {
       await service.logout(
         'jti-1',
         exp,
-        encodeRefreshToken('user-123', 'tok-1'),
+        await encodeRefreshToken('user-123', 'tok-1'),
       );
 
       // key stores a hash of the tokenId, not the raw id
@@ -421,7 +463,7 @@ describe('AuthService', () => {
       await service.logout(
         'jti-1',
         exp,
-        encodeRefreshToken('user-123', 'tok-1'),
+        await encodeRefreshToken('user-123', 'tok-1'),
       );
 
       expect(invalidateSpy).toHaveBeenCalledWith(TENANT, 'user-123');
@@ -446,7 +488,7 @@ describe('AuthService', () => {
 
     it('throws UnauthorizedException when the refresh token is revoked', async () => {
       await expect(
-        service.refresh(encodeRefreshToken('user-123', 'tok-1')),
+        service.refresh(await encodeRefreshToken('user-123', 'tok-1')),
       ).rejects.toMatchObject({ status: 401 });
     });
 
@@ -474,7 +516,7 @@ describe('AuthService', () => {
       // Same user and token id, tenant swapped: the HMAC covers the tenant.
       const swapped = JSON.parse(
         Buffer.from(
-          encodeRefreshToken('user-123', 'tok-1'),
+          await encodeRefreshToken('user-123', 'tok-1'),
           'base64url',
         ).toString('utf8'),
       ) as Record<string, string>;
@@ -489,7 +531,7 @@ describe('AuthService', () => {
 
     it('rotates the token and issues a new pair', async () => {
       await storeRefreshToken('user-123', 'tok-1');
-      userService.findByIdForAuth.mockResolvedValue(
+      userService.findAccountById.mockResolvedValue(
         asUserWithPassword({
           id: 'user-123',
           email: 'alice@example.com',
@@ -500,13 +542,13 @@ describe('AuthService', () => {
       );
 
       const result = await service.refresh(
-        encodeRefreshToken('user-123', 'tok-1'),
+        await encodeRefreshToken('user-123', 'tok-1'),
       );
 
       await expect(
         kv.exists(refreshKeyFor('initech', 'user-123', 'tok-1')),
       ).resolves.toBe(false);
-      expect(userService.findByIdForAuth).toHaveBeenCalledWith(
+      expect(userService.findAccountById).toHaveBeenCalledWith(
         TENANT,
         'user-123',
       );
@@ -516,7 +558,7 @@ describe('AuthService', () => {
 
     it('lets only one of two concurrent refreshes of the same token succeed', async () => {
       await storeRefreshToken('user-123', 'tok-1');
-      userService.findByIdForAuth.mockResolvedValue(
+      userService.findAccountById.mockResolvedValue(
         asUserWithPassword({
           id: 'user-123',
           email: 'alice@example.com',
@@ -525,7 +567,7 @@ describe('AuthService', () => {
           tenantId: 'initech',
         }),
       );
-      const token = encodeRefreshToken('user-123', 'tok-1');
+      const token = await encodeRefreshToken('user-123', 'tok-1');
 
       const results = await Promise.allSettled([
         service.refresh(token),
@@ -538,7 +580,7 @@ describe('AuthService', () => {
     it('re-creates the session on refresh rotation', async () => {
       const createSpy = jest.spyOn(sessions, 'create');
       await storeRefreshToken('user-123', 'tok-1');
-      userService.findByIdForAuth.mockResolvedValue(
+      userService.findAccountById.mockResolvedValue(
         asUserWithPassword({
           id: 'user-123',
           email: 'alice@example.com',
@@ -548,7 +590,7 @@ describe('AuthService', () => {
         }),
       );
 
-      await service.refresh(encodeRefreshToken('user-123', 'tok-1'));
+      await service.refresh(await encodeRefreshToken('user-123', 'tok-1'));
 
       expect(createSpy).toHaveBeenCalledWith(
         TENANT,
@@ -562,7 +604,7 @@ describe('AuthService', () => {
     // minting access tokens.
     it('refuses to refresh an account that is no longer active', async () => {
       await storeRefreshToken('user-123', 'tok-1');
-      userService.findByIdForAuth.mockResolvedValue(
+      userService.findAccountById.mockResolvedValue(
         asUserWithPassword({
           id: 'user-123',
           email: 'alice@example.com',
@@ -573,7 +615,7 @@ describe('AuthService', () => {
       );
 
       await expect(
-        service.refresh(encodeRefreshToken('user-123', 'tok-1')),
+        service.refresh(await encodeRefreshToken('user-123', 'tok-1')),
       ).rejects.toMatchObject({ code: 'AUTH_ACCOUNT_INACTIVE' });
       expect(jwtService.sign).not.toHaveBeenCalled();
     });
@@ -582,7 +624,7 @@ describe('AuthService', () => {
     // so a stolen session survived the change.
     it('refuses a refresh token issued before the token version was bumped', async () => {
       const hash = await bcrypt.hash('secret123', 10);
-      userService.findByEmailWithPassword.mockResolvedValue({
+      userService.findAccountByEmail.mockResolvedValue({
         ...mockUserWithPassword,
         passwordHash: hash,
         tokenVersion: 0,
@@ -591,7 +633,7 @@ describe('AuthService', () => {
         email: 'alice@example.com',
         password: 'secret123',
       });
-      userService.findByIdForAuth.mockResolvedValue({
+      userService.findAccountById.mockResolvedValue({
         ...mockUserWithPassword,
         tokenVersion: 1,
       } as never);
@@ -605,10 +647,10 @@ describe('AuthService', () => {
 
     it('throws UnauthorizedException when the user no longer exists', async () => {
       await storeRefreshToken('user-123', 'tok-1');
-      userService.findByIdForAuth.mockResolvedValue(null);
+      userService.findAccountById.mockResolvedValue(null);
 
       await expect(
-        service.refresh(encodeRefreshToken('user-123', 'tok-1')),
+        service.refresh(await encodeRefreshToken('user-123', 'tok-1')),
       ).rejects.toMatchObject({ status: 401 });
     });
   });

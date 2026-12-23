@@ -4,7 +4,11 @@ package tropis.auth.v1;
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
 service AuthService {
-  rpc Login          (LoginRequest)  returns (LoginResponse);
+  // Deprecated: sessions are REST (POST /api/auth/login, /api/auth/native/login).
+  // This answers an access token only, with nothing to renew it.
+  rpc Login          (LoginRequest)  returns (LoginResponse) {
+    option deprecated = true;
+  }
   rpc GetCurrentUser (EmptyRequest)  returns (CurrentUserResponse);
 }
 
@@ -30,4 +34,7 @@ message TokenRequest {
 message CurrentUserResponse {
   string user_id = 1;
   string email   = 2;
+  // The caller's roles in the tenant, read now. Access tokens carry none, so
+  // this is how a client learns what to show; the server decides regardless.
+  repeated string roles = 3;
 }

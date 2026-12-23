@@ -22,7 +22,12 @@ import {
 /** Validated config, as the app sees it: unset role keys take REDIS_*. */
 const validated = (env: Record<string, string>) =>
   envValidationSchema.validate(
-    { NODE_ENV: 'development', JWT_SECRET: 'x'.repeat(32), ...env },
+    {
+      NODE_ENV: 'development',
+      JWT_PRIVATE_KEY: 'x'.repeat(43),
+      AUTH_HMAC_KEY: 'x'.repeat(32),
+      ...env,
+    },
     { allowUnknown: true },
   ).value as Record<string, unknown>;
 

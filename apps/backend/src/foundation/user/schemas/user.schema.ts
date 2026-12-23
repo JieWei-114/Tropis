@@ -34,10 +34,6 @@ export class User {
   @Prop({ required: true, lowercase: true })
   email: string;
 
-  // select: false — never returned in queries unless explicitly requested with +passwordHash
-  @Prop({ select: false })
-  passwordHash: string;
-
   @Prop({ min: 0, max: 120 })
   age?: number;
 
@@ -57,13 +53,6 @@ export class User {
   // session issued before (password, email, role or status change).
   @Prop({ default: 0 })
   tokenVersion: number;
-
-  // OAuth provider fields — set when a user registers via Google/GitHub instead of password
-  @Prop()
-  provider?: string; // 'google' | 'github'
-
-  @Prop()
-  providerId?: string; // provider-side user ID
 
   /**
    * The create request's idempotency key and who sent it (`user:<id>` or

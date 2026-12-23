@@ -1,5 +1,6 @@
 import type { MessageInitShape } from '@bufbuild/protobuf';
 import type { ServiceImpl } from '@connectrpc/connect';
+import { Audited } from '../../../common/audit/audited.decorator';
 import { AppError } from '../../../kernel/errors';
 import { UserService } from '../services/user.service';
 import { TenantContext } from '../../../kernel/tenant/tenant.context';
@@ -18,9 +19,9 @@ import {
  *
  * Served only on the internal listener (RPC_INTERNAL_PORT), which is
  * ClusterIP-only and NetworkPolicy-restricted. Zero-trust all the same: the
- * internal tier's service identity (`x-service-token` against SERVICE_TOKEN,
- * transport/rpc/interceptors/service-identity.interceptor.ts) is
- * checked before validation and before this handler runs.
+ * internal tier's service identity (`x-service-token`, and the methods and
+ * tenants its caller is held to: service-identity.interceptor.ts) is checked
+ * before validation and before this handler runs.
  */
 @RpcService(UserInternalService)
 export class UserInternalRpcController implements ServiceImpl<
@@ -31,6 +32,8 @@ export class UserInternalRpcController implements ServiceImpl<
     private readonly tenantCtx: TenantContext,
   ) {}
 
+  // A person's data leaves for another service: the audit trail says which.
+  @Audited('user.internal-lookup')
   @RpcValidate(GetUserByEmailRpcDto)
   async getUserByEmail(
     req: GetUserByEmailRequest,
@@ -41,9 +44,7 @@ export class UserInternalRpcController implements ServiceImpl<
       ]);
     }
 
-    // findByEmailWithPassword is the only email lookup that bypasses the
-    // cache; the sensitive fields are stripped before returning.
-    const user = await this.userService.findByEmailWithPassword(
+    const user = await this.userService.findAccountByEmail(
       this.tenantCtx.tenant,
       req.email,
     );

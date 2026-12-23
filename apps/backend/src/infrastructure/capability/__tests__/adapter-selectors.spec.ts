@@ -5,15 +5,18 @@ import { OBJECTS_ADAPTERS } from '../../objects/objects.port';
 import { OLAP_ADAPTERS } from '../../olap/olap.port';
 import { SEARCH_ADAPTERS } from '../../search/search.port';
 import { SECRETS_ADAPTERS } from '../../secrets/secrets.port';
-import { SIGNING_ADAPTERS } from '../../signing/signing.port';
+import { KEYS_ADAPTERS } from '../../crypto/keys-adapter';
 import { VECTOR_ADAPTERS } from '../../vector/vector.port';
 import { WORKFLOW_ADAPTERS } from '../../workflow/workflow.port';
 
-// SERVICE_TOKEN: the native signing adapter requires one.
+// KEYS_SERVICE_TOKEN, JWT_PUBLIC_KEYS: the native keys adapter needs both.
 const base = {
   NODE_ENV: 'development',
-  JWT_SECRET: 'x'.repeat(32),
-  SERVICE_TOKEN: 't'.repeat(32),
+  JWT_PRIVATE_KEY: 'x'.repeat(43),
+  AUTH_HMAC_KEY: 'x'.repeat(32),
+  API_KEY_SEAL_KEY: 'x'.repeat(43),
+  JWT_PUBLIC_KEYS: 'x'.repeat(43),
+  KEYS_SERVICE_TOKEN: 't'.repeat(32),
 };
 
 describe('adapter selectors in env validation', () => {
@@ -26,7 +29,7 @@ describe('adapter selectors in env validation', () => {
     // env: production's static secrets come from ESO (A-013).
     ['SECRETS_ADAPTER', SECRETS_ADAPTERS, 'env'],
     ['MAIL_ADAPTER', MAIL_ADAPTERS, 'smtp'],
-    ['SIGNING_ADAPTER', SIGNING_ADAPTERS, 'inprocess'],
+    ['KEYS_ADAPTER', KEYS_ADAPTERS, 'local'],
   ] as const)(
     '%s accepts exactly its adapters, default %s',
     (name, adapters, fallback) => {

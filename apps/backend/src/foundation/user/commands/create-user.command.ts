@@ -1,16 +1,16 @@
 import { ICommand, CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { Inject } from '@nestjs/common';
-import * as bcrypt from 'bcrypt';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   DOCUMENTS,
   type DocumentsPort,
 } from '../../../infrastructure/documents/documents.port';
+import type { ProviderIdentity } from '../../identity/interfaces/credentials.interface';
+import { CredentialsService } from '../../identity/services/credentials.service';
 import { UserRepository } from '../repositories/user.repository';
 import { UserTransformer } from '../transformers/user.transformer';
 import { IUserResponse } from '../interfaces/user.interface';
 import {
-  PASSWORD_MIN_LENGTH,
   USER_ERROR_CODES,
   USER_EVENTS,
   USER_TOPIC,
@@ -21,14 +21,6 @@ import { OutboxService } from '../../../infrastructure/outbox/outbox.service';
 import { createLogger } from '../../../kernel/observability/logger';
 import { TenantContext } from '../../../kernel/tenant/tenant.context';
 import type { TenantId } from '../../../kernel/keyspace';
-
-const BCRYPT_SALT = 12;
-
-/** Identity at an OAuth provider, for accounts that have no password. */
-export interface ProviderIdentity {
-  provider: string;
-  providerId: string;
-}
 
 export class CreateUserCommand implements ICommand {
   constructor(
@@ -58,6 +50,7 @@ export class CreateUserHandler implements ICommandHandler<
     private readonly eventEmitter: EventEmitter2,
     @Inject(DOCUMENTS) private readonly documents: DocumentsPort,
     private readonly tenantCtx: TenantContext,
+    private readonly credentials: CredentialsService,
   ) {}
 
   private readonly logger = createLogger('user');
@@ -112,26 +105,15 @@ export class CreateUserHandler implements ICommandHandler<
     cmd: CreateUserCommand,
     tenantId: TenantId,
   ): Promise<IUserResponse> {
-    if (
-      !cmd.identity &&
-      (!cmd.password || cmd.password.length < PASSWORD_MIN_LENGTH)
-    ) {
-      throw AppError.validation([
-        {
-          field: 'password',
-          description: `Password must be at least ${PASSWORD_MIN_LENGTH} characters`,
-        },
-      ]);
-    }
+    if (!cmd.identity) this.credentials.assertAcceptable(cmd.password);
 
     const existing = await this.userRepo.findByEmail(tenantId, cmd.email);
     if (existing) throw new AppError(USER_ERROR_CODES.ALREADY_EXISTS);
 
-    const passwordHash = cmd.identity
-      ? ''
-      : await bcrypt.hash(cmd.password, BCRYPT_SALT);
+    const credentials =
+      cmd.identity ?? (await this.credentials.prepare(cmd.password));
 
-    // Atomic transaction: the user write and the outbox write commit or roll back together.
+    // Atomic transaction: the user, its credentials and the outbox row commit or roll back together.
     // The outbox relay then publishes to Pulsar independently — guaranteed at-least-once delivery.
     let user: Awaited<ReturnType<typeof this.userRepo.create>>;
 
@@ -147,9 +129,7 @@ export class CreateUserHandler implements ICommandHandler<
           {
             name: cmd.name,
             email: cmd.email,
-            passwordHash,
             age: cmd.age,
-            ...cmd.identity,
             ...(cmd.idempotencyKey
               ? {
                   idempotencyKey: cmd.idempotencyKey,
@@ -160,6 +140,7 @@ export class CreateUserHandler implements ICommandHandler<
           tx,
         );
         const userId = user._id.toString();
+        await this.credentials.create(tenantId, userId, credentials, tx);
 
         await this.outboxService.write(
           {

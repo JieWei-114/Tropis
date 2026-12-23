@@ -14,14 +14,10 @@ const FILES = [
 ];
 
 function committedValues(key: string): string[] {
-  // API_KEYS is a JSON map: the guarded values are its `secret` fields.
-  const pattern =
-    key === 'API_KEYS'
-      ? /"secret":\s*"([^"]+)"/g
-      : new RegExp(
-          `${key}[=:][ \\t]*['"]?(?:\\$\\{${key}:-)?([^'"\\s}]+)`,
-          'g',
-        );
+  const pattern = new RegExp(
+    `(?<![A-Z_])${key}[=:][ \\t]*['"]?(?:\\$\\{${key}:-)?([^'"\\s}]+)`,
+    'g',
+  );
   return FILES.flatMap((file) =>
     [...readFileSync(join(REPO, file), 'utf8').matchAll(pattern)].map(
       (m) => m[1],

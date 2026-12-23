@@ -13,10 +13,21 @@
  * AuthService actually uses to the *real* UserRepository against real Mongo.
  */
 import { Test, TestingModule } from '@nestjs/testing';
-import { JwtModule, JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import * as bcrypt from 'bcrypt';
+import {
+  TOKEN_KEYS,
+  TOKEN_SIGNER,
+  type TokenKeysPort,
+} from '../../src/infrastructure/crypto/token.port';
+import { KEYED_HMAC } from '../../src/infrastructure/crypto/keyed-hmac.port';
+import {
+  testKeyedHmac,
+  testTokenKeys,
+  testTokenSigner,
+} from '../../src/foundation/auth/__tests__/token-fixtures';
+import { CryptoModule } from '../../src/infrastructure/crypto/crypto.module';
 import Redis from 'ioredis';
 import {
   MongoDBContainer,
@@ -38,16 +49,24 @@ import { KV } from '../../src/infrastructure/kv/kv.port';
 import { RedisKvAdapter } from '../../src/infrastructure/kv/adapters/redis/redis-kv.adapter';
 import { RATE_LIMIT } from '../../src/infrastructure/ratelimit/ratelimit.port';
 import { RedisRateLimitAdapter } from '../../src/infrastructure/ratelimit/adapters/redis/redis-ratelimit.adapter';
-import { UserService } from '../../src/foundation/user/services/user.service';
+import {
+  MEMBER_DIRECTORY,
+  type MemberDirectory,
+} from '../../src/kernel/auth/member-directory.port';
+import { CredentialsRepository } from '../../src/foundation/identity/repositories/credentials.repository';
+import { CredentialsService } from '../../src/foundation/identity/services/credentials.service';
+import {
+  Credentials,
+  CredentialsSchema,
+} from '../../src/foundation/identity/schemas/credentials.schema';
 import { UserRepository } from '../../src/foundation/user/repositories/user.repository';
 import { UserTransformer } from '../../src/foundation/user/transformers/user.transformer';
 import {
   User,
   UserSchema,
+  type UserDocument,
 } from '../../src/foundation/user/schemas/user.schema';
 import { describeWithDocker } from '../support/docker';
-
-const JWT_SECRET = 'integration-test-secret-32-chars!!';
 
 const ACME = toTenantId('acme');
 const GLOBEX = toTenantId('globex');
@@ -67,11 +86,24 @@ describeWithDocker('AuthService (integration)')(
     let moduleRef: TestingModule;
     let authService: AuthService;
     let userRepo: UserRepository;
-    let jwtService: JwtService;
+    let credentials: CredentialsRepository;
+    let tokenKeys: TokenKeysPort;
     let verifier: TokenVerifierService;
 
     const email = 'alice@example.com';
     const password = 'S3cret-password!';
+
+    /** An account and its credentials, as CreateUserCommand writes them. */
+    const register = async (fields: {
+      name: string;
+      email: string;
+      passwordHash: string;
+    }) => {
+      const { passwordHash, ...profile } = fields;
+      const user = await userRepo.create(ACME, profile);
+      await credentials.create(ACME, user._id.toString(), { passwordHash });
+      return user;
+    };
 
     beforeAll(async () => {
       [mongo, redisContainer] = await Promise.all([
@@ -90,29 +122,24 @@ describeWithDocker('AuthService (integration)')(
           MongooseModule.forRoot(mongo.getConnectionString(), {
             directConnection: true,
           }),
-          MongooseModule.forFeature([{ name: User.name, schema: UserSchema }]),
-          JwtModule.register({
-            secret: JWT_SECRET,
-            signOptions: { expiresIn: '15m' },
-          }),
+          MongooseModule.forFeature([
+            { name: User.name, schema: UserSchema },
+            { name: Credentials.name, schema: CredentialsSchema },
+          ]),
+          CryptoModule.forRoot(),
         ],
         providers: [
           AuthService,
           TokenVerifierService,
           LoginLockoutService,
           UserRepository,
-          // AuthService reads JWT_SECRET through ConfigService for the refresh
-          // HMAC; without this the module cannot be constructed at all.
           {
             provide: ConfigService,
-            useValue: {
-              getOrThrow: (key: string) => {
-                if (key === 'JWT_SECRET') return JWT_SECRET;
-                throw new Error(`Unexpected config key: ${key}`);
-              },
-              get: () => undefined,
-            },
+            useValue: { getOrThrow: () => '15m', get: () => undefined },
           },
+          { provide: TOKEN_SIGNER, useFactory: testTokenSigner },
+          { provide: TOKEN_KEYS, useFactory: testTokenKeys },
+          { provide: KEYED_HMAC, useFactory: testKeyedHmac },
           SessionService,
           {
             provide: TENANT_DIRECTORY,
@@ -131,27 +158,24 @@ describeWithDocker('AuthService (integration)')(
             provide: RATE_LIMIT,
             useFactory: () => new RedisRateLimitAdapter(redis),
           },
+          CredentialsRepository,
+          CredentialsService,
           {
-            // Thin adapter over the real repository — the only UserService
-            // surface AuthService touches.
-            provide: UserService,
+            // Thin adapter over the real repository: what auth asks of a member.
+            provide: MEMBER_DIRECTORY,
             inject: [UserRepository],
-            useFactory: (repo: UserRepository) => ({
-              findByEmailWithPassword: async (t: typeof ACME, e: string) => {
-                const user = await repo.findByEmailWithPassword(t, e);
-                return user ? UserTransformer.toWithPassword(user) : null;
-              },
-              findByIdForAuth: async (t: typeof ACME, id: string) => {
-                const user = await repo.findById(t, id);
-                return user ? UserTransformer.toWithPassword(user) : null;
-              },
-              findMember: async (t: typeof ACME, id: string) => {
-                const user = await repo.findById(t, id);
-                return user ? { status: user.status, roles: user.roles } : null;
-              },
-              recordLogin: async (t: typeof ACME, id: string) =>
-                repo.incrementLoginCount(t, id),
-            }),
+            useFactory: (repo: UserRepository): Partial<MemberDirectory> => {
+              const account = (user: UserDocument | null) =>
+                user ? UserTransformer.toAccount(user) : null;
+              return {
+                findAccountByEmail: async (t, e) =>
+                  account(await repo.findByEmail(t, e)),
+                findAccountById: async (t, id) =>
+                  account(await repo.findById(t, id)),
+                findMember: (t, id) => repo.findAccess(t, id),
+                recordLogin: (t, id) => repo.incrementLoginCount(t, id),
+              };
+            },
           },
         ],
       }).compile();
@@ -160,11 +184,12 @@ describeWithDocker('AuthService (integration)')(
 
       authService = moduleRef.get(AuthService);
       userRepo = moduleRef.get(UserRepository);
-      jwtService = moduleRef.get(JwtService);
+      credentials = moduleRef.get(CredentialsRepository);
+      tokenKeys = moduleRef.get(TOKEN_KEYS);
       verifier = moduleRef.get(TokenVerifierService);
 
       // "register" — create the user with a real bcrypt hash
-      await userRepo.create(ACME, {
+      await register({
         name: 'Alice',
         email,
         passwordHash: await bcrypt.hash(password, 10),
@@ -177,19 +202,44 @@ describeWithDocker('AuthService (integration)')(
       await Promise.all([mongo?.stop(), redisContainer?.stop()]);
     });
 
+    it('replaces a bcrypt hash with argon2id at login, once, ending no session', async () => {
+      const legacy = 'legacy@example.com';
+      const user = await register({
+        name: 'Legacy',
+        email: legacy,
+        passwordHash: await bcrypt.hash(password, 4),
+      });
+      const stored = async () =>
+        (await credentials.findPasswordHash(ACME, user._id.toString()))!;
+
+      const { refreshToken } = await authService.login(ACME, {
+        email: legacy,
+        password,
+      });
+      const upgraded = await stored();
+      expect(upgraded).toMatch(/^\$argon2id\$/);
+      expect((await userRepo.findByEmail(ACME, legacy))!.tokenVersion).toBe(
+        user.tokenVersion,
+      );
+      await expect(authService.refresh(refreshToken)).resolves.toBeDefined();
+
+      await authService.login(ACME, { email: legacy, password });
+      expect(await stored()).toBe(upgraded);
+    });
+
     it('runs the full auth lifecycle against real Redis and Mongo', async () => {
       // ── login → token pair ──────────────────────────────────────────
       const pair = await authService.login(ACME, { email, password });
       expect(pair.accessToken).toBeTruthy();
       expect(pair.refreshToken).toBeTruthy();
 
-      const payload = jwtService.verify<{
+      const payload = (await tokenKeys.verify(pair.accessToken)) as {
         sub: string;
         email: string;
         jti: string;
         exp: number;
         tenantId: string;
-      }>(pair.accessToken);
+      };
       expect(payload.email).toBe(email);
       expect(payload.jti).toBeTruthy();
       expect(payload.tenantId).toBe('acme');
@@ -214,11 +264,11 @@ describeWithDocker('AuthService (integration)')(
       ).rejects.toMatchObject({ status: 401 });
 
       // ── logout → access token blacklisted + refresh token revoked ──
-      const rotatedPayload = jwtService.verify<{
+      const rotatedPayload = (await tokenKeys.verify(rotated.accessToken)) as {
         jti: string;
         exp: number;
         sub: string;
-      }>(rotated.accessToken);
+      };
       expect(await authService.isBlacklisted(rotatedPayload.jti)).toBe(false);
 
       await authService.logout(
@@ -260,7 +310,7 @@ describeWithDocker('AuthService (integration)')(
     });
 
     it('ends access and refresh for a suspended account', async () => {
-      const bob = await userRepo.create(ACME, {
+      const bob = await register({
         name: 'Bob',
         email: 'bob@example.com',
         passwordHash: await bcrypt.hash(password, 4),

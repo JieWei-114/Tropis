@@ -1,5 +1,5 @@
 import { UserDocument } from '../schemas/user.schema';
-import { IUserResponse, IUserWithPassword } from '../interfaces/user.interface';
+import { IUserResponse, IUserAccount } from '../interfaces/user.interface';
 
 export class UserTransformer {
   static toResponse(user: UserDocument): IUserResponse {
@@ -20,11 +20,9 @@ export class UserTransformer {
     return users.map((user) => UserTransformer.toResponse(user));
   }
 
-  // Used only by AuthService — includes passwordHash for verification
-  static toWithPassword(user: UserDocument): IUserWithPassword {
+  static toAccount(user: UserDocument): IUserAccount {
     return {
       ...UserTransformer.toResponse(user),
-      passwordHash: user.passwordHash,
       tenantId: user.tenantId,
       tokenVersion: user.tokenVersion ?? 0,
     };

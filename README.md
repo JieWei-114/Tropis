@@ -19,7 +19,7 @@ workload that exercises those capabilities end to end.
 | Desktop / mobile shells | `apps/desktop/`, helm's `android/` and `ios/` | Tauri and Capacitor wrappers around the console build                                                                                     |
 | Contracts               | `proto/`                                      | Protobuf contracts, add-only, gated by `buf breaking`                                                                                     |
 | Shared code             | `packages/`                                   | `@tropis/shared` (types, events, error codes), `@tropis/sdk` (client)                                                                     |
-| Non-Node services       | `services/`                                   | Non-Node code by runtime: `rust/` (gRPC services, e.g. `signing`), `flink/` (stream jobs, e.g. event bus → analytics store)               |
+| Non-Node services       | `services/`                                   | Non-Node code by runtime: `rust/` (gRPC services, e.g. `keys`), `flink/` (stream jobs, e.g. event bus → analytics store)                  |
 | Infrastructure          | `infra/`                                      | Docker Compose, Kubernetes, and per-tool configuration                                                                                    |
 
 How the pieces fit together: [docs/architecture.md](docs/architecture.md).
