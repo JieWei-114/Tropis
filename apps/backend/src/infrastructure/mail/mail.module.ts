@@ -1,6 +1,6 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { selectAdapter } from '../capability';
+import { selectAdapter, measured } from '../capability';
 import { LogMailAdapter } from './adapters/log/log-mail.adapter';
 import { SmtpMailAdapter } from './adapters/smtp/smtp-mail.adapter';
 import { MailHealthIndicator } from './mail.health';
@@ -26,13 +26,17 @@ export class MailModule {
               'smtp',
             );
             if (adapter === 'log') return new LogMailAdapter();
-            return new SmtpMailAdapter({
-              host: config.getOrThrow('SMTP_HOST'),
-              port: Number(config.getOrThrow<number>('SMTP_PORT')),
-              user: config.get<string>('SMTP_USER') || undefined,
-              pass: config.get<string>('SMTP_PASS', ''),
-              from: config.getOrThrow('SMTP_FROM'),
-            });
+            return measured(
+              'mail',
+              adapter,
+              new SmtpMailAdapter({
+                host: config.getOrThrow('SMTP_HOST'),
+                port: Number(config.getOrThrow<number>('SMTP_PORT')),
+                user: config.get<string>('SMTP_USER') || undefined,
+                pass: config.get<string>('SMTP_PASS', ''),
+                from: config.getOrThrow('SMTP_FROM'),
+              }),
+            );
           },
         },
         MailHealthIndicator,

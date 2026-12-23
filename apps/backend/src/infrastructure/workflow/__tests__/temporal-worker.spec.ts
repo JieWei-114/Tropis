@@ -58,7 +58,7 @@ function service(available: () => boolean) {
     clients,
     registry,
     { get: () => new Activities() } as unknown as ModuleRef,
-    { getOrThrow: () => 'x' } as unknown as ConfigService,
+    { getOrThrow: () => 'x', get: () => undefined } as unknown as ConfigService,
   );
 }
 

@@ -17,6 +17,7 @@ import {
   REDIS_CLIENT,
   RedisConnectionModule,
   RedisEvictionPolicyCheck,
+  createRedis,
 } from '../redis/redis-connection.module';
 
 /** Validated config, as the app sees it: unset role keys take REDIS_*. */
@@ -100,6 +101,34 @@ describe('RedisConnectionModule', () => {
     ).toMatchObject({ host: 'state-redis' });
     await moduleRef.close();
   });
+});
+
+// The job queues open their own connection: a server that requires TLS or an
+// ACL user would refuse them if they were configured apart from the rest.
+it('signs every client in the same way, over verified TLS', () => {
+  const env = validated({
+    REDIS_USERNAME: 'app',
+    REDIS_PASSWORD: 'p',
+    REDIS_TLS: 'true',
+    REDIS_TLS_CA: 'line1\\nline2',
+    REDIS_CACHE_TLS: 'false',
+  });
+  const config = {
+    get: (k: string) => env[k],
+    getOrThrow: (k: string) => env[k],
+  } as unknown as ConfigService;
+  const signedIn = {
+    username: 'app',
+    password: 'p',
+    tls: { rejectUnauthorized: true, ca: 'line1\nline2' },
+  };
+  RedisMock.mockClear();
+  createRedis(config, 'state');
+  createRedis(config, 'cache');
+
+  expect(RedisMock.mock.calls[0][0]).toMatchObject(signedIn);
+  expect(bullmqConnection(config)).toMatchObject(signedIn);
+  expect(RedisMock.mock.calls[1][0]).not.toHaveProperty('tls');
 });
 
 describe('RedisEvictionPolicyCheck', () => {

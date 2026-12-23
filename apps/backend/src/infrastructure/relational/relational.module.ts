@@ -1,10 +1,10 @@
 import { DynamicModule, Module } from '@nestjs/common';
-import { TypeOrmRelationalModule } from './adapters/typeorm/typeorm-relational.module';
+import { PostgresRelationalModule } from './adapters/postgres/postgres-relational.module';
 import { RelationalHealthIndicator } from './relational.health';
 
 /**
- * Provides RELATIONAL (RelationalPort) over the TypeORM root connection.
- * TypeORM is the only adapter; a role opens the pool only when a module it
+ * Provides RELATIONAL (RelationalPort) over one node-postgres pool, the only
+ * adapter; a role opens the pool only when a module it
  * runs imports this (the vector capability's pgvector adapter does).
  */
 @Module({})
@@ -14,9 +14,9 @@ export class RelationalModule {
   static forRoot(): DynamicModule {
     return (RelationalModule.root ??= {
       module: RelationalModule,
-      imports: [TypeOrmRelationalModule],
+      imports: [PostgresRelationalModule],
       providers: [RelationalHealthIndicator],
-      exports: [TypeOrmRelationalModule, RelationalHealthIndicator],
+      exports: [PostgresRelationalModule, RelationalHealthIndicator],
     });
   }
 }

@@ -1,7 +1,7 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type Redis from 'ioredis';
-import { selectAdapter } from '../capability';
+import { selectAdapter, measured } from '../capability';
 import { importWhenSelected } from '../capability/conditional-import';
 import {
   REDIS_CLIENT,
@@ -47,7 +47,11 @@ export class RateLimitModule {
             if (!redis) {
               throw new Error('RATE_LIMIT_ADAPTER=redis requires RedisModule');
             }
-            return new RedisRateLimitAdapter(redis);
+            return measured(
+              'ratelimit',
+              adapter,
+              new RedisRateLimitAdapter(redis),
+            );
           },
         },
         RateLimitHealthIndicator,

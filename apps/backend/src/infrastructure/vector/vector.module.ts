@@ -1,6 +1,6 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { selectAdapter } from '../capability';
+import { selectAdapter, measured } from '../capability';
 import { importWhenSelected } from '../capability/conditional-import';
 import { RelationalModule } from '../relational/relational.module';
 import { RELATIONAL, type RelationalPort } from '../relational/relational.port';
@@ -50,7 +50,11 @@ export class VectorModule {
                 'VECTOR_ADAPTER=pgvector requires RelationalModule',
               );
             }
-            return new VectorClient(new PgvectorVectorEngine(relational));
+            return measured(
+              'vector',
+              adapter,
+              new VectorClient(new PgvectorVectorEngine(relational)),
+            );
           },
         },
         VectorHealthIndicator,

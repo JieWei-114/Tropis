@@ -3,10 +3,14 @@ import {
   TENANT_B,
   type ConformanceTarget,
 } from '../../capability/__tests__/conformance-helpers';
+import { runGlobal } from '../../../kernel/tenant/tenant.context';
 import type { OlapPort } from '../olap.port';
 
 export interface OlapConformanceTarget extends ConformanceTarget<OlapPort> {
-  /** Columns tenant_id String, id String, n Int64; sorting key (tenant_id, id). */
+  /**
+   * Columns tenant_id String, id String, n Int64; sorting key (tenant_id, id);
+   * under the tenant_fence row policy of infra/clickhouse/row-policies.sql.
+   */
   table: string;
   /** Same columns, sorting key (id, tenant_id). */
   misorderedTable: string;
@@ -34,8 +38,10 @@ export function describeOlapPort(
     });
 
     it('stamps the tenant on inserted rows', async () => {
-      const rows = await port.queryGlobal<{ tenant_id: string; id: string }>(
-        `SELECT tenant_id, id FROM ${target.table} ORDER BY id`,
+      const rows = await runGlobal(() =>
+        port.queryGlobal<{ tenant_id: string; id: string }>(
+          `SELECT tenant_id, id FROM ${target.table} ORDER BY id`,
+        ),
       );
       expect(rows).toEqual([
         { tenant_id: TENANT_A, id: 'a1' },
@@ -64,6 +70,44 @@ export function describeOlapPort(
         `SELECT id FROM ${target.table} WHERE tenant_id = {tenant_id:String} ORDER BY id`,
       );
       expect(rows.map((r) => r.id)).toEqual(['b1']);
+    });
+
+    // The text check passes this one: the fence has to be the database's.
+    it("shows no other tenant's rows to a predicate that is always true", async () => {
+      const rows = await port.query<{ id: string }>(
+        TENANT_B,
+        `SELECT id FROM ${target.table}
+         WHERE tenant_id = {tenant_id:String} OR 1 = 1`,
+      );
+      expect(rows.map((r) => r.id)).toEqual(['b1']);
+    });
+
+    it("shows no other tenant's rows to an unfiltered UNION branch", async () => {
+      const rows = await port.query<{ id: string }>(
+        TENANT_B,
+        `SELECT id FROM ${target.table} WHERE tenant_id = {tenant_id:String}
+         UNION ALL SELECT id FROM ${target.table}`,
+      );
+      expect(new Set(rows.map((r) => r.id))).toEqual(new Set(['b1']));
+    });
+
+    it('refuses SQL that names the tenant setting', async () => {
+      await expect(
+        port.query(
+          TENANT_A,
+          `SELECT id FROM ${target.table} WHERE tenant_id = {tenant_id:String}
+           SETTINGS SQL_tenant_id = ''`,
+        ),
+      ).rejects.toThrow(/set by the OLAP port/);
+    });
+
+    it('refuses the global methods outside a global scope', async () => {
+      await expect(
+        port.queryGlobal(`SELECT count() FROM ${target.table}`),
+      ).rejects.toThrow(/runGlobal/);
+      await expect(
+        port.insertGlobal(target.table, [{ id: 'x', n: 0 }]),
+      ).rejects.toThrow(/runGlobal/);
     });
 
     it('rejects a query that only mentions the placeholder', async () => {
@@ -118,8 +162,10 @@ export function describeOlapPort(
     });
 
     it('runs global queries unfiltered', async () => {
-      const rows = await port.queryGlobal<{ c: string | number }>(
-        `SELECT count() AS c FROM ${target.table}`,
+      const rows = await runGlobal(() =>
+        port.queryGlobal<{ c: string | number }>(
+          `SELECT count() AS c FROM ${target.table}`,
+        ),
       );
       expect(Number(rows[0].c)).toBe(3);
     });

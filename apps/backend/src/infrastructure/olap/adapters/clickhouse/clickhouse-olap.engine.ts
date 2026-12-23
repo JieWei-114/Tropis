@@ -1,7 +1,13 @@
 import type { OnApplicationShutdown } from '@nestjs/common';
 import { createClient, type ClickHouseClient } from '@clickhouse/client';
 import { probeCapability, type CapabilityHealth } from '../../../capability';
-import type { OlapEngine, OlapParams, OlapRow } from '../../olap.port';
+import type { TenantId } from '../../../../kernel/keyspace';
+import {
+  OLAP_TENANT_SETTING,
+  type OlapEngine,
+  type OlapParams,
+  type OlapRow,
+} from '../../olap.port';
 
 export interface ClickHouseOptions {
   url: string;
@@ -54,11 +60,18 @@ export class ClickHouseOlapEngine implements OlapEngine, OnApplicationShutdown {
     }
   }
 
-  async query(sql: string, params: OlapParams): Promise<OlapRow[]> {
+  async query(
+    sql: string,
+    params: OlapParams,
+    tenantId?: TenantId,
+  ): Promise<OlapRow[]> {
     const result = await this.ch.query({
       query: sql,
       query_params: params,
       format: 'JSONEachRow',
+      ...(tenantId && {
+        clickhouse_settings: { [OLAP_TENANT_SETTING]: tenantId },
+      }),
     });
     return result.json<OlapRow>();
   }

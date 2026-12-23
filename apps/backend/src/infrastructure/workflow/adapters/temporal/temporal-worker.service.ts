@@ -16,6 +16,7 @@ import {
 import type { TemporalClientHolder } from './temporal-client.holder';
 import { installTemporalRuntime } from './temporal-runtime';
 import { TEMPORAL_CLIENT } from './temporal.constants';
+import { temporalEndpoint } from './temporal-connection';
 import { traceActivityInterceptors } from './temporal-trace-headers';
 
 /** First retry of a failed worker start; doubles per failure up to the cap. */
@@ -97,9 +98,9 @@ export class TemporalWorkerService
   }
 
   private connect(): Promise<NativeConnection> {
-    this.connection ??= NativeConnection.connect({
-      address: this.config.getOrThrow<string>('TEMPORAL_ADDRESS'),
-    }).catch((err: unknown) => {
+    this.connection ??= NativeConnection.connect(
+      temporalEndpoint(this.config),
+    ).catch((err: unknown) => {
       this.connection = null;
       throw err;
     });

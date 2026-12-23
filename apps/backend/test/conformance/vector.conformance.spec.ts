@@ -1,7 +1,8 @@
 import { execFileSync } from 'child_process';
 import { resolve } from 'path';
-import { DataSource } from 'typeorm';
-import { TypeOrmRelationalAdapter } from '../../src/infrastructure/relational/adapters/typeorm/typeorm-relational.adapter';
+import type { Pool } from 'pg';
+import { PostgresRelationalAdapter } from '../../src/infrastructure/relational/adapters/postgres/postgres-relational.adapter';
+import { createPostgresPool } from '../../src/infrastructure/relational/adapters/postgres/postgres-relational.module';
 import { PgvectorVectorEngine } from '../../src/infrastructure/vector/adapters/pgvector/pgvector-vector.engine';
 import { VectorClient } from '../../src/infrastructure/vector/vector.client';
 import { describeVectorPort } from '../../src/infrastructure/vector/__tests__/vector.conformance';
@@ -26,19 +27,20 @@ describeWithDocker('Vector conformance (pgvector)')(
   'Vector conformance (pgvector)',
   () => {
     let container: StartedContainer;
-    let admin: DataSource;
-    let migrated: DataSource;
+    let admin: Pool;
+    let migrated: Pool;
     let client: VectorClient;
 
-    const connect = (database: string) =>
-      new DataSource({
-        type: 'postgres',
+    const connect = (database: string) => {
+      const pool = createPostgresPool({
         host: container.host,
         port: container.port(5432),
-        username: 'postgres',
+        user: 'postgres',
         password: 'conformance',
         database,
-      }).initialize();
+      });
+      return pool.query('SELECT 1').then(() => pool);
+    };
 
     beforeAll(async () => {
       container = startContainer({
@@ -81,14 +83,14 @@ describeWithDocker('Vector conformance (pgvector)')(
       );
       migrated = await connect('migrated');
       client = new VectorClient(
-        new PgvectorVectorEngine(new TypeOrmRelationalAdapter(migrated)),
+        new PgvectorVectorEngine(new PostgresRelationalAdapter(migrated)),
       );
       await client.onModuleInit();
     });
 
     afterAll(async () => {
-      await migrated?.destroy();
-      await admin?.destroy();
+      await migrated?.end();
+      await admin?.end();
       await container?.stop();
     });
 
@@ -103,10 +105,10 @@ describeWithDocker('Vector conformance (pgvector)')(
 
     it('creates nothing on an unmigrated database and reports down', async () => {
       const engine = new PgvectorVectorEngine(
-        new TypeOrmRelationalAdapter(admin),
+        new PostgresRelationalAdapter(admin),
       );
       await engine.onModuleInit();
-      const tables = await admin.query<{ tablename: string }[]>(
+      const { rows: tables } = await admin.query<{ tablename: string }>(
         `SELECT tablename FROM pg_tables WHERE schemaname = 'public'`,
       );
       expect(tables).toEqual([]);

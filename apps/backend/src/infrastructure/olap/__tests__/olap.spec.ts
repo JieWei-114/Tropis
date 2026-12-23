@@ -1,4 +1,5 @@
 import { toTenantId } from '../../../kernel/keyspace';
+import { runGlobal } from '../../../kernel/tenant/tenant.context';
 import { CapabilityDisabledError } from '../../capability';
 import { ClickHouseOlapEngine } from '../adapters/clickhouse/clickhouse-olap.engine';
 import { DisabledOlapAdapter } from '../adapters/disabled/disabled-olap.adapter';
@@ -116,7 +117,7 @@ describe('OlapClient', () => {
   });
 
   it('inserts global rows unchanged', async () => {
-    await client.insertGlobal('logs.g', [{ id: 1 }]);
+    await runGlobal(() => client.insertGlobal('logs.g', [{ id: 1 }]));
     expect(engine.inserts[0].rows).toEqual([{ id: 1 }]);
   });
 });
@@ -155,6 +156,16 @@ describe('ClickHouseOlapEngine', () => {
       query_params: { x: 1 },
       format: 'JSONEachRow',
     });
+  });
+
+  it('sends the tenant as the setting the row policies read', async () => {
+    ch.query.mockResolvedValue({ json: () => Promise.resolve([]) });
+    await engine.query('SELECT 1', {}, toTenantId('acme'));
+    expect(ch.query).toHaveBeenCalledWith(
+      expect.objectContaining({
+        clickhouse_settings: { SQL_tenant_id: 'acme' },
+      }),
+    );
   });
 
   it('reads the sorting key from system.tables', async () => {

@@ -127,6 +127,17 @@ with `__failReason`; the source queue names the producer.
 **Fix**: fix the cause, then `make jobs-dlq-replay ID=<id>`. Entries expire
 after 14 days.
 
+### CapabilityUnavailable
+
+**Means**: calls to one dependency (Redis, Elasticsearch, ClickHouse, ...)
+fail because it cannot be reached, not because of what was asked.
+**Check**: `/api/health` names the capability and the reason; the dashboard's
+"Capabilities" row shows which operations fail and since when, and whether
+they were slow first. One pod only is its network; every pod is the server.
+**Fix**: restore the server. Jobs, consumers and the outbox wait and catch up
+by themselves; what reads answer meanwhile is in
+[tech-decisions.md](tech-decisions.md).
+
 ### OutboxDeadRows
 
 **Means**: domain events that will never be published without an operator.

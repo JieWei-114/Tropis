@@ -152,6 +152,22 @@ groups:
           summary: 'Jobs of {{ $labels.queue }} exhausted their retries'
           description: '{{ $value }} job(s) moved to the dead-letter queue in the last 10 minutes. Inspect and replay them with the devtools jobs-dlq tool once the cause is fixed.'
 
+  - name: capabilities
+    rules:
+      # Only `unavailable`: an `error` is a call the system answered or the
+      # port refused, which the alert of whoever made it covers.
+      - alert: CapabilityUnavailable
+        expr: |
+          sum by (capability, adapter) (rate(tropis_capability_calls_total{job="nestjs",outcome="unavailable"}[5m]))
+            / sum by (capability, adapter) (rate(tropis_capability_calls_total{job="nestjs"}[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#capabilityunavailable'
+          summary: 'The backend cannot reach {{ $labels.capability }} ({{ $labels.adapter }})'
+          description: '{{ $value | humanizePercentage }} of the {{ $labels.capability }} calls of the last 5 minutes failed because {{ $labels.adapter }} did not answer.'
+
   - name: outbox
     rules:
       - alert: OutboxDeadRows

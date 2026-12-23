@@ -29,8 +29,9 @@ function toRecord(doc: TenantDocument): TenantRecord {
 
 /**
  * TenantDirectory over the `tenants` documents collection. Lookups are
- * cached for a minute, so suspending a tenant takes effect within that
- * window on every process.
+ * cached in the shared cache and a change removes the entry, so suspending a
+ * tenant applies to the next request on every process; only if that removal
+ * fails does the old record live on, for a minute at most.
  */
 @Injectable()
 export class TenantDirectoryService implements TenantDirectory {

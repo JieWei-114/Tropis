@@ -1,6 +1,6 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { selectAdapter } from '../capability';
+import { selectAdapter, measured } from '../capability';
 import { DisabledObjectsAdapter } from './adapters/disabled/disabled-objects.adapter';
 import { S3ObjectsAdapter } from './adapters/s3/s3-objects.adapter';
 import { ObjectsHealthIndicator } from './objects.health';
@@ -26,14 +26,18 @@ export class ObjectsModule {
               's3',
             );
             if (adapter === 'disabled') return new DisabledObjectsAdapter();
-            return new S3ObjectsAdapter({
-              endPoint: config.getOrThrow('S3_ENDPOINT'),
-              port: Number(config.getOrThrow<number>('S3_PORT')),
-              useSSL: config.getOrThrow('S3_USE_SSL') === 'true',
-              accessKey: config.getOrThrow('S3_ACCESS_KEY'),
-              secretKey: config.getOrThrow('S3_SECRET_KEY'),
-              bucket: config.getOrThrow('S3_BUCKET'),
-            });
+            return measured(
+              'objects',
+              adapter,
+              new S3ObjectsAdapter({
+                endPoint: config.getOrThrow('S3_ENDPOINT'),
+                port: Number(config.getOrThrow<number>('S3_PORT')),
+                useSSL: config.getOrThrow('S3_USE_SSL') === 'true',
+                accessKey: config.getOrThrow('S3_ACCESS_KEY'),
+                secretKey: config.getOrThrow('S3_SECRET_KEY'),
+                bucket: config.getOrThrow('S3_BUCKET'),
+              }),
+            );
           },
         },
         ObjectsHealthIndicator,

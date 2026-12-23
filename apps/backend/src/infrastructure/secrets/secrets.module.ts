@@ -1,6 +1,6 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { selectAdapter } from '../capability';
+import { selectAdapter, measured } from '../capability';
 import { EnvSecretsAdapter } from './adapters/env/env-secrets.adapter';
 import { VaultSecretsAdapter } from './adapters/vault/vault-secrets.adapter';
 import { SecretsHealthIndicator } from './secrets.health';
@@ -34,7 +34,7 @@ export class SecretsModule {
             );
             return adapter === 'env'
               ? new EnvSecretsAdapter()
-              : new VaultSecretsAdapter(config);
+              : measured('secrets', adapter, new VaultSecretsAdapter(config));
           },
         },
         SecretsHealthIndicator,

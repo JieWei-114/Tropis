@@ -11,6 +11,7 @@ import {
 } from '../../infrastructure/messaging/event-consumer';
 import { OLAP, type OlapPort } from '../../infrastructure/olap/olap.port';
 import type { TenantId } from '../../kernel/keyspace';
+import { runGlobal } from '../../kernel/tenant/tenant.context';
 import { AUDIT_TOPIC } from './audit-log.service';
 import {
   AUDIT_ENTRY_WRITTEN,
@@ -70,9 +71,11 @@ export class AuditProcessor implements OnModuleInit, OnModuleDestroy {
     await this.consumer.once(AUDIT_ENTRY_WRITTEN.global(eventId), () =>
       tenantId
         ? this.olap.insert(tenantId, AUDIT_LOG_TABLE, [row])
-        : this.olap.insertGlobal(AUDIT_LOG_TABLE, [
-            { ...row, tenant_id: PLATFORM_SCOPE_TENANT },
-          ]),
+        : runGlobal(() =>
+            this.olap.insertGlobal(AUDIT_LOG_TABLE, [
+              { ...row, tenant_id: PLATFORM_SCOPE_TENANT },
+            ]),
+          ),
     );
   }
 }

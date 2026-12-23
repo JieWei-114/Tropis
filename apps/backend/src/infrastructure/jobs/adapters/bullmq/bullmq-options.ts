@@ -1,6 +1,7 @@
 import type { ConfigService } from '@nestjs/config';
 import type { ConnectionOptions, JobsOptions } from 'bullmq';
 import { resolveKeyspaceSettings } from '../../../../kernel/keyspace';
+import { redisEndpoint } from '../../../connections/redis/redis.options';
 import type { EnqueueOptions, JobRetention } from '../../jobs.port';
 
 /**
@@ -22,9 +23,7 @@ export function bullmqPrefix(env: NodeJS.ProcessEnv = process.env): string {
 /** The queues live on the state Redis: a queued job must not be evicted. */
 export function bullmqConnection(config: ConfigService): ConnectionOptions {
   return {
-    host: config.getOrThrow<string>('REDIS_STATE_HOST'),
-    port: config.getOrThrow<number>('REDIS_STATE_PORT'),
-    password: config.get<string>('REDIS_STATE_PASSWORD') || undefined,
+    ...redisEndpoint(config, 'state'),
     connectionName: 'tropis-state-jobs',
   };
 }

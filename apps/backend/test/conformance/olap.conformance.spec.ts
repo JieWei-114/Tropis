@@ -1,4 +1,6 @@
 import { createClient, type ClickHouseClient } from '@clickhouse/client';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { ClickHouseOlapEngine } from '../../src/infrastructure/olap/adapters/clickhouse/clickhouse-olap.engine';
 import { OlapClient } from '../../src/infrastructure/olap/olap.client';
 import { describeOlapPort } from '../../src/infrastructure/olap/__tests__/olap.conformance';
@@ -15,6 +17,19 @@ jest.setTimeout(240_000);
 const TABLE = 'conformance_rows';
 const MISORDERED_TABLE = 'conformance_rows_misordered';
 
+/** The shipped policy, on another table. */
+function tenantFence(table: string): string {
+  const [first] =
+    /CREATE ROW POLICY[^;]*/.exec(
+      readFileSync(
+        join(__dirname, '../../../../infra/clickhouse/row-policies.sql'),
+        'utf8',
+      ),
+    ) ?? [];
+  if (!first) throw new Error('row-policies.sql creates no policy');
+  return first.replace(/ON logs\.\w+/, `ON ${table}`);
+}
+
 describeWithDocker('OLAP conformance (clickhouse)')(
   'OLAP conformance (clickhouse)',
   () => {
@@ -27,7 +42,11 @@ describeWithDocker('OLAP conformance (clickhouse)')(
         image: 'clickhouse/clickhouse-server:24',
         label: 'clickhouse',
         ports: [8123],
-        env: { CLICKHOUSE_PASSWORD: 'conformance' },
+        env: {
+          CLICKHOUSE_PASSWORD: 'conformance',
+          // As in compose: lets the user create row policies.
+          CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: '1',
+        },
       });
       ch = createClient({
         url: `http://${container.host}:${container.port(8123)}`,
@@ -53,6 +72,7 @@ describeWithDocker('OLAP conformance (clickhouse)')(
         query: `CREATE TABLE ${MISORDERED_TABLE} (tenant_id String, id String, n Int64)
                 ENGINE = MergeTree ORDER BY (id, tenant_id)`,
       });
+      await ch.command({ query: tenantFence(TABLE) });
       olap = new OlapClient(new ClickHouseOlapEngine({} as never, ch));
     });
 

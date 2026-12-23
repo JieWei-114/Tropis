@@ -1,6 +1,6 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { selectAdapter } from '../capability';
+import { selectAdapter, measured } from '../capability';
 import { DisabledSearchAdapter } from './adapters/disabled/disabled-search.adapter';
 import { ElasticsearchSearchEngine } from './adapters/elasticsearch/elasticsearch-search.engine';
 import { SearchClient } from './search.client';
@@ -27,13 +27,17 @@ export class SearchModule {
               'elasticsearch',
             );
             if (adapter === 'disabled') return new DisabledSearchAdapter();
-            return new SearchClient(
-              new ElasticsearchSearchEngine({
-                node: config.getOrThrow('ELASTICSEARCH_NODE'),
-                username:
-                  config.get<string>('ELASTICSEARCH_USERNAME') || undefined,
-                password: config.get<string>('ELASTICSEARCH_PASSWORD', ''),
-              }),
+            return measured(
+              'search',
+              adapter,
+              new SearchClient(
+                new ElasticsearchSearchEngine({
+                  node: config.getOrThrow('ELASTICSEARCH_NODE'),
+                  username:
+                    config.get<string>('ELASTICSEARCH_USERNAME') || undefined,
+                  password: config.get<string>('ELASTICSEARCH_PASSWORD', ''),
+                }),
+              ),
             );
           },
         },
