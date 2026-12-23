@@ -4,8 +4,8 @@ import { BullmqJobsAdapter } from '../../src/infrastructure/jobs/adapters/bullmq
 import { BullmqWorkersService } from '../../src/infrastructure/jobs/adapters/bullmq/bullmq-workers.service';
 import { describeJobsPort } from '../../src/infrastructure/jobs/__tests__/jobs.conformance';
 import { BullmqQueues } from '../../src/infrastructure/jobs/adapters/bullmq/bullmq-queues';
-import { describeWithDocker } from './docker';
-import { startRedis, type StartedContainer } from './containers';
+import { describeWithDocker } from '../support/docker';
+import { startRedis, type StartedContainer } from '../support/containers';
 
 jest.setTimeout(240_000);
 
@@ -44,8 +44,10 @@ describeWithDocker('Jobs conformance (bullmq)')(
           } as unknown as Reflector,
           {
             get: () => undefined,
+            // The queues use the state Redis (REDIS_STATE_*; validated
+            // config fills those from REDIS_*, a raw stub must name them).
             getOrThrow: (key: string) =>
-              key === 'REDIS_HOST' ? connection.host : connection.port,
+              key.endsWith('_HOST') ? connection.host : connection.port,
           } as unknown as ConfigService,
           registry,
         );

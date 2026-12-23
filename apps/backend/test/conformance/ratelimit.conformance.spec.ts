@@ -1,8 +1,8 @@
 import Redis from 'ioredis';
 import { RedisRateLimitAdapter } from '../../src/infrastructure/ratelimit/adapters/redis/redis-ratelimit.adapter';
 import { describeRateLimitPort } from '../../src/infrastructure/ratelimit/__tests__/ratelimit.conformance';
-import { describeWithDocker } from './docker';
-import { startRedis, type StartedContainer } from './containers';
+import { describeWithDocker } from '../support/docker';
+import { startRedis, type StartedContainer } from '../support/containers';
 
 jest.setTimeout(240_000);
 

@@ -2,14 +2,14 @@ import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { OpaPolicyAdapter } from '../../src/infrastructure/policy/adapters/opa/opa-policy.adapter';
 import { describePolicyPort } from '../../src/infrastructure/policy/__tests__/policy.conformance';
-import { describeWithDocker } from './docker';
+import { describeWithDocker } from '../support/docker';
 import {
   freePort,
   readyOrStop,
   startContainer,
   waitUntil,
   type StartedContainer,
-} from './containers';
+} from '../support/containers';
 
 jest.setTimeout(240_000);
 

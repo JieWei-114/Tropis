@@ -1,13 +1,13 @@
 import { SmtpMailAdapter } from '../../src/infrastructure/mail/adapters/smtp/smtp-mail.adapter';
 import { describeMailPort } from '../../src/infrastructure/mail/__tests__/mail.conformance';
 import type { MailMessage } from '../../src/infrastructure/mail/mail.port';
-import { describeWithDocker } from './docker';
+import { describeWithDocker } from '../support/docker';
 import {
   readyOrStop,
   startContainer,
   waitUntil,
   type StartedContainer,
-} from './containers';
+} from '../support/containers';
 
 jest.setTimeout(240_000);
 

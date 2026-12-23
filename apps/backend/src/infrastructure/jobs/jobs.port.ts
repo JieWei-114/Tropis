@@ -22,10 +22,16 @@ export interface EnqueueOptions {
   attempts?: number;
   backoff?: JobBackoff;
   priority?: number;
-  /** Completed jobs to keep (count), or true/false for all/none. */
-  removeOnComplete?: number | boolean;
-  /** Failed jobs to keep (count), or true/false for all/none. */
-  removeOnFail?: number | boolean;
+  /** Completed jobs to keep (a count, or an age), or true/false for all/none. */
+  removeOnComplete?: number | boolean | JobRetention;
+  /** Failed jobs to keep (a count, or an age), or true/false for all/none. */
+  removeOnFail?: number | boolean | JobRetention;
+}
+
+/** Keep jobs for `ageSeconds` (and at most `count` of them, when set). */
+export interface JobRetention {
+  ageSeconds: number;
+  count?: number;
 }
 
 export interface EnqueuedJob {

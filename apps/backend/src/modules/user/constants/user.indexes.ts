@@ -60,6 +60,19 @@ export const USER_IDEMPOTENCY_INDEX: IndexSpec = {
   },
 };
 
+/**
+ * Deleted users of a tenant by deletion time: the daily anonymization
+ * (UserRetentionJob) finds those deleted before the retention cutoff. Partial
+ * on deleted rows only, so it stays as small as the deleted set and live
+ * writes never touch it. Created by migration 0005, not listed in
+ * USER_INDEXES (0001 has already run where it matters).
+ */
+export const USER_DELETED_INDEX: IndexSpec = {
+  name: 'users_tenant_deleted_at',
+  key: { tenantId: 1, deletedAt: 1 },
+  partialFilterExpression: { deletedAt: { $type: 'date' } },
+};
+
 export const USER_INDEXES: readonly IndexSpec[] = [
   USER_EMAIL_INDEX,
   USER_PROVIDER_INDEX,

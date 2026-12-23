@@ -3,16 +3,28 @@ import { ConfigModule } from '@nestjs/config';
 
 const RedisMock = jest.fn().mockImplementation(() => ({
   quit: jest.fn().mockResolvedValue('OK'),
+  defineCommand: jest.fn(),
 }));
 jest.mock('ioredis', () => ({ __esModule: true, default: RedisMock }));
 
 import type { ConfigService } from '@nestjs/config';
 import type Redis from 'ioredis';
+import { captureLogs } from '../../../common/observability/__tests__/harness';
+import { envValidationSchema } from '../../../config/env.validation';
+import { CacheModule } from '../../cache/cache.module';
+import { bullmqConnection } from '../../jobs/adapters/bullmq/bullmq-options';
 import {
   REDIS_CLIENT,
   RedisConnectionModule,
   RedisEvictionPolicyCheck,
 } from '../redis/redis-connection.module';
+
+/** Validated config, as the app sees it: unset role keys take REDIS_*. */
+const validated = (env: Record<string, string>) =>
+  envValidationSchema.validate(
+    { NODE_ENV: 'development', JWT_SECRET: 'x'.repeat(32), ...env },
+    { allowUnknown: true },
+  ).value as Record<string, unknown>;
 
 describe('RedisConnectionModule', () => {
   it('bounds every command and the connect, so a hung Redis fails callers', async () => {
@@ -21,7 +33,7 @@ describe('RedisConnectionModule', () => {
         ConfigModule.forRoot({
           isGlobal: true,
           ignoreEnvFile: true,
-          load: [() => ({ REDIS_HOST: 'localhost', REDIS_PORT: 6379 })],
+          load: [() => validated({ REDIS_HOST: 'localhost' })],
         }),
         RedisConnectionModule,
       ],
@@ -35,19 +47,85 @@ describe('RedisConnectionModule', () => {
     );
     await moduleRef.close();
   });
+
+  it('gives state and cache the REDIS_* instance unless each is named', () => {
+    expect(validated({ REDIS_HOST: 'r', REDIS_PORT: '6380' })).toMatchObject({
+      REDIS_STATE_HOST: 'r',
+      REDIS_STATE_PORT: 6380,
+      REDIS_CACHE_HOST: 'r',
+      REDIS_CACHE_PORT: 6380,
+    });
+    expect(
+      validated({ REDIS_HOST: 'r', REDIS_STATE_HOST: 'state' }),
+    ).toMatchObject({ REDIS_STATE_HOST: 'state', REDIS_CACHE_HOST: 'r' });
+    // ESO writes empty values for keys Vault leaves empty: still the REDIS_*.
+    expect(
+      validated({ REDIS_PASSWORD: 'p', REDIS_STATE_PASSWORD: '' }),
+    ).toMatchObject({ REDIS_STATE_PASSWORD: 'p', REDIS_CACHE_PASSWORD: 'p' });
+  });
+
+  // Reproduces the gap: one Redis held the cache and the state, so a cache
+  // tuned to evict (allkeys-lru) would drop token revocations and sessions.
+  it('connects the cache to the cache Redis and the job queues to the state Redis', async () => {
+    RedisMock.mockClear();
+    const env = validated({
+      REDIS_STATE_HOST: 'state-redis',
+      REDIS_CACHE_HOST: 'cache-redis',
+      CACHE_ADAPTER: 'redis',
+    });
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        ConfigModule.forRoot({
+          isGlobal: true,
+          ignoreEnvFile: true,
+          load: [() => env],
+        }),
+        CacheModule.forRoot(),
+      ],
+    }).compile();
+
+    expect(
+      RedisMock.mock.calls.map(([o]) => (o as { host: string }).host),
+    ).toEqual(['cache-redis']);
+    expect(
+      bullmqConnection({
+        get: (k: string) => env[k],
+        getOrThrow: (k: string) => env[k],
+      } as unknown as ConfigService),
+    ).toMatchObject({ host: 'state-redis' });
+    await moduleRef.close();
+  });
 });
 
 describe('RedisEvictionPolicyCheck', () => {
-  const check = (policy: string | Error, nodeEnv: string) => {
+  const check = (
+    policy: string | Error,
+    nodeEnv: string,
+    { appendonly = 'yes', stateHost = 'state', cacheHost = 'cache' } = {},
+  ) => {
     const redis = {
-      config: jest.fn(() =>
+      config: jest.fn((_get: string, key: string) =>
         policy instanceof Error
           ? Promise.reject(policy)
-          : Promise.resolve(['maxmemory-policy', policy]),
+          : Promise.resolve(
+              key === 'appendonly'
+                ? ['appendonly', appendonly]
+                : ['maxmemory-policy', policy],
+            ),
       ),
       once: jest.fn(),
     };
-    const config = { get: () => nodeEnv } as unknown as ConfigService;
+    const settings: Record<string, unknown> = {
+      NODE_ENV: nodeEnv,
+      REDIS_STATE_HOST: stateHost,
+      REDIS_STATE_PORT: 6379,
+      REDIS_CACHE_HOST: cacheHost,
+      REDIS_CACHE_PORT: 6379,
+    };
+    const config = {
+      get: (k: string) => settings[k],
+      getOrThrow: (k: string) => settings[k],
+    } as unknown as ConfigService;
     return {
       redis,
       run: () =>
@@ -80,5 +158,25 @@ describe('RedisEvictionPolicyCheck', () => {
     const { redis, run } = check(new Error('CONFIG disabled'), 'production');
     await expect(run()).resolves.toBeUndefined();
     expect(redis.once).toHaveBeenCalledWith('ready', expect.any(Function));
+  });
+
+  it('logs, in production, a state Redis without AOF or shared with the cache', async () => {
+    const { records } = captureLogs();
+    await check('noeviction', 'production', {
+      appendonly: 'no',
+      cacheHost: 'state',
+    }).run();
+    expect(records.map((r) => r.event)).toEqual(
+      expect.arrayContaining([
+        'redis.state-not-persisted',
+        'redis.state-shares-cache',
+      ]),
+    );
+  });
+
+  it('says nothing of a persisted state Redis on its own instance', async () => {
+    const { records } = captureLogs();
+    await check('noeviction', 'production').run();
+    expect(records).toEqual([]);
   });
 });

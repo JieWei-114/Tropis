@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { envValidationSchema } from '../../config/env.validation';
 import { createLogger } from '../../common/observability/logger';
 import { secretsLoaded } from '../../infrastructure/secrets/secrets-env';
+import { applyRenamedKeys } from '../../config/renamed-keys';
 
 const logger = createLogger('config');
 
@@ -22,6 +23,15 @@ export async function validatedConfigModule(
   preload: () => Promise<unknown> = secretsLoaded,
 ): Promise<DynamicModule> {
   await preload();
+  // After the Vault merge, which may supply an old name too.
+  const renamed = applyRenamedKeys(process.env);
+  if (renamed.length > 0) {
+    logger.warn(
+      'renamed-keys',
+      'Configuration uses keys that were renamed; set the new names (config/renamed-keys.ts), the old ones stop working in the next release',
+      { 'config.renamed_keys': renamed.join(',') },
+    );
+  }
   const module = await ConfigModule.forRoot({
     isGlobal: true,
     envFilePath: '.env',

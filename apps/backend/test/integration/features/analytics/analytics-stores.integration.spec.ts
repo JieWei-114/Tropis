@@ -27,13 +27,13 @@ import {
   EventLog,
   EventLogSchema,
 } from '../../../../src/features/analytics/schemas/event-log.schema';
-import { describeWithDocker } from '../../docker';
+import { describeWithDocker } from '../../../support/docker';
 import {
   readyOrStop,
   startContainer,
   waitUntil,
   type StartedContainer,
-} from '../../containers';
+} from '../../../support/containers';
 
 jest.setTimeout(240_000);
 

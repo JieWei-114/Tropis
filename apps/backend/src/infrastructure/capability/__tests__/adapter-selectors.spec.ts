@@ -21,9 +21,10 @@ describe('adapter selectors in env validation', () => {
     ['VECTOR_ADAPTER', VECTOR_ADAPTERS, 'pgvector'],
     ['SEARCH_ADAPTER', SEARCH_ADAPTERS, 'elasticsearch'],
     ['OLAP_ADAPTER', OLAP_ADAPTERS, 'clickhouse'],
-    ['OBJECTS_ADAPTER', OBJECTS_ADAPTERS, 'minio'],
+    ['OBJECTS_ADAPTER', OBJECTS_ADAPTERS, 's3'],
     ['WORKFLOW_ADAPTER', WORKFLOW_ADAPTERS, 'temporal'],
-    ['SECRETS_ADAPTER', SECRETS_ADAPTERS, 'vault'],
+    // env: production's static secrets come from ESO (A-013).
+    ['SECRETS_ADAPTER', SECRETS_ADAPTERS, 'env'],
     ['MAIL_ADAPTER', MAIL_ADAPTERS, 'smtp'],
     ['SIGNING_ADAPTER', SIGNING_ADAPTERS, 'inprocess'],
   ] as const)(

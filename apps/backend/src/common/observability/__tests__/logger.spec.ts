@@ -13,6 +13,7 @@ import {
   LoggerFactory,
   toKebab,
 } from '../logger';
+import { createHash } from 'crypto';
 import { hashEmail, redact, REDACTED, scrubText } from '../redaction';
 import { runWithRequestContext } from '../request-context';
 import { captureLogs, installTracing, TRACE_ID } from './harness';
@@ -196,5 +197,49 @@ describe('redaction', () => {
     expect(redact(['x@y.dev'])).toEqual([hashEmail('x@y.dev')]);
     const buf = Buffer.from('x');
     expect((redact({ buf }) as { buf: Buffer }).buf).toBe(buf);
+  });
+});
+
+describe('hashEmail', () => {
+  const saved = { ...process.env };
+  afterEach(() => {
+    process.env = { ...saved };
+  });
+  const withEnv = (env: Record<string, string | undefined>, fn: () => void) => {
+    Object.assign(process.env, env);
+    for (const [k, v] of Object.entries(env))
+      if (v === undefined) delete process.env[k];
+    fn();
+  };
+
+  // Reproduces the gap: the hash was a plain SHA-256, so anyone with the
+  // logs and a list of addresses could compute each address's hash and find
+  // its records.
+  it('cannot be computed without the key', () => {
+    withEnv({ LOG_HASH_KEY: 'a'.repeat(32) }, () => {
+      const keyless = createHash('sha256')
+        .update('alice@example.com')
+        .digest('hex')
+        .slice(0, 16);
+      expect(hashEmail('alice@example.com')).not.toContain(keyless);
+      expect(hashEmail('alice@example.com')).toMatch(/^hmac:[0-9a-f]{16}$/);
+    });
+  });
+
+  it('matches one address under one key, and differs under another', () => {
+    let first = '';
+    withEnv({ LOG_HASH_KEY: 'a'.repeat(32) }, () => {
+      first = hashEmail('Alice@Example.com ');
+      expect(hashEmail('alice@example.com')).toBe(first);
+    });
+    withEnv({ LOG_HASH_KEY: 'b'.repeat(32) }, () => {
+      expect(hashEmail('alice@example.com')).not.toBe(first);
+    });
+  });
+
+  it('redacts the address whole in production without a key', () => {
+    withEnv({ NODE_ENV: 'production', LOG_HASH_KEY: undefined }, () => {
+      expect(hashEmail('alice@example.com')).toBe(REDACTED);
+    });
   });
 });

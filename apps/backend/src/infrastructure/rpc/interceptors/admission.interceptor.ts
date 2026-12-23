@@ -1,12 +1,29 @@
 import type { DescMethod } from '@bufbuild/protobuf';
-import { Code, ConnectError, type Interceptor } from '@connectrpc/connect';
+import {
+  Code,
+  ConnectError,
+  type Interceptor,
+  type StreamRequest,
+  type StreamResponse,
+  type UnaryResponse,
+} from '@connectrpc/connect';
 import { AppError } from '../../../common/errors';
 import { createLogger } from '../../../common/observability/logger';
-import { rpcInFlightGauge } from '../../../common/observability/metrics';
+import {
+  rpcInFlightGauge,
+  rpcOpenStreamsGauge,
+} from '../../../common/observability/metrics';
+import { clientAddress } from '../rpc-authz.service';
 import type { RpcTier } from '../rpc-service.decorator';
 
 /** Longest a unary call may run, whatever deadline the client sent (or none). */
 export const RPC_DEADLINE_CAP_MS = 10_000;
+/** Stream limits when the server options name none (env defaults match). */
+export const STREAM_DEFAULTS = {
+  maxStreams: 1024,
+  maxStreamsPerAddress: 32,
+  streamLifetimeMs: 15 * 60_000,
+} as const;
 /** Shed calls are logged at most this often, with the count since the last line. */
 const SHED_LOG_INTERVAL_MS = 1_000;
 
@@ -17,8 +34,14 @@ export interface AdmissionOptions {
   /** Unary calls one listener runs at once; the next answers UNAVAILABLE. */
   maxInFlight: number;
   deadlineCapMs?: number;
-  /** Methods outside admission control: health and reflection. */
+  /** Unary methods outside admission control: health and reflection. */
   exempt: (method: DescMethod) => boolean;
+  /** Streams one listener holds open at once (RPC_MAX_STREAMS). */
+  maxStreams: number;
+  /** Streams one client address holds open at once (RPC_MAX_STREAMS_PER_ADDRESS). */
+  maxStreamsPerAddress: number;
+  /** A stream is closed after this long; the client reopens it (RPC_STREAM_MAX_LIFETIME_MS). */
+  streamLifetimeMs: number;
 }
 
 /**
@@ -35,8 +58,16 @@ export interface AdmissionOptions {
  *
  * A handler that ignores the signal keeps running after the deadline answer;
  * its slot is freed only when it settles, so the cap bounds real work, not
- * answered calls. Health and reflection (both streaming) bypass it, so a
- * saturated pod still answers its probes.
+ * answered calls. Health Check and reflection bypass it, so a saturated pod
+ * still answers its probes.
+ *
+ * Streams (health Watch, reflection) are not unary calls and hold a
+ * connection until one side ends them, so they get limits of their own
+ * (admitStream): how many one listener and one client address hold open,
+ * and how long one lives. Without them anyone could open Watch streams on
+ * the public listener, without a token, until the pod ran out of memory or
+ * file descriptors. The lifetime also bounds how long a stream outlives the
+ * credentials it was opened with, once a stream method takes a token.
  */
 export function admissionInterceptor(options: AdmissionOptions): Interceptor {
   const capMs = options.deadlineCapMs ?? RPC_DEADLINE_CAP_MS;
@@ -44,8 +75,10 @@ export function admissionInterceptor(options: AdmissionOptions): Interceptor {
   let inFlight = 0;
   let shed = 0;
   let lastShedLog = 0;
+  const admitStream = streamAdmission(options);
   return (next) => async (req) => {
-    if (req.stream || options.exempt(req.method)) return next(req);
+    if (req.stream) return admitStream(next, req);
+    if (options.exempt(req.method)) return next(req);
     if (inFlight >= options.maxInFlight) {
       shed++;
       const now = Date.now();
@@ -86,6 +119,95 @@ export function admissionInterceptor(options: AdmissionOptions): Interceptor {
     work.then(release, release);
     return untilAborted(work, signal);
   };
+}
+
+/**
+ * Stream admission (see admissionInterceptor): a stream past the listener's
+ * cap answers UNAVAILABLE (retry with backoff), one past its address's cap
+ * RATE_LIMITED; an admitted stream's signal aborts at the lifetime, which ends
+ * a Watch cleanly, and its slot is freed when the response stream finishes.
+ */
+function streamAdmission(options: AdmissionOptions) {
+  const gauge = rpcOpenStreamsGauge().labels(options.tier);
+  const perAddress = new Map<string, number>();
+  let open = 0;
+  let refused = 0;
+  let lastRefusedLog = 0;
+  return async (
+    next: (req: StreamRequest) => Promise<StreamResponse | UnaryResponse>,
+    req: StreamRequest,
+  ): Promise<StreamResponse | UnaryResponse> => {
+    const address = clientAddress(req.header, req.contextValues);
+    const fromAddress = perAddress.get(address) ?? 0;
+    const listenerFull = open >= options.maxStreams;
+    if (listenerFull || fromAddress >= options.maxStreamsPerAddress) {
+      refused++;
+      const now = Date.now();
+      if (now - lastRefusedLog >= SHED_LOG_INTERVAL_MS) {
+        logger.warn('stream-refused', 'RPC stream refused at its cap', {
+          'rpc.tier': options.tier,
+          'rpc.method': req.method.name,
+          'rpc.stream_cap': listenerFull ? 'listener' : 'address',
+          'rpc.open_streams': open,
+          'rpc.refused_count': refused,
+        });
+        lastRefusedLog = now;
+        refused = 0;
+      }
+      throw listenerFull
+        ? new AppError('SERVICE_UNAVAILABLE', {
+            detail:
+              'The server holds its maximum of open streams; retry with backoff',
+          })
+        : new AppError('RATE_LIMITED', {
+            detail: 'This client holds its maximum of open streams',
+            metadata: { retryAfterSeconds: '1' },
+          });
+    }
+
+    const lifetime = new AbortController();
+    const timer = setTimeout(() => lifetime.abort(), options.streamLifetimeMs);
+    open++;
+    perAddress.set(address, fromAddress + 1);
+    gauge.inc();
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      clearTimeout(timer);
+      open--;
+      const left = (perAddress.get(address) ?? 1) - 1;
+      if (left > 0) perAddress.set(address, left);
+      else perAddress.delete(address);
+      gauge.dec();
+    };
+    try {
+      const res = await next({
+        ...req,
+        signal: AbortSignal.any([req.signal, lifetime.signal]),
+      });
+      if (!res.stream) {
+        release();
+        return res;
+      }
+      return { ...res, message: releasedWhenDone(res.message, release) };
+    } catch (err) {
+      release();
+      throw err;
+    }
+  };
+}
+
+/** The response messages, calling `release` once they end, fail or are dropped. */
+async function* releasedWhenDone<T>(
+  messages: AsyncIterable<T>,
+  release: () => void,
+): AsyncIterable<T> {
+  try {
+    yield* messages;
+  } finally {
+    release();
+  }
 }
 
 /** `work`, or a rejection with the abort reason when `signal` aborts first. */

@@ -1,14 +1,14 @@
 import type { ConfigService } from '@nestjs/config';
 import { VaultSecretsAdapter } from '../../src/infrastructure/secrets/adapters/vault/vault-secrets.adapter';
 import { describeSecretsPort } from '../../src/infrastructure/secrets/__tests__/secrets.conformance';
-import { describeWithDocker } from './docker';
+import { describeWithDocker } from '../support/docker';
 import {
   freePort,
   readyOrStop,
   startContainer,
   waitUntil,
   type StartedContainer,
-} from './containers';
+} from '../support/containers';
 
 jest.setTimeout(240_000);
 

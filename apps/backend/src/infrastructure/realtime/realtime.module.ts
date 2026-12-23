@@ -10,8 +10,8 @@ import type Redis from 'ioredis';
 import { selectAdapter } from '../capability';
 import { importWhenSelected } from '../capability/conditional-import';
 import {
-  REDIS_CLIENT,
-  RedisConnectionModule,
+  REDIS_CACHE_CLIENT,
+  RedisCacheConnectionModule,
 } from '../connections/redis/redis-connection.module';
 import { LocalRealtimeAdapter } from './adapters/local/local-realtime.adapter';
 import { RedisRealtimeAdapter } from './adapters/redis/redis-realtime.adapter';
@@ -55,13 +55,16 @@ export class RealtimeModule {
           'REALTIME_ADAPTER',
           'redis',
           'redis',
-          RedisConnectionModule,
+          RedisCacheConnectionModule,
         ),
       ],
       providers: [
         {
           provide: REALTIME_ADAPTER_INSTANCE,
-          inject: [ConfigService, { token: REDIS_CLIENT, optional: true }],
+          inject: [
+            ConfigService,
+            { token: REDIS_CACHE_CLIENT, optional: true },
+          ],
           useFactory: (
             config: ConfigService,
             redis?: Redis,

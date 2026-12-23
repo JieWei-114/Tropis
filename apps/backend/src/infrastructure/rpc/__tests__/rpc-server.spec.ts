@@ -605,9 +605,14 @@ describe('RpcServer (live listeners)', () => {
             )
           : r.messageResponse.case,
       );
-      // The file and every import it needs, so a client can resolve the types.
+      // The file and every import it needs, transitively, so a client can
+      // resolve the types (the google.api.http annotation brings
+      // google/api/annotations.proto and what it imports).
       const userFiles = [
         'user/v1/user.proto',
+        'google/api/http.proto',
+        'google/protobuf/descriptor.proto',
+        'google/api/annotations.proto',
         'google/protobuf/field_mask.proto',
         'google/protobuf/timestamp.proto',
       ];
@@ -772,6 +777,30 @@ describe('RpcServer (live listeners)', () => {
       );
     });
 
+    // Reproduces the gap: the limit ran after authentication, so a client
+    // replaying a revoked or stolen token cost the token's store reads
+    // (revocation, member, tenant) on every call, even once over its limit.
+    it('refuses a client over its address limit before verifying its token', async () => {
+      userService.findAll.mockResolvedValue({
+        data: [],
+        total: 0,
+        page: 1,
+        limit: 20,
+        totalPages: 0,
+      });
+      const client = createClient(UserServiceDesc, connect(ports.publicPort));
+      const headers = {
+        authorization: `Bearer ${token({ tenantId: 'acme' })}`,
+        'x-forwarded-for': '198.51.100.7',
+      };
+      for (let i = 0; i < 3; i++) await client.findAll({}, { headers });
+      const reads = verifier.members.findMember.mock.calls.length;
+
+      await expectCode(client.findAll({}, { headers }), Code.ResourceExhausted);
+
+      expect(verifier.members.findMember).toHaveBeenCalledTimes(reads);
+    });
+
     it('never limits health checks', async () => {
       const client = createClient(Health, grpc(ports.publicPort));
       for (let i = 0; i < 5; i++) {
@@ -800,6 +829,62 @@ describe('RpcServer (live listeners)', () => {
         Code.ResourceExhausted,
       );
       expect(userService.signUp).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('internal callers held to their tenants', () => {
+    const BILLING = 'b'.repeat(32);
+    const REPORTS = 'r'.repeat(32);
+    beforeEach(() =>
+      start(false, {
+        SERVICE_CALLER_TOKENS: JSON.stringify({
+          billing: { token: BILLING, tenants: ['acme'] },
+          reports: { token: REPORTS, tenants: '*' },
+        }),
+      }),
+    );
+    const lookUp = (token: string, tenant: string) =>
+      createClient(
+        UserInternalService,
+        grpc(ports.internalPort),
+      ).getUserByEmail(
+        { email: 'alice@example.com' },
+        { headers: { 'x-service-token': token, 'x-tenant-id': tenant } },
+      );
+
+    // Reproduces the gap: the caller picked the tenant with X-Tenant-ID, so
+    // one leaked service token read the users of every tenant.
+    it("refuses a tenant outside the caller's list before the handler runs", async () => {
+      await expectCode(lookUp(BILLING, 'globex'), Code.PermissionDenied);
+      expect(userService.findByEmailWithPassword).not.toHaveBeenCalled();
+    });
+
+    it('serves the caller\'s own tenant, and any tenant to a "*" caller', async () => {
+      userService.findByEmailWithPassword.mockResolvedValue({
+        ...mockUser,
+        passwordHash: 'hash',
+      });
+      await lookUp(BILLING, 'acme');
+      await lookUp(REPORTS, 'globex');
+      expect(userService.findByEmailWithPassword.mock.calls).toEqual([
+        ['acme', 'alice@example.com'],
+        ['globex', 'alice@example.com'],
+      ]);
+    });
+  });
+
+  describe('internal tier in production', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    it('refuses to open with only the shared SERVICE_TOKEN, which no tenant list holds', async () => {
+      await expect(start(false, { NODE_ENV: 'production' })).rejects.toThrow(
+        /SERVICE_CALLER_TOKENS with each caller's tenants/,
+      );
+    });
+
+    it('opens with it on a dev cluster that opts in', async () => {
+      await start(false, { NODE_ENV: 'production', ALLOW_DEV_SECRETS: true });
+      expect(ports.internalPort).toBeGreaterThan(0);
     });
   });
 

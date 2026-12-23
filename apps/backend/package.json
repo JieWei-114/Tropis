@@ -33,6 +33,8 @@
     "lint:arch": "depcruise src test --config .dependency-cruiser.cjs",
     "promote-admin": "ts-node scripts/promote-admin.ts",
     "tenant-create": "ts-node --transpile-only scripts/tenant-create.ts",
+    "log:hash-email": "ts-node --transpile-only scripts/log-hash-email.ts",
+    "contract:drop-user-event-store": "ts-node --transpile-only scripts/drop-user-event-store.ts",
     "lint:fix": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix"
   },
   "dependencies": {
@@ -157,20 +159,62 @@
       "^.+\\.(t|j)s$": "ts-jest"
     },
     "collectCoverageFrom": [
-      "**/*.service.ts",
-      "**/*.gateway.ts",
-      "**/*.repository.ts",
-      "!**/node_modules/**",
-      "!**/gen/**"
+      "**/*.ts",
+      "!**/gen/**",
+      "!**/__tests__/**",
+      "!**/*.spec.ts",
+      "!**/dto/**",
+      "!**/*.module.ts",
+      "!**/*.schema.ts",
+      "!**/index.ts",
+      "!**/main.ts",
+      "!tracing.ts",
+      "!env-bootstrap.ts"
     ],
     "coverageDirectory": "../coverage",
     "coverageThreshold": {
-      "//": "Baseline floor set to just below current coverage — guards against regression, not an aspirational target. Ratchet these up as tests are added.",
+      "//": "Every source file but generated code, DTOs, module wiring, schemas and the process entry points (main.ts, tracing.ts, env-bootstrap.ts, run only at process start). Floors sit about a point below the coverage measured when they were set (2026-12-22): they catch a regression, they are not a target. Per folder (keys relative to apps/backend, where jest runs), so a well-tested folder cannot hide a falling one in the global figure. Raise a floor when tests are added; never lower one to pass.",
       "global": {
-        "lines": 50,
-        "functions": 35,
-        "branches": 45,
-        "statements": 50
+        "lines": 87,
+        "statements": 85,
+        "functions": 79,
+        "branches": 74
+      },
+      "./src/common/": {
+        "lines": 96,
+        "statements": 95,
+        "functions": 94,
+        "branches": 87
+      },
+      "./src/config/": {
+        "lines": 96,
+        "statements": 93,
+        "functions": 95,
+        "branches": 90
+      },
+      "./src/features/": {
+        "lines": 87,
+        "statements": 87,
+        "functions": 81,
+        "branches": 65
+      },
+      "./src/infrastructure/": {
+        "lines": 85,
+        "statements": 83,
+        "functions": 77,
+        "branches": 71
+      },
+      "./src/modules/": {
+        "lines": 88,
+        "statements": 87,
+        "functions": 79,
+        "branches": 73
+      },
+      "./src/roles/": {
+        "lines": 61,
+        "statements": 61,
+        "functions": 54,
+        "branches": 59
       }
     },
     "testEnvironment": "node"

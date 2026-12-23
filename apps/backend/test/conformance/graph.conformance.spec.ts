@@ -1,13 +1,13 @@
 import { Neo4jGraphEngine } from '../../src/infrastructure/graph/adapters/neo4j/neo4j-graph.engine';
 import { GraphClient } from '../../src/infrastructure/graph/graph.client';
 import { describeGraphPort } from '../../src/infrastructure/graph/__tests__/graph.conformance';
-import { describeWithDocker } from './docker';
+import { describeWithDocker } from '../support/docker';
 import {
   readyOrStop,
   startContainer,
   waitUntil,
   type StartedContainer,
-} from './containers';
+} from '../support/containers';
 
 jest.setTimeout(240_000);
 

@@ -375,25 +375,27 @@ describe('UserProcessor', () => {
     );
   });
 
-  it('HTML-escapes user data in the welcome email', async () => {
+  // Reproduces the gap: the job carried the address and the rendered HTML,
+  // which sat in Redis and, after failed retries, in the dead-letter queue.
+  it('queues the welcome email with the tenant and user only', async () => {
     users.findById.mockResolvedValue({
       _id: 'user-1',
-      name: '<img src=x onerror=alert(1)>&"\'',
+      name: 'Ada',
       email: 'ada@example.com',
       status: UserStatus.ACTIVE,
     });
 
     await handle(created());
 
-    const [, , data] = jobs.enqueue.mock.calls[0] as [
-      string,
-      string,
-      { payload: { html: string } },
-    ];
-    expect(data.payload.html).not.toContain('<img');
-    expect(data.payload.html).toContain(
-      '&lt;img src=x onerror=alert(1)&gt;&amp;&quot;&#39;',
-    );
+    const [, , data] = jobs.enqueue.mock.calls[0] as [string, string, object];
+    expect(data).toEqual({
+      tenantId: expect.any(String) as unknown,
+      userId: 'user-1',
+      channel: 'email',
+      template: 'welcome',
+      dedupKey: 'welcome-user-1',
+    });
+    expect(JSON.stringify(data)).not.toMatch(/ada@example\.com|Ada/);
   });
 
   it('treats a disabled capability sink as nothing to project', async () => {

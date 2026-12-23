@@ -2,8 +2,8 @@ import Redis from 'ioredis';
 import { RedisCacheStore } from '../../src/infrastructure/cache/adapters/redis/redis-cache.store';
 import { CacheClient } from '../../src/infrastructure/cache/cache.client';
 import { describeCachePort } from '../../src/infrastructure/cache/__tests__/cache.conformance';
-import { describeWithDocker } from './docker';
-import { startRedis, type StartedContainer } from './containers';
+import { describeWithDocker } from '../support/docker';
+import { startRedis, type StartedContainer } from '../support/containers';
 
 jest.setTimeout(240_000);
 

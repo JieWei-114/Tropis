@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+// The partner API document's own details (title, version, security), read
+// only by the OpenAPI generator (buf.gen.openapi.yaml). It declares no
+// messages or services, and the SDK and backend code generation skip it
+// (buf.gen.yaml), so it adds nothing to either.
+package tropis.partner.v1;
+
+import "protoc-gen-openapiv2/options/annotations.proto";
+
+option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_swagger) = {
+  info: {
+    title: "Tropis partner API"
+    version: "v1"
+    description: "REST mapping of the public RPCs that carry a google.api.http annotation (docs/api-conventions.md#rest-mapping-for-partners)."
+  }
+  schemes: HTTPS
+  consumes: "application/json"
+  produces: "application/json"
+};

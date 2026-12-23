@@ -33,6 +33,8 @@ export interface TenantDirectory {
   find(id: TenantId): Promise<TenantRecord | null>;
   /** Creates the tenant or replaces its name, status and self sign-up flag. */
   register(input: RegisterTenantInput): Promise<TenantRecord>;
+  /** Every registered tenant, for work that runs once per tenant. */
+  listIds(): Promise<TenantId[]>;
 }
 
 /** Throws TENANT_NOT_FOUND or TENANT_INACTIVE unless the tenant is active. */

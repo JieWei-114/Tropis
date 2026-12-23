@@ -24,6 +24,7 @@ lint:
   ignore:
     - proto/grpc
     - proto/google
+    - proto/protoc-gen-openapiv2
 # FILE, the strictest category: besides the wire and JSON format (field
 # numbers, types, names in JSON) it rejects renames, moved or deleted
 # types and changed packages, because the published SDK is generated code

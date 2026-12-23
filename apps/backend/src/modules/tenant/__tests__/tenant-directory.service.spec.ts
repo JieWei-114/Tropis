@@ -6,7 +6,7 @@ import { TENANT_RECORD_CACHE } from '../constants/tenant.constants';
 
 describe('TenantDirectoryService', () => {
   const ACME = toTenantId('acme');
-  let repo: { findById: jest.Mock; upsert: jest.Mock };
+  let repo: { findById: jest.Mock; upsert: jest.Mock; listIds: jest.Mock };
   let cache: { getOrLoad: jest.Mock; del: jest.Mock };
   let directory: TenantDirectoryService;
 
@@ -14,6 +14,7 @@ describe('TenantDirectoryService', () => {
     repo = {
       findById: jest.fn().mockResolvedValue(null),
       upsert: jest.fn((t: Record<string, unknown>) => Promise.resolve(t)),
+      listIds: jest.fn().mockResolvedValue([]),
     };
     cache = {
       getOrLoad: jest.fn((_k: unknown, _t: number, load: () => unknown) =>
@@ -25,6 +26,13 @@ describe('TenantDirectoryService', () => {
       repo as unknown as TenantRepository,
       cache as unknown as CachePort,
     );
+  });
+
+  // Jobs that run once per tenant must see every tenant, fresh (no cache).
+  it('lists every registered tenant from the store, bypassing the cache', async () => {
+    repo.listIds.mockResolvedValue(['acme', 'globex']);
+    await expect(directory.listIds()).resolves.toEqual(['acme', 'globex']);
+    expect(cache.getOrLoad).not.toHaveBeenCalled();
   });
 
   it('reports an unregistered tenant as null', async () => {

@@ -11,6 +11,7 @@ import {
   NotificationLedgerSchema,
 } from './schemas/notification-ledger.schema';
 import { NotificationService } from './services/notification.service';
+import { NotificationTemplates } from './services/notification-templates';
 
 /**
  * Notification delivery (mail, in-app push), the notification queue and the
@@ -29,9 +30,10 @@ import { NotificationService } from './services/notification.service';
   ],
   providers: [
     NotificationService,
+    NotificationTemplates,
     NotificationProcessor,
     NotificationLedgerRepository,
   ],
-  exports: [NotificationService],
+  exports: [NotificationService, NotificationTemplates],
 })
 export class NotificationModule {}

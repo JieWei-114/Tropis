@@ -50,6 +50,11 @@ export class TenantDirectoryService implements TenantDirectory {
     );
   }
 
+  /** Every registered tenant, uncached: jobs that run once per tenant. */
+  async listIds(): Promise<TenantId[]> {
+    return (await this.repo.listIds()).map(parseTenantId);
+  }
+
   async register(input: RegisterTenantInput): Promise<TenantRecord> {
     const id = parseTenantId(input.id);
     const doc = await this.repo.upsert({

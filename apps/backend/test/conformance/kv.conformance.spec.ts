@@ -3,13 +3,13 @@ import { AerospikeKvAdapter } from '../../src/infrastructure/kv/adapters/aerospi
 import type { AerospikeKvClient } from '../../src/infrastructure/kv/adapters/aerospike/aerospike-kv.adapter';
 import { RedisKvAdapter } from '../../src/infrastructure/kv/adapters/redis/redis-kv.adapter';
 import { describeKvPort } from '../../src/infrastructure/kv/__tests__/kv.conformance';
-import { describeWithDocker } from './docker';
+import { describeWithDocker } from '../support/docker';
 import {
   startContainer,
   startRedis,
   waitUntil,
   type StartedContainer,
-} from './containers';
+} from '../support/containers';
 
 jest.setTimeout(240_000);
 

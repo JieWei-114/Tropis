@@ -26,3 +26,7 @@ plugins:
       - target=ts
 inputs:
   - directory: .
+    # Read only by the OpenAPI generator (buf.gen.openapi.yaml).
+    exclude_paths:
+      - proto/partner
+      - proto/protoc-gen-openapiv2

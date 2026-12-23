@@ -2,7 +2,6 @@ import { Inject, Injectable } from '@nestjs/common';
 import { AppError } from '../../../common/errors';
 import type { TenantId } from '../../../common/keyspace';
 import { createLogger } from '../../../common/observability/logger';
-import { escapeHtml } from '../../../common/utils/escape-html';
 import {
   CapabilityDisabledError,
   isInfraFailure,
@@ -17,6 +16,7 @@ import { UserRepository } from '../repositories/user.repository';
 import type { UserDocument } from '../schemas/user.schema';
 import { OnboardingService } from './onboarding.service';
 import { UserSearchService } from './user-search.service';
+import { WELCOME_TEMPLATE } from './welcome-email.template';
 
 interface Sink {
   name: string;
@@ -102,7 +102,7 @@ export class UserProjectionService {
   private async onCreated(tenantId: TenantId, userId: string, u: UserDocument) {
     await this.runSinks('user created', [
       ...this.search.indexSinks(tenantId, userId, u),
-      { name: 'welcome-email', run: this.welcome(tenantId, userId, u) },
+      { name: 'welcome-email', run: this.welcome(tenantId, userId) },
       // Idempotent by its workflow id; a failed start fails the event.
       { name: 'onboarding', run: this.onboarding.start(tenantId, userId) },
     ]);
@@ -114,24 +114,15 @@ export class UserProjectionService {
   }
 
   /**
-   * The welcome email job. Its id is deterministic, so a redelivery cannot
-   * enqueue a second email. BullMQ rejects ':' in a custom id (its key
-   * separator), so the separator stays '-'.
+   * The welcome email job: the tenant and user only, rendered by
+   * WelcomeEmailTemplate when it is sent, so the queue holds no address.
+   * Its id is deterministic, so a redelivery cannot enqueue a second email.
+   * BullMQ rejects ':' in a custom id (its key separator), so the separator
+   * stays '-'.
    */
-  private welcome(tenantId: TenantId, userId: string, u: UserDocument) {
+  private welcome(tenantId: TenantId, userId: string) {
     return this.notifications.enqueue(
-      {
-        tenantId,
-        userId,
-        channel: 'email',
-        template: 'welcome',
-        payload: {
-          to: u.email ?? '',
-          name: u.name ?? '',
-          subject: 'Welcome!',
-          html: `<p>Hi ${escapeHtml(u.name || 'there')}, welcome to the platform.</p>`,
-        },
-      },
+      { tenantId, userId, channel: 'email', template: WELCOME_TEMPLATE },
       `welcome-${userId}`,
     );
   }

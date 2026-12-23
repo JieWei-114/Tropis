@@ -42,7 +42,7 @@ import { UserService } from '../../src/modules/user/services/user.service';
 import { UserRepository } from '../../src/modules/user/repositories/user.repository';
 import { UserTransformer } from '../../src/modules/user/transformers/user.transformer';
 import { User, UserSchema } from '../../src/modules/user/schemas/user.schema';
-import { describeWithDocker } from './docker';
+import { describeWithDocker } from '../support/docker';
 
 const JWT_SECRET = 'integration-test-secret-32-chars!!';
 

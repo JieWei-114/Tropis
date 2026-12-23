@@ -10,9 +10,19 @@ import {
   createConnectTransport,
 } from '@connectrpc/connect-node';
 import { register } from 'prom-client';
-import { RPC_IN_FLIGHT_METRIC } from '../../../common/observability/metrics';
+import {
+  RPC_IN_FLIGHT_METRIC,
+  RPC_OPEN_STREAMS_METRIC,
+} from '../../../common/observability/metrics';
+import {
+  Health,
+  HealthCheckResponse_ServingStatus as ServingStatus,
+} from '../../../gen/grpc/health/v1/health_pb';
 import { HealthService } from '../../../gen/health/v1/health_pb';
-import { admissionInterceptor } from '../interceptors/admission.interceptor';
+import {
+  admissionInterceptor,
+  STREAM_DEFAULTS,
+} from '../interceptors/admission.interceptor';
 import { errorsInterceptor } from '../interceptors/errors.interceptor';
 import { RpcListener } from '../rpc-listener';
 import type { RpcRequestHandler } from '../rpc-cors';
@@ -59,6 +69,7 @@ describe('admissionInterceptor', () => {
           maxInFlight: 1,
           deadlineCapMs: DEADLINE_CAP_MS,
           exempt: () => false,
+          ...STREAM_DEFAULTS,
         }),
       ],
     }) as RpcRequestHandler;
@@ -137,5 +148,116 @@ describe('admissionInterceptor', () => {
     release?.();
     await expect(held).resolves.toMatchObject({ status: 'released' });
     await expect(client().check({})).resolves.toMatchObject({ status: 'ok' });
+  });
+});
+
+/**
+ * Stream admission over the wire: health Watch is a server stream any client
+ * opens without a token on the public listener.
+ */
+describe('admissionInterceptor: streams', () => {
+  const LIFETIME_MS = 300;
+  let listener: RpcListener;
+  let port: number;
+
+  const impl = {
+    check: () => ({ status: ServingStatus.SERVING }),
+    async *watch(_req: unknown, ctx: HandlerContext) {
+      yield { status: ServingStatus.SERVING };
+      await new Promise<void>((resolve) => {
+        if (ctx.signal.aborted) resolve();
+        ctx.signal.addEventListener('abort', () => resolve(), { once: true });
+      });
+    },
+  };
+
+  beforeAll(async () => {
+    const handler = connectNodeAdapter({
+      routes: (router: ConnectRouter) => router.service(Health, impl),
+      interceptors: [
+        errorsInterceptor,
+        admissionInterceptor({
+          tier: 'internal',
+          maxInFlight: 8,
+          exempt: () => true,
+          maxStreams: 3,
+          maxStreamsPerAddress: 2,
+          streamLifetimeMs: LIFETIME_MS,
+        }),
+      ],
+    }) as RpcRequestHandler;
+    listener = new RpcListener(handler);
+    port = await listener.listen(0, '127.0.0.1');
+  });
+
+  afterAll(() => listener.close());
+
+  const openStreams = async () =>
+    (
+      await register.getSingleMetric(RPC_OPEN_STREAMS_METRIC)!.get()
+    ).values.find((v) => v.labels.tier === 'internal')?.value ?? 0;
+
+  // Every test ends with its streams closed by the lifetime.
+  afterEach(async () => {
+    while ((await openStreams()) > 0) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  });
+
+  /** Opens a Watch from `address`; resolves once its first message came. */
+  const watch = async (address: string) => {
+    const transport = createConnectTransport({
+      baseUrl: `http://127.0.0.1:${port}`,
+      httpVersion: '1.1',
+    });
+    const it = createClient(Health, transport)
+      .watch({}, { headers: { 'x-forwarded-for': address } })
+      [Symbol.asyncIterator]();
+    const first = await it.next();
+    const rest = (async () => {
+      const seen: unknown[] = [];
+      for (let m = await it.next(); !m.done; m = await it.next()) {
+        seen.push(m.value);
+      }
+      return seen;
+    })();
+    return { first, rest };
+  };
+
+  const codeOf = (p: Promise<unknown>) =>
+    p.then(
+      () => undefined,
+      (e: unknown) => ConnectError.from(e).code,
+    );
+
+  // Reproduces the gap: streams skipped admission, so one client could hold
+  // any number of anonymous Watch streams open on the public listener.
+  it('refuses a stream past its address cap, and admits other addresses', async () => {
+    await watch('198.51.100.1');
+    await watch('198.51.100.1');
+
+    expect(await codeOf(watch('198.51.100.1'))).toBe(Code.ResourceExhausted);
+    await expect(watch('198.51.100.2')).resolves.toMatchObject({
+      first: { done: false },
+    });
+  });
+
+  it('refuses a stream past the listener cap with UNAVAILABLE', async () => {
+    await watch('203.0.113.1');
+    await watch('203.0.113.2');
+    await watch('203.0.113.3');
+
+    expect(await codeOf(watch('203.0.113.4'))).toBe(Code.Unavailable);
+  });
+
+  it('ends a stream at its lifetime and frees its slot', async () => {
+    const started = Date.now();
+    const { rest } = await watch('192.0.2.1');
+
+    await expect(rest).resolves.toEqual([]);
+
+    expect(Date.now() - started).toBeGreaterThanOrEqual(LIFETIME_MS - 50);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(await openStreams()).toBe(0);
   });
 });

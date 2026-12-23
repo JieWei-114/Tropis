@@ -3,13 +3,13 @@ import { ElasticsearchSearchEngine } from '../../src/infrastructure/search/adapt
 import { SearchClient } from '../../src/infrastructure/search/search.client';
 import { toTenantId } from '../../src/common/keyspace';
 import { describeSearchPort } from '../../src/infrastructure/search/__tests__/search.conformance';
-import { describeWithDocker } from './docker';
+import { describeWithDocker } from '../support/docker';
 import {
   readyOrStop,
   startContainer,
   waitUntil,
   type StartedContainer,
-} from './containers';
+} from '../support/containers';
 
 jest.setTimeout(240_000);
 

@@ -4,13 +4,13 @@ import { DataSource } from 'typeorm';
 import { toTenantId } from '../../src/common/keyspace';
 import { TypeOrmRelationalAdapter } from '../../src/infrastructure/relational/adapters/typeorm/typeorm-relational.adapter';
 import { describeRelationalPort } from '../../src/infrastructure/relational/__tests__/relational.conformance';
-import { describeWithDocker } from './docker';
+import { describeWithDocker } from '../support/docker';
 import {
   readyOrStop,
   startContainer,
   waitUntil,
   type StartedContainer,
-} from './containers';
+} from '../support/containers';
 
 jest.setTimeout(240_000);
 

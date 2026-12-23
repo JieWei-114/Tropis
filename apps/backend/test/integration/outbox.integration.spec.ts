@@ -48,7 +48,7 @@ import {
 } from '../../src/infrastructure/outbox/outbox.schema';
 import type { LockPort } from '../../src/infrastructure/lock/lock.port';
 import { InMemoryLockAdapter } from '../../src/infrastructure/lock/__tests__/in-memory-lock.adapter';
-import { describeWithDocker } from './docker';
+import { describeWithDocker } from '../support/docker';
 
 jest.setTimeout(240_000);
 

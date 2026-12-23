@@ -81,6 +81,13 @@ export class User {
   @Prop({ type: Date, default: null })
   deletedAt: Date | null;
 
+  /**
+   * When the personal data of this deleted user was removed
+   * (UserRepository.anonymizeDeleted); null while it is still held.
+   */
+  @Prop({ type: Date, default: null })
+  anonymizedAt: Date | null;
+
   createdAt?: Date;
   updatedAt?: Date;
 }

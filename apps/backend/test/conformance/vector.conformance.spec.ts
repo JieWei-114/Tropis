@@ -5,13 +5,13 @@ import { TypeOrmRelationalAdapter } from '../../src/infrastructure/relational/ad
 import { PgvectorVectorEngine } from '../../src/infrastructure/vector/adapters/pgvector/pgvector-vector.engine';
 import { VectorClient } from '../../src/infrastructure/vector/vector.client';
 import { describeVectorPort } from '../../src/infrastructure/vector/__tests__/vector.conformance';
-import { describeWithDocker } from './docker';
+import { describeWithDocker } from '../support/docker';
 import {
   readyOrStop,
   startContainer,
   waitUntil,
   type StartedContainer,
-} from './containers';
+} from '../support/containers';
 
 jest.setTimeout(240_000);
 

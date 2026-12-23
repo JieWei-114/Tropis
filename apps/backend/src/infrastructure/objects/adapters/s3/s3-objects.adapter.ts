@@ -22,7 +22,7 @@ export interface MinioOptions {
 }
 
 /** ObjectsPort over any S3-compatible server through the MinIO client. */
-export class MinioObjectsAdapter implements ObjectsPort, OnModuleInit {
+export class S3ObjectsAdapter implements ObjectsPort, OnModuleInit {
   private readonly logger = createLogger('objects');
   private readonly client: Minio.Client;
   private readonly bucket: string;
@@ -96,7 +96,7 @@ export class MinioObjectsAdapter implements ObjectsPort, OnModuleInit {
 
   /** Reachable, and the bucket exists (created when missing). */
   health(): Promise<CapabilityHealth> {
-    return probeCapability('minio', () => this.ensureBucket());
+    return probeCapability('s3', () => this.ensureBucket());
   }
 
   private async ensureBucket(): Promise<void> {

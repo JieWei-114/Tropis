@@ -2,8 +2,8 @@ import Redis from 'ioredis';
 import { RedisLockAdapter } from '../../src/infrastructure/lock/adapters/redis/redis-lock.adapter';
 import { describeLockPort } from '../../src/infrastructure/lock/__tests__/lock.conformance';
 import { defineKey } from '../../src/common/keyspace';
-import { describeWithDocker } from './docker';
-import { startRedis, type StartedContainer } from './containers';
+import { describeWithDocker } from '../support/docker';
+import { startRedis, type StartedContainer } from '../support/containers';
 
 jest.setTimeout(240_000);
 

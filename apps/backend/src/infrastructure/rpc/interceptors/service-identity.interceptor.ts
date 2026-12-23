@@ -13,30 +13,66 @@ export const RPC_SERVICE_CALLER = createContextKey<string | undefined>(
   { description: 'Internal caller named by x-service-token' },
 );
 
-/** One internal caller and the token it presents. */
+/** Every tenant: a caller that works across tenants, named as such. */
+export const ANY_TENANT = '*';
+
+/**
+ * The tenants the identified caller may act for; undefined when the call came
+ * with no service identity (a public-tier call, or an unguarded service).
+ * The tenant interceptor checks the call's tenant against it.
+ */
+export const RPC_SERVICE_CALLER_TENANTS = createContextKey<
+  readonly string[] | typeof ANY_TENANT | undefined
+>(undefined, { description: 'Tenants the internal caller may act for' });
+
+/** One internal caller, the token it presents and the tenants it serves. */
 export interface ServiceCaller {
   name: string;
   token: string;
+  tenants: readonly string[] | typeof ANY_TENANT;
+  /**
+   * No tenant list was given: the legacy `"<caller>": "<token>"` form or the
+   * shared SERVICE_TOKEN, which may act for any tenant. Accepted only outside
+   * production (RpcServer refuses to open the internal tier with one).
+   */
+  unbound?: true;
 }
 
+type CallerEntry = string | { token: string; tenants: string[] | '*' };
+
 /**
- * The callers the internal tier accepts: each entry of SERVICE_CALLER_TOKENS
- * (`{"<caller>": "<token>"}`, one token per calling service, so a caller is
- * named in the logs and revoked alone), or, while that map is empty, the
- * shared SERVICE_TOKEN as the single caller `shared`.
+ * The callers the internal tier accepts: each entry of SERVICE_CALLER_TOKENS,
+ * `{"<caller>": {"token": "...", "tenants": ["acme"] | "*"}}`, one token per
+ * calling service, so a caller is named in the logs, revoked alone and held
+ * to its own tenants; or, while that map is empty, the shared SERVICE_TOKEN
+ * as the single caller `shared`. Why the tenants: the caller picks the
+ * tenant with X-Tenant-ID, so without a list one leaked token reads every
+ * tenant's users.
  */
 export function serviceCallers(
   callerTokensJson: string | undefined,
   sharedToken: string | undefined,
 ): ServiceCaller[] {
-  const map = JSON.parse(callerTokensJson || '{}') as Record<string, string>;
-  const callers = Object.entries(map).map(([name, token]) => ({
-    name,
-    token,
-  }));
+  const map = JSON.parse(callerTokensJson || '{}') as Record<
+    string,
+    CallerEntry
+  >;
+  const callers = Object.entries(map).map(
+    ([name, entry]): ServiceCaller =>
+      typeof entry === 'string'
+        ? { name, token: entry, tenants: ANY_TENANT, unbound: true }
+        : { name, token: entry.token, tenants: entry.tenants },
+  );
   if (callers.length > 0) return callers;
   return sharedToken
-    ? [{ name: SHARED_SERVICE_CALLER, token: sharedToken }]
+    ? [
+        {
+          name: SHARED_SERVICE_CALLER,
+          token: sharedToken,
+          tenants: ANY_TENANT,
+          unbound: true,
+        },
+      ]
     : [];
 }
 
@@ -64,13 +100,13 @@ export function serviceIdentityInterceptor(
       });
     }
     const given = Buffer.from(req.header.get(SERVICE_TOKEN_HEADER) ?? '');
-    let caller: string | undefined;
+    let caller: ServiceCaller | undefined;
     // Every token is compared, so the time taken does not reveal which
     // caller (if any) matched.
     for (const c of known) {
       const want = Buffer.from(c.token);
       if (given.length === want.length && timingSafeEqual(given, want)) {
-        caller ??= c.name;
+        caller ??= c;
       }
     }
     if (!caller) {
@@ -78,7 +114,8 @@ export function serviceIdentityInterceptor(
         detail: 'Invalid or missing x-service-token',
       });
     }
-    req.contextValues.set(RPC_SERVICE_CALLER, caller);
+    req.contextValues.set(RPC_SERVICE_CALLER, caller.name);
+    req.contextValues.set(RPC_SERVICE_CALLER_TENANTS, caller.tenants);
     return next(req);
   };
 }

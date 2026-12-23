@@ -1,12 +1,12 @@
-import { MinioObjectsAdapter } from '../../src/infrastructure/objects/adapters/minio/minio-objects.adapter';
+import { S3ObjectsAdapter } from '../../src/infrastructure/objects/adapters/s3/s3-objects.adapter';
 import { describeObjectsPort } from '../../src/infrastructure/objects/__tests__/objects.conformance';
-import { describeWithDocker } from './docker';
+import { describeWithDocker } from '../support/docker';
 import {
   readyOrStop,
   startContainer,
   waitUntil,
   type StartedContainer,
-} from './containers';
+} from '../support/containers';
 
 jest.setTimeout(240_000);
 
@@ -14,7 +14,7 @@ describeWithDocker('Objects conformance (minio)')(
   'Objects conformance (minio)',
   () => {
     let container: StartedContainer;
-    let objects: MinioObjectsAdapter;
+    let objects: S3ObjectsAdapter;
 
     beforeAll(async () => {
       container = startContainer({
@@ -27,7 +27,7 @@ describeWithDocker('Objects conformance (minio)')(
         },
         command: ['server', '/data'],
       });
-      objects = new MinioObjectsAdapter({
+      objects = new S3ObjectsAdapter({
         endPoint: container.host,
         port: container.port(9000),
         useSSL: false,

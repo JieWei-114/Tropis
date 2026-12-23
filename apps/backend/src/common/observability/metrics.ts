@@ -24,6 +24,7 @@ export const RPC_REQUESTS_METRIC = 'tropis_rpc_server_requests_total';
 export const RPC_DURATION_METRIC = 'tropis_rpc_server_duration_seconds';
 export const ERRORS_METRIC = 'tropis_errors_total';
 export const RPC_IN_FLIGHT_METRIC = 'tropis_rpc_server_in_flight';
+export const RPC_OPEN_STREAMS_METRIC = 'tropis_rpc_server_open_streams';
 
 const DURATION_BUCKETS = [
   0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10,
@@ -128,6 +129,27 @@ export function rpcInFlightGauge(registry: Registry = register): Gauge<'tier'> {
     new Gauge<'tier'>({
       name: RPC_IN_FLIGHT_METRIC,
       help: 'Unary RPCs in flight, by listener tier',
+      labelNames: ['tier'],
+      registers: [registry],
+    })
+  );
+}
+
+/**
+ * RPC streams open now (health Watch, reflection), by listener tier.
+ * Admission control refuses new ones at RPC_MAX_STREAMS per listener and
+ * RPC_MAX_STREAMS_PER_ADDRESS per client (rpc/interceptors/admission.interceptor.ts).
+ */
+export function rpcOpenStreamsGauge(
+  registry: Registry = register,
+): Gauge<'tier'> {
+  return (
+    (registry.getSingleMetric(RPC_OPEN_STREAMS_METRIC) as
+      | Gauge<'tier'>
+      | undefined) ??
+    new Gauge<'tier'>({
+      name: RPC_OPEN_STREAMS_METRIC,
+      help: 'RPC streams open, by listener tier',
       labelNames: ['tier'],
       registers: [registry],
     })

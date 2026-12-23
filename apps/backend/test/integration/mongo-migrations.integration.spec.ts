@@ -33,7 +33,7 @@ import {
   OutboxSchema,
 } from '../../src/infrastructure/outbox/outbox.schema';
 import { User, UserSchema } from '../../src/modules/user/schemas/user.schema';
-import { describeWithDocker } from './docker';
+import { describeWithDocker } from '../support/docker';
 
 jest.setTimeout(240_000);
 

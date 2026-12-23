@@ -3,8 +3,12 @@ import { RedisRealtimeAdapter } from '../../src/infrastructure/realtime/adapters
 import { realtimeChannelKey } from '../../src/infrastructure/realtime/realtime.rooms';
 import { describeRealtimePort } from '../../src/infrastructure/realtime/__tests__/realtime.conformance';
 import { startGatewayNode } from '../../src/infrastructure/realtime/__tests__/realtime-harness';
-import { describeWithDocker } from './docker';
-import { startRedis, waitUntil, type StartedContainer } from './containers';
+import { describeWithDocker } from '../support/docker';
+import {
+  startRedis,
+  waitUntil,
+  type StartedContainer,
+} from '../support/containers';
 
 jest.setTimeout(240_000);
 

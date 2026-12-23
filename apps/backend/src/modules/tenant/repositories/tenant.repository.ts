@@ -13,6 +13,12 @@ export class TenantRepository {
     return this.model.findById(id).exec();
   }
 
+  /** Every registered tenant's id, for jobs that run once per tenant. */
+  async listIds(): Promise<string[]> {
+    const rows = await this.model.find({}, { _id: 1 }).lean().exec();
+    return rows.map((r) => String(r._id));
+  }
+
   upsert(tenant: Tenant): Promise<TenantDocument> {
     const { _id, ...fields } = tenant;
     return this.model

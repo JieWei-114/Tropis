@@ -2,14 +2,14 @@ import Pulsar from 'pulsar-client';
 import { KafkaMessagingAdapter } from '../../src/infrastructure/messaging/adapters/kafka/kafka-messaging.adapter';
 import { PulsarMessagingAdapter } from '../../src/infrastructure/messaging/adapters/pulsar/pulsar-messaging.adapter';
 import { describeMessagingPort } from '../../src/infrastructure/messaging/__tests__/messaging.conformance';
-import { describeWithDocker } from './docker';
+import { describeWithDocker } from '../support/docker';
 import {
   freePort,
   readyOrStop,
   startContainer,
   waitUntil,
   type StartedContainer,
-} from './containers';
+} from '../support/containers';
 
 jest.setTimeout(300_000);
 

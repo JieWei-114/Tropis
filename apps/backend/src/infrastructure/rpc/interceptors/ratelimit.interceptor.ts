@@ -27,14 +27,25 @@ export interface RpcThrottle {
 const logger = createLogger('rpc');
 
 /**
+ * What one rate-limit interceptor counts: `ip`, every call per client
+ * address, placed before authentication; `user`, a call with a verified token
+ * per user, placed after it (it needs the principal).
+ */
+export type RpcThrottleScope = 'ip' | 'user';
+
+/**
  * Rate-limits the public RPC listener with the same named limits as HTTP:
  * `default` on every method, plus each limit the handler selects with
  * @Throttle({ <name>: {} }). Every call is counted per client address;
  * a call with a verified token is also counted per user, so neither many
  * accounts behind one address nor one account spread over many addresses
  * escapes a limit. Methods with no throttles (health, reflection) are not
- * counted. Runs after authentication, which needs no store for an
- * anonymous call, so the principal is known.
+ * counted.
+ *
+ * Two interceptors, one per scope, around authentication: verifying a token
+ * costs store reads (revocation, member, tenant), so the address is counted
+ * first, and a client replaying a revoked or stolen token is refused by its
+ * address before it costs any of them.
  *
  * A rejected call answers RATE_LIMITED (ResourceExhausted) with
  * `retryAfterSeconds` in its ErrorInfo; the access log records it at warn.
@@ -45,20 +56,27 @@ const logger = createLogger('rpc');
 export function rateLimitInterceptor(
   rateLimit: RateLimitPort,
   throttlesOf: (method: DescMethod) => readonly RpcThrottle[],
+  scope: RpcThrottleScope,
 ): Interceptor {
   let storeDown = false;
   return (next) => async (req) => {
     const throttles = throttlesOf(req.method);
     if (throttles.length === 0) return next(req);
-    const address = clientAddress(req.header, req.contextValues);
-    const { principal } = req.contextValues.get(RPC_CREDENTIALS);
+    const principal =
+      scope === 'user'
+        ? req.contextValues.get(RPC_CREDENTIALS).principal
+        : undefined;
+    if (scope === 'user' && !principal) return next(req);
+    const address =
+      scope === 'ip' ? clientAddress(req.header, req.contextValues) : '';
     const hits: Promise<RateLimitResult>[] = [];
     for (const t of throttles) {
       const policy = { limit: t.limit, windowSeconds: t.windowSeconds };
-      hits.push(
-        rateLimit.hit(RPC_THROTTLE_KEY.global('ip', t.name, address), policy),
-      );
-      if (principal) {
+      if (scope === 'ip') {
+        hits.push(
+          rateLimit.hit(RPC_THROTTLE_KEY.global('ip', t.name, address), policy),
+        );
+      } else if (principal) {
         hits.push(
           rateLimit.hit(
             RPC_THROTTLE_KEY.forTenant(

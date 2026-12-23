@@ -2,8 +2,8 @@ import Redis from 'ioredis';
 import { RedisDedupAdapter } from '../../src/infrastructure/dedup/adapters/redis/redis-dedup.adapter';
 import { describeDedupPort } from '../../src/infrastructure/dedup/__tests__/dedup.conformance';
 import { defineKey } from '../../src/common/keyspace';
-import { describeWithDocker } from './docker';
-import { startRedis, type StartedContainer } from './containers';
+import { describeWithDocker } from '../support/docker';
+import { startRedis, type StartedContainer } from '../support/containers';
 
 jest.setTimeout(240_000);
 
@@ -40,20 +40,35 @@ describeWithDocker('Dedup conformance (redis)')(
           if (prop !== 'pipeline') {
             return Reflect.get(target, prop, receiver) as unknown;
           }
+          // Every command queued on the pipeline (eval, or a script the
+          // adapter registered with defineCommand) goes to both copies.
           return () => {
-            const first = target.pipeline();
-            const second = target.pipeline();
-            const both = {
-              eval: (...args: unknown[]) => {
-                (first.eval as (...a: unknown[]) => unknown)(...args);
-                (second.eval as (...a: unknown[]) => unknown)(...args);
-                return both;
+            const first = target.pipeline() as unknown as Record<
+              string,
+              (...a: unknown[]) => unknown
+            >;
+            const second = target.pipeline() as unknown as Record<
+              string,
+              (...a: unknown[]) => unknown
+            >;
+            const both: unknown = new Proxy(
+              {},
+              {
+                get(_t, command: string) {
+                  if (command === 'exec') {
+                    return async () => {
+                      await first.exec();
+                      return second.exec();
+                    };
+                  }
+                  return (...args: unknown[]) => {
+                    first[command](...args);
+                    second[command](...args);
+                    return both;
+                  };
+                },
               },
-              exec: async () => {
-                await first.exec();
-                return second.exec();
-              },
-            };
+            );
             return both;
           };
         },

@@ -1,6 +1,7 @@
 import { createContextValues, type UnaryRequest } from '@connectrpc/connect';
 import {
   RPC_SERVICE_CALLER,
+  RPC_SERVICE_CALLER_TENANTS,
   serviceCallers,
   serviceIdentityInterceptor,
   type ServiceCaller,
@@ -25,8 +26,8 @@ describe('serviceIdentityInterceptor', () => {
 
   beforeEach(() => {
     callers = [
-      { name: 'billing', token: BILLING },
-      { name: 'reports', token: REPORTS },
+      { name: 'billing', token: BILLING, tenants: ['acme'] },
+      { name: 'reports', token: REPORTS, tenants: '*' },
     ];
     next.mockClear();
   });
@@ -38,6 +39,12 @@ describe('serviceIdentityInterceptor', () => {
     const req = request(GUARDED, { 'x-service-token': token });
     await expect(run(req)).resolves.toBe('handled');
     expect(req.contextValues.get(RPC_SERVICE_CALLER)).toBe(name);
+  });
+
+  it("hands the caller's tenants to the tenant check", async () => {
+    const req = request(GUARDED, { 'x-service-token': BILLING });
+    await run(req);
+    expect(req.contextValues.get(RPC_SERVICE_CALLER_TENANTS)).toEqual(['acme']);
   });
 
   it.each<Record<string, string>>([
@@ -69,13 +76,28 @@ describe('serviceIdentityInterceptor', () => {
 describe('serviceCallers', () => {
   it('takes one caller per SERVICE_CALLER_TOKENS entry, ignoring SERVICE_TOKEN', () => {
     expect(
-      serviceCallers(JSON.stringify({ billing: BILLING }), REPORTS),
-    ).toEqual([{ name: 'billing', token: BILLING }]);
+      serviceCallers(
+        JSON.stringify({
+          billing: { token: BILLING, tenants: ['acme'] },
+          reports: { token: REPORTS, tenants: '*' },
+        }),
+        'shared-token',
+      ),
+    ).toEqual([
+      { name: 'billing', token: BILLING, tenants: ['acme'] },
+      { name: 'reports', token: REPORTS, tenants: '*' },
+    ]);
   });
 
-  it('falls back to SERVICE_TOKEN as the caller "shared" while the map is empty', () => {
+  it('marks the legacy "<caller>": "<token>" form as unbound, any tenant', () => {
+    expect(serviceCallers(JSON.stringify({ billing: BILLING }), '')).toEqual([
+      { name: 'billing', token: BILLING, tenants: '*', unbound: true },
+    ]);
+  });
+
+  it('falls back to SERVICE_TOKEN as the unbound caller "shared" while the map is empty', () => {
     expect(serviceCallers('', REPORTS)).toEqual([
-      { name: 'shared', token: REPORTS },
+      { name: 'shared', token: REPORTS, tenants: '*', unbound: true },
     ]);
     expect(serviceCallers(undefined, '')).toEqual([]);
   });

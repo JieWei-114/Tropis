@@ -46,9 +46,12 @@ const MARKERS = [
 ] as const;
 
 const connection: ConnectionOptions = {
-  host: process.env.REDIS_HOST ?? 'localhost',
-  port: Number(process.env.REDIS_PORT ?? 6379),
-  password: process.env.REDIS_PASSWORD || undefined,
+  // The queues live on the state Redis (REDIS_STATE_*), which falls back to
+  // REDIS_* as the backend's config does.
+  host: process.env.REDIS_STATE_HOST || process.env.REDIS_HOST || 'localhost',
+  port: Number(process.env.REDIS_STATE_PORT || process.env.REDIS_PORT || 6379),
+  password:
+    process.env.REDIS_STATE_PASSWORD || process.env.REDIS_PASSWORD || undefined,
 };
 
 const prefix =

@@ -35,13 +35,16 @@ import { DisabledRateLimitAdapter } from '../../ratelimit/adapters/disabled/disa
 import { RedisRateLimitAdapter } from '../../ratelimit/adapters/redis/redis-ratelimit.adapter';
 import { RateLimitModule } from '../../ratelimit/ratelimit.module';
 import { RATE_LIMIT } from '../../ratelimit/ratelimit.port';
-import { REDIS_CLIENT } from '../../connections/redis/redis.constants';
+import {
+  REDIS_CACHE_CLIENT,
+  REDIS_CLIENT,
+} from '../../connections/redis/redis.constants';
 import { LogMailAdapter } from '../../mail/adapters/log/log-mail.adapter';
 import { SmtpMailAdapter } from '../../mail/adapters/smtp/smtp-mail.adapter';
 import { MailModule } from '../../mail/mail.module';
 import { MAIL } from '../../mail/mail.port';
 import { DisabledObjectsAdapter } from '../../objects/adapters/disabled/disabled-objects.adapter';
-import { MinioObjectsAdapter } from '../../objects/adapters/minio/minio-objects.adapter';
+import { S3ObjectsAdapter } from '../../objects/adapters/s3/s3-objects.adapter';
 import { ObjectsModule } from '../../objects/objects.module';
 import { OBJECTS } from '../../objects/objects.port';
 import { DisabledOlapAdapter } from '../../olap/adapters/disabled/disabled-olap.adapter';
@@ -87,6 +90,7 @@ jest.mock('../../connections/redis/redis-connection.module', () => ({
     '../../connections/redis/redis.constants',
   ),
   RedisConnectionModule: mockEmptyModule('RedisConnectionModule'),
+  RedisCacheConnectionModule: mockEmptyModule('RedisCacheConnectionModule'),
 }));
 jest.mock('../../connections/pulsar/pulsar-connection.module', () => ({
   ...jest.requireActual<Record<string, unknown>>(
@@ -128,11 +132,24 @@ const DEFAULTS = envValidationSchema.validate(
         defineCommand: () => {},
       },
     },
+    {
+      provide: REDIS_CACHE_CLIENT,
+      useValue: {
+        ping: () => Promise.resolve('PONG'),
+        defineCommand: () => {},
+      },
+    },
     { provide: AEROSPIKE_CLIENT, useValue: null },
     { provide: PULSAR_CLIENT, useValue: {} },
     { provide: RELATIONAL, useValue: { query: () => Promise.resolve([]) } },
   ],
-  exports: [REDIS_CLIENT, AEROSPIKE_CLIENT, PULSAR_CLIENT, RELATIONAL],
+  exports: [
+    REDIS_CLIENT,
+    REDIS_CACHE_CLIENT,
+    AEROSPIKE_CLIENT,
+    PULSAR_CLIENT,
+    RELATIONAL,
+  ],
 })
 class ConnectionsStub {}
 
@@ -270,8 +287,8 @@ describe('capability modules select the configured adapter', () => {
       ObjectsModule.forRoot(),
       OBJECTS,
       'OBJECTS_ADAPTER',
-      'minio',
-      MinioObjectsAdapter,
+      's3',
+      S3ObjectsAdapter,
     ],
     [
       ObjectsModule.forRoot(),
@@ -320,8 +337,10 @@ describe('capability modules select the configured adapter', () => {
   });
 
   it('defaults every capability to its production adapter', async () => {
+    // Secrets default to the environment: production's static secrets come
+    // from ESO, and Vault (Transit, dynamic credentials) is opted into.
     expect(await resolve(SecretsModule.forRoot(), SECRETS, {})).toBeInstanceOf(
-      VaultSecretsAdapter,
+      EnvSecretsAdapter,
     );
     expect(await resolve(MailModule.forRoot(), MAIL, {})).toBeInstanceOf(
       SmtpMailAdapter,

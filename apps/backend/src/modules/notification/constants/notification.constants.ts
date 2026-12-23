@@ -27,8 +27,19 @@ export interface NotificationJobData {
   tenantId: string;
   userId: string;
   channel: 'email' | 'sms' | 'in-app';
+  /**
+   * For email, a template the worker renders at send time
+   * (NotificationTemplates), looking the recipient up by tenantId + userId:
+   * no address or message travels in the job.
+   */
   template: string;
-  payload: Record<string, unknown>;
+  /**
+   * Channel data that is not personal (an in-app message). An email job
+   * with `payload.to` is the pre-template shape, still sent so jobs queued
+   * by the previous release drain; nothing enqueues it any more, and the
+   * branch goes once those are gone.
+   */
+  payload?: Record<string, unknown>;
   /**
    * Set from the enqueue's job id: the key under which the notification
    * ledger records the send, so it is sent once (NotificationService.sendOnce).

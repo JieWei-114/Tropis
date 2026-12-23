@@ -14,6 +14,7 @@ import { jobMetrics } from '../../job-metrics';
 import { processWithTrace } from '../../job-trace';
 import type { JobProcessor } from '../../jobs.port';
 import {
+  DEAD_LETTER_RETENTION,
   JOB_QUEUES,
   QUEUE_DLQ,
   processingOf,
@@ -25,6 +26,7 @@ import {
   bullmqConnection,
   bullmqPrefix,
   LEGACY_BULLMQ_PREFIX,
+  keepJobs,
 } from './bullmq-options';
 import { BullmqQueues } from './bullmq-queues';
 
@@ -242,7 +244,10 @@ export class BullmqWorkersService
           },
           __failReason: err.message,
         },
-        { removeOnComplete: false, removeOnFail: false },
+        {
+          removeOnComplete: keepJobs(DEAD_LETTER_RETENTION),
+          removeOnFail: keepJobs(DEAD_LETTER_RETENTION),
+        },
       );
       jobMetrics().deadLettered.inc({ queue });
       this.logger.warn(

@@ -56,10 +56,14 @@ import {
   serviceIdentityInterceptor,
 } from './interceptors/service-identity.interceptor';
 import { accessLogInterceptor } from './interceptors/access-log.interceptor';
-import { admissionInterceptor } from './interceptors/admission.interceptor';
+import {
+  admissionInterceptor,
+  STREAM_DEFAULTS,
+} from './interceptors/admission.interceptor';
 import {
   rateLimitInterceptor,
   type RpcThrottle,
+  type RpcThrottleScope,
 } from './interceptors/ratelimit.interceptor';
 import { RPC_VALIDATE_KEY } from './rpc-validate.decorator';
 
@@ -77,6 +81,10 @@ export interface RpcServerOptions {
   corsOrigins: readonly string[];
   /** Unary calls each listener runs at once before shedding (RPC_MAX_IN_FLIGHT). */
   maxInFlight: number;
+  /** Stream limits per listener (admission.interceptor.ts); STREAM_DEFAULTS when left out. */
+  maxStreams?: number;
+  maxStreamsPerAddress?: number;
+  streamLifetimeMs?: number;
 }
 
 export interface RpcServerAddresses {
@@ -163,10 +171,18 @@ export class RpcServer implements BeforeApplicationShutdown {
         tier,
         maxInFlight: options.maxInFlight,
         exempt,
+        maxStreams: options.maxStreams ?? STREAM_DEFAULTS.maxStreams,
+        maxStreamsPerAddress:
+          options.maxStreamsPerAddress ?? STREAM_DEFAULTS.maxStreamsPerAddress,
+        streamLifetimeMs:
+          options.streamLifetimeMs ?? STREAM_DEFAULTS.streamLifetimeMs,
       }),
       ...identity,
+      // Per address before the token is verified, per user after
+      // (ratelimit.interceptor.ts).
+      ...(tier === 'public' ? [this.rateLimiter(exempt, 'ip')] : []),
       authenticationInterceptor(this.authz),
-      ...(tier === 'public' ? [this.rateLimiter(exempt)] : []),
+      ...(tier === 'public' ? [this.rateLimiter(exempt, 'user')] : []),
       tenantInterceptor(),
       auditInterceptor(this.auditLog, (m) => this.auditTargets.get(m)),
       authorizationInterceptor(this.authorization, (m) => this.access.get(m)),
@@ -224,9 +240,18 @@ export class RpcServer implements BeforeApplicationShutdown {
       addresses.publicPort = await listener.listen(options.publicPort, host);
     }
     if (options.internalPort !== undefined) {
-      if (this.serviceCallers().length === 0) {
+      const callers = this.serviceCallers();
+      if (callers.length === 0) {
         throw new Error(
           'The internal RPC listener needs a service caller: set SERVICE_CALLER_TOKENS (one token per calling service) or SERVICE_TOKEN',
+        );
+      }
+      // The shared SERVICE_TOKEN has no tenant list, so it may act for any
+      // tenant; production needs every caller bound (env validation already
+      // refuses the unbound entries of SERVICE_CALLER_TOKENS).
+      if (this.strictProduction() && callers.some((c) => c.unbound)) {
+        throw new Error(
+          'In production the internal RPC listener needs SERVICE_CALLER_TOKENS with each caller\'s tenants ({"<caller>": {"token": "...", "tenants": ["<tenant>"]}}); the shared SERVICE_TOKEN cannot be held to tenants',
         );
       }
       const listener = new RpcListener(handlerFor('internal'));
@@ -304,7 +329,10 @@ export class RpcServer implements BeforeApplicationShutdown {
    * reflection, plus the named throttlers a handler selects with @Throttle,
    * with the limits HTTP uses (common/guards/throttle-limits.ts).
    */
-  private rateLimiter(exempt: (m: DescMethod) => boolean): Interceptor {
+  private rateLimiter(
+    exempt: (m: DescMethod) => boolean,
+    scope: RpcThrottleScope,
+  ): Interceptor {
     const limits = new Map<string, RpcThrottle>(
       namedThrottles(this.config).map((t) => [
         t.name,
@@ -316,22 +344,36 @@ export class RpcServer implements BeforeApplicationShutdown {
       ]),
     );
     const cache = new Map<DescMethod, RpcThrottle[]>();
-    return rateLimitInterceptor(this.rateLimit, (m) => {
-      let throttles = cache.get(m);
-      if (!throttles) {
-        throttles = exempt(m)
-          ? []
-          : [DEFAULT_THROTTLER, ...(this.throttleNames.get(m) ?? [])].map(
-              (name) => {
-                const t = limits.get(name);
-                if (!t) throw new Error(`Unknown throttler "${name}"`);
-                return t;
-              },
-            );
-        cache.set(m, throttles);
-      }
-      return throttles;
-    });
+    return rateLimitInterceptor(
+      this.rateLimit,
+      (m) => {
+        let throttles = cache.get(m);
+        if (!throttles) {
+          throttles = exempt(m)
+            ? []
+            : [DEFAULT_THROTTLER, ...(this.throttleNames.get(m) ?? [])].map(
+                (name) => {
+                  const t = limits.get(name);
+                  if (!t) throw new Error(`Unknown throttler "${name}"`);
+                  return t;
+                },
+              );
+          cache.set(m, throttles);
+        }
+        return throttles;
+      },
+      scope,
+    );
+  }
+
+  /** NODE_ENV=production without the dev-cluster opt-out. */
+  private strictProduction(): boolean {
+    const devCluster = this.config.get<string | boolean>('ALLOW_DEV_SECRETS');
+    return (
+      this.config.get<string>('NODE_ENV') === 'production' &&
+      devCluster !== true &&
+      devCluster !== 'true'
+    );
   }
 
   private serviceCallers() {

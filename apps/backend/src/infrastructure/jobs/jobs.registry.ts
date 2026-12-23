@@ -1,4 +1,4 @@
-import type { EnqueueOptions } from './jobs.port';
+import type { EnqueueOptions, JobRetention } from './jobs.port';
 
 /**
  * How a queue's worker runs its jobs. `timeoutMs` fails an attempt that
@@ -50,9 +50,21 @@ export function processingOf(definition: JobQueueDefinition): JobProcessing {
 /** Jobs that exhausted their retries on a `deadLetter` queue, owned by the capability. */
 export const QUEUE_DLQ = 'dead-letter';
 
+/**
+ * How long a dead-lettered job is kept for an operator to look at and
+ * replay (devtools `jobs-dlq`). Bounded: a job holds whatever its producer
+ * put in it, so keeping them forever keeps that data forever.
+ */
+export const DEAD_LETTER_RETENTION: JobRetention = {
+  ageSeconds: 14 * 24 * 3600,
+};
+
 export const DEAD_LETTER_QUEUE: JobQueueDefinition = {
   name: QUEUE_DLQ,
-  defaults: { removeOnComplete: false, removeOnFail: false },
+  defaults: {
+    removeOnComplete: DEAD_LETTER_RETENTION,
+    removeOnFail: DEAD_LETTER_RETENTION,
+  },
   deadLetter: false,
   processing: DEFAULT_JOB_PROCESSING,
 };

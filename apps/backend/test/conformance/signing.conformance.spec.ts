@@ -6,7 +6,7 @@ import {
   describeSigningPort,
   SIGNING_VECTOR,
 } from '../../src/infrastructure/signing/__tests__/signing.conformance';
-import { freePort, waitUntil } from './containers';
+import { freePort, waitUntil } from '../support/containers';
 
 jest.setTimeout(120_000);
 

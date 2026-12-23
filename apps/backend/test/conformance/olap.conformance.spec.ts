@@ -2,13 +2,13 @@ import { createClient, type ClickHouseClient } from '@clickhouse/client';
 import { ClickHouseOlapEngine } from '../../src/infrastructure/olap/adapters/clickhouse/clickhouse-olap.engine';
 import { OlapClient } from '../../src/infrastructure/olap/olap.client';
 import { describeOlapPort } from '../../src/infrastructure/olap/__tests__/olap.conformance';
-import { describeWithDocker } from './docker';
+import { describeWithDocker } from '../support/docker';
 import {
   readyOrStop,
   startContainer,
   waitUntil,
   type StartedContainer,
-} from './containers';
+} from '../support/containers';
 
 jest.setTimeout(240_000);
 

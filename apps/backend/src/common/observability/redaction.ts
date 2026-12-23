@@ -1,4 +1,4 @@
-import { createHash } from 'crypto';
+import { createHmac } from 'crypto';
 
 /**
  * Central redaction for log records. Keys are compared case-insensitively
@@ -9,8 +9,8 @@ import { createHash } from 'crypto';
  *   refreshToken, secret, apiKey, and any key ending in token / secret /
  *   password) become `[redacted]`;
  * - emails (any key ending in `email`, and email addresses inside strings
- *   such as `msg`) become `sha256:<16 hex>`, which still lets two records
- *   about the same address be matched without storing the address.
+ *   such as `msg`) become `hmac:<16 hex>` (hashEmail), which still lets two
+ *   records about the same address be matched without storing the address.
  */
 export const REDACTED = '[redacted]';
 
@@ -65,11 +65,29 @@ export function isEmailKey(key: string): boolean {
   return normalise(key).endsWith('email');
 }
 
+/** Key for hashes outside production when LOG_HASH_KEY is unset. */
+const LOCAL_LOG_HASH_KEY = 'tropis-local-log-hash-key';
+
+/**
+ * An email as logs carry it: HMAC-SHA256 under LOG_HASH_KEY, first 64 bits.
+ * Keyed, not a plain hash: anyone with the logs and a list of addresses
+ * (a leaked customer list, a guess per colleague) could hash each address
+ * and find who did what, since a plain SHA-256 of an email is the same
+ * everywhere. Without the key the hash of a guess cannot be computed. To
+ * find an address in the logs, compute its hash with the same key
+ * (`pnpm --filter @tropis/backend log:hash-email <email>`).
+ *
+ * Read from the environment on each call: records written before the config
+ * is validated use it too. In production without a key (only possible
+ * before validation, which requires one) the address is redacted whole.
+ */
 export function hashEmail(email: string): string {
-  const digest = createHash('sha256')
+  const key = process.env.LOG_HASH_KEY;
+  if (!key && process.env.NODE_ENV === 'production') return REDACTED;
+  const digest = createHmac('sha256', key || LOCAL_LOG_HASH_KEY)
     .update(email.trim().toLowerCase())
     .digest('hex');
-  return `sha256:${digest.slice(0, 16)}`;
+  return `hmac:${digest.slice(0, 16)}`;
 }
 
 /** Replaces every email address inside free text with its hash. */

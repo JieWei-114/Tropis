@@ -6,14 +6,14 @@ import {
   conformanceRegistry,
   describeWorkflowPort,
 } from '../../src/infrastructure/workflow/__tests__/workflow.conformance';
-import { describeWithDocker } from './docker';
+import { describeWithDocker } from '../support/docker';
 import {
   freePort,
   readyOrStop,
   startContainer,
   waitUntil,
   type StartedContainer,
-} from './containers';
+} from '../support/containers';
 
 jest.setTimeout(240_000);
 

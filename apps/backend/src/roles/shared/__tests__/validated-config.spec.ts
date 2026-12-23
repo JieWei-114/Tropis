@@ -1,5 +1,6 @@
 import { Test } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
+import { captureLogs } from '../../../common/observability/__tests__/harness';
 import { nearMisses, validatedConfigModule } from '../validated-config';
 
 describe('validatedConfigModule', () => {
@@ -31,6 +32,28 @@ describe('validatedConfigModule', () => {
       'vault-supplied-secret-at-least-32-chars',
     );
     expect(config.get('API_KEYS')).toBe('{"k":{"secret":"s","tenantId":"t"}}');
+  });
+
+  // A deployment still on the old MINIO_* names boots on them for one
+  // release, and the log says which to rename.
+  it('reads a renamed key under its old name and warns', async () => {
+    delete process.env.S3_ENDPOINT;
+    process.env.MINIO_ENDPOINT = 's3.example.com';
+    const { records } = captureLogs();
+
+    const moduleRef = await Test.createTestingModule({
+      imports: [await validatedConfigModule(() => Promise.resolve(0))],
+    }).compile();
+
+    expect(moduleRef.get(ConfigService).get('S3_ENDPOINT')).toBe(
+      's3.example.com',
+    );
+    expect(records).toContainEqual(
+      expect.objectContaining({
+        event: 'config.renamed-keys',
+        'config.renamed_keys': 'MINIO_ENDPOINT',
+      }),
+    );
   });
 
   // The boot path every role takes: a production process holding the

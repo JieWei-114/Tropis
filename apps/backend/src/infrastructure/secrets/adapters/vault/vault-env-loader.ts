@@ -53,12 +53,17 @@ async function login(
  * the environment does not already set. Runs before the config schema is
  * validated, so Vault can supply any declared key (JWT_SECRET, API_KEYS,
  * datastore credentials); the environment still overrides Vault, and Vault
- * overrides the schema defaults. Does nothing unless SECRETS_ADAPTER is
- * `vault` (the default); without VAULT_ADDR it warns, and in production it
- * rejects. Outside production an
- * unreachable Vault (or missing credentials) is logged and the environment
- * applies as it is; in production it rejects, so the process fails to boot
- * instead of running on the schema's development defaults.
+ * overrides the schema defaults. Development and test only, and only with
+ * SECRETS_ADAPTER=vault (the default is `env`): an unreachable Vault, or
+ * missing credentials, is logged and the environment applies as it is.
+ *
+ * Never in production: there the static secrets come from the environment
+ * alone, which External Secrets Operator fills from Vault
+ * (docs/deployment.md#secrets-in-production). Two paths for the same secret
+ * meant two places to rotate it and a boot that depended on whichever answered,
+ * and nothing in the cluster gives a pod the AppRole secret-id this path
+ * needs. Vault in production is SecretsPort's (Transit, dynamic credentials),
+ * which still needs VAULT_ADDR when SECRETS_ADAPTER=vault.
  *
  * Returns how many keys were injected.
  */
@@ -66,18 +71,24 @@ export async function loadVaultSecretsIntoEnv(
   env: NodeJS.ProcessEnv = process.env,
   factory: VaultClientFactory = defaultFactory,
 ): Promise<number> {
-  if ((env.SECRETS_ADAPTER || 'vault') !== 'vault') return 0;
+  if ((env.SECRETS_ADAPTER || 'env') !== 'vault') return 0;
   const addr = env.VAULT_ADDR;
-  const production = env.NODE_ENV === 'production';
-  if (!addr) {
-    // The vault adapter is selected but nothing says where Vault is: in
-    // production that is a misconfiguration (SECRETS_ADAPTER=env is the
-    // explicit choice of environment-only secrets), elsewhere a local run.
-    if (production) {
+  if (env.NODE_ENV === 'production') {
+    // The vault adapter is selected but nothing says where Vault is: a
+    // misconfiguration (SECRETS_ADAPTER=env is the explicit choice of no
+    // Vault at all).
+    if (!addr) {
       throw new Error(
         'SECRETS_ADAPTER is vault but VAULT_ADDR is not set; set VAULT_ADDR, or SECRETS_ADAPTER=env to read secrets from the environment only',
       );
     }
+    logger.info(
+      'vault-kv-skipped',
+      'Production reads static secrets from the environment only (External Secrets Operator); Vault serves Transit and dynamic credentials',
+    );
+    return 0;
+  }
+  if (!addr) {
     logger.warn(
       'vault-not-configured',
       'SECRETS_ADAPTER is vault but VAULT_ADDR is not set; secrets come from the environment',
@@ -88,11 +99,6 @@ export async function loadVaultSecretsIntoEnv(
   try {
     const client = await login(env, addr, factory);
     if (!client) {
-      if (production) {
-        throw new Error(
-          'VAULT_ADDR is set but no Vault credentials are (VAULT_TOKEN or VAULT_ROLE_ID + VAULT_SECRET_ID)',
-        );
-      }
       logger.warn(
         'vault-no-credentials',
         'No Vault credentials (VAULT_TOKEN or VAULT_ROLE_ID + VAULT_SECRET_ID); secrets come from the environment',
@@ -113,15 +119,6 @@ export async function loadVaultSecretsIntoEnv(
     });
     return injected;
   } catch (err) {
-    if (production) {
-      logger.error(
-        'vault-unavailable',
-        'Vault is configured but unavailable; refusing to start in production',
-        err,
-        { 'vault.path': path },
-      );
-      throw err;
-    }
     logger.warn(
       'vault-unavailable',
       'Vault is unavailable; secrets come from the environment',

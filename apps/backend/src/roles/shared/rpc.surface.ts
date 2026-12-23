@@ -31,6 +31,11 @@ export function rpcSurface(tiers: {
       reflection,
       corsOrigins: corsOriginFromEnv(),
       maxInFlight: config.getOrThrow<number>('RPC_MAX_IN_FLIGHT'),
+      maxStreams: config.getOrThrow<number>('RPC_MAX_STREAMS'),
+      maxStreamsPerAddress: config.getOrThrow<number>(
+        'RPC_MAX_STREAMS_PER_ADDRESS',
+      ),
+      streamLifetimeMs: config.getOrThrow<number>('RPC_STREAM_MAX_LIFETIME_MS'),
     });
     listening.rpcPublicPort = rpc.publicPort;
     listening.rpcInternalPort = rpc.internalPort;

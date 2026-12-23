@@ -6,6 +6,7 @@ import {
 } from '../constants/notification.constants';
 import { NotificationProcessor } from '../processors/notification.processor';
 import type { NotificationService } from '../services/notification.service';
+import { NotificationTemplates } from '../services/notification-templates';
 
 describe('NotificationProcessor', () => {
   const notifications = {
@@ -16,8 +17,12 @@ describe('NotificationProcessor', () => {
       send(),
     ),
   };
+  const welcome = jest.fn();
+  const templates = new NotificationTemplates();
+  templates.registerEmail('welcome', welcome);
   const processor = new NotificationProcessor(
     notifications as unknown as NotificationService,
+    templates,
   );
   const job = (channel: string, payload: Record<string, unknown>) => ({
     id: '1',
@@ -40,7 +45,34 @@ describe('NotificationProcessor', () => {
     ).toBe(QUEUE_NOTIFICATION);
   });
 
-  it('sends an email job through NotificationService', async () => {
+  it('renders an email job from its template when it is sent', async () => {
+    welcome.mockResolvedValue({ to: 'a@b.test', subject: 'Hi', html: '<p/>' });
+
+    await processor.process(job('email', {}));
+
+    expect(welcome).toHaveBeenCalledWith('acme', 'u1');
+    expect(notifications.sendEmail).toHaveBeenCalledWith({
+      to: 'a@b.test',
+      subject: 'Hi',
+      html: '<p/>',
+    });
+  });
+
+  it('completes without sending when the template finds no recipient any more', async () => {
+    welcome.mockResolvedValue(null);
+    await expect(processor.process(job('email', {}))).resolves.toBeUndefined();
+    expect(notifications.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('fails, to be retried, an email job whose template this process lacks', async () => {
+    const unknown = job('email', {});
+    (unknown.data as { template: string }).template = 'farewell';
+    await expect(processor.process(unknown)).rejects.toThrow(
+      'Unknown email template "farewell"',
+    );
+  });
+
+  it('still sends an email job of the previous shape, address in the job', async () => {
     await processor.process(job('email', { to: 'a@b.test', subject: 'Hi' }));
     expect(notifications.sendEmail).toHaveBeenCalledWith(
       expect.objectContaining({ to: 'a@b.test', subject: 'Hi' }),
@@ -100,6 +132,7 @@ describe('NotificationProcessor', () => {
   });
 
   it('completes, with a warning, a job that names no recipient or an unknown name', async () => {
+    welcome.mockResolvedValue(null);
     await expect(processor.process(job('email', {}))).resolves.toBeUndefined();
     await expect(
       processor.process({ ...job('email', { to: 'a@b.test' }), name: 'other' }),

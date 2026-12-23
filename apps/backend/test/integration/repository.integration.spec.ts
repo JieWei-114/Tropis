@@ -17,7 +17,7 @@ import {
   UserSchema,
   UserStatus,
 } from '../../src/modules/user/schemas/user.schema';
-import { describeWithDocker } from './docker';
+import { describeWithDocker } from '../support/docker';
 import { toTenantId } from '../../src/common/keyspace';
 import { runGlobal } from '../../src/common/tenant/tenant.context';
 
@@ -250,6 +250,70 @@ describeWithDocker('UserRepository (integration)')(
       expect(
         (await repo.findPage(toTenantId('tenant-other'), 10)).data,
       ).toHaveLength(0);
+    });
+
+    describe('anonymizeDeleted', () => {
+      const DAY = 86_400_000;
+      const now = Date.now();
+      const daysAgo = (d: number) => new Date(now - d * DAY);
+      const seed = (tenantId: string, email: string, deletedAt: Date | null) =>
+        runGlobal(() =>
+          model.create({
+            tenantId,
+            name: 'Ada',
+            email,
+            passwordHash: 'hash',
+            age: 36,
+            provider: 'github',
+            providerId: 'gh-1',
+            deletedAt,
+          }),
+        );
+      const raw = (id: unknown) =>
+        runGlobal(() =>
+          model.findById(id).select('+passwordHash').lean().exec(),
+        );
+
+      // The retention rule: only this tenant's accounts deleted before the
+      // cutoff lose their personal data, and nothing else changes.
+      it('removes the personal data of accounts deleted before the cutoff, and only those', async () => {
+        // Arrange
+        const old = await seed(A, 'old@example.com', daysAgo(40));
+        const recent = await seed(A, 'recent@example.com', daysAgo(10));
+        const live = await seed(A, 'live@example.com', null);
+        const otherTenant = await seed(B, 'other@example.com', daysAgo(40));
+
+        // Act
+        const changed = await repo.anonymizeDeleted(A, daysAgo(30), 10);
+
+        // Assert
+        expect(changed).toBe(1);
+        const gone = await raw(old._id);
+        expect(gone).toMatchObject({
+          email: `deleted-${String(old._id)}@anonymized.invalid`,
+          name: 'Deleted user',
+          tenantId: A,
+        });
+        expect(gone?.anonymizedAt).toBeInstanceOf(Date);
+        for (const field of ['passwordHash', 'age', 'provider', 'providerId']) {
+          expect(gone).not.toHaveProperty(field);
+        }
+        for (const kept of [recent, live, otherTenant]) {
+          const row = await raw(kept._id);
+          expect(row?.email).toBe(kept.email);
+          expect(row?.anonymizedAt ?? null).toBeNull();
+        }
+      });
+
+      it('changes nothing on a second run, and works through a backlog in batches', async () => {
+        for (let i = 0; i < 5; i++) {
+          await seed(A, `u${i}@example.com`, daysAgo(40));
+        }
+        expect(await repo.anonymizeDeleted(A, daysAgo(30), 2)).toBe(2);
+        expect(await repo.anonymizeDeleted(A, daysAgo(30), 2)).toBe(2);
+        expect(await repo.anonymizeDeleted(A, daysAgo(30), 2)).toBe(1);
+        expect(await repo.anonymizeDeleted(A, daysAgo(30), 2)).toBe(0);
+      });
     });
   },
 );

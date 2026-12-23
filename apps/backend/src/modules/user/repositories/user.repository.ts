@@ -149,6 +149,57 @@ export class UserRepository
   }
 
   /**
+   * Removes the personal data of up to `limit` users of the tenant deleted
+   * before `before` and not yet anonymized; returns how many it changed (fewer
+   * than `limit`: none left). The document stays, with its id, tenant, roles
+   * and timestamps, so the audit trail and references to the id still
+   * resolve; what identifies the person goes: email (made unique per id, as
+   * the live-email index needs no slot for it), name, password hash, age, the
+   * OAuth identity and the create request's key. Each update re-checks that
+   * the row is still unanonymized, so two runs cannot both rewrite it.
+   */
+  async anonymizeDeleted(
+    tenantId: TenantId,
+    before: Date,
+    limit: number,
+  ): Promise<number> {
+    const rows = await this.find(tenantId, {
+      deletedAt: { $lt: before },
+      anonymizedAt: null,
+    })
+      .select('_id')
+      .limit(limit)
+      .lean()
+      .exec();
+    const now = new Date();
+    let changed = 0;
+    for (const { _id } of rows) {
+      const id = String(_id);
+      const res = await this.updateOne(
+        tenantId,
+        { _id: id, deletedAt: { $lt: before }, anonymizedAt: null },
+        {
+          $set: {
+            email: `deleted-${id}@anonymized.invalid`,
+            name: 'Deleted user',
+            anonymizedAt: now,
+          },
+          $unset: {
+            passwordHash: '',
+            age: '',
+            provider: '',
+            providerId: '',
+            idempotencyKey: '',
+            idempotencyRequester: '',
+          },
+        },
+      ).exec();
+      changed += res.modifiedCount;
+    }
+    return changed;
+  }
+
+  /**
    * Permanently removes the document. Writes no outbox event, so search and
    * vector copies survive; a GDPR erasure path must emit identity.user.deleted too.
    */

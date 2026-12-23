@@ -16,7 +16,7 @@ describeSigningPort('inprocess', { make: () => new InprocessSigningAdapter() });
 /**
  * The native adapter against an in-memory SigningService that implements the
  * service contract with the same canonical builder (the real Rust service
- * runs in test/integration/signing.conformance.spec.ts).
+ * runs in test/conformance/signing.conformance.spec.ts).
  */
 describeSigningPort('native (in-memory transport)', {
   make: () => {

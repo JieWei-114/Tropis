@@ -14,13 +14,13 @@ import { ClickHouseOlapEngine } from '../../../../src/infrastructure/olap/adapte
 import { OlapClient } from '../../../../src/infrastructure/olap/olap.client';
 import { TrackingRepository } from '../../../../src/features/tracking/repositories/tracking.repository';
 import type { ITrackingRow } from '../../../../src/features/tracking/interfaces/tracking.interface';
-import { describeWithDocker } from '../../docker';
+import { describeWithDocker } from '../../../support/docker';
 import {
   readyOrStop,
   startContainer,
   waitUntil,
   type StartedContainer,
-} from '../../containers';
+} from '../../../support/containers';
 
 jest.setTimeout(240_000);
 

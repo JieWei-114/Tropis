@@ -5,7 +5,7 @@ import {
 import mongoose from 'mongoose';
 import { MongooseDocumentsAdapter } from '../../src/infrastructure/documents/adapters/mongoose/mongoose-documents.adapter';
 import { describeDocumentsPort } from '../../src/infrastructure/documents/__tests__/documents.conformance';
-import { describeWithDocker } from './docker';
+import { describeWithDocker } from '../support/docker';
 
 jest.setTimeout(240_000);
 

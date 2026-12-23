@@ -6,6 +6,12 @@ import { WorkflowWorkerModule } from '../../infrastructure/workflow/workflow-wor
 import { NotificationModule } from '../notification/notification.module';
 import { UserProcessor } from './processors/user.processor';
 import { UserProjectionService } from './services/user-projection.service';
+import { WelcomeEmailTemplate } from './services/welcome-email.template';
+import { UserRetentionJob } from './processors/user-retention.job';
+import { UserRetentionService } from './services/user-retention.service';
+import { USER_MAINTENANCE_QUEUE } from './constants/user-retention.constants';
+import { JobsModule } from '../../infrastructure/jobs/jobs.module';
+import { TenantDirectoryModule } from '../tenant/tenant-directory.module';
 import { UserModule } from './user.module';
 import { UserOnboardingModule } from './user-onboarding.module';
 import { UserSearchModule } from './user-search.module';
@@ -19,11 +25,20 @@ import { ONBOARDING_WORKER } from './workflows/onboarding.worker';
     UserSearchModule,
     UserOnboardingModule,
     NotificationModule,
+    TenantDirectoryModule,
+    JobsModule.forFeature([USER_MAINTENANCE_QUEUE]),
     CacheModule.forRoot(),
     MessagingModule.forRoot(),
     RealtimeModule.forRoot(),
     WorkflowWorkerModule.forFeature(ONBOARDING_WORKER),
   ],
-  providers: [UserProcessor, UserProjectionService, OnboardingActivities],
+  providers: [
+    UserProcessor,
+    UserProjectionService,
+    WelcomeEmailTemplate,
+    UserRetentionJob,
+    UserRetentionService,
+    OnboardingActivities,
+  ],
 })
 export class UserWorkerModule {}

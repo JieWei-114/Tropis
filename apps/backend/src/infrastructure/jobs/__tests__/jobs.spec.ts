@@ -304,7 +304,12 @@ describe('BullmqWorkersService', () => {
         },
         __failReason: 'smtp down',
       },
-      { removeOnComplete: false, removeOnFail: false },
+      // Kept 14 days for an operator to replay, not forever: a job holds
+      // whatever its producer put in it.
+      {
+        removeOnComplete: { age: 14 * 24 * 3600 },
+        removeOnFail: { age: 14 * 24 * 3600 },
+      },
     );
   });
 
