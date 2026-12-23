@@ -572,7 +572,7 @@ and `GET /metrics` for probes and Prometheus (the diagnostic listener on
 own `OPA_TOKEN` from `apps/backend/.env`; the two must match, or every
 authorization check fails as `SERVICE_UNAVAILABLE` and the policy health
 reports `down`. Rego unit tests:
-`docker run --rm -v "$PWD/infra/opa:/policies:ro" openpolicyagent/opa:1.20.1 test /policies`.
+`docker run --rm -v "$PWD/infra/opa:/policies:ro" openpolicyagent/opa:1.23.3 test /policies`.
 
 ```bash
 OPA_TOKEN=tropis-dev-opa-token

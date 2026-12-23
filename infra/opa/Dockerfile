@@ -1,4 +1,4 @@
-FROM openpolicyagent/opa:1.20.1
+FROM openpolicyagent/opa:1.23.3
 COPY --chown=1000:1000 infra/opa/authz.rego infra/opa/system_authz.rego /policies/
 USER 1000:1000
 # 8181: the API (token-protected). 8282: diagnostic listener, /health and
