@@ -30,7 +30,9 @@ use subtle::ConstantTimeEq;
 use crate::error::DomainError;
 
 /// Signed requests are valid for ±300 s around the server clock — mirrors
-/// `SIGNATURE_MAX_SKEW_SECONDS` in the backend guard.
+/// `SIGNATURE_MAX_SKEW_SECONDS` in the backend guard. The window assumes the
+/// nodes keep time with NTP: a clock off by more than it rejects every valid
+/// request (ClockSkewHigh alerts at one second, infra/prometheus/alerts-k8s.yml).
 pub(crate) const SIGNATURE_MAX_SKEW_SECONDS: u64 = 300;
 
 /// Verification reason strings — the shared vocabulary with the TS guard
@@ -188,13 +190,10 @@ impl KeyStore {
 mod tests {
     use super::*;
 
-    /// SHARED TEST VECTOR — must stay byte-for-byte in sync with:
-    ///   - apps/backend/src/common/guards/__tests__/signature.guard.spec.ts
-    ///   - packages/sdk/src/signing/__tests__/signing.test.ts
-    ///
-    /// All THREE suites (backend guard, TS SDK, this Rust service) pin the
-    /// same canonical string → signature pair; changing the signing scheme
-    /// must update all of them together.
+    /// The request-signing test vector every implementation's tests read
+    /// (testdata/signing/vector.json): the backend guard and adapters, the TS
+    /// SDK and this service pin the same canonical string → signature pair
+    /// from one copy, so they cannot drift apart.
     struct Vector {
         method: &'static str,
         path: &'static str,
@@ -207,17 +206,30 @@ mod tests {
         expected_signature: &'static str,
     }
 
-    const VECTOR: Vector = Vector {
-        method: "POST",
-        path: "/api/v1/track/secure",
-        timestamp: 1_700_000_000,
-        nonce: "7f9c24e5-1c4b-4c8a-9d3e-2f6a8b1c0d5e",
-        body: r#"{"events":[{"eventName":"button_click"}]}"#,
-        key_id: "svc-test",
-        secret: "test-secret-material-for-hmac-vector",
-        body_sha256: "589fabdc0395d7b757c76d16bed4b9ea44bc8e5d4c6a5a36f2cc4f653daf52e8",
-        expected_signature: "c2c9224d1fb33aef647e7e66b3ca45ffc0fcd9f3e538bda90dd8b49128c50f9d",
-    };
+    static VECTOR: std::sync::LazyLock<Vector> = std::sync::LazyLock::new(|| {
+        let json: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../../testdata/signing/vector.json"))
+                .expect("testdata/signing/vector.json is JSON");
+        // Leaked once per test binary: the tests hold the fields as
+        // &'static str, as the inputs they build borrow them.
+        let field = |name: &str| -> &'static str {
+            let value = json[name]
+                .as_str()
+                .unwrap_or_else(|| panic!("vector.json has no string {name}"));
+            Box::leak(value.to_owned().into_boxed_str())
+        };
+        Vector {
+            method: field("method"),
+            path: field("path"),
+            timestamp: json["timestamp"].as_i64().expect("vector.json timestamp"),
+            nonce: field("nonce"),
+            body: field("body"),
+            key_id: field("keyId"),
+            secret: field("secret"),
+            body_sha256: field("bodySha256"),
+            expected_signature: field("expectedSignature"),
+        }
+    });
 
     fn store() -> KeyStore {
         KeyStore::new(HashMap::from([(
