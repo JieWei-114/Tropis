@@ -38,8 +38,8 @@ apps/desktop/
    here for free — that's the entire point.
 2. **Native (Rust) commands only for what the web platform cannot do**: file
    system dialogs, tray, global shortcuts, OS notifications beyond web push,
-   auto-update. Pattern: `#[tauri::command]` fn in `lib.rs` (extract to
-   `src/commands/` when there are more than ~2), registered via
+   auto-update. Pattern: `#[tauri::command]` fn in `lib.rs` (extract them to a
+   `commands` module when there are more than ~2), registered via
    `.invoke_handler(...)`, called from the frontend with `@tauri-apps/api`'s
    `invoke()`. Each command is listed in `build.rs` and needs a matching
    capability entry. Native sessions (keyring, OAuth deep link):

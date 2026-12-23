@@ -507,6 +507,8 @@ consumer makes it harder to change.
 
 ## Adding a backend module — step by step
 
+<!-- doc-paths: example (the `order` paths below are what a new module would create) -->
+
 Example feature: `order` (a product feature, so under `src/features/`; a
 foundation module goes under `src/modules/` and follows the same steps).
 Read `modules/user/` alongside these steps; it is the closest live example.
@@ -606,6 +608,8 @@ Checklist:
 - [ ] modules split by transport and imported in the role roots that run them
 - [ ] entry in [Feature documentation](#feature-documentation) with the removal steps
 - [ ] `.env.example` + Joi schema updated if new config
+
+<!-- /doc-paths -->
 
 ## `src/common/` layout
 
@@ -773,7 +777,7 @@ The kind suffix says what the file implements:
 | `graph`      | `GRAPH`      | `neo4j`, `disabled`                                                                           |
 | `search`     | `SEARCH`     | `elasticsearch`, `disabled`                                                                   |
 | `olap`       | `OLAP`       | `clickhouse`, `disabled`                                                                      |
-| `objects`    | `OBJECTS`    | `minio`, `disabled`                                                                           |
+| `objects`    | `OBJECTS`    | `s3`, `disabled`                                                                              |
 | `cache`      | `CACHE`      | `redis`, `disabled`                                                                           |
 | `kv`         | `KV`         | `redis`, `aerospike`, `disabled`                                                              |
 | `lock`       | `LOCK`       | `redis`, `disabled`                                                                           |
@@ -800,7 +804,8 @@ that runs them ([`src/roles/`](#srcroles--entry-points-and-role-roots)).
 (Connect, gRPC and gRPC-Web per listener; `rpc-listener.ts` serves HTTP/1.1 +
 h2c on one port, with its transport limits), `@RpcService`, `interceptors/`
 (metrics, correlation, access log, errors, admission, service identity,
-authentication, rate limit, tenant, audit, authorization, validation),
+rate limit per address, authentication, rate limit per user, tenant, audit,
+authorization, validation),
 `rpc-access.ts` (who may call a method), `rpc-authz.service.ts`
 (the verified caller for handlers), `rpc-errors.ts`, `rpc-cors.ts`,
 `reflection.ts`, `standard-health.ts`.

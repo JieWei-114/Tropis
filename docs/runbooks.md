@@ -1,0 +1,379 @@
+# Runbooks
+
+What to do when an alert fires. Every rule in `infra/prometheus/alerts.yml`
+and `alerts-k8s.yml` links here through its `runbook_url`, and CI fails when a
+rule has no section below (`infra/prometheus/check-runbooks.mjs`).
+
+Each entry: what the alert means, where to look first, how to fix it. The
+alert's own description carries the live numbers; this page carries the
+steps. Commands assume the production namespace `tropis`; use
+`tropis-staging` for staging.
+
+Shared first steps for anything on the backend:
+
+- `kubectl -n tropis get pods -l component=backend` (which role, restarts, readiness).
+- `/readyz` on a pod's ops port (9464) names the failing dependency:
+  `kubectl -n tropis port-forward pod/<pod> 9464 && curl -s localhost:9464/readyz`.
+- Logs in Grafana (Loki): `{k8s_namespace_name="tropis"} | level="error"`; a
+  record's `trace_id` opens its trace in Tempo.
+
+## Availability
+
+### InstanceDown
+
+**Means**: Prometheus cannot scrape one target for 2 minutes.
+**Check**: `up == 0` in Prometheus names the job and instance; is the pod
+running and Ready, and does the NetworkPolicy still admit the `monitoring`
+namespace to its port?
+**Fix**: restart or fix the pod; if it runs and answers locally, the scrape
+path (port, annotation, policy) changed.
+
+### BackendNotScraped
+
+**Means**: no backend pod at all is scraped; every other backend rule is
+silent meanwhile.
+**Check**: `kubectl -n tropis get deploy -l component=backend`; the pods'
+`prometheus.io/*` annotations; Prometheus _Status → Targets_, job `nestjs`.
+**Fix**: bring the Deployments back (a failed rollout: `kubectl rollout undo`),
+or restore the annotations or scrape job that was changed.
+
+### OpaUnavailable
+
+**Means**: no OPA answers; every protected call fails with 503.
+**Check**: `kubectl -n tropis get pods -l app=opa`, its `/health` on 8282, its
+logs (a policy bundle that does not compile stops it).
+**Fix**: roll back the OPA image or policy change; OPA is stateless, so a
+restart is safe.
+
+## Node.js runtime
+
+### HighEventLoopLag
+
+**Means**: a backend process is CPU-bound or blocked; every request on it is
+slow.
+**Check**: which role and pod (`role` label); its CPU against its limit; a
+recent deploy; Tempo for the slowest spans on that pod.
+**Fix**: scale out if it is load (HPA at max: see HpaAtMaxReplicas); if one
+code path blocks (large JSON, sync crypto), take a CPU profile
+(`--cpu-prof` on a copy of the pod) and fix it.
+
+### HeapNearLimit
+
+**Means**: V8 heap near its limit; a heap OOM follows.
+**Check**: heap over the last hours: steady growth is a leak, a spike is one
+large request or batch.
+**Fix**: a leak: heap snapshot of an affected pod, fix, deploy; meanwhile a
+rolling restart buys time. A legitimate need: raise the memory limit and
+`--max-old-space-size` together.
+
+## HTTP and RPC
+
+### HighHttp5xxRate
+
+**Means**: more than the threshold of HTTP requests fail with 5xx.
+**Check**: which routes (`route` label), the `error.code` in the logs, a deploy
+in the last hour, the `/readyz` of the pods.
+**Fix**: a bad deploy: `kubectl rollout undo` (or Argo rollback); a down
+dependency: see its own alert.
+
+### HighHttpLatencyP95
+
+**Means**: requests are slow at p95.
+**Check**: Tempo for slow traces of the worst route: which span holds the
+time (a datastore, OPA, an outbound call).
+**Fix**: the slow dependency first; MongoDB slow queries
+(`db.currentOp()`, the profiler), pool exhaustion
+(`MONGODB_WAIT_QUEUE_TIMEOUT_MS` errors in the logs).
+
+### HighRpcServerErrorRate
+
+**Means**: RPC calls end with server-side codes (internal, unavailable,
+deadline exceeded).
+**Check**: `tropis_rpc_server_requests_total` by method and code;
+`UNAVAILABLE` with `rpc.load-shed` logs means the in-flight cap
+(`RPC_MAX_IN_FLIGHT`) is hit.
+**Fix**: as HighHttp5xxRate; for shedding, scale out or find the slow
+dependency that holds the slots.
+
+### HighRpcLatencyP95
+
+**Means**: RPC calls are slow at p95.
+**Check / Fix**: as HighHttpLatencyP95, by RPC method.
+
+## Security
+
+### AuthFailureSpike
+
+**Means**: many failed authentications per second.
+**Check**: break the failed requests down by `error.code` and client in the
+logs (`rpc.request-failed`, `http.request-failed`): one address, many
+accounts is credential stuffing; one account, many addresses is a targeted
+attack; one client version is a stale token loop.
+**Fix**: block the source at the gateway; the lockout already limits per
+account; for a client loop, ship the client fix.
+
+### RateLimitingHigh
+
+**Means**: a large share of requests answered `RATE_LIMITED`.
+**Check**: which methods or routes answer `RATE_LIMITED` (the failed-request
+records, `error.code`) and from which clients.
+**Fix**: an abusive source: block it at the gateway. Real traffic above the
+limit: raise the `RATE_LIMIT_*` value in the ConfigMap and roll out.
+
+## Jobs, outbox and messaging
+
+### JobsDeadLettered
+
+**Means**: background jobs failed every retry and moved to `dead-letter`.
+**Check**: `make jobs-dlq` (or `pnpm --filter devtools jobs-dlq`) lists them
+with `__failReason`; the source queue names the producer.
+**Fix**: fix the cause, then `make jobs-dlq-replay ID=<id>`. Entries expire
+after 14 days.
+
+### OutboxDeadRows
+
+**Means**: domain events that will never be published without an operator.
+**Check**: `make outbox-dead` (aggregate, event type, last error).
+**Fix**: fix the cause (a topic, a schema), then `make outbox-redrive`; skip
+only what must not be delivered (`make outbox-skip`), as that loses the
+event for every consumer.
+
+### OutboxFailedBacklogSustained
+
+**Means**: publishes keep failing; the backoff is not winning and later
+events of the same aggregates wait behind them.
+**Check**: relay logs (`outbox.publish-failed`), the broker's health and the
+topic's permissions.
+**Fix**: restore the broker or topic; the rows publish by themselves after.
+
+### OutboxPendingBacklogGrowing
+
+**Means**: the relays publish slower than events are written.
+**Check**: relay poll duration, broker latency, worker CPU.
+**Fix**: a slow broker first; else more worker replicas (each relays).
+
+### OutboxRelayStalled
+
+**Means**: nothing publishes at all.
+**Check**: are worker pods running; their logs for the relay lock
+(`outbox.relay-lock-unavailable`, a Redis state problem).
+**Fix**: restore the worker role or the state Redis; events wait as PENDING
+and nothing is lost.
+
+### ConsumerDeadLettering
+
+**Means**: a consumer failed one message on every redelivery and sent it to
+the topic's DLQ.
+**Check**: consumer logs for that destination; the failing handler and
+message id.
+**Fix**: fix the handler, then redrive the DLQ
+(`make messaging-dlq-redrive TOPIC=<topic> SUB=<subscription>`).
+
+### ConsumerFailureRateHigh
+
+**Means**: a sink a consumer writes to fails; messages redeliver with backoff.
+**Check**: which sink (Elasticsearch, ClickHouse, Redis) from the error code.
+**Fix**: restore the sink; redelivery catches up by itself.
+
+### PulsarConsumerBacklogGrowing
+
+**Means**: unacknowledged messages keep growing.
+**Check**: the subscription's consumers (`pulsar-admin topics stats`), the
+worker pods, ConsumerFailureRateHigh.
+**Fix**: restore or scale the consumers. At the backlog quota producers wait
+([deployment.md](deployment.md#data-retention)).
+
+### PulsarDeadLetterBacklog
+
+**Means**: messages sit in a DLQ subscription.
+**Check / Fix**: as ConsumerDeadLettering.
+
+### PulsarDeadLetterRateHigh
+
+**Means**: a handler fails broadly, not one poison message.
+**Check**: the last deploy and the sink health.
+**Fix**: roll back the consumer's release first, then redrive.
+
+## Kubernetes
+
+### BackendRoleNotScraped
+
+**Means**: one backend role has no scraped pod.
+**Check**: `kubectl -n tropis get deploy backend-<role>` and its pods' Events.
+**Fix**: as DeploymentUnavailable.
+
+### DeploymentUnavailable
+
+**Means**: a Deployment has no available replica.
+**Check**: `kubectl -n <ns> describe deploy/<name>` and the pods' Events:
+image pull errors, a failing readiness probe, a missing Secret key.
+**Fix**: roll back the change that caused it (`kubectl rollout undo`), or
+supply what is missing.
+
+### PodReadinessFlapping
+
+**Means**: a pod keeps entering and leaving its Service.
+**Check**: `/readyz` on its ops port names the dependency that flips.
+**Fix**: stabilise that dependency; if the probe times out under load, the
+pod is saturated (see HighEventLoopLag).
+
+### ContainerRestarting
+
+**Means**: a container restarts repeatedly.
+**Check**: `kubectl describe pod` _Last State_ (OOMKilled, Error, liveness)
+and `kubectl logs --previous`.
+**Fix**: by the reason: memory (ContainerOOMKilled), a boot failure (the
+config message in the previous logs), a liveness probe (the process hung).
+
+### ContainerOOMKilled
+
+**Means**: the kernel killed a container at its memory limit.
+**Check / Fix**: as HeapNearLimit for the backend; for others, raise the
+limit if the usage is legitimate.
+
+### ContainerMemoryNearLimit
+
+**Means**: a container is above 85% of its memory limit.
+**Check / Fix**: as HeapNearLimit; act before ContainerOOMKilled.
+
+### HpaAtMaxReplicas
+
+**Means**: autoscaling has no room left.
+**Check**: whether load rose or each pod got slower (latency, CPU per
+request).
+**Fix**: raise `maxReplicas` in `overlays/<env>/hpa.yaml` if the nodes have
+room; otherwise fix the slowness.
+
+## Backups
+
+### BackupMissing
+
+**Means**: no successful off-site backup for more than 26 hours.
+**Check**: `kubectl -n tropis get jobs -l app=backup`; the logs of the step
+that failed (`kubectl -n tropis logs job/<job> --all-containers`); a Job that
+never started (`kubectl -n tropis describe cronjob db-backup`).
+**Fix**: by step: `mongodump` (the URI, network), `pg-dump`, ClickHouse (its
+named collection `tropis_backups`), `upload` (the `backup-s3` keys, the
+bucket policy). Then run one by hand:
+`kubectl -n tropis create job --from=cronjob/db-backup db-backup-manual`.
+
+### BackupFailed
+
+**Means**: one night's backup failed.
+**Check / Fix**: as BackupMissing, before the next night.
+
+## Datastores and platform
+
+### DatastoreNotScraped
+
+**Means**: a datastore or platform job has no target, so nothing watches it.
+**Check**: the exporter in the `monitoring` namespace
+(`kubectl -n monitoring get pods`), or the target in `prometheus-k8s.yml`.
+**Fix**: deploy or repoint the exporter (`infra/k8s/monitoring/install.sh`).
+
+### DatastoreDown
+
+**Means**: a datastore (or its exporter) cannot be scraped.
+**Check**: the store itself first (its own console or operator), then the
+exporter.
+**Fix**: restore the store; the backend recovers on its own (readiness).
+
+### MongoDBUnreachable
+
+**Means**: MongoDB does not answer the exporter.
+**Check**: the replica set state (`rs.status()`), the primary, the
+provider's status page for a managed cluster.
+**Fix**: restore the primary (a stepped-down primary elects a new one in
+seconds; a longer outage is the provider's or the operator's). See
+[deployment.md](deployment.md#backups-and-disaster-recovery) for a restore.
+
+### RedisUnreachable
+
+**Means**: a Redis does not answer.
+**Check**: which role (`redis_role`); its failover (Sentinel or the managed
+service).
+**Fix**: restore it; for state, sign-ins and queues resume on their own.
+
+### RedisStateMemoryHigh
+
+**Means**: the state Redis is near maxmemory; at the limit it refuses writes.
+**Check**: `redis-cli --bigkeys`, `INFO keyspace`: which prefix grew.
+**Fix**: raise maxmemory; if one prefix grows without bound, a key without
+a TTL is the bug.
+
+### RedisStateEvicting
+
+**Means**: the state Redis evicted keys: revocations, locks or jobs are gone.
+**Check**: `CONFIG GET maxmemory-policy` must be `noeviction`.
+**Fix**: set `noeviction`; treat the window as one where revoked tokens may
+have worked: revoke the affected sessions again if it matters.
+
+### RedisStateNotPersisted
+
+**Means**: the state Redis runs without AOF.
+**Fix**: `appendonly yes`, `appendfsync everysec`
+([deployment.md](deployment.md#redis)).
+
+### ExternalSecretNotSynced
+
+**Means**: ESO cannot sync a Secret; pods keep the last values.
+**Check**: `kubectl -n <ns> describe externalsecret <name>`: usually a
+property missing in Vault, or the Vault role.
+**Fix**: write the missing property (empty is fine for optional keys).
+
+### EndpointDown
+
+**Means**: a public endpoint fails from outside.
+**Check**: DNS, the gateway (`kubectl get gateway,httproute -A`), the TLS
+certificate, then the service.
+**Fix**: by layer; if only the outside fails, the fault is in front of the
+pods.
+
+### CertificateExpiringSoon
+
+**Means**: a TLS certificate expires within 14 days and has not renewed.
+**Check**: `kubectl describe certificate -A`, the cert-manager logs (an
+ACME challenge that cannot reach the gateway is the usual cause).
+**Fix**: fix the challenge path; `cmctl renew <certificate>` forces a retry.
+
+## Clocks
+
+### ClockSkewHigh
+
+**Means**: a node's clock is more than a second off. Request signatures
+(±300 s) and token expiry are judged by it.
+**Check**: on the node, `chronyc tracking` (or the provider's time sync
+status); `node_timex_offset_seconds` across nodes shows whether one node or
+all drift (all: the time source itself).
+**Fix**: restore time sync on the node; a node far off is cordoned and
+replaced rather than stepped while serving.
+
+### ClockNotSynchronised
+
+**Means**: a node has no working time source; its clock drifts from now on.
+**Check / Fix**: the NTP daemon and the node's egress to its time source
+(UDP 123, or the provider's link-local time service).
+
+## Frontend
+
+### Broken service worker
+
+Not an alert: users report an app that will not load or keeps an old
+version after a deploy. A service worker serves the app shell from its
+cache; a worker that caches something wrong keeps serving it.
+
+1. Check `sw.js` and `index.html` are served with `Cache-Control: no-cache`
+   (`curl -sI https://app.<domain>/sw.js`): without it a browser keeps the
+   old worker.
+2. Build and deploy a release with `PWA_SELF_DESTROY=true`
+   (`apps/frontend/helm/vite.config.ts`): its worker unregisters itself and
+   drops its caches on the next visit.
+3. Once users have loaded it (a day or two), deploy a normal build again.
+
+### Stale chunks after a deploy
+
+A tab opened before a deploy asks for code chunks that no longer exist. The
+error boundary recognises a chunk-load error and asks the user to reload
+(`app/ErrorFallback.tsx`); if users still report blank pages, keep the
+previous release's `/assets/` files on the server for a day after each
+deploy.
