@@ -1,0 +1,7 @@
+# prometheus-community/prometheus-mongodb-exporter (job `mongodb` in
+# prometheus-k8s.yml). Its URI, with a user holding the clusterMonitor role,
+# is in the Secret `mongodb-exporter` (key mongodb-uri), never in git.
+fullnameOverride: mongodb-exporter
+existingSecret:
+  name: mongodb-exporter
+  key: mongodb-uri

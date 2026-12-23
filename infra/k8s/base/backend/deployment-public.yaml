@@ -25,7 +25,7 @@ spec:
         prometheus.io/path: /metrics
     spec:
       # Two-stage drain: preStop (10s) keeps serving while the endpoint
-      # removal reaches every proxy (kube-proxy, ingress-nginx); SIGTERM then
+      # removal reaches every proxy (kube-proxy, the gateway's Envoy); SIGTERM then
       # flips /readyz, stops accepting and drains in-flight calls (at most
       # 10s, DRAIN_TIMEOUT_MS) before it tears down connections, all within
       # the 20s shutdown deadline (bootstrap.ts shutdownDeadlineMs). Grace =

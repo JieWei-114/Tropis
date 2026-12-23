@@ -5,33 +5,36 @@ kind: Kustomization
 resources:
   - ../../base
   - hpa.yaml
-  - ingress.yaml
+  - gateway.yaml
 
 # backend-secret from Vault (secret/tropis), never from git.
 components:
   - ../../components/external-secrets
+  # Nightly off-site backup (needs the BACKUP_S3_* keys in Vault).
+  - ../../components/backup
 
-# Image tag is set by CI to the git tag (e.g. v1.2.3)
-# Run, for each backend role (public, private, worker, scheduler):
-#   kustomize edit set image ghcr.io/tropis/backend-<role>=ghcr.io/tropis/backend-<role>:$(git describe --tags)
+# Images: `set-by-deploy` is no tag a registry has, so nothing runs until a
+# deploy pins each image to the digest CI pushed and signed
+# (.github/scripts/pin-images.sh: deploy-prod.yml for prod; for staging,
+# docs/deployment.md#overlays).
 images:
   - name: ghcr.io/tropis/backend-public
-    newTag: latest # overwritten by CI: kustomize edit set image ...
+    newTag: set-by-deploy
   - name: ghcr.io/tropis/backend-private
-    newTag: latest # overwritten by CI: kustomize edit set image ...
+    newTag: set-by-deploy
   - name: ghcr.io/tropis/backend-worker
-    newTag: latest # overwritten by CI: kustomize edit set image ...
+    newTag: set-by-deploy
   - name: ghcr.io/tropis/backend-scheduler
-    newTag: latest # overwritten by CI: kustomize edit set image ...
+    newTag: set-by-deploy
   - name: ghcr.io/tropis/frontend
-    newTag: latest # overwritten by CI: kustomize edit set image ...
+    newTag: set-by-deploy
   - name: ghcr.io/tropis/harbor
-    newTag: latest # overwritten by CI: kustomize edit set image ...
+    newTag: set-by-deploy
   - name: ghcr.io/tropis/opa
-    newTag: latest # overwritten by CI: kustomize edit set image ...
+    newTag: set-by-deploy
   # Used only when components/signing is listed in `components:`.
   - name: ghcr.io/tropis/signing
-    newTag: latest # overwritten by CI: kustomize edit set image ...
+    newTag: set-by-deploy
 
 # Prod-specific config overrides (merged on top of base ConfigMap)
 configMapGenerator:
@@ -54,6 +57,10 @@ configMapGenerator:
       - KEYSPACE_ENV=production
       # This environment's own Pulsar namespace (docs/deployment.md#pulsar-namespaces).
       - PULSAR_NAMESPACE=tropis/prod
+      # Two Redis instances (D-23, docs/deployment.md#redis): state persists
+      # (AOF), never evicts and has a replica; cache may evict.
+      - REDIS_STATE_HOST=redis-state-svc # ← replace
+      - REDIS_CACHE_HOST=redis-cache-svc # ← replace
       # Set by deploy-prod.yml to the released image tag.
       - SERVICE_VERSION=unreleased
 

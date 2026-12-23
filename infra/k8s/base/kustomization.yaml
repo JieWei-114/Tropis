@@ -28,9 +28,6 @@ resources:
   - harbor/deployment.yaml
   - harbor/service.yaml
   - harbor/pdb.yaml
-  # Nightly DB backup CronJobs (template — needs PVC/S3 config first, see
-  # header of backup/cronjob.yaml, then uncomment):
-  # - backup/cronjob.yaml
 
 # backend-config gets a content-hash suffix (and every reference to it is
 # rewritten), so a config change rolls the pods and `kubectl rollout undo`

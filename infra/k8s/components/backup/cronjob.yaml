@@ -1,49 +1,38 @@
-# ══════════════════════════════════════════════════════════════════════════
-# ⚠️  TEMPLATE — nightly database backup CronJob (MongoDB + PostgreSQL)
+# Nightly logical backup: dump each store, then copy the dumps off-site.
 #
-# NOT registered in kustomization.yaml by default (same pattern as the ESO
-# external-secret.yaml) because it needs environment-specific storage config
-# before it is useful:
-#   1. Either create the `backup-pvc` PersistentVolumeClaim below (adjust
-#      storageClassName/size), OR delete the PVC + volume blocks and rely on
-#      the `mc` S3 upload step (fill in the `backup-s3` Secret).
-#   2. Point MONGO_URI / PG* at your real in-cluster services or managed DBs
-#      (values below assume services named `mongodb` and `postgres` in the
-#      `tropis` namespace).
-#   3. Uncomment `- backup/cronjob.yaml` in infra/k8s/base/kustomization.yaml.
+# The second line of defence. The first is each store's point-in-time
+# recovery (MongoDB oplog, PostgreSQL WAL archive), which gives the 5-minute
+# recovery point; these dumps survive what PITR cannot: a corrupted or
+# deleted cluster, a bad operator command replicated everywhere, the loss of
+# the provider account (docs/deployment.md#backups-and-disaster-recovery).
 #
-# Both dumps run in ONE pod, MongoDB first (init container) then PostgreSQL:
-# backup-pvc is ReadWriteOnce, and two pods mounting it at once can land on
-# different nodes, where the second one never starts.
+# Connection settings come from the backend's own ConfigMap and Secret, so
+# the job always backs up the stores the backend uses (no host written here
+# to drift from them). A store whose adapter is off is skipped, not failed.
 #
-# ClickHouse is intentionally omitted here: in K8s use the ClickHouse
-# operator's built-in `BACKUP ... TO S3(...)` or clickhouse-backup sidecar.
-# ══════════════════════════════════════════════════════════════════════════
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: backup-pvc
-  namespace: tropis
-spec:
-  accessModes: [ReadWriteOnce]
-  # storageClassName: standard   # set for your cluster
-  resources:
-    requests:
-      storage: 20Gi
----
+# Dumps go to an emptyDir and leave the pod only for the off-site bucket: no
+# PersistentVolume in the cluster holds a copy (a copy next to the data it
+# protects is lost with it). Each step is an init container, so the upload
+# runs only after every dump succeeded, and a failure fails the Job, which
+# BackupFailed and BackupMissing (infra/prometheus/alerts-k8s.yml) report.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
   name: db-backup
   namespace: tropis
 spec:
-  schedule: '0 3 * * *' # daily 03:00 (cluster TZ, usually UTC)
+  schedule: '0 3 * * *' # daily 03:00 UTC
+  timeZone: Etc/UTC
   concurrencyPolicy: Forbid
+  # A run missed by more than this (the controller was down) is skipped and
+  # BackupMissing fires instead of a late run piling onto the next one.
+  startingDeadlineSeconds: 3600
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
       backoffLimit: 1
+      activeDeadlineSeconds: 14400 # 4 h: a hung dump fails instead of blocking the next night
       template:
         metadata:
           labels:
@@ -59,63 +48,150 @@ spec:
             seccompProfile:
               type: RuntimeDefault
           initContainers:
+            # Stamps the run once, so every dump of one night shares a prefix.
+            - name: stamp
+              image: busybox:1.37
+              securityContext: &restricted
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              command: ['/bin/sh', '-c']
+              args: ['date -u +%Y%m%dT%H%M%SZ > /backups/STAMP']
+              volumeMounts: &backups
+                - name: backups
+                  mountPath: /backups
             - name: mongodump
               image: mongo:7
-              securityContext:
-                allowPrivilegeEscalation: false
-                capabilities:
-                  drop:
-                    - ALL
+              securityContext: *restricted
               command: ['/bin/sh', '-c']
               args:
                 - |
                   set -eu
-                  TS=$(date -u +%Y%m%d-%H%M%S)
-                  mongodump --uri="$MONGO_URI" --archive --gzip \
-                    > /backups/mongodb-$TS.archive.gz
-                  # Retention: keep 14 days locally
-                  find /backups -name 'mongodb-*.archive.gz' -mtime +14 -delete
-                  # Optional S3 upload (requires an mc-equipped image or initContainer):
-                  # mc alias set s3 "$S3_ENDPOINT" "$S3_ACCESS_KEY" "$S3_SECRET_KEY"
-                  # mc cp /backups/mongodb-$TS.archive.gz s3/backups/
+                  mongodump --uri="$MONGODB_URI" --archive --gzip \
+                    > /backups/mongodb.archive.gz
               env:
-                - name: MONGO_URI
-                  value: 'mongodb://mongodb.tropis.svc.cluster.local:27017/tropis'
-              volumeMounts:
-                - name: backups
-                  mountPath: /backups
-          containers:
-            - name: pg-dump
-              image: postgres:16-alpine
-              securityContext:
-                allowPrivilegeEscalation: false
-                capabilities:
-                  drop:
-                    - ALL
-              command: ['/bin/sh', '-c']
-              args:
-                - |
-                  set -eu
-                  TS=$(date -u +%Y%m%d-%H%M%S)
-                  pg_dump -h "$PGHOST" -U "$PGUSER" -d "$PGDATABASE" -Fc \
-                    > /backups/postgres-$TS.dump
-                  find /backups -name 'postgres-*.dump' -mtime +14 -delete
-              env:
-                - name: PGHOST
-                  value: 'postgres.tropis.svc.cluster.local'
-                - name: PGUSER
-                  value: 'tropis'
-                - name: PGDATABASE
-                  value: 'tropis'
-                - name: PGPASSWORD
+                - name: MONGODB_URI
                   valueFrom:
                     secretKeyRef:
-                      name: backend-secret # or a dedicated backup credentials secret
-                      key: POSTGRES_PASSWORD
+                      name: backend-secret
+                      key: MONGODB_URI
+              volumeMounts: *backups
+            # Only when the relational store is configured (POSTGRES_HOST set):
+            # the base deploys none, and a dump of nothing must not fail the night.
+            - name: pg-dump
+              image: postgres:16-alpine
+              securityContext: *restricted
+              command: ['/bin/sh', '-c']
+              args:
+                - |
+                  set -eu
+                  if [ -z "${POSTGRES_HOST:-}" ]; then
+                    echo "POSTGRES_HOST not set: relational store off, skipped"
+                    exit 0
+                  fi
+                  PGPASSWORD="$POSTGRES_PASSWORD" pg_dump -h "$POSTGRES_HOST" \
+                    -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc > /backups/postgres.dump
+              env:
+                - name: POSTGRES_HOST
+                  valueFrom:
+                    configMapKeyRef:
+                      {
+                        name: backend-config,
+                        key: POSTGRES_HOST,
+                        optional: true,
+                      }
+                - name: POSTGRES_USER
+                  valueFrom:
+                    configMapKeyRef:
+                      {
+                        name: backend-config,
+                        key: POSTGRES_USER,
+                        optional: true,
+                      }
+                - name: POSTGRES_DB
+                  valueFrom:
+                    configMapKeyRef:
+                      { name: backend-config, key: POSTGRES_DB, optional: true }
+                - name: POSTGRES_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      {
+                        name: backend-secret,
+                        key: POSTGRES_PASSWORD,
+                        optional: true,
+                      }
+              volumeMounts: *backups
+            # ClickHouse writes its backup to S3 itself (BACKUP ... TO S3), with
+            # the bucket and credentials in a server-side named collection
+            # `tropis_backups`, so no credential is part of the query (and so of
+            # system.query_log). This step only asks for it and waits.
+            - name: clickhouse-backup
+              image: curlimages/curl:8.11.1
+              securityContext: *restricted
+              command: ['/bin/sh', '-c']
+              args:
+                - |
+                  set -eu
+                  STAMP=$(cat /backups/STAMP)
+                  curl -fsS --max-time 10800 \
+                    -H "X-ClickHouse-User: $CLICKHOUSE_USER" \
+                    -H "X-ClickHouse-Key: ${CLICKHOUSE_PASSWORD:-}" \
+                    --data-binary "BACKUP DATABASE $CLICKHOUSE_DATABASE TO S3(tropis_backups, 'clickhouse/$STAMP')" \
+                    "$CLICKHOUSE_HOST/"
+              env:
+                - name: CLICKHOUSE_HOST
+                  valueFrom:
+                    configMapKeyRef:
+                      { name: backend-config, key: CLICKHOUSE_HOST }
+                - name: CLICKHOUSE_USER
+                  valueFrom:
+                    configMapKeyRef:
+                      { name: backend-config, key: CLICKHOUSE_USER }
+                - name: CLICKHOUSE_DATABASE
+                  valueFrom:
+                    configMapKeyRef:
+                      { name: backend-config, key: CLICKHOUSE_DATABASE }
+                - name: CLICKHOUSE_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      {
+                        name: backend-secret,
+                        key: CLICKHOUSE_PASSWORD,
+                        optional: true,
+                      }
+              volumeMounts: *backups
+          containers:
+            # Copies the night's dumps off-site, encrypted at rest by the bucket
+            # (SSE; with BACKUP_S3_ENDPOINT empty, AWS S3 with its default KMS key).
+            - name: upload
+              image: amazon/aws-cli:2.22.35
+              securityContext: *restricted
+              command: ['/bin/sh', '-c']
+              args:
+                - |
+                  set -eu
+                  STAMP=$(cat /backups/STAMP)
+                  rm /backups/STAMP
+                  aws ${BACKUP_S3_ENDPOINT:+--endpoint-url "$BACKUP_S3_ENDPOINT"} \
+                    s3 cp --recursive --only-show-errors /backups/ \
+                    "s3://$BACKUP_S3_BUCKET/dumps/$STAMP/"
+                  echo "backup $STAMP uploaded: $(ls /backups)"
+              env:
+                - name: HOME
+                  value: /tmp
+              envFrom:
+                - secretRef:
+                    name: backup-s3
               volumeMounts:
                 - name: backups
                   mountPath: /backups
+                - name: tmp
+                  mountPath: /tmp
           volumes:
             - name: backups
-              persistentVolumeClaim:
-                claimName: backup-pvc
+              emptyDir:
+                sizeLimit: 20Gi
+            - name: tmp
+              emptyDir:
+                sizeLimit: 64Mi

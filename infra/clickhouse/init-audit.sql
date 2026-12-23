@@ -3,8 +3,8 @@
 --   docker exec -i tropis_clickhouse clickhouse-client < infra/clickhouse/init-audit.sql
 --
 -- Security audit trail for sensitive/mutating actions.
--- Fed by: AuditInterceptor (apps/backend/src/common/interceptors/audit.interceptor.ts)
---         → AuditLogService (apps/backend/src/modules/audit/) fire-and-forget insert.
+-- Fed by: AuditInterceptor (apps/backend/src/common/audit/audit.interceptor.ts)
+--         → AuditLogService (apps/backend/src/common/audit/audit-log.service.ts) fire-and-forget insert.
 
 CREATE DATABASE IF NOT EXISTS logs;
 

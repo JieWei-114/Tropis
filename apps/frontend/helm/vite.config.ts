@@ -51,6 +51,11 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
+      // The way out of a broken service worker (docs/runbooks.md#broken-service-worker):
+      // a build with PWA_SELF_DESTROY=true ships a worker that unregisters
+      // itself and drops its caches, so every browser that loads it goes back
+      // to plain network loads; the next normal build registers a fresh one.
+      selfDestroying: process.env.PWA_SELF_DESTROY === 'true',
       includeAssets: ['vite.svg', 'apple-touch-icon.png'],
       manifest: {
         name: 'Tropis',

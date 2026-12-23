@@ -47,7 +47,7 @@ spec:
           ports:
             - containerPort: 4000 # Next.js standalone server (PORT=4000)
           # Lets the endpoint removal reach the ingress before Next stops
-          # (ingress-nginx can take more than 5s to drop an endpoint); the
+          # (the gateway's Envoy can take more than 5s to drop an endpoint); the
           # default 30s grace covers it.
           lifecycle:
             preStop:

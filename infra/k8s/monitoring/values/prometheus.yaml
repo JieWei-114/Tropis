@@ -1,0 +1,77 @@
+# prometheus-community/prometheus: Prometheus, Alertmanager and
+# kube-state-metrics for the cluster (D-14 metrics and alerting).
+# The Prometheus config and both rule files are the repository's own
+# (infra/prometheus/prometheus-k8s.yml, alerts.yml, alerts-k8s.yml): install.sh
+# puts them in the ConfigMap `prometheus-config`, which the server reads
+# instead of the chart's, so the Compose stack and the cluster share one set
+# of rules.
+server:
+  configMapOverrideName: config
+  retention: 15d
+  # Of the space the TSDB may use; Prometheus deletes the oldest data first.
+  retentionSize: 40GB
+  persistentVolume:
+    enabled: true
+    size: 50Gi
+  resources:
+    requests: { cpu: 250m, memory: 1Gi }
+    limits: { memory: 3Gi }
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    fsGroup: 65534
+
+alertmanager:
+  enabled: true
+  persistence:
+    size: 2Gi
+  # The routing of infra/prometheus/alertmanager.yml, with the Slack webhook
+  # read from the Secret `alertmanager-slack` (key `url`) instead of the file.
+  extraSecretMounts:
+    - name: slack
+      mountPath: /etc/alertmanager/secrets/slack
+      secretName: alertmanager-slack
+      readOnly: true
+  config:
+    route:
+      receiver: slack
+      group_by: ['alertname']
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 4h
+    receivers:
+      - name: slack
+        slack_configs:
+          - api_url_file: /etc/alertmanager/secrets/slack/url
+            channel: '#alerts'
+            send_resolved: true
+            title: '{{ .Status | toUpper }} {{ .CommonLabels.alertname }}'
+            text: >-
+              {{ range .Alerts }}*{{ .Labels.severity | toUpper }}* {{ .Annotations.summary }}
+              {{ .Annotations.description }}
+              Runbook: {{ .Annotations.runbook_url }}
+              {{ end }}
+    inhibit_rules:
+      - source_matchers: ['severity="critical"']
+        target_matchers: ['severity="warning"']
+        equal: ['alertname', 'instance']
+
+# Named `kube-state-metrics`, the Service name the kube-state-metrics job in
+# prometheus-k8s.yml keeps.
+kube-state-metrics:
+  enabled: true
+  fullnameOverride: kube-state-metrics
+
+# node-exporter for the nodes' clocks only (node_timex_*: ClockSkewHigh,
+# ClockNotSynchronised): signatures and token expiry compare timestamps
+# against the pod's clock. Container metrics come from the kubelet's
+# cAdvisor. Nothing pushes metrics.
+prometheus-node-exporter:
+  enabled: true
+  fullnameOverride: node-exporter
+  extraArgs:
+    - --collector.disable-defaults
+    - --collector.timex
+prometheus-pushgateway:
+  enabled: false

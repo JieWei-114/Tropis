@@ -47,7 +47,7 @@ spec:
           ports:
             - containerPort: 8080 # non-root nginx listens on 8080
           # Lets the endpoint removal reach the ingress before nginx stops
-          # (ingress-nginx can take more than 5s to drop an endpoint); the
+          # (the gateway's Envoy can take more than 5s to drop an endpoint); the
           # default 30s grace covers it.
           lifecycle:
             preStop:

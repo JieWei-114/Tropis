@@ -1,0 +1,9 @@
+# Cluster-scoped, applied once per cluster after Envoy Gateway is installed
+# (docs/deployment.md#gateway): the class the overlays' Gateway names.
+#   kubectl apply -f infra/k8s/cluster/gatewayclass.yaml
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: envoy
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller

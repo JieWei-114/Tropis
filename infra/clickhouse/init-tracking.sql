@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS logs.user_behavior_v2
 ENGINE = ReplacingMergeTree()
 ORDER BY (tenant_id, event_name, timestamp, event_id)
 PARTITION BY toYYYYMM(timestamp)
--- Retention: two years, like logs.audit_log; whole monthly parts expire.
-TTL toDateTime(timestamp) + INTERVAL 2 YEAR
+-- Retention: 13 months (migrations/004-tracking-retention.sql); whole monthly
+-- parts expire.
+TTL toDateTime(timestamp) + INTERVAL 13 MONTH
 SETTINGS ttl_only_drop_parts = 1;
