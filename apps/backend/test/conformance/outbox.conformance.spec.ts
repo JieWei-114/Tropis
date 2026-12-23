@@ -1,8 +1,8 @@
 /**
  * Outbox conformance — the delivery contract of the outbox and its relay,
  * against real MongoDB (mongo:7 single-node replica set). The outbox has no
- * port (D-09), so this suite is what a change to it is held to (the lease
- * moving into the head document, a change-stream wake-up, a CDC relay):
+ * port (D-09), so this suite is what a change to it is held to (another
+ * lease, another wake-up, a CDC relay):
  *
  *   1. Every row is published, each aggregate's rows in order, by any number
  *      of relays at once (per-aggregate leases, no global lock).
@@ -37,18 +37,19 @@ import {
 } from '@testcontainers/mongodb';
 import { OutboxService } from '../../src/infrastructure/outbox/outbox.service';
 import { OutboxRelay } from '../../src/infrastructure/outbox/outbox.relay';
-import { OUTBOX_AGGREGATE_LEASE } from '../../src/infrastructure/outbox/outbox.constants';
+import { OutboxLeases } from '../../src/infrastructure/outbox/outbox.leases';
 import {
   Outbox,
   OutboxDocument,
   OutboxHead,
   OutboxHeadDocument,
   OutboxHeadSchema,
+  OutboxLease,
+  OutboxLeaseDocument,
+  OutboxLeaseSchema,
   OutboxSchema,
   OutboxStatus,
 } from '../../src/infrastructure/outbox/outbox.schema';
-import type { LockPort } from '../../src/infrastructure/lock/lock.port';
-import { InMemoryLockAdapter } from '../../src/infrastructure/lock/__tests__/in-memory-lock.adapter';
 import { describeWithDocker } from '../support/docker';
 
 jest.setTimeout(240_000);
@@ -84,6 +85,7 @@ describeWithDocker('Outbox (conformance)')('Outbox (conformance)', () => {
   let outboxService: OutboxService;
   let outboxModel: Model<OutboxDocument>;
   let headModel: Model<OutboxHeadDocument>;
+  let leaseModel: Model<OutboxLeaseDocument>;
   let probeModel: Model<ProbeRecord>;
 
   beforeAll(async () => {
@@ -97,11 +99,13 @@ describeWithDocker('Outbox (conformance)')('Outbox (conformance)', () => {
         MongooseModule.forFeature([
           { name: Outbox.name, schema: OutboxSchema },
           { name: OutboxHead.name, schema: OutboxHeadSchema },
+          { name: OutboxLease.name, schema: OutboxLeaseSchema },
           { name: 'ProbeRecord', schema: ProbeRecordSchema },
         ]),
       ],
       providers: [
         OutboxService,
+        OutboxLeases,
         {
           provide: DOCUMENTS,
           inject: [getConnectionToken()],
@@ -117,6 +121,8 @@ describeWithDocker('Outbox (conformance)')('Outbox (conformance)', () => {
     outboxModel = moduleRef.get(getModelToken(Outbox.name));
     headModel = moduleRef.get(getModelToken(OutboxHead.name));
     await headModel.syncIndexes();
+    leaseModel = moduleRef.get(getModelToken(OutboxLease.name));
+    await leaseModel.syncIndexes();
     probeModel = moduleRef.get(getModelToken('ProbeRecord'));
     await outboxModel.syncIndexes();
   });
@@ -130,13 +136,14 @@ describeWithDocker('Outbox (conformance)')('Outbox (conformance)', () => {
     await Promise.all([
       outboxModel.deleteMany({}),
       headModel.deleteMany({}),
+      leaseModel.deleteMany({}),
       probeModel.deleteMany({}),
     ]);
     jest.restoreAllMocks();
   });
 
   describe('relay', () => {
-    const lock = () => new InMemoryLockAdapter();
+    const lock = () => moduleRef.get(OutboxLeases);
     let sent: Sent[];
     let failFor: Set<string>;
 
@@ -159,7 +166,7 @@ describeWithDocker('Outbox (conformance)')('Outbox (conformance)', () => {
       close: jest.fn().mockResolvedValue(undefined),
     });
 
-    const relay = (name: string, leases: LockPort) => {
+    const relay = (name: string, leases: OutboxLeases) => {
       const gauge = { set: jest.fn() } as unknown as Gauge<string>;
       return new OutboxRelay(
         outboxService,
@@ -219,10 +226,7 @@ describeWithDocker('Outbox (conformance)')('Outbox (conformance)', () => {
       const leases = lock();
       // A relay that crashed while holding the lease: never renewed, never
       // released, so it only ends when its TTL runs out.
-      const crashed = await leases.acquire(
-        OUTBOX_AGGREGATE_LEASE.global('l'),
-        50,
-      );
+      const crashed = await leases.acquire('l', 50);
       expect(crashed).not.toBeNull();
       const b = relay('B', leases);
 
@@ -241,6 +245,39 @@ describeWithDocker('Outbox (conformance)')('Outbox (conformance)', () => {
         ['B', 1],
         ['B', 2],
       ]);
+    });
+
+    it('gives a free lease to one of many relays, and to nobody else until it is released', async () => {
+      const leases = lock();
+      const tries = await Promise.all(
+        Array.from({ length: 20 }, () => leases.acquire('busy', 5_000)),
+      );
+      const [held, ...others] = tries.filter((l) => l !== null);
+      expect(others).toHaveLength(0);
+      await expect(held.renew(5_000)).resolves.toBe(true);
+
+      await expect(held.release()).resolves.toBe(true);
+      await expect(leases.acquire('busy', 5_000)).resolves.not.toBeNull();
+      // The first holder can no longer touch it.
+      await expect(held.renew(5_000)).resolves.toBe(false);
+      await expect(held.release()).resolves.toBe(false);
+    });
+
+    it('is woken by a new event well before its next poll', async () => {
+      const r = relay('A', lock());
+      await r.onApplicationBootstrap();
+      try {
+        // The stream opens in the background; only events after that wake it.
+        await new Promise((done) => setTimeout(done, 500));
+        const started = Date.now();
+        await write('w', 0);
+        while (!sent.length && Date.now() - started < 3_000) {
+          await new Promise((done) => setTimeout(done, 10));
+        }
+        expect(sent).toHaveLength(1);
+      } finally {
+        await r.onModuleDestroy();
+      }
     });
 
     it('a DEAD row blocks its own aggregate and no other', async () => {

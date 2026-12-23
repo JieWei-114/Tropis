@@ -12,6 +12,7 @@ import {
   type ListDeadMessagesResponseSchema,
   type ListDeadOutboxRequest,
   type ListDeadOutboxResponseSchema,
+  type RebuildProjectionRequest,
   type RedriveJobRequest,
   type RedriveMessagesRequest,
   type RedriveOutboxRequest,
@@ -28,6 +29,7 @@ import {
   type OutboxRowFilter,
 } from '../../../infrastructure/outbox/outbox.service';
 import { AppError } from '../../../kernel/errors';
+import { toTenantId } from '../../../kernel/keyspace';
 import { createLogger } from '../../../kernel/observability/logger';
 import { serviceInfo } from '../../../kernel/observability/service-info';
 import { Authorize } from '../../../transport/http/authz/authorize.decorator';
@@ -39,11 +41,14 @@ import {
   type ProbeKey,
 } from '../../health/constants/health.probes';
 import { HealthProbesService } from '../../health/services/health-probes.service';
+import type { RebuildableProjection } from '../../user/constants/user-effects.constants';
+import { UserRebuildService } from '../../user/services/user-rebuild.service';
 import { OPS_RESOURCE, STACK_RESOURCE } from '../constants/ops.constants';
 import {
   DeadPageRpcDto,
   ListDeadMessagesRpcDto,
   OutboxTargetRpcDto,
+  RebuildProjectionRpcDto,
   RedriveJobRpcDto,
   RedriveMessagesRpcDto,
   type OutboxTarget,
@@ -76,6 +81,7 @@ export class OpsAdminRpcController implements ServiceImpl<
     @Inject(MESSAGING) private readonly messaging: MessagingPort,
     private readonly probes: HealthProbesService,
     private readonly authz: RpcAuthzService,
+    private readonly rebuilds: UserRebuildService,
   ) {}
 
   @Authorize(OPS_RESOURCE, 'list')
@@ -92,7 +98,7 @@ export class OpsAdminRpcController implements ServiceImpl<
       events: rows.map((row) => ({
         id: row._id.toString(),
         aggregateId: row.aggregateId,
-        tenantId: row.event.tenantId,
+        tenantId: row.event.tenantId ?? '',
         eventType: row.event.type,
         topic: row.topic,
         attempts: row.attempts,
@@ -190,6 +196,24 @@ export class OpsAdminRpcController implements ServiceImpl<
     return { count };
   }
 
+  @Authorize(OPS_RESOURCE, 'rebuild')
+  @Audited('ops.rebuild_projection')
+  @RpcValidate(RebuildProjectionRpcDto)
+  async rebuildProjection(
+    req: RebuildProjectionRequest,
+    ctx: HandlerContext,
+  ): Promise<{ tenantCount: number }> {
+    const tenantCount = await this.rebuilds.start(
+      req.projection as RebuildableProjection,
+      req.tenantId ? toTenantId(req.tenantId) : undefined,
+    );
+    this.record(ctx, 'projection-rebuild-queued', {
+      target: req.projection,
+      count: tenantCount,
+    });
+    return { tenantCount };
+  }
+
   @Authorize(STACK_RESOURCE, 'read')
   async getStack(
     _req: GetStackRequest,
@@ -215,7 +239,7 @@ export class OpsAdminRpcController implements ServiceImpl<
     event: string,
     what: { target?: string; count?: number; queue?: string },
   ): void {
-    this.logger.info(event, 'Operator acted on dead work', {
+    this.logger.info(event, 'Operator action', {
       'user.id': this.authz.caller(ctx).sub,
       'ops.target': what.target,
       'ops.count': what.count,

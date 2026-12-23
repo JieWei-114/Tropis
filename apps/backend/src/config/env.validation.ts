@@ -9,6 +9,7 @@ import { integrationEnv } from './env/integration.env';
 import { internalEnv } from './env/internal.env';
 import { messagingEnv } from './env/messaging.env';
 import { objectsEnv } from './env/objects.env';
+import { olapEnv } from './env/olap.env';
 import { processEnv } from './env/process.env';
 import { publicEnv } from './env/public.env';
 import { realtimeEnv } from './env/realtime.env';
@@ -47,6 +48,7 @@ const ROLE_ENV: Record<Role, Joi.SchemaMap> = {
     ...signInEnv,
     ...apiKeysEnv,
     ...objectsEnv,
+    ...olapEnv,
   },
   admin: {
     ...processEnv,
@@ -82,6 +84,7 @@ const ROLE_ENV: Record<Role, Joi.SchemaMap> = {
     ...messagingEnv,
     ...integrationEnv,
     ...backgroundEnv,
+    ...olapEnv,
   },
   scheduler: { ...processEnv, ...redisEnv },
 };

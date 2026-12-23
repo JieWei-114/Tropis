@@ -5,6 +5,7 @@ import {
   ListDeadJobsRequestSchema,
   ListDeadMessagesRequestSchema,
   ListDeadOutboxRequestSchema,
+  RebuildProjectionRequestSchema,
   RedriveJobRequestSchema,
   RedriveMessagesRequestSchema,
   RedriveOutboxRequestSchema,
@@ -43,6 +44,7 @@ describe('OpsAdminRpcController', () => {
   let jobs: Record<'deadJobs' | 'redriveDeadJob', jest.Mock>;
   let messaging: Record<'deadMessages' | 'redriveDeadMessages', jest.Mock>;
   let probes: { report: jest.Mock };
+  let rebuilds: { start: jest.Mock };
   let controller: RpcCalls<OpsAdminRpcController>;
 
   beforeEach(async () => {
@@ -63,6 +65,7 @@ describe('OpsAdminRpcController', () => {
     probes = {
       report: jest.fn().mockResolvedValue({ status: 'ok', details: {} }),
     };
+    rebuilds = { start: jest.fn().mockResolvedValue(3) };
     const authorization = new AuthorizationService(await shippedPolicy(), {
       record: jest.fn(),
     } as never);
@@ -73,6 +76,7 @@ describe('OpsAdminRpcController', () => {
         messaging as never,
         probes as never,
         new RpcAuthzService({} as never, authorization),
+        rebuilds as never,
       ),
       authorization,
     );
@@ -267,5 +271,40 @@ describe('OpsAdminRpcController', () => {
       ],
     });
     expect(JSON.stringify(res)).not.toContain('10.0.0.5');
+  });
+
+  it('queues a rebuild for an operator only, and only of a known read model', async () => {
+    const request = (projection: string, tenantId = '') =>
+      create(RebuildProjectionRequestSchema, { projection, tenantId });
+
+    await expect(
+      controller.rebuildProjection(request('user-search'), operator()),
+    ).resolves.toEqual({ tenantCount: 3 });
+    await controller.rebuildProjection(
+      request('user-similarity', 'acme'),
+      operator(),
+    );
+    expect(rebuilds.start.mock.calls).toEqual([
+      ['user-search', undefined],
+      ['user-similarity', 'acme'],
+    ]);
+
+    // The welcome email is an effect too, but not one to repeat.
+    expect(
+      await codeOf(
+        controller.rebuildProjection(request('user-welcome-email'), operator()),
+      ),
+    ).toBe(Code.InvalidArgument);
+    expect(
+      await codeOf(
+        controller.rebuildProjection(request('user-search', 'A b'), operator()),
+      ),
+    ).toBe(Code.InvalidArgument);
+    expect(
+      await codeOf(
+        controller.rebuildProjection(request('user-search'), as('admin')),
+      ),
+    ).toBe(Code.PermissionDenied);
+    expect(rebuilds.start).toHaveBeenCalledTimes(2);
   });
 });

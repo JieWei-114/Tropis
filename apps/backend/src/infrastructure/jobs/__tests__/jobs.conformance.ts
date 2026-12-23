@@ -1,3 +1,4 @@
+import { CapabilityUnavailableError } from '../../capability';
 import { AppError } from '../../../kernel/errors/app-error';
 import {
   currentTenant,
@@ -222,6 +223,27 @@ export function describeJobsPort(
       const attempts = await notification.until(name, 2);
       expect(attempts.map((a) => a.job.attemptsMade)).toEqual([0, 1]);
       expect(attempts.every((a) => a.tenant === TENANT_A)).toBe(true);
+    });
+
+    // Reproduces A-180: a dependency's restart spent the attempts of every job
+    // that met it, and dead-lettered them.
+    it('waits out an unreachable dependency without spending an attempt', async () => {
+      const name = `outage-${uniqueId()}`;
+      let down = true;
+      notification.on(name, () => {
+        if (!down) return Promise.resolve();
+        down = false;
+        return Promise.reject(new CapabilityUnavailableError('mail'));
+      });
+      deadLetter.on(name);
+      await inTenant(() =>
+        jobs.enqueue(QUEUE_RETRY, name, {}, { attempts: 1 }),
+      );
+
+      const attempts = await notification.until(name, 2);
+
+      expect(attempts.map((a) => a.job.attemptsMade)).toEqual([0, 0]);
+      expect(deadLetter.seen(name)).toEqual([]);
     });
 
     it('moves a job that exhausts its attempts to the dead-letter queue, in its tenant', async () => {

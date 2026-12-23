@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package tropis.events.v1;
+
+import "events/v1/options.proto";
+
+option java_multiple_files = true;
+option java_package = "dev.tropis.contracts.events.v1";
+
+// Someone did something the audit trail keeps. Published through the outbox,
+// so it survives a ClickHouse or broker outage; consumed by the audit writer.
+// The event's id identifies the entry, and its envelope names the tenant.
+message AuditEntryRecorded {
+  option (event) = {
+    type: "audit.entry.recorded"
+    topic: "audit-events"
+  };
+
+  string action = 1;        // e.g. user.update
+  string actor_user_id = 2; // empty when nobody was signed in
+  string caller = 3;        // the calling service, on the internal tier only
+  string resource = 4;
+  string transport = 5; // http | rpc | ws
+  string outcome = 6;   // success | error
+  string error = 7;
+  string trace_id = 8;
+  // Epoch milliseconds as a double, for the reason in analytics.proto.
+  double timestamp = 9;
+}

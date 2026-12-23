@@ -778,6 +778,13 @@ data. These steps are the operator's, against the target environment, before
    pulsar-admin topics unsubscribe persistent://public/default/user-events -s membership-graph-sub
    ```
 
+   Each effect of a user event has a `key_shared` subscription of its own;
+   `user-processor-sub` keeps the search index. The new ones
+   (`user-similarity-sub`, `user-profile-cache-sub`, `user-welcome-email-sub`,
+   `user-onboarding-sub`) are created by the first new worker and start at the
+   oldest event the topic still holds. During the rollout an old worker may
+   apply the same event too; every effect is safe to repeat.
+
 7. **`PROD_TENANT_ID`** is set as a repository variable, because the helm
    image bakes it in at build time ([Frontends](#frontends-endpoints-are-baked-in-at-build-time)).
 
@@ -1260,7 +1267,7 @@ and backend-worker at 3 replicas and more under the HPAs.
 
 | Concern                                                                        | Multi-replica behaviour                                                                                                                                                                                                                                               |
 | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Outbox relay                                                                   | Runs in every worker replica; a per-aggregate lease in Redis (45 s, renewed every 5 s while a publish is in flight) keeps each aggregate on one replica at a time and its events in order. Safe                                                                       |
+| Outbox relay                                                                   | Runs in every worker replica; a per-aggregate lease in MongoDB (45 s, renewed every 5 s while a publish is in flight) keeps each aggregate on one replica at a time and its events in order. Safe                                                                     |
 | BullMQ jobs                                                                    | Workers claim jobs atomically in Redis. Safe to scale                                                                                                                                                                                                                 |
 | Scheduled triggers                                                             | The scheduler only enqueues; job ids are per tick, so extra scheduler replicas enqueue each tick once                                                                                                                                                                 |
 | Temporal worker                                                                | Runs in the worker role (`WorkflowWorkerModule`), so workflow capacity scales with worker replicas                                                                                                                                                                    |

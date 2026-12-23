@@ -8,8 +8,11 @@ import {
   MaxLength,
   Min,
   registerDecorator,
+  ValidateIf,
 } from 'class-validator';
 import { listEventContracts } from '@tropis/contracts-events';
+import { REBUILDABLE_PROJECTIONS } from '../../user/constants/user-effects.constants';
+import { isTenantId } from '../../../kernel/keyspace';
 import { isValidObjectId } from '../../../kernel/utils/object-id';
 
 /** Request rules of tropis.ops.admin.v1.OpsAdminService. */
@@ -56,6 +59,28 @@ export class RedriveJobRpcDto {
   @IsNotEmpty()
   @MaxLength(256)
   id!: string;
+}
+
+export class RebuildProjectionRpcDto {
+  @IsIn(REBUILDABLE_PROJECTIONS)
+  projection!: string;
+
+  @ValidateIf((req: RebuildProjectionRpcDto) => req.tenantId !== '')
+  @IsTenantId()
+  tenantId!: string;
+}
+
+function IsTenantId(): PropertyDecorator {
+  return (object, propertyName) =>
+    registerDecorator({
+      name: 'isTenantId',
+      target: object.constructor,
+      propertyName: propertyName as string,
+      validator: {
+        validate: (value: unknown) => isTenantId(value as string),
+        defaultMessage: () => 'tenant_id must be a tenant id, or empty for all',
+      },
+    });
 }
 
 /**

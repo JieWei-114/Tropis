@@ -32,7 +32,7 @@ COMPOSE_ONESHOTS := mongo-rs-reconfig|vault-init
 COMPOSE_WAIT_TIMEOUT ?= 300
 
 .DEFAULT_GOAL := help
-.PHONY: help install dev up up-core up-all up-graph up-kafka up-stream up-keys up-obs up-tools down logs test test-int test-e2e load-test lint build seed promote-admin promote-operator policy tenant-create api-key-create migrate migrate-mongo proto backup restore rust-build rust-test android desktop pulsar-tail pulsar-send auth-keys realtime-listen outbox-status outbox-dead outbox-redrive outbox-skip jobs-dlq jobs-dlq-replay messaging-dlq messaging-dlq-redrive sdk-repl symbolicate wf-demo k8s k8s-ui
+.PHONY: help install dev up up-core up-all up-graph up-kafka up-stream up-keys up-obs up-tools down logs test test-int test-e2e load-test lint build seed promote-admin promote-operator policy tenant-create api-key-create migrate migrate-mongo proto backup restore rust-build rust-test android desktop pulsar-tail pulsar-send auth-keys realtime-listen outbox-status outbox-dead outbox-redrive outbox-skip jobs-dlq jobs-dlq-replay messaging-dlq messaging-dlq-redrive projection-rebuild sdk-repl symbolicate wf-demo k8s k8s-ui
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -169,7 +169,7 @@ realtime-listen: ## Print everything the server pushes to the seeded admin: the 
 outbox-status: ## Outbox snapshot: counts by status + oldest pending/failed rows (needs MongoDB: make up)
 	pnpm --filter @tropis/devtools outbox-status
 
-outbox-dead: ## List DEAD outbox rows (each blocks its aggregate until redriven or skipped; this and the next six need `make dev` and `make seed`)
+outbox-dead: ## List DEAD outbox rows (each blocks its aggregate until redriven or skipped; this and the next seven need `make dev` and `make seed`)
 	pnpm --filter @tropis/devtools outbox-dead list
 
 outbox-redrive: ## Put DEAD outbox rows back to pending: make outbox-redrive ID=<row id> | AGGREGATE=<id>
@@ -194,6 +194,10 @@ messaging-dlq: ## List dead-lettered messages: make messaging-dlq TOPIC=<topic> 
 messaging-dlq-redrive: ## Republish dead-lettered messages: make messaging-dlq-redrive TOPIC=<topic> SUB=<subscription> [COUNT=n]
 	@test -n "$(TOPIC)" && test -n "$(SUB)" || { echo "Usage: make messaging-dlq-redrive TOPIC=<topic> SUB=<subscription> [COUNT=n]"; exit 1; }
 	TOPIC=$(TOPIC) SUB=$(SUB) COUNT=$(or $(COUNT),1) pnpm --filter @tropis/devtools messaging-dlq redrive
+
+projection-rebuild: ## Write a read model again from MongoDB: make projection-rebuild PROJECTION=user-search|user-similarity [TENANT=<id>]
+	@test -n "$(PROJECTION)" || { echo "Usage: make projection-rebuild PROJECTION=user-search|user-similarity [TENANT=<id>]"; exit 1; }
+	PROJECTION=$(PROJECTION) TENANT=$(TENANT) pnpm --filter @tropis/devtools projection-rebuild
 
 wf-demo: ## Demo the Temporal onboarding workflow (add CRASH=1 for the crash-recovery version)
 	@cd apps/backend && ./scripts/temporal-demo.sh $(if $(CRASH),--crash,)

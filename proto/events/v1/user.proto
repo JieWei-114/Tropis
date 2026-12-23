@@ -59,5 +59,7 @@ message UserDeleted {
 
   string user_id = 1;
   string tenant_id = 2;
-  string email = 3;
+  // No longer filled: the event that removes a person's data from every store
+  // must not carry it into the broker and its dead letters.
+  string email = 3 [deprecated = true];
 }

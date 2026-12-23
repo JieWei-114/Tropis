@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file ops/admin/v1/ops_admin.proto.
  */
 export const file_ops_admin_v1_ops_admin: GenFile = /*@__PURE__*/
-  fileDesc("ChxvcHMvYWRtaW4vdjEvb3BzX2FkbWluLnByb3RvEhN0cm9waXMub3BzLmFkbWluLnYxIioKFUxpc3REZWFkT3V0Ym94UmVxdWVzdBIRCglwYWdlX3NpemUYASABKAUiYgoWTGlzdERlYWRPdXRib3hSZXNwb25zZRI0CgZldmVudHMYASADKAsyJC50cm9waXMub3BzLmFkbWluLnYxLkRlYWRPdXRib3hFdmVudBISCgp0b3RhbF9zaXplGAIgASgFIsABCg9EZWFkT3V0Ym94RXZlbnQSCgoCaWQYASABKAkSFAoMYWdncmVnYXRlX2lkGAIgASgJEhEKCXRlbmFudF9pZBgDIAEoCRISCgpldmVudF90eXBlGAQgASgJEg0KBXRvcGljGAUgASgJEhAKCGF0dGVtcHRzGAYgASgFEhIKCmxhc3RfZXJyb3IYByABKAkSLwoLY3JlYXRlX3RpbWUYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIkYKFFJlZHJpdmVPdXRib3hSZXF1ZXN0EgwKAmlkGAEgASgJSAASFgoMYWdncmVnYXRlX2lkGAIgASgJSABCCAoGdGFyZ2V0IiYKFVJlZHJpdmVPdXRib3hSZXNwb25zZRINCgVjb3VudBgBIAEoBSJDChFTa2lwT3V0Ym94UmVxdWVzdBIMCgJpZBgBIAEoCUgAEhYKDGFnZ3JlZ2F0ZV9pZBgCIAEoCUgAQggKBnRhcmdldCIjChJTa2lwT3V0Ym94UmVzcG9uc2USDQoFY291bnQYASABKAUiKAoTTGlzdERlYWRKb2JzUmVxdWVzdBIRCglwYWdlX3NpemUYASABKAUiQgoUTGlzdERlYWRKb2JzUmVzcG9uc2USKgoEam9icxgBIAMoCzIcLnRyb3Bpcy5vcHMuYWRtaW4udjEuRGVhZEpvYiJ2CgdEZWFkSm9iEgoKAmlkGAEgASgJEg0KBXF1ZXVlGAIgASgJEgwKBG5hbWUYAyABKAkSEwoLZmFpbF9yZWFzb24YBCABKAkSLQoJZmFpbF90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIfChFSZWRyaXZlSm9iUmVxdWVzdBIKCgJpZBgBIAEoCSIzChJSZWRyaXZlSm9iUmVzcG9uc2USDQoFcXVldWUYASABKAkSDgoGam9iX2lkGAIgASgJIlEKF0xpc3REZWFkTWVzc2FnZXNSZXF1ZXN0Eg0KBXRvcGljGAEgASgJEhQKDHN1YnNjcmlwdGlvbhgCIAEoCRIRCglwYWdlX3NpemUYAyABKAUiTgoYTGlzdERlYWRNZXNzYWdlc1Jlc3BvbnNlEjIKCG1lc3NhZ2VzGAEgAygLMiAudHJvcGlzLm9wcy5hZG1pbi52MS5EZWFkTWVzc2FnZSJlCgtEZWFkTWVzc2FnZRIQCghldmVudF9pZBgBIAEoCRISCgpldmVudF90eXBlGAIgASgJEhEKCXRlbmFudF9pZBgDIAEoCRIOCgZyZWFzb24YBCABKAkSDQoFZXJyb3IYBSABKAkiTAoWUmVkcml2ZU1lc3NhZ2VzUmVxdWVzdBINCgV0b3BpYxgBIAEoCRIUCgxzdWJzY3JpcHRpb24YAiABKAkSDQoFY291bnQYAyABKAUiKAoXUmVkcml2ZU1lc3NhZ2VzUmVzcG9uc2USDQoFY291bnQYASABKAUiEQoPR2V0U3RhY2tSZXF1ZXN0ImEKBVN0YWNrEgwKBHJvbGUYASABKAkSDgoGc3RhdHVzGAIgASgJEjoKDGNhcGFiaWxpdGllcxgDIAMoCzIkLnRyb3Bpcy5vcHMuYWRtaW4udjEuU3RhY2tDYXBhYmlsaXR5IlIKD1N0YWNrQ2FwYWJpbGl0eRIMCgRuYW1lGAEgASgJEg8KB2FkYXB0ZXIYAiABKAkSDgoGc3RhdHVzGAMgASgJEhAKCHJlcXVpcmVkGAQgASgIMrQGCg9PcHNBZG1pblNlcnZpY2USaQoOTGlzdERlYWRPdXRib3gSKi50cm9waXMub3BzLmFkbWluLnYxLkxpc3REZWFkT3V0Ym94UmVxdWVzdBorLnRyb3Bpcy5vcHMuYWRtaW4udjEuTGlzdERlYWRPdXRib3hSZXNwb25zZRJmCg1SZWRyaXZlT3V0Ym94EikudHJvcGlzLm9wcy5hZG1pbi52MS5SZWRyaXZlT3V0Ym94UmVxdWVzdBoqLnRyb3Bpcy5vcHMuYWRtaW4udjEuUmVkcml2ZU91dGJveFJlc3BvbnNlEl0KClNraXBPdXRib3gSJi50cm9waXMub3BzLmFkbWluLnYxLlNraXBPdXRib3hSZXF1ZXN0GicudHJvcGlzLm9wcy5hZG1pbi52MS5Ta2lwT3V0Ym94UmVzcG9uc2USYwoMTGlzdERlYWRKb2JzEigudHJvcGlzLm9wcy5hZG1pbi52MS5MaXN0RGVhZEpvYnNSZXF1ZXN0GikudHJvcGlzLm9wcy5hZG1pbi52MS5MaXN0RGVhZEpvYnNSZXNwb25zZRJdCgpSZWRyaXZlSm9iEiYudHJvcGlzLm9wcy5hZG1pbi52MS5SZWRyaXZlSm9iUmVxdWVzdBonLnRyb3Bpcy5vcHMuYWRtaW4udjEuUmVkcml2ZUpvYlJlc3BvbnNlEm8KEExpc3REZWFkTWVzc2FnZXMSLC50cm9waXMub3BzLmFkbWluLnYxLkxpc3REZWFkTWVzc2FnZXNSZXF1ZXN0Gi0udHJvcGlzLm9wcy5hZG1pbi52MS5MaXN0RGVhZE1lc3NhZ2VzUmVzcG9uc2USbAoPUmVkcml2ZU1lc3NhZ2VzEisudHJvcGlzLm9wcy5hZG1pbi52MS5SZWRyaXZlTWVzc2FnZXNSZXF1ZXN0GiwudHJvcGlzLm9wcy5hZG1pbi52MS5SZWRyaXZlTWVzc2FnZXNSZXNwb25zZRJMCghHZXRTdGFjaxIkLnRyb3Bpcy5vcHMuYWRtaW4udjEuR2V0U3RhY2tSZXF1ZXN0GhoudHJvcGlzLm9wcy5hZG1pbi52MS5TdGFja2IGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("ChxvcHMvYWRtaW4vdjEvb3BzX2FkbWluLnByb3RvEhN0cm9waXMub3BzLmFkbWluLnYxIioKFUxpc3REZWFkT3V0Ym94UmVxdWVzdBIRCglwYWdlX3NpemUYASABKAUiYgoWTGlzdERlYWRPdXRib3hSZXNwb25zZRI0CgZldmVudHMYASADKAsyJC50cm9waXMub3BzLmFkbWluLnYxLkRlYWRPdXRib3hFdmVudBISCgp0b3RhbF9zaXplGAIgASgFIsABCg9EZWFkT3V0Ym94RXZlbnQSCgoCaWQYASABKAkSFAoMYWdncmVnYXRlX2lkGAIgASgJEhEKCXRlbmFudF9pZBgDIAEoCRISCgpldmVudF90eXBlGAQgASgJEg0KBXRvcGljGAUgASgJEhAKCGF0dGVtcHRzGAYgASgFEhIKCmxhc3RfZXJyb3IYByABKAkSLwoLY3JlYXRlX3RpbWUYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIkYKFFJlZHJpdmVPdXRib3hSZXF1ZXN0EgwKAmlkGAEgASgJSAASFgoMYWdncmVnYXRlX2lkGAIgASgJSABCCAoGdGFyZ2V0IiYKFVJlZHJpdmVPdXRib3hSZXNwb25zZRINCgVjb3VudBgBIAEoBSJDChFTa2lwT3V0Ym94UmVxdWVzdBIMCgJpZBgBIAEoCUgAEhYKDGFnZ3JlZ2F0ZV9pZBgCIAEoCUgAQggKBnRhcmdldCIjChJTa2lwT3V0Ym94UmVzcG9uc2USDQoFY291bnQYASABKAUiKAoTTGlzdERlYWRKb2JzUmVxdWVzdBIRCglwYWdlX3NpemUYASABKAUiQgoUTGlzdERlYWRKb2JzUmVzcG9uc2USKgoEam9icxgBIAMoCzIcLnRyb3Bpcy5vcHMuYWRtaW4udjEuRGVhZEpvYiJ2CgdEZWFkSm9iEgoKAmlkGAEgASgJEg0KBXF1ZXVlGAIgASgJEgwKBG5hbWUYAyABKAkSEwoLZmFpbF9yZWFzb24YBCABKAkSLQoJZmFpbF90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIfChFSZWRyaXZlSm9iUmVxdWVzdBIKCgJpZBgBIAEoCSIzChJSZWRyaXZlSm9iUmVzcG9uc2USDQoFcXVldWUYASABKAkSDgoGam9iX2lkGAIgASgJIlEKF0xpc3REZWFkTWVzc2FnZXNSZXF1ZXN0Eg0KBXRvcGljGAEgASgJEhQKDHN1YnNjcmlwdGlvbhgCIAEoCRIRCglwYWdlX3NpemUYAyABKAUiTgoYTGlzdERlYWRNZXNzYWdlc1Jlc3BvbnNlEjIKCG1lc3NhZ2VzGAEgAygLMiAudHJvcGlzLm9wcy5hZG1pbi52MS5EZWFkTWVzc2FnZSJlCgtEZWFkTWVzc2FnZRIQCghldmVudF9pZBgBIAEoCRISCgpldmVudF90eXBlGAIgASgJEhEKCXRlbmFudF9pZBgDIAEoCRIOCgZyZWFzb24YBCABKAkSDQoFZXJyb3IYBSABKAkiTAoWUmVkcml2ZU1lc3NhZ2VzUmVxdWVzdBINCgV0b3BpYxgBIAEoCRIUCgxzdWJzY3JpcHRpb24YAiABKAkSDQoFY291bnQYAyABKAUiKAoXUmVkcml2ZU1lc3NhZ2VzUmVzcG9uc2USDQoFY291bnQYASABKAUiQQoYUmVidWlsZFByb2plY3Rpb25SZXF1ZXN0EhIKCnByb2plY3Rpb24YASABKAkSEQoJdGVuYW50X2lkGAIgASgJIjEKGVJlYnVpbGRQcm9qZWN0aW9uUmVzcG9uc2USFAoMdGVuYW50X2NvdW50GAEgASgFIhEKD0dldFN0YWNrUmVxdWVzdCJhCgVTdGFjaxIMCgRyb2xlGAEgASgJEg4KBnN0YXR1cxgCIAEoCRI6CgxjYXBhYmlsaXRpZXMYAyADKAsyJC50cm9waXMub3BzLmFkbWluLnYxLlN0YWNrQ2FwYWJpbGl0eSJSCg9TdGFja0NhcGFiaWxpdHkSDAoEbmFtZRgBIAEoCRIPCgdhZGFwdGVyGAIgASgJEg4KBnN0YXR1cxgDIAEoCRIQCghyZXF1aXJlZBgEIAEoCDKoBwoPT3BzQWRtaW5TZXJ2aWNlEmkKDkxpc3REZWFkT3V0Ym94EioudHJvcGlzLm9wcy5hZG1pbi52MS5MaXN0RGVhZE91dGJveFJlcXVlc3QaKy50cm9waXMub3BzLmFkbWluLnYxLkxpc3REZWFkT3V0Ym94UmVzcG9uc2USZgoNUmVkcml2ZU91dGJveBIpLnRyb3Bpcy5vcHMuYWRtaW4udjEuUmVkcml2ZU91dGJveFJlcXVlc3QaKi50cm9waXMub3BzLmFkbWluLnYxLlJlZHJpdmVPdXRib3hSZXNwb25zZRJdCgpTa2lwT3V0Ym94EiYudHJvcGlzLm9wcy5hZG1pbi52MS5Ta2lwT3V0Ym94UmVxdWVzdBonLnRyb3Bpcy5vcHMuYWRtaW4udjEuU2tpcE91dGJveFJlc3BvbnNlEmMKDExpc3REZWFkSm9icxIoLnRyb3Bpcy5vcHMuYWRtaW4udjEuTGlzdERlYWRKb2JzUmVxdWVzdBopLnRyb3Bpcy5vcHMuYWRtaW4udjEuTGlzdERlYWRKb2JzUmVzcG9uc2USXQoKUmVkcml2ZUpvYhImLnRyb3Bpcy5vcHMuYWRtaW4udjEuUmVkcml2ZUpvYlJlcXVlc3QaJy50cm9waXMub3BzLmFkbWluLnYxLlJlZHJpdmVKb2JSZXNwb25zZRJvChBMaXN0RGVhZE1lc3NhZ2VzEiwudHJvcGlzLm9wcy5hZG1pbi52MS5MaXN0RGVhZE1lc3NhZ2VzUmVxdWVzdBotLnRyb3Bpcy5vcHMuYWRtaW4udjEuTGlzdERlYWRNZXNzYWdlc1Jlc3BvbnNlEmwKD1JlZHJpdmVNZXNzYWdlcxIrLnRyb3Bpcy5vcHMuYWRtaW4udjEuUmVkcml2ZU1lc3NhZ2VzUmVxdWVzdBosLnRyb3Bpcy5vcHMuYWRtaW4udjEuUmVkcml2ZU1lc3NhZ2VzUmVzcG9uc2UScgoRUmVidWlsZFByb2plY3Rpb24SLS50cm9waXMub3BzLmFkbWluLnYxLlJlYnVpbGRQcm9qZWN0aW9uUmVxdWVzdBouLnRyb3Bpcy5vcHMuYWRtaW4udjEuUmVidWlsZFByb2plY3Rpb25SZXNwb25zZRJMCghHZXRTdGFjaxIkLnRyb3Bpcy5vcHMuYWRtaW4udjEuR2V0U3RhY2tSZXF1ZXN0GhoudHJvcGlzLm9wcy5hZG1pbi52MS5TdGFja2IGcHJvdG8z", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message tropis.ops.admin.v1.ListDeadOutboxRequest
@@ -447,6 +447,51 @@ export const RedriveMessagesResponseSchema: GenMessage<RedriveMessagesResponse> 
   messageDesc(file_ops_admin_v1_ops_admin, 16);
 
 /**
+ * @generated from message tropis.ops.admin.v1.RebuildProjectionRequest
+ */
+export type RebuildProjectionRequest = Message<"tropis.ops.admin.v1.RebuildProjectionRequest"> & {
+  /**
+   * user-search | user-similarity
+   *
+   * @generated from field: string projection = 1;
+   */
+  projection: string;
+
+  /**
+   * empty: every tenant
+   *
+   * @generated from field: string tenant_id = 2;
+   */
+  tenantId: string;
+};
+
+/**
+ * Describes the message tropis.ops.admin.v1.RebuildProjectionRequest.
+ * Use `create(RebuildProjectionRequestSchema)` to create a new message.
+ */
+export const RebuildProjectionRequestSchema: GenMessage<RebuildProjectionRequest> = /*@__PURE__*/
+  messageDesc(file_ops_admin_v1_ops_admin, 17);
+
+/**
+ * @generated from message tropis.ops.admin.v1.RebuildProjectionResponse
+ */
+export type RebuildProjectionResponse = Message<"tropis.ops.admin.v1.RebuildProjectionResponse"> & {
+  /**
+   * tenants whose rebuild was queued
+   *
+   * @generated from field: int32 tenant_count = 1;
+   */
+  tenantCount: number;
+};
+
+/**
+ * Describes the message tropis.ops.admin.v1.RebuildProjectionResponse.
+ * Use `create(RebuildProjectionResponseSchema)` to create a new message.
+ */
+export const RebuildProjectionResponseSchema: GenMessage<RebuildProjectionResponse> = /*@__PURE__*/
+  messageDesc(file_ops_admin_v1_ops_admin, 18);
+
+/**
  * @generated from message tropis.ops.admin.v1.GetStackRequest
  */
 export type GetStackRequest = Message<"tropis.ops.admin.v1.GetStackRequest"> & {
@@ -457,7 +502,7 @@ export type GetStackRequest = Message<"tropis.ops.admin.v1.GetStackRequest"> & {
  * Use `create(GetStackRequestSchema)` to create a new message.
  */
 export const GetStackRequestSchema: GenMessage<GetStackRequest> = /*@__PURE__*/
-  messageDesc(file_ops_admin_v1_ops_admin, 17);
+  messageDesc(file_ops_admin_v1_ops_admin, 19);
 
 /**
  * @generated from message tropis.ops.admin.v1.Stack
@@ -488,7 +533,7 @@ export type Stack = Message<"tropis.ops.admin.v1.Stack"> & {
  * Use `create(StackSchema)` to create a new message.
  */
 export const StackSchema: GenMessage<Stack> = /*@__PURE__*/
-  messageDesc(file_ops_admin_v1_ops_admin, 18);
+  messageDesc(file_ops_admin_v1_ops_admin, 20);
 
 /**
  * @generated from message tropis.ops.admin.v1.StackCapability
@@ -528,7 +573,7 @@ export type StackCapability = Message<"tropis.ops.admin.v1.StackCapability"> & {
  * Use `create(StackCapabilitySchema)` to create a new message.
  */
 export const StackCapabilitySchema: GenMessage<StackCapability> = /*@__PURE__*/
-  messageDesc(file_ops_admin_v1_ops_admin, 19);
+  messageDesc(file_ops_admin_v1_ops_admin, 21);
 
 /**
  * ── Running the platform ─────────────────────────────────────────────────────
@@ -614,6 +659,18 @@ export const OpsAdminService: GenService<{
     methodKind: "unary";
     input: typeof RedriveMessagesRequestSchema;
     output: typeof RedriveMessagesResponseSchema;
+  },
+  /**
+   * Writes a read model again from the users in the database, a page at a time
+   * in the background: after its store was lost, restored from an old backup or
+   * given a new mapping. Safe while the platform runs, and safe to repeat.
+   *
+   * @generated from rpc tropis.ops.admin.v1.OpsAdminService.RebuildProjection
+   */
+  rebuildProjection: {
+    methodKind: "unary";
+    input: typeof RebuildProjectionRequestSchema;
+    output: typeof RebuildProjectionResponseSchema;
   },
   /**
    * Each capability of the answering process: the adapter in use and whether it

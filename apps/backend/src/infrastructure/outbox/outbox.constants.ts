@@ -1,19 +1,5 @@
-import { defineKey } from '../../kernel/keyspace';
 import type { JobQueueDefinition } from '../jobs/jobs.registry';
 import { MESSAGING_PUBLISH_TIMEOUT_MS } from '../messaging/messaging.port';
-
-/**
- * One lease per aggregate: global(aggregateId). The relay publishes an
- * aggregate's rows only while it holds that aggregate's lease, so any number
- * of relay instances run at once and each aggregate's events still leave in
- * order.
- */
-export const OUTBOX_AGGREGATE_LEASE = defineKey({
-  capability: 'lock',
-  module: 'outbox',
-  name: 'aggregate',
-  version: 'v1',
-});
 
 /**
  * Longest a single publish may take before the relay counts it as failed.
@@ -38,8 +24,14 @@ export const AGGREGATE_LEASE_TTL_MS = 45_000;
 
 export const LEASE_RENEW_INTERVAL_MS = 5_000;
 
-/** Pause between the end of one relay poll and the start of the next. */
+/**
+ * Pause between the end of one relay poll and the start of the next, when no
+ * new event wakes the relay sooner (OutboxService.watchHeads).
+ */
 export const OUTBOX_POLL_INTERVAL_MS = 5_000;
+
+/** Pause before the change stream that wakes the relay is reopened. */
+export const HEAD_WATCH_RETRY_MS = 30_000;
 
 /** Pause before the next poll when the last one relayed a full batch. */
 export const OUTBOX_REPOLL_DELAY_MS = 10;

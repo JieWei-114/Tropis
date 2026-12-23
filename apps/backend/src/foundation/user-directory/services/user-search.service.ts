@@ -105,40 +105,22 @@ export class UserSearchService implements OnModuleInit {
       .filter((u): u is IUserResponse => Boolean(u));
   }
 
-  /** The search and vector writes for a user's current state. */
-  indexSinks(tenantId: TenantId, userId: string, u: DirectoryEntry) {
-    return [
-      {
-        name: 'search',
-        run: this.searchPort.index(tenantId, USER_SEARCH_INDEX, userId, {
-          id: userId,
-          name: u.name ?? '',
-          email: u.email ?? '',
-          status: u.status,
-          age: u.age ?? 0,
-        }),
-      },
-      {
-        name: 'vector',
-        run: this.similarity.upsert(tenantId, userId, {
-          name: u.name ?? '',
-          email: u.email ?? '',
-          age: u.age ?? 0,
-          status: u.status,
-          loginCount: u.loginCount ?? 0,
-        }),
-      },
-    ];
+  /** Writes a user's current state to the index. */
+  async index(
+    tenantId: TenantId,
+    userId: string,
+    u: DirectoryEntry,
+  ): Promise<void> {
+    await this.searchPort.index(tenantId, USER_SEARCH_INDEX, userId, {
+      id: userId,
+      name: u.name ?? '',
+      email: u.email ?? '',
+      status: u.status,
+      age: u.age ?? 0,
+    });
   }
 
-  /** The search and vector deletes for a removed user. */
-  removeSinks(tenantId: TenantId, userId: string) {
-    return [
-      {
-        name: 'search',
-        run: this.searchPort.remove(tenantId, USER_SEARCH_INDEX, userId),
-      },
-      { name: 'vector', run: this.similarity.remove(tenantId, userId) },
-    ];
+  async remove(tenantId: TenantId, userId: string): Promise<void> {
+    await this.searchPort.remove(tenantId, USER_SEARCH_INDEX, userId);
   }
 }

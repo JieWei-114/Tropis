@@ -5,8 +5,6 @@ import {
   PermanentFailureError,
 } from '../../capability';
 import type { Gauge } from 'prom-client';
-import { InMemoryLockAdapter } from '../../lock/__tests__/in-memory-lock.adapter';
-import type { LockPort } from '../../lock/lock.port';
 import type {
   MessagingPort,
   PublishOptions,
@@ -16,13 +14,15 @@ import {
   AGGREGATES_PER_POLL,
   BROKER_DOWN_MAX_DELAY_MS,
   CANDIDATES_PER_POLL,
+  HEAD_WATCH_RETRY_MS,
   LEASE_RENEW_INTERVAL_MS,
-  OUTBOX_AGGREGATE_LEASE,
   OUTBOX_EVENT_SOURCE,
   OUTBOX_POLL_INTERVAL_MS,
   OUTBOX_PUBLISH_TIMEOUT_MS,
 } from '../outbox.constants';
+import type { OutboxLeases } from '../outbox.leases';
 import { OutboxRelay } from '../outbox.relay';
+import { InMemoryOutboxLeases } from './in-memory-outbox-leases';
 import { OPEN_STATUSES, OutboxStatus } from '../outbox.schema';
 import type { OutboxService } from '../outbox.service';
 
@@ -123,6 +123,17 @@ class FakeOutbox {
     },
   );
 
+  /** The relay's wake-up call, as the change stream makes it. */
+  wake: () => void = () => undefined;
+  watchClosed: (err: unknown) => void = () => undefined;
+  watchHeads = jest.fn(
+    (onWork: () => void, onClosed: (err: unknown) => void) => {
+      this.wake = onWork;
+      this.watchClosed = onClosed;
+      return { close: () => Promise.resolve(undefined) };
+    },
+  );
+
   assertIndexes = jest.fn().mockResolvedValue(undefined);
 
   settleHead = jest.fn<Promise<void>, [string]>().mockResolvedValue(undefined);
@@ -132,17 +143,19 @@ class FakeOutbox {
   backlogByStatus = jest.fn().mockResolvedValue({ pending: 0 });
 }
 
+type LeaseStore = Pick<OutboxLeases, 'acquire'>;
+
 describe('OutboxRelay', () => {
   let outbox: FakeOutbox;
   let published: Array<{ payload: unknown; opts?: PublishOptions }>;
   let broker: { publish: jest.Mock };
   let gauge: { set: jest.Mock };
 
-  const relayWith = (lock: LockPort) =>
+  const relayWith = (lock: LeaseStore) =>
     new OutboxRelay(
       outbox as unknown as OutboxService,
       broker as unknown as MessagingPort,
-      lock,
+      lock as OutboxLeases,
       gauge as unknown as Gauge<'status'>,
       gauge as unknown as Gauge<string>,
     );
@@ -164,7 +177,7 @@ describe('OutboxRelay', () => {
   it('publishes the payload as the body with the row event attributes', async () => {
     const row = outbox.add('user-1');
 
-    await relayWith(new InMemoryLockAdapter()).relay();
+    await relayWith(new InMemoryOutboxLeases()).relay();
 
     expect(broker.publish).toHaveBeenCalledWith(row.topic, row.payload, {
       event: {
@@ -185,7 +198,7 @@ describe('OutboxRelay', () => {
     outbox.add('a');
     outbox.add('b');
     outbox.add('a');
-    const lock = new InMemoryLockAdapter();
+    const lock = new InMemoryOutboxLeases();
     const acquire = jest.spyOn(lock, 'acquire');
 
     await relayWith(lock).relay();
@@ -194,20 +207,15 @@ describe('OutboxRelay', () => {
       published.filter((p) => p.opts?.key === key).map((p) => p.payload);
     expect(of('a')).toEqual([{ n: 1 }, { n: 3 }]);
     expect(of('b')).toEqual([{ n: 2 }]);
-    expect(acquire).toHaveBeenCalledWith(
-      OUTBOX_AGGREGATE_LEASE.global('a'),
-      AGGREGATE_LEASE_TTL_MS,
-    );
-    await expect(
-      lock.acquire(OUTBOX_AGGREGATE_LEASE.global('a'), 1000),
-    ).resolves.not.toBeNull();
+    expect(acquire).toHaveBeenCalledWith('a', AGGREGATE_LEASE_TTL_MS);
+    await expect(lock.acquire('a', 1000)).resolves.not.toBeNull();
   });
 
   it('skips an aggregate another instance holds and relays the rest', async () => {
     outbox.add('a');
     outbox.add('b');
-    const lock = new InMemoryLockAdapter();
-    await lock.acquire(OUTBOX_AGGREGATE_LEASE.global('a'), 60_000);
+    const lock = new InMemoryOutboxLeases();
+    await lock.acquire('a', 60_000);
 
     await relayWith(lock).relay();
 
@@ -221,7 +229,7 @@ describe('OutboxRelay', () => {
     outbox.add('b');
     broker.publish.mockRejectedValueOnce(new Error('broker down'));
 
-    await relayWith(new InMemoryLockAdapter()).relay();
+    await relayWith(new InMemoryOutboxLeases()).relay();
 
     expect(outbox.rows.map((r) => r.status)).toEqual([
       OutboxStatus.FAILED,
@@ -229,7 +237,7 @@ describe('OutboxRelay', () => {
       OutboxStatus.DISPATCHED,
     ]);
 
-    await relayWith(new InMemoryLockAdapter()).relay();
+    await relayWith(new InMemoryOutboxLeases()).relay();
     expect(outbox.rows[1].status).toBe(OutboxStatus.PENDING);
   });
 
@@ -237,7 +245,7 @@ describe('OutboxRelay', () => {
     outbox.add('a', { status: OutboxStatus.FAILED, attempts: 1 });
     outbox.add('a');
 
-    await relayWith(new InMemoryLockAdapter()).relay();
+    await relayWith(new InMemoryOutboxLeases()).relay();
 
     expect(outbox.rows.map((r) => r.status)).toEqual([
       OutboxStatus.DISPATCHED,
@@ -249,11 +257,11 @@ describe('OutboxRelay', () => {
     outbox.add('a', { status: OutboxStatus.DEAD, attempts: 5 });
     outbox.add('a');
 
-    await relayWith(new InMemoryLockAdapter()).relay();
+    await relayWith(new InMemoryOutboxLeases()).relay();
     expect(broker.publish).not.toHaveBeenCalled();
 
     outbox.rows[0].status = OutboxStatus.SKIPPED;
-    await relayWith(new InMemoryLockAdapter()).relay();
+    await relayWith(new InMemoryOutboxLeases()).relay();
     expect(published.map((p) => p.payload)).toEqual([{ n: 2 }]);
   });
 
@@ -261,7 +269,7 @@ describe('OutboxRelay', () => {
     outbox.add('a', { status: OutboxStatus.FAILED, attempts: 4 });
     broker.publish.mockRejectedValueOnce(new Error('still down'));
 
-    await relayWith(new InMemoryLockAdapter()).relay();
+    await relayWith(new InMemoryOutboxLeases()).relay();
 
     expect(outbox.rows[0].status).toBe(OutboxStatus.DEAD);
   });
@@ -274,14 +282,11 @@ describe('OutboxRelay', () => {
       .fn()
       .mockResolvedValueOnce(true)
       .mockResolvedValueOnce(false);
-    const lock: LockPort = {
+    const lock: LeaseStore = {
       acquire: jest.fn().mockResolvedValue({
-        key: OUTBOX_AGGREGATE_LEASE.global('a'),
-        token: 't',
         renew,
         release,
       }),
-      health: jest.fn(),
     };
 
     await relayWith(lock).relay();
@@ -292,9 +297,8 @@ describe('OutboxRelay', () => {
 
   it('stops the poll when the lease store is down', async () => {
     outbox.add('a');
-    const lock: LockPort = {
+    const lock: LeaseStore = {
       acquire: jest.fn().mockRejectedValue(new Error('down')),
-      health: jest.fn(),
     };
     await expect(relayWith(lock).relay()).resolves.toEqual({ full: false });
     expect(broker.publish).not.toHaveBeenCalled();
@@ -306,7 +310,7 @@ describe('OutboxRelay', () => {
     broker.publish.mockImplementationOnce(
       () => new Promise<void>((r) => (finish = r)),
     );
-    const relay = relayWith(new InMemoryLockAdapter());
+    const relay = relayWith(new InMemoryOutboxLeases());
 
     const first = relay.relay();
     await new Promise((r) => setImmediate(r));
@@ -323,7 +327,7 @@ describe('OutboxRelay', () => {
     broker.publish.mockImplementationOnce(
       () => new Promise<void>((r) => (finish = r)),
     );
-    const relay = relayWith(new InMemoryLockAdapter());
+    const relay = relayWith(new InMemoryOutboxLeases());
 
     const poll = relay.relay();
     await new Promise((r) => setImmediate(r));
@@ -355,14 +359,11 @@ describe('OutboxRelay', () => {
         () => new Promise<void>((r) => (finish = r)),
       );
       const renew = jest.fn().mockResolvedValue(true);
-      const lock: LockPort = {
+      const lock: LeaseStore = {
         acquire: jest.fn().mockResolvedValue({
-          key: OUTBOX_AGGREGATE_LEASE.global('a'),
-          token: 't',
           renew,
           release: jest.fn().mockResolvedValue(true),
         }),
-        health: jest.fn(),
       };
       const poll = relayWith(lock).relay();
       await jest.advanceTimersByTimeAsync(OUTBOX_PUBLISH_TIMEOUT_MS - 1);
@@ -386,7 +387,7 @@ describe('OutboxRelay', () => {
       outbox.add('a');
       outbox.add('b');
       broker.publish.mockImplementationOnce(() => new Promise(() => undefined));
-      const poll = relayWith(new InMemoryLockAdapter()).relay();
+      const poll = relayWith(new InMemoryOutboxLeases()).relay();
       await jest.advanceTimersByTimeAsync(OUTBOX_PUBLISH_TIMEOUT_MS + 1);
       await expect(poll).resolves.toEqual({ full: false, brokerDown: true });
       expect(outbox.rows[0]).toMatchObject({
@@ -408,7 +409,7 @@ describe('OutboxRelay', () => {
           cause: new Error('ConnectError'),
         }),
       );
-      const relay = relayWith(new InMemoryLockAdapter());
+      const relay = relayWith(new InMemoryOutboxLeases());
       await relay.onApplicationBootstrap();
       // Ten minutes of outage: far past MAX_ATTEMPTS backoffs.
       await jest.advanceTimersByTimeAsync(10 * 60_000);
@@ -431,7 +432,7 @@ describe('OutboxRelay', () => {
     broker.publish.mockRejectedValueOnce(
       new PermanentFailureError('MessageTooBig'),
     );
-    await relayWith(new InMemoryLockAdapter()).relay();
+    await relayWith(new InMemoryOutboxLeases()).relay();
     expect(outbox.rows[0]).toMatchObject({
       status: OutboxStatus.DEAD,
       attempts: 1,
@@ -445,7 +446,7 @@ describe('OutboxRelay', () => {
     broker.publish.mockImplementationOnce(
       () => new Promise<void>((r) => (finish = r)),
     );
-    const relay = relayWith(new InMemoryLockAdapter());
+    const relay = relayWith(new InMemoryOutboxLeases());
     const poll = relay.relay();
     await new Promise((r) => setImmediate(r));
     const shutdown = relay.onModuleDestroy();
@@ -462,7 +463,7 @@ describe('OutboxRelay', () => {
     broker.publish.mockImplementation(
       () => new Promise<void>((r) => gates.push(r)),
     );
-    const poll = relayWith(new InMemoryLockAdapter()).relay();
+    const poll = relayWith(new InMemoryOutboxLeases()).relay();
     for (let i = 0; i < 10 && gates.length < 2; i += 1) {
       await new Promise((r) => setImmediate(r));
     }
@@ -476,14 +477,14 @@ describe('OutboxRelay', () => {
   });
 
   it('asks for a wider candidate window than it relays', async () => {
-    await relayWith(new InMemoryLockAdapter()).relay();
+    await relayWith(new InMemoryOutboxLeases()).relay();
     expect(outbox.dueAggregates).toHaveBeenCalledWith(CANDIDATES_PER_POLL);
     expect(CANDIDATES_PER_POLL).toBeGreaterThan(AGGREGATES_PER_POLL);
   });
 
   it('relays at most a batch per poll and spreads instances over the window', async () => {
     for (let i = 0; i < CANDIDATES_PER_POLL; i += 1) outbox.add(`agg-${i}`);
-    const lock = new InMemoryLockAdapter();
+    const lock = new InMemoryOutboxLeases();
     const first = relayWith(lock);
     await first.relay();
     expect(published).toHaveLength(AGGREGATES_PER_POLL);
@@ -499,7 +500,7 @@ describe('OutboxRelay', () => {
     jest.useFakeTimers();
     try {
       for (let i = 0; i < AGGREGATES_PER_POLL + 5; i += 1) outbox.add(`g-${i}`);
-      const relay = relayWith(new InMemoryLockAdapter());
+      const relay = relayWith(new InMemoryOutboxLeases());
       await relay.onApplicationBootstrap();
       await jest.advanceTimersByTimeAsync(OUTBOX_POLL_INTERVAL_MS);
       expect(outbox.dueAggregates).toHaveBeenCalledTimes(1);
@@ -514,12 +515,86 @@ describe('OutboxRelay', () => {
     }
   });
 
+  it('relays a new event at once instead of at the next poll', async () => {
+    jest.useFakeTimers();
+    try {
+      const relay = relayWith(new InMemoryOutboxLeases());
+      await relay.onApplicationBootstrap();
+      outbox.add('a');
+      outbox.wake();
+      await jest.advanceTimersByTimeAsync(50);
+      expect(published).toHaveLength(1);
+      await relay.onModuleDestroy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('polls once more for an event that arrived during a poll', async () => {
+    jest.useFakeTimers();
+    try {
+      outbox.add('a');
+      let finish!: () => void;
+      broker.publish.mockImplementationOnce(
+        () => new Promise<void>((r) => (finish = r)),
+      );
+      const relay = relayWith(new InMemoryOutboxLeases());
+      await relay.onApplicationBootstrap();
+      await jest.advanceTimersByTimeAsync(OUTBOX_POLL_INTERVAL_MS);
+      outbox.add('b');
+      outbox.wake();
+      finish();
+      await jest.advanceTimersByTimeAsync(50);
+      expect(outbox.rows[1].status).toBe(OutboxStatus.DISPATCHED);
+      await relay.onModuleDestroy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('keeps its backoff while the broker is down, whatever arrives', async () => {
+    jest.useFakeTimers();
+    try {
+      outbox.add('a');
+      broker.publish.mockRejectedValue(
+        new CapabilityUnavailableError('messaging'),
+      );
+      const relay = relayWith(new InMemoryOutboxLeases());
+      await relay.onApplicationBootstrap();
+      await jest.advanceTimersByTimeAsync(OUTBOX_POLL_INTERVAL_MS);
+      const polls = outbox.dueAggregates.mock.calls.length;
+      for (let i = 0; i < 20; i += 1) outbox.wake();
+      await jest.advanceTimersByTimeAsync(OUTBOX_POLL_INTERVAL_MS - 100);
+      expect(outbox.dueAggregates).toHaveBeenCalledTimes(polls);
+      await relay.onModuleDestroy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('keeps polling when the change stream fails, and reopens it', async () => {
+    jest.useFakeTimers();
+    try {
+      const relay = relayWith(new InMemoryOutboxLeases());
+      await relay.onApplicationBootstrap();
+      outbox.watchClosed(new Error('stream lost'));
+      outbox.add('a');
+      await jest.advanceTimersByTimeAsync(OUTBOX_POLL_INTERVAL_MS + 100);
+      expect(published).toHaveLength(1);
+      await jest.advanceTimersByTimeAsync(HEAD_WATCH_RETRY_MS);
+      expect(outbox.watchHeads).toHaveBeenCalledTimes(2);
+      await relay.onModuleDestroy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('stops the aggregate when a stale failure no longer applies', async () => {
     outbox.add('a');
     outbox.add('a');
     broker.publish.mockRejectedValueOnce(new Error('late'));
     outbox.markFailed.mockResolvedValueOnce(null as never);
-    await relayWith(new InMemoryLockAdapter()).relay();
+    await relayWith(new InMemoryOutboxLeases()).relay();
     expect(broker.publish).toHaveBeenCalledTimes(1);
   });
 
@@ -530,7 +605,7 @@ describe('OutboxRelay', () => {
     broker.publish.mockRejectedValue(
       new CapabilityDisabledError('messaging', 'publish'),
     );
-    const relay = relayWith(new InMemoryLockAdapter());
+    const relay = relayWith(new InMemoryOutboxLeases());
     for (let i = 0; i < 6; i += 1) await relay.relay();
     expect(row.status).toBe(OutboxStatus.PENDING);
     expect(row.attempts).toBe(0);
@@ -542,7 +617,7 @@ describe('OutboxRelay', () => {
   it('does not count a publish as failed when only the dispatch mark failed', async () => {
     const row = outbox.add('user-1');
     outbox.markDispatched.mockRejectedValueOnce(new Error('mongo blip'));
-    await relayWith(new InMemoryLockAdapter()).relay();
+    await relayWith(new InMemoryOutboxLeases()).relay();
     expect(broker.publish).toHaveBeenCalledTimes(1);
     expect(outbox.markFailed).not.toHaveBeenCalled();
     expect(row.attempts).toBe(0);
@@ -551,7 +626,7 @@ describe('OutboxRelay', () => {
   it('settles the head of every aggregate it worked on', async () => {
     outbox.add('a');
     outbox.add('b');
-    await relayWith(new InMemoryLockAdapter()).relay();
+    await relayWith(new InMemoryOutboxLeases()).relay();
     expect(outbox.settleHead.mock.calls.map(([id]) => id).sort()).toEqual([
       'a',
       'b',

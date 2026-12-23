@@ -10,18 +10,23 @@ import { UserRetentionService } from './services/user-retention.service';
 import { USER_MAINTENANCE_QUEUE } from './constants/user-retention.constants';
 import { JobsModule } from '../../infrastructure/jobs/jobs.module';
 import { TenantDirectoryModule } from '../tenant/tenant-directory.module';
+import { UserRebuildJob } from './processors/user-rebuild.job';
+import { LockModule } from '../../infrastructure/lock/lock.module';
+import { UserRebuildModule } from './user-rebuild.module';
 import { UserModule } from './user.module';
 import { OnboardingModule } from '../onboarding/onboarding.module';
 import { UserDirectoryModule } from '../user-directory/user-directory.module';
 
 /**
  * Consumes user events (search and vectors through the directory, profile
- * cache, welcome email, starting onboarding) and runs the retention job.
+ * cache, welcome email, starting onboarding) and runs the retention and rebuild jobs.
  * The onboarding workflow itself runs in OnboardingWorkerModule.
  */
 @Module({
   imports: [
     UserModule,
+    UserRebuildModule,
+    LockModule.forRoot(),
     IdentityModule,
     UserDirectoryModule,
     OnboardingModule,
@@ -35,6 +40,7 @@ import { UserDirectoryModule } from '../user-directory/user-directory.module';
     UserProcessor,
     UserProjectionService,
     UserRetentionJob,
+    UserRebuildJob,
     UserRetentionService,
   ],
 })

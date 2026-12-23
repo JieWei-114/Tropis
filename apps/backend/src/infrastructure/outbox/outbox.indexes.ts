@@ -44,3 +44,13 @@ export const OUTBOX_HEAD_DUE_INDEX: IndexSpec = {
   name: 'dueAt_1',
   key: { dueAt: 1 },
 };
+
+/** The relay leases' collection. */
+export const OUTBOX_LEASES_COLLECTION = 'outbox_leases';
+
+/** Deletes a crashed relay's lease on an aggregate that has no more events. */
+export const OUTBOX_LEASE_EXPIRY_INDEX: IndexSpec = {
+  name: 'until_1',
+  key: { until: 1 },
+  expireAfterSeconds: 0,
+};

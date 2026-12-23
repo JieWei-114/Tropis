@@ -111,7 +111,11 @@ export class InMemoryBroker implements MessagingAdapter {
     handler: MessageHandler,
     opts?: SubscribeOptions,
   ): Promise<MessageSubscription> {
+    const isNew = !this.topics.get(topic)?.has(subscription);
     const sub = this.subscriptionOf(topic, subscription);
+    if (isNew && opts?.start === 'retained') {
+      sub.backlog.push(...this.sent.filter((m) => m.topic === topic));
+    }
     this.subscriptionOf(
       deadLetterTopic(topic),
       deadLetterSubscription(subscription),

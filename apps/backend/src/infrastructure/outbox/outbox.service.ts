@@ -62,7 +62,8 @@ export interface OutboxEventInput {
   aggregateId: string;
   /** `<domain>.<entity>.<past-tense>` (or the registry name in @tropis/shared). */
   type: string;
-  tenantId: string;
+  /** null: a platform event, which belongs to no tenant. */
+  tenantId: string | null;
   /** The event's `data`, published as the message body. */
   data: Record<string, unknown>;
   /** Defaults to aggregateId. */
@@ -110,6 +111,23 @@ export class OutboxService {
     await assertIndexes(this.headModel, [OUTBOX_HEAD_DUE_INDEX]);
   }
 
+  /**
+   * Calls `onWork` when an aggregate gets its first open row, so a new event
+   * leaves at once instead of at the next poll. Only head inserts count: the
+   * relay's own head updates would wake it in a loop while the broker is
+   * down. A hint, not the source of truth: polling finds anything a closed
+   * or late stream missed, so there is no resume token.
+   */
+  watchHeads(onWork: () => void, onClosed: (err: unknown) => void) {
+    const stream = this.headModel.watch(
+      [{ $match: { operationType: 'insert' } }, { $project: { _id: 1 } }],
+      { batchSize: 100 },
+    );
+    stream.on('change', onWork);
+    stream.on('error', onClosed);
+    return { close: () => stream.close().catch(() => undefined) };
+  }
+
   private expiry(from = Date.now()): Date {
     return new Date(from + this.retentionMs);
   }
@@ -131,7 +149,7 @@ export class OutboxService {
       id: input.id ?? randomUUID(),
       type: input.type,
       subject: input.subject ?? input.aggregateId,
-      tenantId: input.tenantId,
+      ...(input.tenantId === null ? {} : { tenantId: input.tenantId }),
       time: new Date(),
       schemaVersion: input.schemaVersion ?? DEFAULT_EVENT_SCHEMA_VERSION,
     };

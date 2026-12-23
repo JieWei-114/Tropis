@@ -20,16 +20,16 @@ import type {
   EventAttributes,
   MessagingPort,
 } from '../messaging/messaging.port';
-import { LOCK, type Lease, type LockPort } from '../lock/lock.port';
+import { OutboxLeases, type AggregateLease } from './outbox.leases';
 import {
   AGGREGATE_LEASE_TTL_MS,
   AGGREGATES_PER_POLL,
   BACKLOG_GAUGE_INTERVAL_MS,
   BROKER_DOWN_MAX_DELAY_MS,
   CANDIDATES_PER_POLL,
+  HEAD_WATCH_RETRY_MS,
   LEASE_RENEW_INTERVAL_MS,
   MAX_ATTEMPTS,
-  OUTBOX_AGGREGATE_LEASE,
   OUTBOX_POLL_INTERVAL_MS,
   OUTBOX_BACKLOG_METRIC,
   OUTBOX_PUBLISH_FAILED_METRIC,
@@ -83,7 +83,7 @@ type AggregateOutcome =
   | 'held'
   | 'relayed'
   | 'drained'
-  | 'lock-down'
+  | 'lease-down'
   | 'broker-down'
   | 'messaging-disabled';
 
@@ -95,7 +95,7 @@ type PublishOutcome =
 
 /** Outcomes after which nothing else in this poll can succeed. */
 const STOPS_POLL: ReadonlySet<AggregateOutcome> = new Set([
-  'lock-down',
+  'lease-down',
   'broker-down',
   'messaging-disabled',
 ]);
@@ -157,8 +157,9 @@ function isDue(row: OutboxDocument, now: number): boolean {
  * a rejection of the message itself moves the row to DEAD at once; any
  * other failure spends one of MAX_ATTEMPTS. The lease outlives the publish
  * timeout and is renewed while a publish is in flight. A poll that relayed a
- * full batch is followed by another at once; otherwise the relay waits
- * OUTBOX_POLL_INTERVAL_MS. Every message is keyed by its aggregate id, so
+ * full batch is followed by another at once; otherwise the relay waits for a
+ * new event (watchHeads) or OUTBOX_POLL_INTERVAL_MS, whichever is first.
+ * Every message is keyed by its aggregate id, so
  * the broker keeps an aggregate's events in order to keyed consumers.
  */
 @Injectable()
@@ -171,11 +172,15 @@ export class OutboxRelay implements OnApplicationBootstrap, OnModuleDestroy {
   private disabledLogged = false;
   /** Consecutive polls that found the broker unreachable. */
   private brokerDownPolls = 0;
+  /** An event arrived during a poll, which may have looked too early. */
+  private woken = false;
+  private watch: { close(): Promise<void> } | null = null;
+  private watchRetry: NodeJS.Timeout | null = null;
 
   constructor(
     private readonly outboxService: OutboxService,
     @Inject(MESSAGING) private readonly broker: MessagingPort,
-    @Inject(LOCK) private readonly lock: LockPort,
+    private readonly leases: OutboxLeases,
     @InjectMetric(OUTBOX_BACKLOG_METRIC)
     private readonly rowsGauge: Gauge<'status'>,
     @InjectMetric(OUTBOX_RELAY_LAST_POLL_METRIC)
@@ -191,8 +196,11 @@ export class OutboxRelay implements OnApplicationBootstrap, OnModuleDestroy {
   async onApplicationBootstrap(): Promise<void> {
     await this.outboxService.assertIndexes();
     let gaugeAt = 0;
-    const tick = (delayMs: number): void => {
+    this.tick = (delayMs: number): void => {
+      if (this.timer) clearTimeout(this.timer);
       this.timer = setTimeout(() => {
+        this.timer = null;
+        this.woken = false;
         let outcome: PollOutcome = { full: false };
         void (async () => {
           outcome = await this.relay();
@@ -204,11 +212,42 @@ export class OutboxRelay implements OnApplicationBootstrap, OnModuleDestroy {
             await this.publishBacklogGauge();
           }
         })().finally(() => {
-          if (!this.stopping) tick(this.nextDelay(outcome));
+          if (!this.stopping) this.tick(this.nextDelay(outcome));
         });
       }, delayMs);
     };
-    tick(OUTBOX_POLL_INTERVAL_MS);
+    this.tick(OUTBOX_POLL_INTERVAL_MS);
+    this.watchHeads();
+  }
+
+  private tick: (delayMs: number) => void = () => undefined;
+
+  /** Polls now, unless a poll is running (it repeats) or the broker is down. */
+  private wake(): void {
+    if (this.stopping || this.brokerDownPolls > 0) return;
+    this.woken = true;
+    // No timer: a poll is running, and nextDelay reads `woken` after it.
+    if (this.timer) this.tick(OUTBOX_REPOLL_DELAY_MS);
+  }
+
+  private watchHeads(): void {
+    const reopen = (err: unknown) => {
+      if (this.stopping) return;
+      this.logger.warn(
+        'head-watch-failed',
+        'Outbox change stream closed; events wait for the next poll until it is back',
+        { 'retry.delay_ms': HEAD_WATCH_RETRY_MS },
+        err,
+      );
+      void this.watch?.close();
+      this.watch = null;
+      if (this.watchRetry) clearTimeout(this.watchRetry);
+      this.watchRetry = setTimeout(
+        () => this.watchHeads(),
+        HEAD_WATCH_RETRY_MS,
+      );
+    };
+    this.watch = this.outboxService.watchHeads(() => this.wake(), reopen);
   }
 
   /** The pause before the next poll, backing off while the broker is down. */
@@ -219,7 +258,9 @@ export class OutboxRelay implements OnApplicationBootstrap, OnModuleDestroy {
         BROKER_DOWN_MAX_DELAY_MS,
       );
     }
-    return outcome.full ? OUTBOX_REPOLL_DELAY_MS : OUTBOX_POLL_INTERVAL_MS;
+    return outcome.full || this.woken
+      ? OUTBOX_REPOLL_DELAY_MS
+      : OUTBOX_POLL_INTERVAL_MS;
   }
 
   async relay(): Promise<PollOutcome> {
@@ -238,6 +279,8 @@ export class OutboxRelay implements OnApplicationBootstrap, OnModuleDestroy {
     this.stopping = true;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    if (this.watchRetry) clearTimeout(this.watchRetry);
+    await this.watch?.close();
     await this.inFlight;
   }
 
@@ -290,25 +333,22 @@ export class OutboxRelay implements OnApplicationBootstrap, OnModuleDestroy {
 
   /**
    * `held`: another instance holds the lease; `drained`: ROWS_PER_AGGREGATE
-   * rows went out and more may be waiting; `lock-down`: the lease store is
-   * unavailable and the poll should stop.
+   * rows went out and more may be waiting; `lease-down`: leases
+   * cannot be taken and the poll should stop.
    */
   private async relayAggregate(aggregateId: string): Promise<AggregateOutcome> {
-    let lease: Lease | null;
+    let lease: AggregateLease | null;
     try {
-      lease = await this.lock.acquire(
-        OUTBOX_AGGREGATE_LEASE.global(aggregateId),
-        AGGREGATE_LEASE_TTL_MS,
-      );
+      lease = await this.leases.acquire(aggregateId, AGGREGATE_LEASE_TTL_MS);
     } catch (err) {
-      // Loud: a lock-store outage is otherwise indistinguishable from
+      // Loud: a failure to take leases is otherwise indistinguishable from
       // "another instance holds the lease", and events pile up unrelayed.
       this.logger.error(
-        'relay-lock-unavailable',
-        'Outbox lease store unavailable; events are not being relayed',
+        'relay-lease-failed',
+        'Outbox leases cannot be taken; events are not being relayed',
         err,
       );
-      return 'lock-down';
+      return 'lease-down';
     }
     if (!lease) return 'held';
 
@@ -351,7 +391,7 @@ export class OutboxRelay implements OnApplicationBootstrap, OnModuleDestroy {
 
   /** Keeps the lease alive while `work` runs. */
   private async withRenewal<T>(
-    lease: Lease,
+    lease: AggregateLease,
     work: () => Promise<T>,
   ): Promise<T> {
     const heartbeat = setInterval(() => {

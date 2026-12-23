@@ -11,7 +11,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file events/v1/user.proto.
  */
 export const file_events_v1_user: GenFile = /*@__PURE__*/
-  fileDesc("ChRldmVudHMvdjEvdXNlci5wcm90bxIQdHJvcGlzLmV2ZW50cy52MSKgAQoLVXNlckNyZWF0ZWQSDwoHdXNlcl9pZBgBIAEoCRIRCgl0ZW5hbnRfaWQYAiABKAkSDAoEbmFtZRgDIAEoCRINCgVlbWFpbBgEIAEoCRIXCgppbnZpdGVkX2J5GAUgASgJSACIAQE6KIq1GCQKFWlkZW50aXR5LnVzZXIuY3JlYXRlZBILdXNlci1ldmVudHNCDQoLX2ludml0ZWRfYnki1gEKC1VzZXJVcGRhdGVkEg8KB3VzZXJfaWQYASABKAkSEQoJdGVuYW50X2lkGAIgASgJEgwKBG5hbWUYAyABKAkSDQoFZW1haWwYBCABKAkSEAoDYWdlGAUgASgFSACIAQESEwoLbG9naW5fY291bnQYBiABKAUSDQoFcm9sZXMYByADKAkSEwoGc3RhdHVzGAggASgJSAGIAQE6KIq1GCQKFWlkZW50aXR5LnVzZXIudXBkYXRlZBILdXNlci1ldmVudHNCBgoEX2FnZUIJCgdfc3RhdHVzImoKC1VzZXJEZWxldGVkEg8KB3VzZXJfaWQYASABKAkSEQoJdGVuYW50X2lkGAIgASgJEg0KBWVtYWlsGAMgASgJOiiKtRgkChVpZGVudGl0eS51c2VyLmRlbGV0ZWQSC3VzZXItZXZlbnRzQiIKHmRldi50cm9waXMuY29udHJhY3RzLmV2ZW50cy52MVABYgZwcm90bzM", [file_events_v1_options]);
+  fileDesc("ChRldmVudHMvdjEvdXNlci5wcm90bxIQdHJvcGlzLmV2ZW50cy52MSKgAQoLVXNlckNyZWF0ZWQSDwoHdXNlcl9pZBgBIAEoCRIRCgl0ZW5hbnRfaWQYAiABKAkSDAoEbmFtZRgDIAEoCRINCgVlbWFpbBgEIAEoCRIXCgppbnZpdGVkX2J5GAUgASgJSACIAQE6KIq1GCQKFWlkZW50aXR5LnVzZXIuY3JlYXRlZBILdXNlci1ldmVudHNCDQoLX2ludml0ZWRfYnki1gEKC1VzZXJVcGRhdGVkEg8KB3VzZXJfaWQYASABKAkSEQoJdGVuYW50X2lkGAIgASgJEgwKBG5hbWUYAyABKAkSDQoFZW1haWwYBCABKAkSEAoDYWdlGAUgASgFSACIAQESEwoLbG9naW5fY291bnQYBiABKAUSDQoFcm9sZXMYByADKAkSEwoGc3RhdHVzGAggASgJSAGIAQE6KIq1GCQKFWlkZW50aXR5LnVzZXIudXBkYXRlZBILdXNlci1ldmVudHNCBgoEX2FnZUIJCgdfc3RhdHVzIm4KC1VzZXJEZWxldGVkEg8KB3VzZXJfaWQYASABKAkSEQoJdGVuYW50X2lkGAIgASgJEhEKBWVtYWlsGAMgASgJQgIYATooirUYJAoVaWRlbnRpdHkudXNlci5kZWxldGVkEgt1c2VyLWV2ZW50c0IiCh5kZXYudHJvcGlzLmNvbnRyYWN0cy5ldmVudHMudjFQAWIGcHJvdG8z", [file_events_v1_options]);
 
 /**
  * A user was created.
@@ -216,7 +216,11 @@ export type UserDeleted = Message<"tropis.events.v1.UserDeleted"> & {
   tenantId: string;
 
   /**
-   * @generated from field: string email = 3;
+   * No longer filled: the event that removes a person's data from every store
+   * must not carry it into the broker and its dead letters.
+   *
+   * @generated from field: string email = 3 [deprecated = true];
+   * @deprecated
    */
   email: string;
 };
@@ -238,7 +242,11 @@ export type UserDeletedJson = {
   tenantId?: string;
 
   /**
-   * @generated from field: string email = 3;
+   * No longer filled: the event that removes a person's data from every store
+   * must not carry it into the broker and its dead letters.
+   *
+   * @generated from field: string email = 3 [deprecated = true];
+   * @deprecated
    */
   email?: string;
 };
