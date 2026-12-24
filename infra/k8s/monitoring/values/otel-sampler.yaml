@@ -1,0 +1,67 @@
+# open-telemetry/opentelemetry-collector as a StatefulSet behind the gateway:
+# decides which traces Tempo keeps, once it has seen the whole trace. A share
+# taken in advance, by trace id, loses the same share of the errors; here every
+# failed and every slow one is kept, and one in twenty of the rest.
+#
+# All spans of a trace must be at one replica, so the gateway sends by trace id
+# to the pods the headless Service names. A replica that comes or goes moves
+# some traces in the middle, which then may be kept in part.
+mode: statefulset
+replicaCount: 2
+fullnameOverride: otel-sampler
+image:
+  # Not the smaller -k8s one: it has no tail sampling.
+  repository: otel/opentelemetry-collector-contrib
+service:
+  clusterIP: None
+config:
+  processors:
+    tail_sampling:
+      # From a trace's first span to the decision. Calls end within seconds;
+      # what a consumer does with the event later follows the decision below.
+      decision_wait: 10s
+      # Traces in memory: 10 s of 2,000 a second. Past it the oldest are
+      # decided early (otelcol_processor_tail_sampling_sampling_trace_dropped_too_early).
+      num_traces: 20000
+      expected_new_traces_per_sec: 1000
+      # Decisions outlive the spans, so a late one goes the way of its trace.
+      decision_cache:
+        sampled_cache_size: 200000
+        non_sampled_cache_size: 1000000
+      # A trace is kept when any of these says so.
+      policies:
+        - name: failed
+          type: status_code
+          status_code: { status_codes: [ERROR] }
+        # Longer than the objective allows a call (infra/prometheus/slo.yml).
+        # Only what a caller waited for: not the consumers, which work off an
+        # event later, and not the event streams, which stay open for minutes.
+        - name: slow-calls
+          type: ottl_condition
+          ottl_condition:
+            error_mode: ignore
+            span:
+              - 'kind == SPAN_KIND_SERVER and end_time - start_time > Duration("500ms") and end_time - start_time < Duration("60s")'
+        - name: some-of-the-rest
+          type: probabilistic
+          probabilistic: { sampling_percentage: 5 }
+  exporters:
+    otlp/tempo:
+      endpoint: tempo.monitoring.svc:4317
+      tls:
+        insecure: true
+  service:
+    pipelines:
+      traces:
+        receivers: [otlp]
+        # `batch` last: it mixes traces.
+        processors: [memory_limiter, tail_sampling, batch]
+        exporters: [otlp/tempo]
+      metrics: null
+      logs: null
+resources:
+  requests: { cpu: 100m, memory: 512Mi }
+  limits: { memory: 2Gi }
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1

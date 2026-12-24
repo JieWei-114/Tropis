@@ -766,8 +766,21 @@ jobs:
       # rejects an unknown key here).
       - name: Render the monitoring stack
         run: |
-          docker run --rm --entrypoint bash -e TEMPLATE=1 -v "$PWD/infra:/infra:ro" \
+          mkdir -p "$RUNNER_TEMP/monitoring"
+          docker run --rm --entrypoint bash -e TEMPLATE=/out -v "$PWD/infra:/infra:ro" \
+            -v "$RUNNER_TEMP/monitoring:/out" \
             alpine/helm:3.16.4 /infra/k8s/monitoring/install.sh
+
+      # What the charts cannot know: a processor or an exporter the collector
+      # does not have, or a pipeline that names one nobody defined.
+      - name: Check the collectors' configs
+        run: |
+          cd "$RUNNER_TEMP/monitoring"
+          image="otel/opentelemetry-collector-contrib:$(grep -oP 'collector-contrib:\K[0-9.]+' otel-gateway.yaml | head -1)"
+          for name in otel-agent otel-gateway otel-sampler; do
+            yq 'select(.kind == "ConfigMap") | .data.relay | select(. != null)' "$name.yaml" > "$name.config.yaml"
+            docker run --rm -e MY_POD_IP=127.0.0.1 -e K8S_NODE_NAME=ci -v "$PWD:/configs:ro" "$image" validate --config "/configs/$name.config.yaml"
+          done
 
       # prometheus-k8s.yml reads the in-cluster service account token and CA,
       # and promtool checks that those files exist, so empty stand-ins are
