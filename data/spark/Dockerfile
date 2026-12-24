@@ -1,6 +1,6 @@
 # Spark with what the lake needs, serving Spark Connect: the jobs (*.py) are
 # thin clients that Airflow runs.
-FROM apache/spark:4.1.4-java21-python3
+FROM apache/spark:4.3.0-java21-python3
 
 ADD --chmod=644 --checksum=sha256:23ec70e651d69b6e761a1a3fed2fcff749c99a97c39696087d7ca8177ef2a2a2 \
   https://repo1.maven.org/maven2/com/clickhouse/clickhouse-jdbc/0.11.3/clickhouse-jdbc-0.11.3-all.jar /opt/spark/jars/
