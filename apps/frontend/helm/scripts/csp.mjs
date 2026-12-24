@@ -10,7 +10,7 @@
  *   which fails when one is missing from the policy, so editing the theme
  *   bootstrap without updating the hash breaks the build instead of the page.
  * - `connectSources`: the origins a build calls, for the desktop shell, whose
- *   endpoints are fixed when it is built (apps/desktop/scripts/csp-config.mjs).
+ *   endpoints are fixed when it is built (apps/desktop/scripts/build-config.mjs).
  *   The image's are filled in when it starts: docker/render-config.sh.
  */
 import { createHash } from 'node:crypto';

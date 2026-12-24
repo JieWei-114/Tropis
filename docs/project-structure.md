@@ -1009,7 +1009,7 @@ checks every call.
 presence. Sign in as `admin@`, `editor@`, `viewer@` or `member@example.com`,
 password `Password123!`. `?mock-latency=800` slows its answers,
 `?mock-push=0` stops the pushes. `?mock-events=20000&mock-users=2000`
-fills the long lists. It implements the generated services, so a
+fills the long lists, `?mock-too-old=1` refuses the console's version. It implements the generated services, so a
 contract change that it does not follow fails the build; tests of whole
 screens use it too (`app/__tests__/routes.test.tsx`).
 

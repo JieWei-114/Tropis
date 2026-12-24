@@ -38,5 +38,18 @@
       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
       "retryable": true
     }
+  },
+  "clientTooOld": {
+    "status": 426,
+    "body": {
+      "type": "https://errors.tropis.dev/client-too-old",
+      "title": "This version of the app is too old. Please update it.",
+      "status": 426,
+      "detail": "ios 1.1.9 is older than 1.2.0, the oldest this server works with",
+      "instance": "/api/auth/login",
+      "code": "CLIENT_TOO_OLD",
+      "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "retryable": false
+    }
   }
 }

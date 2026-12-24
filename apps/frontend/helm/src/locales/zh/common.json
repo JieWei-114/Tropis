@@ -325,5 +325,20 @@
       "granted": "你已同意。",
       "denied": "你已拒绝。"
     }
+  },
+  "updates": {
+    "requiredTitle": "该更新 Tropis 了",
+    "requiredBody": "这个版本已经不能连接我们的服务器。更新后就能继续使用，不需要重新登录。",
+    "reload": "载入新版本",
+    "install": "更新并重新启动",
+    "installing": "正在更新…",
+    "openStore": "打开应用商店",
+    "fromStore": "请到你安装 Tropis 的应用商店取得新版本。",
+    "none": "暂时还没有新版本，请稍后再试。",
+    "failed": "更新没有成功。请检查网络，然后再试一次。",
+    "yourVersion": "你的版本：{{version}}",
+    "region": "应用更新",
+    "ready": "Tropis {{version}} 可以安装了，安装时会重新启动应用。",
+    "later": "稍后"
   }
 }

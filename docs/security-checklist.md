@@ -175,7 +175,7 @@ closes them.
     harbor allows its inline scripts by hash or nonce
     ([web-quality.md](web-quality.md)).
     The desktop shell sets its own CSP in `tauri.conf.json`, with `connect-src`
-    rendered per build by `apps/desktop/scripts/csp-config.mjs`.
+    rendered per build by `apps/desktop/scripts/build-config.mjs`.
 - [ ] **HMAC request signing verified end-to-end**: SDK signer
       (`packages/sdk/src/signing/`) and backend `SignatureGuard`
       (`apps/backend/src/transport/http/guards/signature.guard.ts`) share one canonical string

@@ -321,6 +321,11 @@ jobs:
           VITE_TENANT_ID: dev
         run: pnpm --filter @tropis/desktop exec tauri build --no-bundle -- --locked
 
+      - name: Test the shell and its release scripts
+        run: |
+          cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+          pnpm --filter @tropis/desktop test
+
   # ── Rust services ──────────────────────────────────────────────────
   # Rust services in the Cargo workspace at the repo root (members live under
   # services/) — currently the keys service. Includes the shared HMAC test

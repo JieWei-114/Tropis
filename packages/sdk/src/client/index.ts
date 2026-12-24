@@ -31,6 +31,8 @@ import { UserAdminService } from '../gen/user/admin/v1/user_admin_pb';
 import { TrackingService } from '../gen/tracking/v1/tracking_pb';
 import { HEADERS } from '@tropis/shared';
 import type { Refresher } from '../auth/refresh';
+import { clientFetch, type ClientIdentity } from '../client-version';
+import { parseApiError } from '../errors/index';
 import {
   TRACEPARENT_HEADER,
   resolveTraceparent,
@@ -55,6 +57,8 @@ export interface SdkOptions {
   tenantId?: string;
   /** Active W3C traceparent per call; a fresh trace when it returns none. */
   traceparent?: TraceparentProvider;
+  /** Which app is calling. */
+  client?: ClientIdentity;
 }
 
 export interface Sdk {
@@ -88,6 +92,7 @@ function transportOf(options: SdkOptions): Transport {
     refresh,
     tenantId,
     traceparent,
+    client,
   } = options;
 
   // Outermost, so a refresh-on-401 retry stays in the same trace.
@@ -122,12 +127,27 @@ function transportOf(options: SdkOptions): Transport {
     }
   };
 
+  // The Connect protocol has its own HTTP status for the code, so the refusal
+  // is read from the error.
+  const versionInterceptor: Interceptor = (next) => async (req) => {
+    try {
+      return await next(req);
+    } catch (err) {
+      if (parseApiError(err).code === 'CLIENT_TOO_OLD') client?.onTooOld?.();
+      throw err;
+    }
+  };
+
   return createConnectTransport({
     baseUrl,
+    fetch: clientFetch(client),
     useBinaryFormat: true,
-    interceptors: refresh
-      ? [traceInterceptor, refreshInterceptor, authInterceptor]
-      : [traceInterceptor, authInterceptor],
+    interceptors: [
+      ...(client ? [versionInterceptor] : []),
+      traceInterceptor,
+      ...(refresh ? [refreshInterceptor] : []),
+      authInterceptor,
+    ],
     defaultTimeoutMs: timeoutMs,
   });
 }

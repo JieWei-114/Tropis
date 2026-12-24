@@ -17,6 +17,7 @@ import {
 import { clearLegacyTokens, createTokenStore } from './auth/token';
 import type { Session } from './auth/session';
 import { createRefresher } from './auth/refresh';
+import type { ClientIdentity } from './client-version';
 import { NetworkError } from './errors/index';
 import { beginPkce, takePkceVerifier } from './auth/pkce';
 import type { SecureTokenStore } from './auth/session-store';
@@ -116,6 +117,8 @@ export interface ApiOptions {
    * key (not the refresh token's). Omit it in a browser and on desktop.
    */
   pkceStore?: SecureTokenStore;
+  /** Which app is calling; a server may refuse one that is too old. */
+  client?: ClientIdentity;
 }
 
 export interface SignUpOptions {
@@ -245,6 +248,7 @@ export function createApi(options: ApiOptions): Api | ApiWithAdmin {
   const refresh = createRefresher(options.restBaseUrl, tokens, {
     traceparent: options.traceparent,
     store,
+    client: options.client,
   });
   const channel = authChannel(options.restBaseUrl);
   channel?.addEventListener('message', (e: MessageEvent) => {
@@ -256,6 +260,7 @@ export function createApi(options: ApiOptions): Api | ApiWithAdmin {
     tenantId: options.tenantId,
     traceparent: options.traceparent,
     refresh,
+    client: options.client,
   };
   const clients = createSdk({ ...rpc, baseUrl: options.rpcBaseUrl });
   const rest = createRestClient({
@@ -265,6 +270,7 @@ export function createApi(options: ApiOptions): Api | ApiWithAdmin {
     traceparent: options.traceparent,
     refresh,
     nativeSession,
+    client: options.client,
   });
 
   /** Keeps a new session: the refresh token (native) first, then the access token. */

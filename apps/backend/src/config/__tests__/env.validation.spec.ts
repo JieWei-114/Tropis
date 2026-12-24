@@ -53,6 +53,14 @@ describe('env validation', () => {
     expect(error === undefined).toBe(accepted);
   });
 
+  it('MIN_CLIENT_VERSIONS with a typo stops the boot, not every app', () => {
+    const check = (MIN_CLIENT_VERSIONS: string) =>
+      envValidationSchema.validate({ ...base, MIN_CLIENT_VERSIONS }).error;
+
+    expect(check('ios@1.2.0,desktop@1.3.0')).toBeUndefined();
+    expect(check('ios=1.2.0')?.message).toMatch(/^MIN_CLIENT_VERSIONS: /);
+  });
+
   describe('KEYS_ADAPTER', () => {
     const check = (env: Record<string, string>) =>
       envSchemaFor(env.SERVICE_ROLE).validate({

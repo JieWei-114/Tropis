@@ -1,4 +1,5 @@
 import * as Joi from 'joi';
+import { parseMinimums } from '../../transport/pipeline/client-version';
 import { connection, ED25519_KEYS } from './rules';
 
 /** What every role that lets callers in needs: how often they may call, and who they are. */
@@ -13,6 +14,22 @@ export const accessEnv = {
   // What one tenant's signed-in calls and partner calls may add up to per
   // window, over every transport: its share of a deployment all tenants use.
   RATE_LIMIT_TENANT: Joi.number().integer().min(1).default(6000),
+  // The oldest version of each app this deployment works with, e.g.
+  // `ios@1.2.0,android@1.2.0,desktop@1.3.0`; an older one is asked to update
+  // (transport/pipeline/client-version.ts). Empty: none is refused.
+  MIN_CLIENT_VERSIONS: Joi.string()
+    .allow('')
+    .default('')
+    .custom((value: string, helpers) => {
+      try {
+        parseMinimums(value);
+        return value;
+      } catch (err) {
+        return helpers.message({
+          custom: `MIN_CLIENT_VERSIONS: ${(err as Error).message}`,
+        });
+      }
+    }),
   KV_ADAPTER: Joi.string()
     .valid('redis', 'aerospike', 'disabled')
     .default('redis'),

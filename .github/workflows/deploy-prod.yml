@@ -220,3 +220,15 @@ jobs:
           .github/scripts/deploy-release.sh before prod before.txt "$BEFORE" --reverse
           echo "::error::$VERSION does not serve; $BEFORE runs again"
           exit 1
+
+  # Not on a rollback: an installed app does not go back to an older version.
+  desktop:
+    name: Desktop app
+    needs: deploy
+    if: github.event_name == 'workflow_run'
+    permissions:
+      contents: write # upload to the release
+    uses: ./.github/workflows/desktop-release.yml
+    with:
+      version: ${{ github.event.workflow_run.head_branch }}
+    secrets: inherit

@@ -1,3 +1,4 @@
+import { clientFetch, type ClientIdentity } from '../client-version';
 import { create, fromJsonString } from '@bufbuild/protobuf';
 import { HEADERS } from '@tropis/shared';
 import type { Session } from '../auth/session';
@@ -23,6 +24,8 @@ export interface EventStreamOptions {
   session: Session;
   /** Active W3C traceparent per connection; a fresh trace when it returns none. */
   traceparent?: TraceparentProvider;
+  /** Which app is calling. */
+  client?: ClientIdentity;
 }
 
 export interface EventStream {
@@ -54,6 +57,7 @@ export interface EventStream {
  */
 export function createEventStream(options: EventStreamOptions): EventStream {
   const { session, traceparent } = options;
+  const send = clientFetch(options.client);
   const url = `${options.baseUrl.replace(/\/$/, '')}/api/realtime/events`;
   const listeners = new Set<(event: RealtimeEvent) => void>();
   const statusListeners = new Set<(open: boolean) => void>();
@@ -85,7 +89,7 @@ export function createEventStream(options: EventStreamOptions): EventStream {
       signal.addEventListener('abort', abort, { once: true });
       let silence = setTimeout(abort, SILENCE_MS);
       try {
-        const res = await fetch(url, {
+        const res = await send(url, {
           signal: request.signal,
           cache: 'no-store',
           headers: {

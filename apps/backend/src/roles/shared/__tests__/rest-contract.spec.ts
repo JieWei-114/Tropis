@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Server } from 'node:http';
-import { ValidationPipe, type INestApplication } from '@nestjs/common';
+import {
+  Module,
+  ValidationPipe,
+  type INestApplication,
+  type MiddlewareConsumer,
+  type NestModule,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -17,6 +23,7 @@ import { validationExceptionFactory } from '../../../kernel/errors';
 import { toTenantId } from '../../../kernel/keyspace';
 import { TenantContext } from '../../../kernel/tenant/tenant.context';
 import { GlobalExceptionFilter } from '../../../transport/http/filters/http-exception.filter';
+import { ClientVersionMiddleware } from '../../../transport/http/middleware/client-version.middleware';
 
 type Answer = { status: number; body?: Record<string, unknown> };
 
@@ -30,6 +37,21 @@ const CONTRACT = JSON.parse(
 
 const TRACE_ID = '4bf92f3577b34da6a3ce929d0e0e4736';
 
+const config = {
+  provide: ConfigService,
+  useValue: {
+    get: (key: string) =>
+      key === 'MIN_CLIENT_VERSIONS' ? 'ios@1.2.0' : 'test',
+  },
+};
+
+@Module({ providers: [config] })
+class EdgeModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(ClientVersionMiddleware).forRoutes('*path');
+  }
+}
+
 describe('REST answers match the shared contract', () => {
   let app: INestApplication;
   const probes = { report: jest.fn() };
@@ -37,6 +59,7 @@ describe('REST answers match the shared contract', () => {
   beforeAll(async () => {
     const avatar = CONTRACT.avatarUploaded.body;
     const moduleRef = await Test.createTestingModule({
+      imports: [EdgeModule],
       controllers: [AuthController, HealthController, UserController],
       providers: [
         {
@@ -56,7 +79,7 @@ describe('REST answers match the shared contract', () => {
           useValue: { upload: () => Promise.resolve(avatar) },
         },
         { provide: TOKEN_VERIFIER, useValue: {} },
-        { provide: ConfigService, useValue: { get: () => 'test' } },
+        config,
         {
           provide: TenantContext,
           useValue: { tenant: toTenantId('acme') },
@@ -105,6 +128,13 @@ describe('REST answers match the shared contract', () => {
 
   it('a problem document, with the fields at fault', async () => {
     expectAnswer(await login({}, 'nope'), 'loginInvalid');
+  });
+
+  it('an app that is too old, and one that is not', async () => {
+    const from = (version: string) =>
+      login({ 'x-tropis-client': '1', 'x-tropis-client-version': version });
+    expectAnswer(await from('ios@1.1.9'), 'clientTooOld');
+    expectAnswer(await from('ios@1.2.0'), 'loginWeb');
   });
 
   it('refresh with no session', async () => {

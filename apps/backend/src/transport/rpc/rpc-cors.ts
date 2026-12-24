@@ -15,6 +15,7 @@ const APP_REQUEST_HEADERS = [
   'Traceparent',
   'Tracestate',
   HEADERS.HUMAN_CHECK,
+  HEADERS.CLIENT_VERSION,
 ];
 /** Headers the browser clients may read beyond the Connect protocol ones. */
 const APP_EXPOSED_HEADERS = ['X-Request-Id', 'Trace-Id'];

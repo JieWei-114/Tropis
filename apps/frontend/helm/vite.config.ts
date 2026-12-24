@@ -1,9 +1,15 @@
 /// <reference types="vitest/config" />
+import { readFileSync } from 'node:fs';
 import { fileURLToPath, URL } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+
+/** The version everything in the repository is released under. */
+const { version } = JSON.parse(
+  readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'),
+) as { version: string };
 
 /** The build-time endpoints src/lib/env.ts reads. */
 const ENDPOINT_KEYS = [
@@ -74,6 +80,7 @@ function mockBackend(): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig({
+  define: { 'import.meta.env.VITE_APP_VERSION': JSON.stringify(version) },
   plugins: [
     mockBackend(),
     requireReleaseEndpoints(),

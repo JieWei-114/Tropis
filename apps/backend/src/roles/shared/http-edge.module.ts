@@ -23,6 +23,7 @@ import { namedThrottles } from '../../transport/http/guards/throttle-limits';
 import { PrincipalQuotaGuard } from '../../transport/http/guards/principal-quota.guard';
 import { ThrottlerBehindProxyGuard } from '../../transport/http/guards/throttler-behind-proxy.guard';
 import { HttpTenantInterceptor } from '../../transport/http/interceptors/http-tenant.interceptor';
+import { ClientVersionMiddleware } from '../../transport/http/middleware/client-version.middleware';
 import { CorrelationIdMiddleware } from '../../transport/http/middleware/correlation-id.middleware';
 
 /**
@@ -73,7 +74,7 @@ import { CorrelationIdMiddleware } from '../../transport/http/middleware/correla
 export class HttpEdgeModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
     consumer
-      .apply(CorrelationIdMiddleware, TenantMiddleware)
+      .apply(CorrelationIdMiddleware, ClientVersionMiddleware, TenantMiddleware)
       .forRoutes('*path');
   }
 }

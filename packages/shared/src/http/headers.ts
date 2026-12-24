@@ -21,6 +21,12 @@ export const HEADERS = {
    * cookie-authenticated auth endpoints as a CSRF defence.
    */
   CLIENT: 'x-tropis-client',
+  /**
+   * What sent the request, `<platform>@<version>` (`ios@1.4.0`), so a server
+   * can ask an app that is too old to update (CLIENT_TOO_OLD). It is what the
+   * client says of itself: good for a hint, never for a permission.
+   */
+  CLIENT_VERSION: 'x-tropis-client-version',
   /** Token of a solved human check, on the public writes that ask for one. */
   HUMAN_CHECK: 'x-human-check',
   /** Request signing (HMAC) headers. */

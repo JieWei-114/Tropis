@@ -9,6 +9,7 @@
  */
 
 import { createApi } from '@tropis/sdk';
+import { client } from './appUpdate';
 import { env } from './env';
 import {
   nativeShell,
@@ -27,6 +28,7 @@ export const api = createApi({
   tenantId: env.VITE_TENANT_ID,
   secureTokenStore: shell ? secureTokenStore(shell) : undefined,
   pkceStore: shell ? pkceStore(shell) : undefined,
+  client,
 });
 
 /**

@@ -69,6 +69,26 @@ export function nativeShell(
   return null;
 }
 
+export type Platform = 'web' | 'desktop' | 'android' | 'ios';
+
+/** What the console runs as, by the names MIN_CLIENT_VERSIONS uses. */
+export function platform(shell: NativeShell | null = nativeShell()): Platform {
+  if (shell === 'tauri') return 'desktop';
+  if (shell === 'capacitor') {
+    return 'androidBridge' in window ? 'android' : 'ios';
+  }
+  return 'web';
+}
+
+/** The newer version the desktop app could install, or null. */
+export const checkForUpdate = () => invoke<string | null>('check_update');
+
+/**
+ * Installs it and restarts the app, so this only resolves (to false) when
+ * there was nothing to install.
+ */
+export const installUpdate = () => invoke<boolean>('install_update');
+
 /** The OS secure store of a shell, as the SDK's SecureTokenStore. */
 export function secureTokenStore(shell: NativeShell): SecureTokenStore {
   if (shell === 'tauri') {

@@ -31,6 +31,8 @@ interface Env {
   VITE_TURNSTILE_SITE_KEY: string;
   /** What was built, e.g. a commit: `service.version` of its telemetry. */
   VITE_RELEASE: string;
+  /** Where a mobile build is updated (App Store, Play Store); may be empty. */
+  VITE_STORE_URL: string;
 }
 
 const DEFAULTS = {
@@ -89,4 +91,5 @@ export const env: Env = {
   ),
   VITE_TURNSTILE_SITE_KEY: optional(raw('VITE_TURNSTILE_SITE_KEY'), ''),
   VITE_RELEASE: optional(import.meta.env.VITE_RELEASE, 'dev'),
+  VITE_STORE_URL: optional(import.meta.env.VITE_STORE_URL, ''),
 };

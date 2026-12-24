@@ -18,6 +18,7 @@ import {
   HEADERS,
   NATIVE_CLIENT_HEADER_VALUE,
 } from '@tropis/shared';
+import { clientFetch, type ClientIdentity } from '../client-version';
 import type { TokenStore } from './token';
 import type { SecureTokenStore } from './session-store';
 import { resolveTraceparent, type TraceparentProvider } from '../trace/index';
@@ -47,6 +48,8 @@ export interface RefresherOptions {
   timeoutMs?: number;
   /** Native session mode: the refresh token lives here instead of a cookie. */
   store?: SecureTokenStore;
+  /** Which app is calling. */
+  client?: ClientIdentity;
 }
 
 const REFRESH_TIMEOUT_MS = 10_000;
@@ -93,7 +96,9 @@ export function createRefresher(
     traceparent,
     timeoutMs = REFRESH_TIMEOUT_MS,
     store,
+    client,
   } = options;
+  const send = clientFetch(client, fetchImpl);
   let inFlight: Promise<RefreshOutcome> | null = null;
   const base = `${restBaseUrl.replace(/\/$/, '')}/api/auth`;
 
@@ -101,7 +106,7 @@ export function createRefresher(
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), timeoutMs);
     try {
-      return await (fetchImpl ?? fetch)(url, {
+      return await send(url, {
         ...init,
         method: 'POST',
         signal: abort.signal,

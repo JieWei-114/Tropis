@@ -836,6 +836,29 @@ describe('RpcServer (live listeners)', () => {
     });
   });
 
+  it('refuses an app that is too old, before it reaches the handler', async () => {
+    await start(false, { MIN_CLIENT_VERSIONS: 'ios@1.2.0' });
+    authDomain.loginAccessOnly.mockResolvedValue('access-token');
+    const login = (version: string) =>
+      createClient(AuthService, connect(ports.publicPort)).login(
+        { email: 'a@example.com', password: 'x' },
+        {
+          headers: {
+            'x-tenant-id': 'acme',
+            'x-tropis-client-version': version,
+          },
+        },
+      );
+
+    const err = await expectCode(login('ios@1.1.9'), Code.FailedPrecondition);
+    expect(err.findDetails(ErrorInfoSchema)[0]).toMatchObject({
+      reason: 'CLIENT_TOO_OLD',
+    });
+    expect(authDomain.loginAccessOnly).not.toHaveBeenCalled();
+
+    await expect(login('ios@1.2.0')).resolves.toBeDefined();
+  });
+
   describe('rate limits and limits', () => {
     beforeEach(() =>
       start(false, { RATE_LIMIT_DEFAULT: 3, RATE_LIMIT_AUTH: 2 }),

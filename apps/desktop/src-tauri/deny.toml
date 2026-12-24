@@ -39,6 +39,9 @@ allow = [
   "Apache-2.0 WITH LLVM-exception",
   "BSD-3-Clause",
   "CC0-1.0",
+  # webpki-root-certs: the list of root certificates (data, not code).
+  "CDLA-Permissive-2.0",
+  "ISC",
   "MIT",
   "MIT-0",
   "MPL-2.0",

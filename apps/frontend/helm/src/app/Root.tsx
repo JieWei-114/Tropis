@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 import { PrivacyChoices } from '../features/privacy';
+import { useTooOld } from '../lib/appUpdate';
 import { useAuthStore } from '../state/zustand/authStore';
 import { PageFallback } from './PageFallback';
 import { PageTracker } from './PageTracker';
@@ -21,6 +22,12 @@ const OAuthCallback = lazy(() =>
 );
 const Shell = lazy(() => import('./Shell').then((m) => ({ default: m.Shell })));
 
+// Its chunk is in the shells' own files and the service worker's; where it is
+// missing, the error boundary asks for a reload, which is the update.
+const UpdateRequired = lazy(() =>
+  import('../features/updates').then((m) => ({ default: m.UpdateRequired })),
+);
+
 /** What holds on every route, signed in or not. */
 export function Root() {
   // Android back gesture -> SPA history. No-op on web and desktop.
@@ -29,10 +36,17 @@ export function Root() {
   useNativeOAuthCallback();
   // Keep a focused field above the soft keyboard. No-op without one.
   useKeyboardAwareInputs();
+  const tooOld = useTooOld();
   return (
     <>
       <PageTracker />
-      <Outlet />
+      {tooOld ? (
+        <Suspense fallback={<PageFallback />}>
+          <UpdateRequired />
+        </Suspense>
+      ) : (
+        <Outlet />
+      )}
     </>
   );
 }

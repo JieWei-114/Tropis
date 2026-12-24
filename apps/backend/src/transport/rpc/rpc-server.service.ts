@@ -45,6 +45,7 @@ import {
   serviceIdentityInterceptor,
 } from './interceptors/service-identity.interceptor';
 import { accessLogInterceptor } from './interceptors/access-log.interceptor';
+import { clientVersionInterceptor } from './interceptors/client-version.interceptor';
 import { humanCheckInterceptor } from './interceptors/human-check.interceptor';
 import {
   HUMAN_CHECK,
@@ -97,7 +98,8 @@ export interface RpcServerAddresses {
  * on each), so which tier an RPC belongs to is decided by which port routes
  * it, and the network decides who reaches that port. Each call passes
  * through, outermost first: RED metrics, trace and correlation id, the
- * access log, error mapping, admission control (in-flight cap and server
+ * access log, error mapping, the oldest app version it works with (public and
+ * admin tiers), admission control (in-flight cap and server
  * deadline), the service identity (internal tier only), rate limiting by
  * address, the human check (@RequireHumanCheck), authentication, rate limiting
  * by user and tenant (both limits: public and admin tiers), tenant scope, audit, authorization (@Authorize
@@ -159,6 +161,13 @@ export class RpcServer implements BeforeApplicationShutdown {
       correlationInterceptor,
       accessLogInterceptor(isRead),
       errorsInterceptor,
+      ...(tier !== 'internal'
+        ? [
+            clientVersionInterceptor(
+              this.config.get<string>('MIN_CLIENT_VERSIONS'),
+            ),
+          ]
+        : []),
       admissionInterceptor({
         tier,
         maxInFlight: options.maxInFlight,
