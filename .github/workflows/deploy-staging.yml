@@ -36,7 +36,7 @@ jobs:
     # The suite signs in as an admin, and admin-rpc.<domain> admits only the
     # office or VPN: a self-hosted runner there (docs/deployment.md#staging).
     runs-on: ${{ vars.STAGING_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     environment: staging
     permissions:
       contents: read

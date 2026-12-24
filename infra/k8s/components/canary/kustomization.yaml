@@ -1,0 +1,24 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+# A release of the public API reaches one pod in ten first, then half, then
+# all, and goes back by itself when its own pods fail more than they may
+# (docs/deployment.md#canary). Needs Argo Rollouts in the cluster.
+#
+# The public role alone: what goes wrong there, users see. A worker's mistakes
+# come back as redelivered messages, and two versions of the console's files
+# behind one address would break pages that ask for a chunk of the other one.
+resources:
+  - rollout.yaml
+  - analysis.yaml
+
+patches:
+  # The Rollout takes the pod template from the Deployment and runs the pods
+  # itself, so everything else keeps patching and checking a Deployment.
+  - target:
+      kind: Deployment
+      name: backend-public
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 0

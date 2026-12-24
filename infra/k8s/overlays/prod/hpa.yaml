@@ -12,8 +12,8 @@ metadata:
   namespace: tropis
 spec:
   scaleTargetRef:
-    apiVersion: apps/v1
-    kind: Deployment
+    apiVersion: argoproj.io/v1alpha1
+    kind: Rollout
     name: backend-public
   minReplicas: 3
   maxReplicas: 10

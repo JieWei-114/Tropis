@@ -1,0 +1,44 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: backend-public
+  namespace: tropis
+  labels:
+    app: backend-public
+    component: backend
+  annotations:
+    argocd.argoproj.io/sync-wave: '3'
+spec:
+  # No replica count: the HPA's (overlays/*/hpa.yaml).
+  workloadRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: backend-public
+    # The Deployment's own pods, if it has any, go once these are up.
+    scaleDown: onsuccess
+  revisionHistoryLimit: 10
+  # Going back to one of the last releases is not tried on users first.
+  rollbackWindow:
+    revisions: 3
+  strategy:
+    canary:
+      # Traffic is split by the number of pods, since both are behind one
+      # Service: with three pods the first step is one in four. Exact shares
+      # need Argo's Gateway API plugin.
+      maxSurge: 25%
+      maxUnavailable: 0
+      steps:
+        - setWeight: 10
+        - analysis: &analysis
+            templates:
+              - templateName: api-canary
+            args:
+              - name: pods
+                valueFrom:
+                  podTemplateHashValue: Latest
+              - name: namespace
+                valueFrom:
+                  fieldRef:
+                    fieldPath: metadata.namespace
+        - setWeight: 50
+        - analysis: *analysis

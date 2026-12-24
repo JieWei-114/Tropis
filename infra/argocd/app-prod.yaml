@@ -28,13 +28,15 @@ spec:
       selfHeal: true # revert manual kubectl drift back to git
     syncOptions:
       - CreateNamespace=true
+      # Old pods need their config while a canary runs.
+      - PruneLast=true
       - RespectIgnoreDifferences=true
 
   # The HPAs own these replica counts (overlays/prod/hpa.yaml), so self-heal
   # must not scale them back.
   ignoreDifferences:
-    - group: apps
-      kind: Deployment
+    - group: argoproj.io
+      kind: Rollout
       name: backend-public
       jsonPointers:
         - /spec/replicas

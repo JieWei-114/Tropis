@@ -13,6 +13,8 @@ components:
   - ../../components/external-secrets
   # Nightly off-site backup (needs the BACKUP_S3_* keys in Vault).
   - ../../components/backup
+  # The public API's releases, a few pods first (needs Argo Rollouts).
+  - ../../components/canary
 
 # Who pays for it: OpenCost and the cloud bill group by these (docs/deployment.md#capacity-and-cost).
 # On the pods too, not on the selectors, which cannot change.
@@ -114,9 +116,10 @@ patches:
           argocd.argoproj.io/sync-wave: '5'
   # HPA targets (hpa.yaml) carry no replica count, so an apply never resets
   # the HPA's choice. The base keeps one for clusters without an HPA.
+  # backend-public runs in a Rollout (components/canary).
   - target:
       kind: Deployment
-      name: backend-public|backend-realtime|backend-worker|helm
+      name: backend-realtime|backend-worker|helm
     patch: |-
       - op: remove
         path: /spec/replicas
