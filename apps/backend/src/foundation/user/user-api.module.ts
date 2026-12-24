@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { MulterModule } from '@nestjs/platform-express';
+import { AuditModule } from '../../common/audit/audit.module';
 import { HumanCheckModule } from '../../infrastructure/human-check/human-check.module';
 import { ObjectsModule } from '../../infrastructure/objects/objects.module';
 import { RpcModule } from '../../transport/rpc/rpc.module';
@@ -12,6 +13,7 @@ import { UserModule } from './user.module';
 @Module({
   imports: [
     UserModule,
+    AuditModule,
     ObjectsModule.forRoot(),
     RpcModule.forRoot(),
     // SignUp is marked @RequireHumanCheck.

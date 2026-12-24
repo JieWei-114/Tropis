@@ -277,6 +277,8 @@ definitions:
       eventTime:
         type: string
         format: date-time
+  v1RecordTrackingConsentResponse:
+    type: object
   v1StatsResponse:
     type: object
     properties:

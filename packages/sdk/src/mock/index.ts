@@ -390,6 +390,10 @@ export function createMockBackend({
     .service(UserService, {
       signUp: (req) => account(add(req)),
       getMe: (_req, ctx) => account(need(ctx, 'account:read')),
+      recordTrackingConsent(_req, ctx) {
+        need(ctx, 'account:update');
+        return {};
+      },
     })
     .service(UserAdminService, {
       listUsers({ pageSize, pageToken }, ctx) {

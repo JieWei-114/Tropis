@@ -1,8 +1,11 @@
 import type { MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import type { HandlerContext, ServiceImpl } from '@connectrpc/connect';
+import { AuditLogService } from '../../../common/audit/audit-log.service';
+import { AUDIT_OUTCOME } from '../../../common/audit/audit.constants';
 import { Audited } from '../../../common/audit/audited.decorator';
 import { Authorize } from '../../../transport/http/authz/authorize.decorator';
+import { getRequestId } from '../../../transport/http/middleware/correlation-id.middleware';
 import { Public } from '../../../transport/http/decorators/public.decorator';
 import { ACCOUNT_RESOURCE } from '../constants/user.constants';
 import type { UserStatus } from '../constants/user.enums';
@@ -21,6 +24,7 @@ import {
   UserService as UserServiceDesc,
   type EmptyRequest,
   type FindByIdRequest,
+  type RecordTrackingConsentRequest,
   type ReplaceUserRequest,
   type SignUpRequest,
   type UpdateUserRequest,
@@ -69,6 +73,7 @@ export class UserRpcController implements Omit<
   constructor(
     private readonly userService: UserService,
     private readonly authz: RpcAuthzService,
+    private readonly auditLog: AuditLogService,
   ) {}
 
   // Its own per-IP and per-tenant limits apply (SignupPolicyService).
@@ -148,6 +153,30 @@ export class UserRpcController implements Omit<
         ip: rpcClientAddress(ctx),
       }),
     );
+  }
+
+  /**
+   * Written here rather than with @Audited: that names the method, and this
+   * entry has to say what was answered.
+   */
+  @Authorize(ACCOUNT_RESOURCE, 'update', 'caller')
+  // eslint-disable-next-line @typescript-eslint/require-await -- the contract is async
+  async recordTrackingConsent(
+    req: RecordTrackingConsentRequest,
+    ctx: HandlerContext,
+  ): Promise<Record<string, never>> {
+    const caller = this.authz.caller(ctx);
+    this.auditLog.record({
+      action: `privacy.tracking_${req.choice}`,
+      actorUserId: caller.sub,
+      tenantId: caller.tenantId,
+      resource: `privacy-notice/${req.notice}`,
+      transport: 'rpc',
+      outcome: AUDIT_OUTCOME.SUCCESS,
+      traceId: getRequestId(),
+      timestamp: new Date(),
+    });
+    return {};
   }
 
   /**

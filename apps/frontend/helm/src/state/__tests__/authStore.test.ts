@@ -4,6 +4,18 @@ const state = vi.hoisted(() => ({
   token: null as string | null,
   listeners: [] as Array<(t: string | null) => void>,
 }));
+const consent = vi.hoisted(() => {
+  const listeners: Array<() => void> = [];
+  let choice: 'granted' | 'denied' | null = null;
+  return {
+    get: () => ({ choice }),
+    subscribe: (l: () => void) => listeners.push(l),
+    choose(next: typeof choice) {
+      choice = next;
+      for (const l of listeners) l();
+    },
+  };
+});
 const tracker = vi.hoisted(() => ({ identify: vi.fn(), reset: vi.fn() }));
 // Token → user id, standing in for decoding the JWT's `sub`.
 const subOf = vi.hoisted(
@@ -21,13 +33,14 @@ vi.mock('../../lib/api', () => ({
     return () => undefined;
   }),
   restoreSession: vi.fn(),
+  recordTrackingConsent: vi.fn(() => Promise.resolve()),
   logout: vi.fn(() => {
     state.token = null;
     return Promise.resolve();
   }),
 }));
 vi.mock('../../lib/caches', () => ({ clearRuntimeCaches: vi.fn() }));
-vi.mock('../../lib/tracking', () => ({ tracker }));
+vi.mock('../../lib/tracking', () => ({ tracker, trackingConsent: consent }));
 
 import { NetworkError } from '@tropis/sdk';
 import * as api from '../../lib/api';
@@ -150,5 +163,31 @@ describe('authStore', () => {
     expect(caches.clearRuntimeCaches).toHaveBeenCalled();
     expect(useAuthStore.getState().authed).toBe(false);
     expect(tracker.reset).toHaveBeenCalled();
+  });
+
+  it('has an answer to the tracking question kept once per person', async () => {
+    const record = vi.mocked(api.recordTrackingConsent);
+    localStorage.clear();
+    consent.choose('denied');
+    expect(record).not.toHaveBeenCalled(); // a visitor has no identity
+
+    record.mockRejectedValueOnce(new Error('offline'));
+    tokenChanges('u1:a');
+    await vi.waitFor(() => expect(record).toHaveBeenCalledTimes(1));
+    tokenChanges(null);
+    tokenChanges('u1:b'); // not kept the first time, so once more
+    await vi.waitFor(() => expect(localStorage).toHaveLength(1));
+    tokenChanges(null);
+    tokenChanges('u1:c');
+    consent.choose('granted');
+    tokenChanges('u2:a');
+
+    await vi.waitFor(() => expect(record).toHaveBeenCalledTimes(4));
+    expect(record.mock.calls.map(([choice]) => choice)).toEqual([
+      'denied',
+      'denied',
+      'granted',
+      'granted',
+    ]);
   });
 });

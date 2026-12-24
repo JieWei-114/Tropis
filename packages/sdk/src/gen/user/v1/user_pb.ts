@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file user/v1/user.proto.
  */
 export const file_user_v1_user: GenFile = /*@__PURE__*/
-  fileDesc("ChJ1c2VyL3YxL3VzZXIucHJvdG8SDnRyb3Bpcy51c2VyLnYxIg4KDEVtcHR5UmVxdWVzdCJkCg1TaWduVXBSZXF1ZXN0EgwKBG5hbWUYASABKAkSDQoFZW1haWwYAiABKAkSEAoIcGFzc3dvcmQYAyABKAkSCwoDYWdlGAQgASgFEhcKD2lkZW1wb3RlbmN5X2tleRgFIAEoCSJoChFDcmVhdGVVc2VyUmVxdWVzdBIMCgRuYW1lGAEgASgJEg0KBWVtYWlsGAIgASgJEhAKCHBhc3N3b3JkGAMgASgJEgsKA2FnZRgEIAEoBRIXCg9pZGVtcG90ZW5jeV9rZXkYBSABKAkiXAoORmluZEFsbFJlcXVlc3QSEAoEcGFnZRgBIAEoBUICGAESEQoFbGltaXQYAiABKAVCAhgBEhEKCXBhZ2Vfc2l6ZRgDIAEoBRISCgpwYWdlX3Rva2VuGAQgASgJIh0KD0ZpbmRCeUlkUmVxdWVzdBIKCgJpZBgBIAEoCSK2AQoRVXBkYXRlVXNlclJlcXVlc3QSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRINCgVlbWFpbBgDIAEoCRIQCghwYXNzd29yZBgEIAEoCRILCgNhZ2UYBSABKAUSDgoGc3RhdHVzGAYgASgJEhgKEGN1cnJlbnRfcGFzc3dvcmQYByABKAkSLwoLdXBkYXRlX21hc2sYCCABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrIoYBChJSZXBsYWNlVXNlclJlcXVlc3QSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRINCgVlbWFpbBgDIAEoCRIOCgZzdGF0dXMYBCABKAkSEAoIcGFzc3dvcmQYBSABKAkSCwoDYWdlGAYgASgFEhgKEGN1cnJlbnRfcGFzc3dvcmQYByABKAkiHwoRRGVsZXRlVXNlclJlcXVlc3QSCgoCaWQYASABKAkiIQoORGVsZXRlUmVzcG9uc2USDwoHc3VjY2VzcxgBIAEoCCLYAQoMVXNlclJlc3BvbnNlEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDQoFZW1haWwYAyABKAkSCwoDYWdlGAQgASgFEg4KBnN0YXR1cxgFIAEoCRITCgtsb2dpbl9jb3VudBgGIAEoBRIuCgpjcmVhdGVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBINCgVyb2xlcxgJIAMoCSJIChJTZWFyY2hVc2Vyc1JlcXVlc3QSDQoFcXVlcnkYASABKAkSEAoEc2l6ZRgCIAEoBUICGAESEQoJcGFnZV9zaXplGAMgASgFIksKEkZpbmRTaW1pbGFyUmVxdWVzdBIPCgd1c2VyX2lkGAEgASgJEhEKBWxpbWl0GAIgASgFQgIYARIRCglwYWdlX3NpemUYAyABKAUiugEKDVVzZXJzUmVzcG9uc2USKwoFdXNlcnMYASADKAsyHC50cm9waXMudXNlci52MS5Vc2VyUmVzcG9uc2USEQoFdG90YWwYAiABKAVCAhgBEhAKBHBhZ2UYAyABKAVCAhgBEhEKBWxpbWl0GAQgASgFQgIYARIXCgt0b3RhbF9wYWdlcxgFIAEoBUICGAESFwoPbmV4dF9wYWdlX3Rva2VuGAYgASgJEhIKCnRvdGFsX3NpemUYByABKAUyvgYKC1VzZXJTZXJ2aWNlEkUKBlNpZ25VcBIdLnRyb3Bpcy51c2VyLnYxLlNpZ25VcFJlcXVlc3QaHC50cm9waXMudXNlci52MS5Vc2VyUmVzcG9uc2USTgoGQ3JlYXRlEiEudHJvcGlzLnVzZXIudjEuQ3JlYXRlVXNlclJlcXVlc3QaHC50cm9waXMudXNlci52MS5Vc2VyUmVzcG9uc2UiA4gCARJNCgdGaW5kQWxsEh4udHJvcGlzLnVzZXIudjEuRmluZEFsbFJlcXVlc3QaHS50cm9waXMudXNlci52MS5Vc2Vyc1Jlc3BvbnNlIgOIAgESYQoIRmluZEJ5SWQSHy50cm9waXMudXNlci52MS5GaW5kQnlJZFJlcXVlc3QaHC50cm9waXMudXNlci52MS5Vc2VyUmVzcG9uc2UiFoLT5JMCEBIOL3YxL3VzZXJzL3tpZH0SUwoFR2V0TWUSHC50cm9waXMudXNlci52MS5FbXB0eVJlcXVlc3QaHC50cm9waXMudXNlci52MS5Vc2VyUmVzcG9uc2UiDoLT5JMCCBIGL3YxL21lEkkKBlVwZGF0ZRIhLnRyb3Bpcy51c2VyLnYxLlVwZGF0ZVVzZXJSZXF1ZXN0GhwudHJvcGlzLnVzZXIudjEuVXNlclJlc3BvbnNlEksKB1JlcGxhY2USIi50cm9waXMudXNlci52MS5SZXBsYWNlVXNlclJlcXVlc3QaHC50cm9waXMudXNlci52MS5Vc2VyUmVzcG9uc2USUAoGRGVsZXRlEiEudHJvcGlzLnVzZXIudjEuRGVsZXRlVXNlclJlcXVlc3QaHi50cm9waXMudXNlci52MS5EZWxldGVSZXNwb25zZSIDiAIBElAKBlNlYXJjaBIiLnRyb3Bpcy51c2VyLnYxLlNlYXJjaFVzZXJzUmVxdWVzdBodLnRyb3Bpcy51c2VyLnYxLlVzZXJzUmVzcG9uc2UiA4gCARJVCgtGaW5kU2ltaWxhchIiLnRyb3Bpcy51c2VyLnYxLkZpbmRTaW1pbGFyUmVxdWVzdBodLnRyb3Bpcy51c2VyLnYxLlVzZXJzUmVzcG9uc2UiA4gCAWIGcHJvdG8z", [file_google_api_annotations, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
+  fileDesc("ChJ1c2VyL3YxL3VzZXIucHJvdG8SDnRyb3Bpcy51c2VyLnYxIg4KDEVtcHR5UmVxdWVzdCJkCg1TaWduVXBSZXF1ZXN0EgwKBG5hbWUYASABKAkSDQoFZW1haWwYAiABKAkSEAoIcGFzc3dvcmQYAyABKAkSCwoDYWdlGAQgASgFEhcKD2lkZW1wb3RlbmN5X2tleRgFIAEoCSJoChFDcmVhdGVVc2VyUmVxdWVzdBIMCgRuYW1lGAEgASgJEg0KBWVtYWlsGAIgASgJEhAKCHBhc3N3b3JkGAMgASgJEgsKA2FnZRgEIAEoBRIXCg9pZGVtcG90ZW5jeV9rZXkYBSABKAkiXAoORmluZEFsbFJlcXVlc3QSEAoEcGFnZRgBIAEoBUICGAESEQoFbGltaXQYAiABKAVCAhgBEhEKCXBhZ2Vfc2l6ZRgDIAEoBRISCgpwYWdlX3Rva2VuGAQgASgJIh0KD0ZpbmRCeUlkUmVxdWVzdBIKCgJpZBgBIAEoCSK2AQoRVXBkYXRlVXNlclJlcXVlc3QSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRINCgVlbWFpbBgDIAEoCRIQCghwYXNzd29yZBgEIAEoCRILCgNhZ2UYBSABKAUSDgoGc3RhdHVzGAYgASgJEhgKEGN1cnJlbnRfcGFzc3dvcmQYByABKAkSLwoLdXBkYXRlX21hc2sYCCABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrIoYBChJSZXBsYWNlVXNlclJlcXVlc3QSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRINCgVlbWFpbBgDIAEoCRIOCgZzdGF0dXMYBCABKAkSEAoIcGFzc3dvcmQYBSABKAkSCwoDYWdlGAYgASgFEhgKEGN1cnJlbnRfcGFzc3dvcmQYByABKAkiHwoRRGVsZXRlVXNlclJlcXVlc3QSCgoCaWQYASABKAkiIQoORGVsZXRlUmVzcG9uc2USDwoHc3VjY2VzcxgBIAEoCCI+ChxSZWNvcmRUcmFja2luZ0NvbnNlbnRSZXF1ZXN0Eg4KBmNob2ljZRgBIAEoCRIOCgZub3RpY2UYAiABKAkiHwodUmVjb3JkVHJhY2tpbmdDb25zZW50UmVzcG9uc2Ui2AEKDFVzZXJSZXNwb25zZRIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEg0KBWVtYWlsGAMgASgJEgsKA2FnZRgEIAEoBRIOCgZzdGF0dXMYBSABKAkSEwoLbG9naW5fY291bnQYBiABKAUSLgoKY3JlYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDQoFcm9sZXMYCSADKAkiSAoSU2VhcmNoVXNlcnNSZXF1ZXN0Eg0KBXF1ZXJ5GAEgASgJEhAKBHNpemUYAiABKAVCAhgBEhEKCXBhZ2Vfc2l6ZRgDIAEoBSJLChJGaW5kU2ltaWxhclJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRIRCgVsaW1pdBgCIAEoBUICGAESEQoJcGFnZV9zaXplGAMgASgFIroBCg1Vc2Vyc1Jlc3BvbnNlEisKBXVzZXJzGAEgAygLMhwudHJvcGlzLnVzZXIudjEuVXNlclJlc3BvbnNlEhEKBXRvdGFsGAIgASgFQgIYARIQCgRwYWdlGAMgASgFQgIYARIRCgVsaW1pdBgEIAEoBUICGAESFwoLdG90YWxfcGFnZXMYBSABKAVCAhgBEhcKD25leHRfcGFnZV90b2tlbhgGIAEoCRISCgp0b3RhbF9zaXplGAcgASgFMrQHCgtVc2VyU2VydmljZRJFCgZTaWduVXASHS50cm9waXMudXNlci52MS5TaWduVXBSZXF1ZXN0GhwudHJvcGlzLnVzZXIudjEuVXNlclJlc3BvbnNlEk4KBkNyZWF0ZRIhLnRyb3Bpcy51c2VyLnYxLkNyZWF0ZVVzZXJSZXF1ZXN0GhwudHJvcGlzLnVzZXIudjEuVXNlclJlc3BvbnNlIgOIAgESTQoHRmluZEFsbBIeLnRyb3Bpcy51c2VyLnYxLkZpbmRBbGxSZXF1ZXN0Gh0udHJvcGlzLnVzZXIudjEuVXNlcnNSZXNwb25zZSIDiAIBEmEKCEZpbmRCeUlkEh8udHJvcGlzLnVzZXIudjEuRmluZEJ5SWRSZXF1ZXN0GhwudHJvcGlzLnVzZXIudjEuVXNlclJlc3BvbnNlIhaC0+STAhASDi92MS91c2Vycy97aWR9ElMKBUdldE1lEhwudHJvcGlzLnVzZXIudjEuRW1wdHlSZXF1ZXN0GhwudHJvcGlzLnVzZXIudjEuVXNlclJlc3BvbnNlIg6C0+STAggSBi92MS9tZRJJCgZVcGRhdGUSIS50cm9waXMudXNlci52MS5VcGRhdGVVc2VyUmVxdWVzdBocLnRyb3Bpcy51c2VyLnYxLlVzZXJSZXNwb25zZRJLCgdSZXBsYWNlEiIudHJvcGlzLnVzZXIudjEuUmVwbGFjZVVzZXJSZXF1ZXN0GhwudHJvcGlzLnVzZXIudjEuVXNlclJlc3BvbnNlEnQKFVJlY29yZFRyYWNraW5nQ29uc2VudBIsLnRyb3Bpcy51c2VyLnYxLlJlY29yZFRyYWNraW5nQ29uc2VudFJlcXVlc3QaLS50cm9waXMudXNlci52MS5SZWNvcmRUcmFja2luZ0NvbnNlbnRSZXNwb25zZRJQCgZEZWxldGUSIS50cm9waXMudXNlci52MS5EZWxldGVVc2VyUmVxdWVzdBoeLnRyb3Bpcy51c2VyLnYxLkRlbGV0ZVJlc3BvbnNlIgOIAgESUAoGU2VhcmNoEiIudHJvcGlzLnVzZXIudjEuU2VhcmNoVXNlcnNSZXF1ZXN0Gh0udHJvcGlzLnVzZXIudjEuVXNlcnNSZXNwb25zZSIDiAIBElUKC0ZpbmRTaW1pbGFyEiIudHJvcGlzLnVzZXIudjEuRmluZFNpbWlsYXJSZXF1ZXN0Gh0udHJvcGlzLnVzZXIudjEuVXNlcnNSZXNwb25zZSIDiAIBYgZwcm90bzM", [file_google_api_annotations, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message tropis.user.v1.EmptyRequest
@@ -321,6 +321,43 @@ export const DeleteResponseSchema: GenMessage<DeleteResponse> = /*@__PURE__*/
   messageDesc(file_user_v1_user, 8);
 
 /**
+ * @generated from message tropis.user.v1.RecordTrackingConsentRequest
+ */
+export type RecordTrackingConsentRequest = Message<"tropis.user.v1.RecordTrackingConsentRequest"> & {
+  /**
+   * @generated from field: string choice = 1;
+   */
+  choice: string;
+
+  /**
+   * Which wording was shown, e.g. "2026-12"; changes when its meaning does.
+   *
+   * @generated from field: string notice = 2;
+   */
+  notice: string;
+};
+
+/**
+ * Describes the message tropis.user.v1.RecordTrackingConsentRequest.
+ * Use `create(RecordTrackingConsentRequestSchema)` to create a new message.
+ */
+export const RecordTrackingConsentRequestSchema: GenMessage<RecordTrackingConsentRequest> = /*@__PURE__*/
+  messageDesc(file_user_v1_user, 9);
+
+/**
+ * @generated from message tropis.user.v1.RecordTrackingConsentResponse
+ */
+export type RecordTrackingConsentResponse = Message<"tropis.user.v1.RecordTrackingConsentResponse"> & {
+};
+
+/**
+ * Describes the message tropis.user.v1.RecordTrackingConsentResponse.
+ * Use `create(RecordTrackingConsentResponseSchema)` to create a new message.
+ */
+export const RecordTrackingConsentResponseSchema: GenMessage<RecordTrackingConsentResponse> = /*@__PURE__*/
+  messageDesc(file_user_v1_user, 10);
+
+/**
  * @generated from message tropis.user.v1.UserResponse
  */
 export type UserResponse = Message<"tropis.user.v1.UserResponse"> & {
@@ -375,7 +412,7 @@ export type UserResponse = Message<"tropis.user.v1.UserResponse"> & {
  * Use `create(UserResponseSchema)` to create a new message.
  */
 export const UserResponseSchema: GenMessage<UserResponse> = /*@__PURE__*/
-  messageDesc(file_user_v1_user, 9);
+  messageDesc(file_user_v1_user, 11);
 
 /**
  * @generated from message tropis.user.v1.SearchUsersRequest
@@ -407,7 +444,7 @@ export type SearchUsersRequest = Message<"tropis.user.v1.SearchUsersRequest"> & 
  * Use `create(SearchUsersRequestSchema)` to create a new message.
  */
 export const SearchUsersRequestSchema: GenMessage<SearchUsersRequest> = /*@__PURE__*/
-  messageDesc(file_user_v1_user, 10);
+  messageDesc(file_user_v1_user, 12);
 
 /**
  * @generated from message tropis.user.v1.FindSimilarRequest
@@ -439,7 +476,7 @@ export type FindSimilarRequest = Message<"tropis.user.v1.FindSimilarRequest"> & 
  * Use `create(FindSimilarRequestSchema)` to create a new message.
  */
 export const FindSimilarRequestSchema: GenMessage<FindSimilarRequest> = /*@__PURE__*/
-  messageDesc(file_user_v1_user, 11);
+  messageDesc(file_user_v1_user, 13);
 
 /**
  * total, page, limit and total_pages are deprecated in favour of
@@ -499,7 +536,7 @@ export type UsersResponse = Message<"tropis.user.v1.UsersResponse"> & {
  * Use `create(UsersResponseSchema)` to create a new message.
  */
 export const UsersResponseSchema: GenMessage<UsersResponse> = /*@__PURE__*/
-  messageDesc(file_user_v1_user, 12);
+  messageDesc(file_user_v1_user, 14);
 
 /**
  * ── User ──────────────────────────────────────────────────────────────────────
@@ -586,6 +623,18 @@ export const UserService: GenService<{
     methodKind: "unary";
     input: typeof ReplaceUserRequestSchema;
     output: typeof UserResponseSchema;
+  },
+  /**
+   * Keeps the caller's answer to the usage-tracking question in the audit
+   * trail: a consent counts only when it can be shown who gave it, when and to
+   * which wording. The answer itself is applied in the browser.
+   *
+   * @generated from rpc tropis.user.v1.UserService.RecordTrackingConsent
+   */
+  recordTrackingConsent: {
+    methodKind: "unary";
+    input: typeof RecordTrackingConsentRequestSchema;
+    output: typeof RecordTrackingConsentResponseSchema;
   },
   /**
    * Use UserAdminService.DeleteUser.

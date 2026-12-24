@@ -39,3 +39,17 @@ test('nothing is recorded before consent, nor after it is withdrawn', async ({
   await expect(page.getByRole('button', { name: 'Register' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Allow' })).toHaveCount(0);
 });
+
+// The question lay over the button, and the page had nothing to scroll.
+test('the privacy question leaves the sign-in form usable on a phone', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 667 });
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Decline' })).toBeVisible();
+
+  await page
+    .getByRole('button', { name: 'Sign in' })
+    .last()
+    .click({ trial: true });
+});
