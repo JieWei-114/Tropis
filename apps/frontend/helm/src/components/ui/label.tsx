@@ -4,19 +4,17 @@ import * as LabelPrimitive from '@radix-ui/react-label';
 import { cn } from '@/lib/utils';
 
 /** shadcn/ui Label, restyled onto the app's design tokens. */
-const Label = React.forwardRef<
-  React.ElementRef<typeof LabelPrimitive.Root>,
-  React.ComponentPropsWithoutRef<typeof LabelPrimitive.Root>
->(({ className, ...props }, ref) => (
+const Label = ({
+  className,
+  ...props
+}: React.ComponentProps<typeof LabelPrimitive.Root>) => (
   <LabelPrimitive.Root
-    ref={ref}
     className={cn(
       'text-xs font-medium text-muted peer-disabled:cursor-not-allowed peer-disabled:opacity-70',
       className,
     )}
     {...props}
   />
-));
-Label.displayName = LabelPrimitive.Root.displayName;
+);
 
 export { Label };

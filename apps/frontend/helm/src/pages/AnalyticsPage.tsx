@@ -78,7 +78,7 @@ export function AnalyticsPage() {
   const insights = useTrackingInsights(7);
 
   const [live, setLive] = useState(false);
-  const liveTimer = useRef<ReturnType<typeof setTimeout>>();
+  const liveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   // A refetch keeps the data on screen while it runs, so a push-driven
   // refresh does not flash the cards into skeletons.

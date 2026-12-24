@@ -14,7 +14,7 @@ vi.mock('../../../lib/api', () => ({
   openOAuthStart: vi.fn(),
 }));
 vi.mock('../../../lib/env', async (original) => {
-  const { env } = await original<typeof import('../../../lib/env')>();
+  const { env } = await original<{ env: Record<string, string> }>();
   return { env: { ...env, VITE_TURNSTILE_SITE_KEY: 'site-key' } };
 });
 

@@ -9,8 +9,9 @@
  *     path="/pricing"
  *   />
  *
- * Rendered via react-helmet-async, so the last <Seo> mounted wins — safe to
- * nest a page-level tag inside a layout that already sets defaults.
+ * It writes the tags index.html already has instead of rendering its own:
+ * React 19 would add a second <title> next to the static one, and a browser
+ * shows the first. Unmounting puts the previous values back.
  *
  * NOTE: this app is a client-rendered SPA. These tags are correct for Google
  * (it executes JS) and for social scrapers *if* the target route is
@@ -18,7 +19,7 @@
  * pair this with a pre-render/SSG step (see docs) — the component stays the same.
  */
 
-import { Helmet } from 'react-helmet-async';
+import { useEffect } from 'react';
 import { env } from '../../lib/env';
 
 const SITE_NAME = 'Tropis';
@@ -47,6 +48,26 @@ function absolute(pathOrUrl: string): string {
   return `${env.VITE_SITE_URL.replace(/\/$/, '')}${pathOrUrl.startsWith('/') ? '' : '/'}${pathOrUrl}`;
 }
 
+/** Sets one <meta> or <link> of the head; the result undoes it. */
+function setTag(
+  tag: 'meta' | 'link',
+  [key, name]: [key: string, name: string],
+  attribute: 'content' | 'href',
+  value: string,
+): () => void {
+  const found = document.head.querySelector(`${tag}[${key}="${name}"]`);
+  if (found) {
+    const before = found.getAttribute(attribute) ?? '';
+    found.setAttribute(attribute, value);
+    return () => found.setAttribute(attribute, before);
+  }
+  const added = document.createElement(tag);
+  added.setAttribute(key, name);
+  added.setAttribute(attribute, value);
+  document.head.append(added);
+  return () => added.remove();
+}
+
 export function Seo({
   title,
   description = DEFAULT_DESCRIPTION,
@@ -59,26 +80,37 @@ export function Seo({
   const canonical = path ? absolute(path) : undefined;
   const ogImage = absolute(image);
 
-  return (
-    <Helmet>
-      <title>{fullTitle}</title>
-      <meta name="description" content={description} />
-      {canonical && <link rel="canonical" href={canonical} />}
-      {noindex && <meta name="robots" content="noindex, nofollow" />}
+  useEffect(() => {
+    const titleBefore = document.title;
+    document.title = fullTitle;
+    const meta = (key: 'name' | 'property', name: string, value: string) =>
+      setTag('meta', [key, name], 'content', value);
+    const undo = [
+      meta('name', 'description', description),
+      // Open Graph (Facebook, LinkedIn, WhatsApp, WeChat, …)
+      meta('property', 'og:site_name', SITE_NAME),
+      meta('property', 'og:type', type),
+      meta('property', 'og:title', fullTitle),
+      meta('property', 'og:description', description),
+      meta('property', 'og:image', ogImage),
+      // Twitter / X card
+      meta('name', 'twitter:card', 'summary_large_image'),
+      meta('name', 'twitter:title', fullTitle),
+      meta('name', 'twitter:description', description),
+      meta('name', 'twitter:image', ogImage),
+    ];
+    if (canonical) {
+      undo.push(
+        setTag('link', ['rel', 'canonical'], 'href', canonical),
+        meta('property', 'og:url', canonical),
+      );
+    }
+    if (noindex) undo.push(meta('name', 'robots', 'noindex, nofollow'));
+    return () => {
+      document.title = titleBefore;
+      for (const restore of undo.reverse()) restore();
+    };
+  }, [canonical, description, fullTitle, noindex, ogImage, type]);
 
-      {/* Open Graph (Facebook, LinkedIn, WhatsApp, WeChat, …) */}
-      <meta property="og:site_name" content={SITE_NAME} />
-      <meta property="og:type" content={type} />
-      <meta property="og:title" content={fullTitle} />
-      <meta property="og:description" content={description} />
-      {canonical && <meta property="og:url" content={canonical} />}
-      <meta property="og:image" content={ogImage} />
-
-      {/* Twitter / X card */}
-      <meta name="twitter:card" content="summary_large_image" />
-      <meta name="twitter:title" content={fullTitle} />
-      <meta name="twitter:description" content={description} />
-      <meta name="twitter:image" content={ogImage} />
-    </Helmet>
-  );
+  return null;
 }
