@@ -470,10 +470,20 @@ Authentication, tenancy and RBAC:
 
 - **What**: `KEYS_ADAPTER` says who holds the keys that sign access tokens, protect refresh tokens and check partner signatures: `local` (the backend process; development default) or `native` (the Rust keys service, `services/rust/keys`).
 - **Why a service**: isolation, not speed. The operations take microseconds and a network hop costs more; what it buys is that code execution in the backend no longer yields the keys. That is also why it offers narrow operations (a token from typed claims, never arbitrary bytes) and has no method that signs a partner request.
-- **One token per caller**: the public role's may sign access tokens, the admin role's may only issue partner keys and open the data keys of the points ledger, so a leak of the admin role's opens no session.
+- **One token per caller**: the public role's may sign access tokens, the admin role's may only issue partner keys and open the data keys of the points ledger, so a leak of the admin role's opens no session. A third, held by every role that reads users, opens the keys of user records only.
 - **Use `native` when** the backend faces the internet with real accounts. **Stay `local`** in development and tests.
 - **Not in the service**: password hashing (argon2id has no key to protect, and sending passwords to one more process only adds a place to leak them) and token verification (public keys, so every process does it itself).
-- **Consequence**: signing in and refreshing stop while the service is down; requests with a valid access token keep working.
+- **Consequence**: signing in and refreshing stop while the service is down; requests with a valid access token keep working, except reads of a user whose key a process has not opened before.
+
+### Personal data in MongoDB
+
+- **What**: a user's name, email and age are encrypted with a key of their own, which `USER_DATA_KEY` wraps; a keyed fingerprint of the email serves lookups and uniqueness ([how it works](api-conventions.md#how-the-encryption-works)).
+- **Where**: `foundation/user/repositories/personal-data.cipher.ts`; the rest of the backend sees plain users.
+- **Why in the application**: disk encryption of the store protects a stolen disk, not a leaked dump or an account that can read the database. MongoDB's own client-side encryption looks up encrypted fields only in Enterprise and Atlas.
+- **Why not Vault Transit**: a call per user read, and sign-in would stop with Vault. A wrapped key is opened once and remembered.
+- **Cost**: 10 to 35 microseconds per user read; no sorting or partial match on these fields in MongoDB, and nothing did either.
+- **Still readable**: the search index and the profile cache (5 minutes), which exist to search and answer by these fields. Both are derived, hold no history and follow a deletion. User events carry no personal data: a consumer reads the user by id.
+- **Reconsider when** the search index leaves the private network, or a contract demands keys held by the customer.
 
 ---
 

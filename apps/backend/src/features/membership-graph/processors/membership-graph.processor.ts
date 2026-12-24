@@ -46,12 +46,8 @@ export class MembershipGraphProcessor implements ConditionalConsumer {
   ) {}
 
   /**
-   * Off when the graph capability is. Otherwise the graph's uniqueness
-   * constraints come first, so no MERGE runs against an unconstrained graph.
-   * Idempotent, so every replica runs it at boot; until the single migration
-   * runner covers the graph store this is where its schema lives. While it
-   * fails (Neo4j down, or duplicates already in the graph) the projection
-   * waits and is tried again.
+   * Off when the graph capability is. The constraints its MERGEs rely on are
+   * a migration (migrations/neo4j), which the deploy applies first.
    */
   async shouldConsume(): Promise<boolean> {
     if (!(await this.membership.isEnabled())) {
@@ -61,7 +57,6 @@ export class MembershipGraphProcessor implements ConditionalConsumer {
       );
       return false;
     }
-    await this.membership.ensureSchema();
     return true;
   }
 

@@ -14,3 +14,4 @@ console.log(`JWT_PRIVATE_KEY=${d}`);
 console.log(`JWT_PUBLIC_KEYS=${x}`);
 console.log(`AUTH_HMAC_KEY=${randomBytes(32).toString('base64url')}`);
 console.log(`API_KEY_SEAL_KEY=${randomBytes(32).toString('base64url')}`);
+console.log(`USER_DATA_KEY=${randomBytes(32).toString('base64url')}`);

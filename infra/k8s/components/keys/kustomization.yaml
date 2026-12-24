@@ -4,7 +4,8 @@ kind: Component
 # The keys service (services/rust/keys), for an environment that keeps its
 # private keys out of the backend (KEYS_ADAPTER=native). Add it to an
 # overlay's `components:`; it points the backend at keys-svc and takes the
-# private keys (session-keys-secret, api-keys-secret) away from it. The backend then
+# private keys (session-keys-secret, api-keys-secret,
+# user-data-secret) away from it. The backend then
 # verifies tokens with JWT_PUBLIC_KEYS, which must list the public half of
 # JWT_PRIVATE_KEY, or every token it gets signed is refused.
 resources:
@@ -32,6 +33,11 @@ patches:
       name: backend-public
     patch: |-
       - op: test
+        path: /spec/template/spec/containers/0/envFrom/4/secretRef/name
+        value: user-data-secret
+      - op: remove
+        path: /spec/template/spec/containers/0/envFrom/4
+      - op: test
         path: /spec/template/spec/containers/0/envFrom/3/secretRef/name
         value: api-keys-secret
       - op: remove
@@ -46,7 +52,30 @@ patches:
       name: backend-admin
     patch: |-
       - op: test
+        path: /spec/template/spec/containers/0/envFrom/3/secretRef/name
+        value: user-data-secret
+      - op: remove
+        path: /spec/template/spec/containers/0/envFrom/3
+      - op: test
         path: /spec/template/spec/containers/0/envFrom/2/secretRef/name
         value: api-keys-secret
+      - op: remove
+        path: /spec/template/spec/containers/0/envFrom/2
+  - target:
+      kind: Deployment
+      name: backend-internal
+    patch: |-
+      - op: test
+        path: /spec/template/spec/containers/0/envFrom/2/secretRef/name
+        value: user-data-secret
+      - op: remove
+        path: /spec/template/spec/containers/0/envFrom/2
+  - target:
+      kind: Deployment
+      name: backend-worker
+    patch: |-
+      - op: test
+        path: /spec/template/spec/containers/0/envFrom/2/secretRef/name
+        value: user-data-secret
       - op: remove
         path: /spec/template/spec/containers/0/envFrom/2

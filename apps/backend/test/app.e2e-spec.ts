@@ -9,7 +9,7 @@ import {
 } from '@connectrpc/connect';
 import { createGrpcTransport } from '@connectrpc/connect-node';
 import { randomUUID } from 'crypto';
-import type { Connection } from 'mongoose';
+import { Types, type Connection } from 'mongoose';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AllModule } from '../src/roles/all/all.module';
@@ -120,7 +120,7 @@ describe('Application (e2e)', () => {
     });
     const email = `e2e-admin-${randomUUID()}@example.com`;
     const password = 'Password123!';
-    await users.signUp(
+    const { id } = await users.signUp(
       { name: 'E2E Admin', email, password },
       { headers: tenantHeaders },
     );
@@ -128,7 +128,7 @@ describe('Application (e2e)', () => {
       .get<Connection>(getConnectionToken())
       .collection('users')
       .updateOne(
-        { email, tenantId: TENANT },
+        { _id: new Types.ObjectId(id), tenantId: TENANT },
         { $addToSet: { roles: 'admin' } },
       );
     const login = await auth.login(

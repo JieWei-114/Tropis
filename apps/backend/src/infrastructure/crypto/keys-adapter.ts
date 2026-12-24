@@ -37,13 +37,15 @@ export function nativeKeys(config: ConfigService): NativeKeysAdapter | null {
   const url = config.getOrThrow<string>('KEYS_SERVICE_URL');
   const signIn = config.get<string>('KEYS_SERVICE_TOKEN');
   const admin = config.get<string>('KEYS_ADMIN_TOKEN');
+  const data = config.get<string>('KEYS_DATA_TOKEN');
   if (
     shared?.url !== url ||
     shared.signIn !== signIn ||
-    shared.admin !== admin
+    shared.admin !== admin ||
+    shared.data !== data
   ) {
-    const adapter = new NativeKeysAdapter(url, { signIn, admin });
-    shared = { url, signIn, admin, adapter };
+    const adapter = new NativeKeysAdapter(url, { signIn, admin, data });
+    shared = { url, signIn, admin, data, adapter };
   }
   return shared.adapter;
 }

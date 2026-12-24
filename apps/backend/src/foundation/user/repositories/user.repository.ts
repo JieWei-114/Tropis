@@ -1,6 +1,6 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import type { Model } from 'mongoose';
+import { Types, type Model } from 'mongoose';
 import type { TenantId } from '../../../kernel/keyspace';
 import type { DocumentsTransaction } from '../../../infrastructure/documents/documents.port';
 import { assertIndexes } from '../../../infrastructure/documents/indexes';
@@ -8,6 +8,7 @@ import { TenantScopedRepository } from '../../../infrastructure/documents/tenant
 import { sessionOf } from '../../../infrastructure/documents/transaction';
 import { USER_REQUIRED_INDEXES } from '../constants/user.indexes';
 import { User, UserDocument } from '../schemas/user.schema';
+import { PersonalDataCipher, type PersonalData } from './personal-data.cipher';
 import type { KeysetPosition } from '../../../kernel/pagination';
 
 /** One keyset page and where the next one continues (null on the last). */
@@ -23,14 +24,18 @@ const LIVE = { deletedAt: null } as const;
 /**
  * Users of one tenant. Every method takes the TenantId first; the base class
  * adds it to each filter and insert, and live reads also exclude
- * soft-deleted rows (`deletedAt: null`).
+ * soft-deleted rows (`deletedAt: null`). What identifies the person is
+ * encrypted on the way in and readable on the way out (PersonalDataCipher).
  */
 @Injectable()
 export class UserRepository
   extends TenantScopedRepository<User>
   implements OnModuleInit
 {
-  constructor(@InjectModel(User.name) model: Model<User>) {
+  constructor(
+    @InjectModel(User.name) model: Model<User>,
+    private readonly personal: PersonalDataCipher,
+  ) {
     super(model);
   }
 
@@ -43,30 +48,125 @@ export class UserRepository
     return assertIndexes(this.model, USER_REQUIRED_INDEXES);
   }
 
-  create(
+  async create(
     tenantId: TenantId,
-    data: Partial<User>,
+    data: Partial<User> & { email: string },
     tx?: DocumentsTransaction,
   ): Promise<UserDocument> {
-    return this.insert(tenantId, data, tx);
+    // Made here: the person's key is bound to it.
+    const _id = new Types.ObjectId();
+    const { name, email, age, ...rest } = data;
+    const user = await this.insert(
+      tenantId,
+      {
+        ...rest,
+        _id,
+        email: await this.personal.emailTag(tenantId, email),
+        personal: await this.personal.seal(tenantId, _id.toString(), {
+          name: name?.trim(),
+          email,
+          age,
+        }),
+      } as Partial<User>,
+      tx,
+    );
+    return this.opened(tenantId, user);
   }
 
   /**
    * Sets the given fields. `endSessions` also bumps tokenVersion, which
    * ends every access and refresh token issued before the change.
    */
-  update(
+  async update(
     tenantId: TenantId,
     id: string,
     data: Partial<User>,
     tx?: DocumentsTransaction,
     options: { endSessions?: boolean } = {},
   ): Promise<UserDocument | null> {
-    const update: Record<string, unknown> = { $set: data };
+    const update = await this.sealedUpdate(tenantId, id, data, tx);
     if (options.endSessions) update.$inc = { tokenVersion: 1 };
-    return this.findOneAndUpdate(tenantId, { _id: id, ...LIVE }, update, {
-      session: sessionOf(tx),
-    }).exec();
+    return this.opened(
+      tenantId,
+      await this.findOneAndUpdate(tenantId, { _id: id, ...LIVE }, update, {
+        session: sessionOf(tx),
+      }).exec(),
+    );
+  }
+
+  /**
+   * The update that writes `data`, what identifies the person encrypted. A
+   * record from before that was done is encrypted whole the first time.
+   */
+  private async sealedUpdate(
+    tenantId: TenantId,
+    id: string,
+    data: Partial<User>,
+    tx?: DocumentsTransaction,
+  ): Promise<Record<string, unknown>> {
+    const { name, email, age, ...rest } = data;
+    if (name === undefined && email === undefined && age === undefined) {
+      return { $set: rest };
+    }
+    const current = await this.findOne(tenantId, { _id: id, ...LIVE })
+      .select({ name: 1, email: 1, age: 1, 'personal.key': 1 })
+      .session(sessionOf(tx) ?? null)
+      .lean<Pick<User, 'name' | 'email' | 'age' | 'personal'>>()
+      .exec();
+    if (!current) return { $set: rest };
+    const change: PersonalData = { name: name?.trim(), email, age };
+    const key = current.personal?.key;
+    if (!key) {
+      change.name ??= current.name;
+      change.email ??= current.email;
+      change.age ??= current.age;
+    }
+    const sealed = await this.personal.seal(tenantId, id, change, key);
+    return {
+      $set: {
+        ...rest,
+        ...Object.fromEntries(
+          Object.entries(sealed).map(([field, value]) => [
+            `personal.${field}`,
+            value,
+          ]),
+        ),
+        ...(change.email !== undefined && {
+          email: await this.personal.emailTag(tenantId, change.email),
+        }),
+      },
+      ...(!key && { $unset: { name: '', age: '' } }),
+    };
+  }
+
+  /** The user with readable values, as every caller expects it. */
+  private async opened<T extends UserDocument | null>(
+    tenantId: TenantId,
+    user: T,
+  ): Promise<T> {
+    const sealed = user?.personal;
+    if (!user || !sealed) return user;
+    const { name, email, age } = await this.personal.open(
+      tenantId,
+      user._id.toString(),
+      sealed,
+      (to) =>
+        this.updateOne(
+          tenantId,
+          { _id: user._id, 'personal.key': sealed.key },
+          { $set: { 'personal.key': to } },
+          { timestamps: false },
+        ).exec(),
+    );
+    user.set({ name, email, age });
+    return user;
+  }
+
+  private allOpened(
+    tenantId: TenantId,
+    users: UserDocument[],
+  ): Promise<UserDocument[]> {
+    return Promise.all(users.map((user) => this.opened(tenantId, user)));
   }
 
   /** Replaces the roles and ends the user's sessions (tokenVersion + 1). */
@@ -102,7 +202,8 @@ export class UserRepository
         { session: sessionOf(tx), timestamps: false } as never,
       )
       .exec();
-    return result.modifiedCount;
+    // Matched, not modified: two writes in one millisecond change nothing.
+    return result.matchedCount;
   }
 
   /** Status, roles and token version only, read from the store (never cached). */
@@ -117,17 +218,20 @@ export class UserRepository
   }
 
   /** Soft delete: sets deletedAt; the document stays for audit. */
-  delete(
+  async delete(
     tenantId: TenantId,
     id: string,
     tx?: DocumentsTransaction,
   ): Promise<UserDocument | null> {
-    return this.findOneAndUpdate(
+    return this.opened(
       tenantId,
-      { _id: id, ...LIVE },
-      { deletedAt: new Date() },
-      { session: sessionOf(tx) },
-    ).exec();
+      await this.findOneAndUpdate(
+        tenantId,
+        { _id: id, ...LIVE },
+        { deletedAt: new Date() },
+        { session: sessionOf(tx) },
+      ).exec(),
+    );
   }
 
   /** Ids of up to `limit` users deleted before `before` whose personal data is still there. */
@@ -185,6 +289,8 @@ export class UserRepository
           anonymizedAt: new Date(),
         },
         $unset: {
+          // The key goes, so a copy of the rest stays unreadable.
+          personal: '',
           passwordHash: '',
           age: '',
           provider: '',
@@ -213,9 +319,12 @@ export class UserRepository
     return rows.map((row) => String(row._id));
   }
 
-  findByIds(tenantId: TenantId, ids: string[]): Promise<UserDocument[]> {
-    if (!ids.length) return Promise.resolve([]);
-    return this.find(tenantId, { _id: { $in: ids }, ...LIVE }).exec();
+  async findByIds(tenantId: TenantId, ids: string[]): Promise<UserDocument[]> {
+    if (!ids.length) return [];
+    return this.allOpened(
+      tenantId,
+      await this.find(tenantId, { _id: { $in: ids }, ...LIVE }).exec(),
+    );
   }
 
   async incrementLoginCount(tenantId: TenantId, id: string): Promise<void> {
@@ -247,7 +356,10 @@ export class UserRepository
       .limit(limit + 1)
       .exec();
     const hasMore = rows.length > limit;
-    const data = hasMore ? rows.slice(0, limit) : rows;
+    const data = await this.allOpened(
+      tenantId,
+      hasMore ? rows.slice(0, limit) : rows,
+    );
     const served = (position?.served ?? 0) + data.length;
     const total = hasMore
       ? await this.countDocuments(tenantId, LIVE).exec()
@@ -258,30 +370,47 @@ export class UserRepository
     return { data, total, next };
   }
 
-  findById(
+  async findById(
     tenantId: TenantId,
     id: string,
     tx?: DocumentsTransaction,
   ): Promise<UserDocument | null> {
-    return this.findOne(tenantId, { _id: id, ...LIVE })
-      .session(sessionOf(tx) ?? null)
-      .exec();
+    return this.opened(
+      tenantId,
+      await this.findOne(tenantId, { _id: id, ...LIVE })
+        .session(sessionOf(tx) ?? null)
+        .exec(),
+    );
   }
 
   /** The live user a create request with this key already made, if any. */
-  findByIdempotencyKey(
+  async findByIdempotencyKey(
     tenantId: TenantId,
     requester: string,
     key: string,
   ): Promise<UserDocument | null> {
-    return this.findOne(tenantId, {
-      idempotencyRequester: requester,
-      idempotencyKey: key,
-      ...LIVE,
-    }).exec();
+    return this.opened(
+      tenantId,
+      await this.findOne(tenantId, {
+        idempotencyRequester: requester,
+        idempotencyKey: key,
+        ...LIVE,
+      }).exec(),
+    );
   }
 
-  findByEmail(tenantId: TenantId, email: string): Promise<UserDocument | null> {
-    return this.findOne(tenantId, { email, ...LIVE }).exec();
+  async findByEmail(
+    tenantId: TenantId,
+    email: string,
+  ): Promise<UserDocument | null> {
+    // The plain address too: a record from before emails were encrypted.
+    const either = [await this.personal.emailTag(tenantId, email), email];
+    return this.opened(
+      tenantId,
+      await this.findOne(tenantId, {
+        email: { $in: either },
+        ...LIVE,
+      }).exec(),
+    );
   }
 }

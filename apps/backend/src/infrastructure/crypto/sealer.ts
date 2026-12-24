@@ -92,12 +92,16 @@ function decrypt(
 export const sealContext = (use: string, tenantId: string, id: string) =>
   `${use}\0${tenantId}\0${id}`;
 
-/** The sealer of API_KEY_SEAL_KEY, and of the one before its last rotation. */
-export function configuredSealer(current: string, previous?: string): Sealer {
+/** The sealer of a configured key, and of the one before its last rotation. */
+export function configuredSealer(
+  current: string,
+  previous?: string,
+  name = 'API_KEY_SEAL_KEY',
+): Sealer {
   const key = (text: string) => {
     const bytes = Buffer.from(text, 'base64url');
     if (bytes.length !== 32) {
-      throw new Error('API_KEY_SEAL_KEY must be 32 bytes, base64url');
+      throw new Error(`${name} must be 32 bytes, base64url`);
     }
     return bytes;
   };

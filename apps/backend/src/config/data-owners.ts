@@ -46,7 +46,10 @@ export const DATA_OWNERS = {
   'foundation/identity': { mongo: ['credentials'] },
   'foundation/notification': { mongo: ['notification_ledger'] },
   'foundation/tenant': { mongo: ['tenants'], keys: ['tenant'] },
-  'foundation/user': { mongo: ['users'], keys: ['user'] },
+  'foundation/user': {
+    mongo: ['users', 'user_lookup_keys'],
+    keys: ['user'],
+  },
   // Read models of the user store, rebuilt from it.
   'foundation/user-directory': {
     vector: ['user-profile'],

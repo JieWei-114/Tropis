@@ -28,7 +28,7 @@ import {
   publicSdk,
   run,
 } from './lib/rpc';
-import { grantRole, registerTenant, userIdsOf, withDb } from './lib/db';
+import { grantRole, registerTenant, withDb } from './lib/db';
 
 const ADMIN = { name: 'Admin', email: 'admin@example.com', age: 35 };
 const OPERATOR = { name: 'Operator', email: 'operator@example.com', age: 40 };
@@ -74,9 +74,9 @@ run('seed', async () => {
       const msg = err instanceof Error ? err.message : String(err);
       console.log(`  ~ skipped ${account.email}: ${msg.split('\n')[0]}`);
     }
-    const granted = await withDb(() =>
-      grantRole(TENANT_ID, account.email, role),
-    );
+    const token = await loginForToken(account.email, PASSWORD);
+    const { id } = await publicSdk(() => token).users.getMe({});
+    const granted = await withDb(() => grantRole(TENANT_ID, id, role));
     if (granted === 'missing') {
       throw new Error(`${account.email} could not be created in ${TENANT_ID}`);
     }
@@ -118,8 +118,9 @@ run('seed', async () => {
 
   // ── Points ────────────────────────────────────────────────────────
   // Always the same five, with the same keys, so a second run adds no entry.
-  const emails = toCreate.map((u) => u.email);
-  const userIds = await withDb(() => userIdsOf(TENANT_ID, emails));
+  const listed = await admin.users.listUsers({ pageSize: 100 });
+  const idOf = new Map(listed.users.map((u) => [u.email, u.id]));
+  const userIds = toCreate.flatMap((u) => idOf.get(u.email) ?? []);
   for (const userId of userIds.slice(0, 5)) {
     const entry = (n: number) => ({ userId, idempotencyKey: `seed-${n}` });
     await admin.points.grantPoints({

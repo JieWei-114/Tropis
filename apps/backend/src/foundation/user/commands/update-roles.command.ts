@@ -84,9 +84,6 @@ export class UpdateRolesHandler implements ICommandHandler<
           data: {
             userId: cmd.id,
             tenantId: tenant,
-            name: user.name,
-            email: user.email,
-            age: user.age,
             loginCount: user.loginCount,
             roles: user.roles ?? [],
             status: user.status,

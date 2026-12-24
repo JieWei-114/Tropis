@@ -27,6 +27,9 @@ pub enum Caller {
     /// `KEYS_ADMIN_TOKEN`: the role that issues partner API keys and keeps the
     /// points ledger, whose notes have a data key per person.
     Admin,
+    /// `KEYS_DATA_TOKEN`: any role that reads user records, whose names,
+    /// emails and ages have a data key per person.
+    UserData,
 }
 
 /// Rejects a call whose `x-service-token` is missing or unknown with
@@ -36,13 +39,15 @@ pub enum Caller {
 pub struct ServiceTokenCheck {
     sign_in: Arc<[u8]>,
     admin: Arc<[u8]>,
+    user_data: Arc<[u8]>,
 }
 
 impl ServiceTokenCheck {
-    pub fn new(sign_in: &str, admin: &str) -> Self {
+    pub fn new(sign_in: &str, admin: &str, user_data: &str) -> Self {
         Self {
             sign_in: sign_in.as_bytes().into(),
             admin: admin.as_bytes().into(),
+            user_data: user_data.as_bytes().into(),
         }
     }
 }
@@ -60,6 +65,8 @@ impl Interceptor for ServiceTokenCheck {
             Caller::SignIn
         } else if bool::from(given.ct_eq(&self.admin)) {
             Caller::Admin
+        } else if bool::from(given.ct_eq(&self.user_data)) {
+            Caller::UserData
         } else {
             tracing::warn!(
                 peer = ?request.remote_addr(),
@@ -75,10 +82,14 @@ impl Interceptor for ServiceTokenCheck {
 
 /// Refuses `method` to a caller not in `allowed`, and to a request no
 /// `ServiceTokenCheck` has seen.
-pub fn require<T>(request: &Request<T>, method: &str, allowed: &[Caller]) -> Result<(), Status> {
+pub fn require<T>(
+    request: &Request<T>,
+    method: &str,
+    allowed: &[Caller],
+) -> Result<Caller, Status> {
     let caller = request.extensions().get::<Caller>();
-    if caller.is_some_and(|c| allowed.contains(c)) {
-        return Ok(());
+    if let Some(caller) = caller.filter(|c| allowed.contains(c)) {
+        return Ok(*caller);
     }
     tracing::warn!(method, ?caller, "caller rejected: method not allowed");
     Err(status(ErrorCode::Forbidden))
@@ -95,7 +106,7 @@ mod tests {
                 .metadata_mut()
                 .insert(SERVICE_TOKEN_HEADER, token.parse().unwrap());
         }
-        ServiceTokenCheck::new("the-sign-in-token", "the-admin-token")
+        ServiceTokenCheck::new("the-sign-in-token", "the-admin-token", "the-data-token")
             .call(request)
             .map(|r| r.extensions().get::<Caller>().copied())
             .map_err(|s| s.code())
@@ -105,6 +116,7 @@ mod tests {
     fn admits_the_configured_tokens_only_and_tells_them_apart() {
         assert_eq!(call(Some("the-sign-in-token")), Ok(Some(Caller::SignIn)));
         assert_eq!(call(Some("the-admin-token")), Ok(Some(Caller::Admin)));
+        assert_eq!(call(Some("the-data-token")), Ok(Some(Caller::UserData)));
         for token in [
             None,
             Some(""),

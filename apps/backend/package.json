@@ -34,6 +34,7 @@
     "migrate:pg": "node-pg-migrate",
     "lint:arch": "depcruise src test --config .dependency-cruiser.cjs",
     "log:hash-email": "ts-node --transpile-only scripts/log-hash-email.ts",
+    "users:reseal": "ts-node --transpile-only scripts/reseal-users.ts",
     "contract:drop-user-credential-fields": "ts-node --transpile-only scripts/drop-user-credential-fields.ts",
     "contract:drop-user-event-store": "ts-node --transpile-only scripts/drop-user-event-store.ts",
     "lint:fix": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix"

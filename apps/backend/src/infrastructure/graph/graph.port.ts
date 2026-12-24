@@ -117,14 +117,6 @@ export interface GraphPort extends HealthCheckable {
     node: GraphNodeRef,
     step: GraphStep & { maxHops: number },
   ): Promise<string[]>;
-  /**
-   * Makes (tenantId, id) unique per label, idempotently. Without it a MERGE
-   * scans every node of the label, and two concurrent MERGEs of the same key
-   * both miss and create a duplicate; the constraint gives MERGE an index and
-   * a lock. Schema, not data, so it takes no tenant. Fails when the label
-   * already holds duplicates: they have to be cleaned up first.
-   */
-  ensureUniqueNodes(labels: readonly string[]): Promise<void>;
 }
 
 export type GraphAccessMode = 'read' | 'write';

@@ -29,6 +29,10 @@ updates:
       day: monday
       time: '09:00'
     open-pull-requests-limit: 5
+    ignore:
+      # Flink 2 waits for its Iceberg, Pulsar and JDBC connectors.
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
 
   # ── GitHub Actions ─────────────────────────────────────────────────
   - package-ecosystem: github-actions
@@ -133,6 +137,9 @@ updates:
       time: '09:00'
     open-pull-requests-limit: 3
     ignore:
+      # Iceberg's runtime is built for one minor version of Spark.
+      - dependency-name: apache/spark
+        update-types: ['version-update:semver-minor']
       - dependency-name: '*'
         update-types: ['version-update:semver-major']
   - package-ecosystem: docker

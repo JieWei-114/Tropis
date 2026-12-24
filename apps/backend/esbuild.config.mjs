@@ -93,6 +93,7 @@ for (const role of ROLES) {
     for (const [store, extension] of [
       ['clickhouse', '.sql'],
       ['postgres', '.js'],
+      ['neo4j', '.cypher'],
     ]) {
       for (const path of await migrationFiles('src', store, extension)) {
         await cp(path, `${outdir}/migrations/${store}/${basename(path)}`);

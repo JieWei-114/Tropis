@@ -321,7 +321,7 @@ export type CreateDataKeyRequest = Message<"tropis.keys.internal.v1.CreateDataKe
   tenantId: string;
 
   /**
-   * whose data, and which: "points/<user id>"
+   * whose data, and which: "points/<user id>", "user/<user id>"
    *
    * @generated from field: string subject = 2;
    */
@@ -452,9 +452,10 @@ export const HmacPurposeSchema: GenEnum<HmacPurpose> = /*@__PURE__*/
  * use; the key that wraps it stays here.)
  *
  * Each call carries the caller's `x-service-token`; anything else answers
- * PERMISSION_DENIED. Each calling role has its own token: IssueApiKeySecret
- * and the data key calls answer the admin role only, VerifySignature both, the rest only the role
- * people sign in through. Every operation is narrow on purpose: the service builds
+ * PERMISSION_DENIED. IssueApiKeySecret answers the admin role only,
+ * VerifySignature that and the role people sign in through, the data key calls
+ * the admin role and, for user records alone, every role that reads them; the
+ * rest only the role people sign in through. Every operation is narrow on purpose: the service builds
  * the token from typed fields and never signs bytes the caller chose, and no
  * method signs a partner request, since either would be a signing oracle.
  *

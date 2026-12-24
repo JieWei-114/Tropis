@@ -10,6 +10,7 @@ const base = {
   JWT_PRIVATE_KEY: 'x'.repeat(43),
   AUTH_HMAC_KEY: 'x'.repeat(32),
   API_KEY_SEAL_KEY: 'x'.repeat(43),
+  USER_DATA_KEY: 'x'.repeat(43),
 };
 
 describe('native session config', () => {

@@ -5,6 +5,7 @@ import { migrateEnvSchema } from '../../config/env/migrate.env';
 import { verifiedTls } from '../../infrastructure/connections/tls';
 import { clickhouseMigrations } from '../../infrastructure/migrations/adapters/clickhouse-migrations';
 import { mongoMigrations } from '../../infrastructure/migrations/adapters/mongo-migrations';
+import { neo4jMigrations } from '../../infrastructure/migrations/adapters/neo4j-migrations';
 import { postgresMigrations } from '../../infrastructure/migrations/adapters/postgres-migrations';
 import {
   migrate,
@@ -23,7 +24,9 @@ import { createLogger } from '../../kernel/observability/logger';
  */
 const OPEN: Record<
   string,
-  (env: Record<string, string>) => Promise<MigrationStore> | undefined
+  (
+    env: Record<string, string>,
+  ) => Promise<MigrationStore> | MigrationStore | undefined
 > = {
   mongo: (env) => mongoMigrations(env.MONGODB_URI),
   postgres: (env) =>
@@ -45,6 +48,14 @@ const OPEN: Record<
           password: env.CLICKHOUSE_PASSWORD ?? '',
         })
       : undefined,
+  neo4j: (env) =>
+    env.GRAPH_ADAPTER === 'neo4j'
+      ? neo4jMigrations({
+          uri: env.NEO4J_URI,
+          user: env.NEO4J_USER,
+          password: env.NEO4J_PASSWORD ?? '',
+        })
+      : undefined,
 };
 
 async function main([command = 'up', ...confirmed]: string[]): Promise<void> {
@@ -58,11 +69,13 @@ async function main([command = 'up', ...confirmed]: string[]): Promise<void> {
   const stores: MigrationStore[] = [];
   try {
     for (const [name, open] of Object.entries(OPEN)) {
-      const store = await open(value)?.catch((cause: unknown) => {
+      try {
+        const store = await open(value);
+        if (store) stores.push(store);
+      } catch (cause) {
         const reason = cause instanceof Error ? cause.message : String(cause);
         throw new Error(`Cannot open ${name}: ${reason}`, { cause });
-      });
-      if (store) stores.push(store);
+      }
     }
     if (command === 'up') return await migrate(stores, confirmed);
     for (const store of stores) {

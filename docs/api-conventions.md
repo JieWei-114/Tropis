@@ -85,18 +85,70 @@ Example: `tropis.user.internal.v1.UserInternalService.GetUserByEmail` (`proto/us
 
 ## Crypto terminology — use the right word
 
-| Term                  | Purpose                                                              | Algorithms here                                                                                                                                                                       | It is NOT                                                    |
-| --------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| **encode / decode**   | Formatting so data survives a transport (base64, URL-encoding, hex)  | base64, percent-encoding, hex                                                                                                                                                         | Security. Anyone can decode. Never call base64 "encryption". |
-| **encrypt / decrypt** | Confidentiality — only key holders can read                          | AES-256-GCM via **Vault Transit** (`SecretsPort.encrypt/decrypt`, `src/infrastructure/secrets/`; no caller yet), or with a key per person (`DATA_KEYS`, `src/infrastructure/crypto/`) | Integrity or identity by itself                              |
-| **sign / verify**     | Integrity + identity — proves who sent it and that it wasn't altered | HMAC-SHA256 (request signing, refresh tokens); Ed25519 (access tokens), where verifiers must not be able to sign                                                                      | Confidentiality. Signed data is still readable.              |
-| **hash**              | One-way fingerprint                                                  | SHA-256 (canonical body hash), argon2id (passwords)                                                                                                                                   | Reversible; not encryption                                   |
+| Term                  | Purpose                                                              | Algorithms here                                                                                                  | It is NOT                                                    |
+| --------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| **encode / decode**   | Formatting so data survives a transport (base64, URL-encoding, hex)  | base64, percent-encoding, hex                                                                                    | Security. Anyone can decode. Never call base64 "encryption". |
+| **encrypt / decrypt** | Confidentiality — only key holders can read                          | AES-256-GCM: a user's name, email and age, points notes, partner API key secrets (`src/infrastructure/crypto/`)  | Integrity or identity by itself                              |
+| **sign / verify**     | Integrity + identity — proves who sent it and that it wasn't altered | HMAC-SHA256 (request signing, refresh tokens); Ed25519 (access tokens), where verifiers must not be able to sign | Confidentiality. Signed data is still readable.              |
+| **hash**              | One-way fingerprint                                                  | SHA-256 (canonical body hash), argon2id (passwords)                                                              | Reversible; not encryption                                   |
 
 Rules:
 
 1. **TLS is the mandatory baseline** for every hop. Field-level crypto is _in addition to_, never instead of, TLS.
-2. **Field-level encryption of PII goes through Vault Transit** (`SecretsPort.encrypt`, key `user-data`, `aes256-gcm96`, created by `infra/vault/init.sh`). Ciphertext is `vault:v1:...`; key rotation is a Vault operation, not a code change. `encrypt` resolves `null` when encryption is unavailable (Vault down, or `SECRETS_ADAPTER=env`); a caller then redacts the value, never stores it as plaintext. Text in a record that may never change is encrypted with a key per person instead (`DATA_KEYS`; the points ledger's notes), so that deleting the key erases it.
-3. **Never invent crypto.** No hand-rolled ciphers, no custom token formats, no "XOR obfuscation". Use Vault Transit, `node:crypto`, or WebCrypto primitives exactly as specified here.
+2. **Personal data in a store of record is encrypted per person** through `USER_DATA_KEYS` or `DATA_KEYS` (`src/infrastructure/crypto/`), which hand out a key for one owner and never the master key. Bind each value to its record and field, as `PersonalDataCipher` does, so that a value copied into another record does not open. When a key does not open, fail; never store or answer plaintext instead.
+3. **Never invent crypto.** No hand-rolled ciphers, no custom token formats, no "XOR obfuscation". Use the ports above, `node:crypto`, or WebCrypto primitives exactly as specified here.
+
+### How the encryption works
+
+**One key or two.** _Symmetric_ encryption opens with the key it closed with
+(AES): fast, but everyone who can read can also write. _Asymmetric_ keys come in
+pairs (Ed25519 here): the private one signs, the public one only checks, so
+every service can verify an access token and none but the signer can make one.
+
+**Envelope encryption: a key for each person, and a key for the keys.** A user
+record in MongoDB looks like this:
+
+```
+email:    tag:4a900b2b...          fingerprint of the address, for lookups
+personal: { key:   v1.qorRA0...    this user's own key, encrypted with USER_DATA_KEY
+            name:  v1.0szko0...    encrypted with this user's key
+            email: v1.kHV_ij...    the same
+            age:   v1.nGVf9l... }  the same
+```
+
+- Reading: open `key` with the master key, then each value with `key`.
+- Changing the master key rewrites the small `key` field and no data.
+- Erasing a person deletes their key: what is left of the ciphertext, in this
+  record or in the points ledger, can no longer be read by anyone.
+- A copy of the database is unreadable without `USER_DATA_KEY`, which is never in it.
+
+**Searching what is encrypted.** The same address encrypts differently each
+time (a random nonce), so it cannot be looked up. `email` therefore holds a
+keyed fingerprint (HMAC-SHA256) that is always the same for the same address in
+one tenant: it finds the account and keeps addresses unique. The key matters: a
+plain hash of an email is guessed by hashing a list of addresses. Part of an
+address cannot be found this way; the console's search uses the search index.
+
+**In transit.** TLS encrypts a connection and proves the server to the client:
+the two agree on a symmetric key with asymmetric ones, then use the fast kind.
+With mutual TLS the client proves itself with a certificate as well. Neither
+protects data once it is stored, and encrypted fields do not replace either:
+passwords and tokens travel inside them.
+
+**What it does not protect against.** Code running in the backend can ask for
+any user it may read. The [search index and the profile cache](deployment.md#personal-data)
+hold names and emails readable. With `KEYS_ADAPTER=native` the master key is in
+the keys service, so a break-in at the backend does not take it away.
+
+To see it:
+
+```bash
+make seed
+docker exec tropis_mongodb mongosh --quiet tropis --eval 'db.users.findOne({ personal: { $exists: true } })'
+```
+
+The tests that hold it to this are under "personal data" in
+`apps/backend/test/integration/repository.integration.spec.ts`.
 
 ## Request signing (server-to-server REST)
 
@@ -308,6 +360,26 @@ New RPCs follow Google's API Improvement Proposals:
 The v1 `UserService` methods `FindAll`, `FindById` and `FindSimilar` predate
 the rule and keep their names (contracts are add-only). `UserAdminService`
 names the same operations `ListUsers`, `GetUser` and `ListSimilarUsers`.
+
+### Reading what you just wrote
+
+A write is in the store of record before it is answered, and most reads go
+there. Those that go to a copy see it once its event has been handled, usually
+within a second and longer while a consumer is behind; do not call them to
+check that a write succeeded.
+
+| Read                                                                                                                 | Sees your own last write                                                                                             |
+| -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `GetCurrentUser`, `GetMe`, `FindById`, `GetUser`, `ListUsers`                                                        | yes: MongoDB, and a change drops the cached profile (while Redis is down, up to 5 minutes later)                     |
+| `ListTenants`, `ListApiKeys`, `GetPointsAccount`, `ListPointsEntries`, `ListDeadOutbox`, `ListDeadJobs`, `GetRecent` | yes                                                                                                                  |
+| `SearchUsers`                                                                                                        | a moment later: the search index                                                                                     |
+| `ListSimilarUsers`, `ListUserPoints`                                                                                 | a moment later: the profile vectors                                                                                  |
+| `ListOnboarding`, `WatchOnboarding`                                                                                  | a moment later: the workflow starts from the event                                                                   |
+| `GetStats`, `GetMinutelyStats`, `ListEvents`, `GetInsights`                                                          | a moment later: ClickHouse, written from events in batches; `GetStats` is cached for 30 s and `GetInsights` for 60 s |
+
+To show the result of a write, use its response: every create and update
+answers with the new state. The console does that, and asks an empty search
+again twice.
 
 ### Tenant
 

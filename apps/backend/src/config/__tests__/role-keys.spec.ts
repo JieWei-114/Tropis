@@ -34,13 +34,28 @@ const REACHED_NOT_USED: Partial<Record<Role, string[]>> = {
     'RPC_ADMIN_PORT',
     'CORS_ORIGIN',
     'JWT_PRIVATE_KEY',
-    'KEYS_SERVICE_URL',
     'KEYS_SERVICE_TOKEN',
     'KEYS_ADMIN_TOKEN',
+    'API_KEY_SEAL_KEY',
+    'API_KEY_SEAL_KEY_PREVIOUS',
+  ],
+  // keys-adapter.ts and data-keys.module.ts name the keys of every holder.
+  worker: [
+    'SERVICE_TOKEN',
+    'KEYS_SERVICE_TOKEN',
+    'KEYS_ADMIN_TOKEN',
+    'API_KEY_SEAL_KEY',
+    'API_KEY_SEAL_KEY_PREVIOUS',
   ],
   // It only verifies tokens; http-exception and rpc code it shares with the
   // public role names the rest.
   realtime: [
+    // Loaded with the user unit, made at the first use (userDataKeys).
+    'USER_DATA_KEY',
+    'USER_DATA_KEY_PREVIOUS',
+    'KEYS_DATA_TOKEN',
+    'API_KEY_SEAL_KEY',
+    'API_KEY_SEAL_KEY_PREVIOUS',
     'JWT_PRIVATE_KEY',
     'KEYS_SERVICE_URL',
     'KEYS_SERVICE_TOKEN',

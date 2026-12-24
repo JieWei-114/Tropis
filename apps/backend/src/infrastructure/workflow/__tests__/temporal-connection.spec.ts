@@ -4,7 +4,7 @@ import { temporalEndpoint } from '../adapters/temporal/temporal-connection';
 
 const validate = (env: Record<string, string>) =>
   envSchemaFor('worker').validate(
-    { NODE_ENV: 'development', ...env },
+    { NODE_ENV: 'development', USER_DATA_KEY: 'x'.repeat(43), ...env },
     { allowUnknown: true },
   );
 

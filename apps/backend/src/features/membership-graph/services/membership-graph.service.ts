@@ -41,14 +41,6 @@ export class MembershipGraphService {
   }
 
   /**
-   * Makes every node this projection merges unique on (tenantId, id). Runs
-   * before the projection subscribes, so no MERGE runs unconstrained.
-   */
-  ensureSchema(): Promise<void> {
-    return this.graph.ensureUniqueNodes([TENANT_LABEL, USER_LABEL]);
-  }
-
-  /**
    * False when the user was already removed; nothing is written then. One
    * change is one transaction: the check, the nodes and the edges commit
    * together, so a failure leaves no half-written membership and a removal

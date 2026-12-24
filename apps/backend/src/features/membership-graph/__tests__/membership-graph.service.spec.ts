@@ -74,16 +74,6 @@ describe('MembershipGraphService', () => {
     );
   });
 
-  it('declares (tenantId, id) unique for both labels it merges', async () => {
-    await service.ensureSchema();
-    expect(driver.calls.map((c) => c.cypher)).toEqual([
-      expect.stringMatching(
-        /CREATE CONSTRAINT `Tenant_tenant_id` IF NOT EXISTS[\s\S]*REQUIRE \(n\.tenantId, n\.id\) IS UNIQUE/,
-      ),
-      expect.stringMatching(/FOR \(n:`User`\)/),
-    ]);
-  });
-
   // Reproduces the gap: removing a user the graph had not seen yet matched
   // nothing, so a later identity.user.created recorded the deleted user.
   it('leaves a tombstone when the removal arrives before the user', async () => {

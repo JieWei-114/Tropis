@@ -14,9 +14,11 @@ service UserAdminService {
   // Newest first (AIP-158 paging).
   rpc ListUsers (ListUsersRequest) returns (ListUsersResponse);
   rpc GetUser (GetUserRequest) returns (User);
-  // Full-text search over name and email, best match first.
+  // Full-text search over name and email, best match first. A change shows a
+  // moment after it was made; GetUser and ListUsers have it at once.
   rpc SearchUsers (SearchUsersRequest) returns (SearchUsersResponse);
-  // The users closest to one, by profile embedding.
+  // The users closest to one, by profile embedding; as SearchUsers, a moment
+  // behind a change.
   rpc ListSimilarUsers (ListSimilarUsersRequest) returns (ListSimilarUsersResponse);
   // The users as points on a plane, close together when their profile
   // embeddings are: what a scatter chart draws. Most recently changed first,

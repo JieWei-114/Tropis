@@ -8,10 +8,11 @@ useDefault = true
 [allowlist]
 description = "Committed development and test keys"
 regexes = [
-  # JWT_PRIVATE_KEY and API_KEY_SEAL_KEY for local development. The backend
-  # refuses both in production: apps/backend/src/config/dev-secrets.constants.ts
+  # JWT_PRIVATE_KEY, API_KEY_SEAL_KEY and USER_DATA_KEY for local development.
+  # The backend refuses them in production: apps/backend/src/config/dev-secrets.constants.ts
   '''^YUyULvhdpgh0OL6iZsLemUTk_aY9TTkRN8fvCJPaoJ0$''',
   '''^NkfwXy2uB1mQ0Zr8sV5tKc3LhJpDeGiAoTnWqYx4R7E$''',
+  '''^Vq3TzR8mWc1LxYp6HsKd0NfUjB4aGe9QoXiE2tC7rZw$''',
   # RFC 8037's published Ed25519 example key, used by the tests only.
   '''^nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A$''',
   # The lake's key for people's ids, in its tests.

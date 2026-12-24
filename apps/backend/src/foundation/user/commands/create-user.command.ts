@@ -148,12 +148,7 @@ export class CreateUserHandler implements ICommandHandler<
             aggregateId: userId,
             type: USER_EVENTS.CREATED,
             tenantId,
-            data: {
-              userId,
-              tenantId,
-              name: cmd.name,
-              email: cmd.email,
-            },
+            data: { userId, tenantId },
           },
           tx,
         );

@@ -39,6 +39,8 @@ const MAX_CONNECTION_AGE_GRACE: Duration = Duration::from_secs(10);
 pub struct ServeOptions {
     pub service_token: String,
     pub admin_token: String,
+    /// The one the roles that read user records send.
+    pub data_token: String,
     pub hardening: Hardening,
     pub shutdown_delay: Duration,
     pub drain_timeout: Duration,
@@ -51,6 +53,7 @@ impl std::fmt::Debug for ServeOptions {
         f.debug_struct("ServeOptions")
             .field("service_token", &"<redacted>")
             .field("admin_token", &"<redacted>")
+            .field("data_token", &"<redacted>")
             .field("hardening", &self.hardening)
             .field("shutdown_delay", &self.shutdown_delay)
             .field("drain_timeout", &self.drain_timeout)
@@ -83,7 +86,11 @@ pub async fn serve<S: KeysService>(
     let keys = InterceptedService::new(
         KeysServiceServer::new(service)
             .max_decoding_message_size(options.hardening.max_message_bytes),
-        ServiceTokenCheck::new(&options.service_token, &options.admin_token),
+        ServiceTokenCheck::new(
+            &options.service_token,
+            &options.admin_token,
+            &options.data_token,
+        ),
     );
     let stop = CancellationToken::new();
     let server = tonic::transport::Server::builder()
@@ -150,6 +157,7 @@ mod tests {
         let options = ServeOptions {
             service_token: "s3cret-token".to_owned(),
             admin_token: "s3cret-admin".to_owned(),
+            data_token: "s3cret-data".to_owned(),
             hardening: Hardening::DEFAULT,
             shutdown_delay: Duration::from_secs(1),
             drain_timeout: Duration::from_secs(1),

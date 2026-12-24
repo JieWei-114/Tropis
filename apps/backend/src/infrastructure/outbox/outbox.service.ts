@@ -247,22 +247,24 @@ export class OutboxService {
   async repairHeads(now = new Date()): Promise<number> {
     let repaired = 0;
     const open = this.outboxModel
-      .aggregate<{ _id: string }>([
+      .aggregate<{ _id: string; seq: number | null }>([
         {
           $match: {
             status: { $in: [OutboxStatus.PENDING, OutboxStatus.FAILED] },
           },
         },
-        { $group: { _id: '$aggregateId' } },
+        { $group: { _id: '$aggregateId', seq: { $max: '$seq' } } },
       ])
       .allowDiskUse(true)
       .cursor({ batchSize: REPAIR_BATCH });
     for await (const batch of batches(open, REPAIR_BATCH)) {
       const res = await this.headModel.bulkWrite(
-        batch.map(({ _id }) => ({
+        batch.map(({ _id, seq }) => ({
           updateOne: {
             filter: { _id: String(_id) },
-            update: { $setOnInsert: { dueAt: now, v: 0 } },
+            // `v` goes on from the open rows: the next write takes its `seq`
+            // from it and must not go out before them.
+            update: { $setOnInsert: { dueAt: now, v: seq ?? 0 } },
             upsert: true,
           },
         })),
@@ -274,16 +276,26 @@ export class OutboxService {
       .find({ dueAt: { $gt: now } }, { _id: 1 })
       .lean()
       .cursor({ batchSize: REPAIR_BATCH });
-    for await (const { _id } of waiting) {
-      const row = await this.headOf(_id);
-      const dueAt = row ? dueAtOf(row) : now;
-      if (dueAt && dueAt.getTime() <= now.getTime()) {
-        await this.headModel.updateOne(
-          { _id, dueAt: { $gt: now } },
-          { $set: { dueAt } },
-        );
-        repaired += 1;
-      }
+    for await (const batch of batches(waiting, REPAIR_BATCH)) {
+      const rows = await this.headsOf(batch.map(({ _id }) => _id));
+      const due = batch.flatMap(({ _id }) => {
+        const row = rows.get(_id);
+        const dueAt = row ? dueAtOf(row) : now;
+        return dueAt && dueAt.getTime() <= now.getTime()
+          ? [{ _id, dueAt }]
+          : [];
+      });
+      if (!due.length) continue;
+      await this.headModel.bulkWrite(
+        due.map(({ _id, dueAt }) => ({
+          updateOne: {
+            filter: { _id, dueAt: { $gt: now } },
+            update: { $set: { dueAt } },
+          },
+        })),
+        { ordered: false },
+      );
+      repaired += due.length;
     }
     return repaired;
   }
@@ -310,6 +322,31 @@ export class OutboxService {
       .findOne({ aggregateId, status: { $in: OPEN_STATUSES } })
       .sort({ seq: 1, createdAt: 1, _id: 1 })
       .exec();
+  }
+
+  /** headOf for many aggregates in one query. */
+  private async headsOf(
+    aggregateIds: readonly string[],
+  ): Promise<Map<string, HeadRow>> {
+    const rows = await this.outboxModel
+      .aggregate<HeadRow & { _id: string }>([
+        {
+          $match: {
+            aggregateId: { $in: [...aggregateIds] },
+            status: { $in: OPEN_STATUSES },
+          },
+        },
+        { $sort: { aggregateId: 1, seq: 1, createdAt: 1, _id: 1 } },
+        {
+          $group: {
+            _id: '$aggregateId',
+            status: { $first: '$status' },
+            nextAttemptAt: { $first: '$nextAttemptAt' },
+          },
+        },
+      ])
+      .exec();
+    return new Map(rows.map((row) => [row._id, row]));
   }
 
   async markDispatched(id: string): Promise<void> {
@@ -474,8 +511,10 @@ export class OutboxService {
   }
 }
 
+type HeadRow = Pick<Outbox, 'status' | 'nextAttemptAt'>;
+
 /** When a head row is next due; null while it is DEAD (blocked). */
-function dueAtOf(row: Pick<OutboxDocument, 'status' | 'nextAttemptAt'>) {
+function dueAtOf(row: HeadRow) {
   if (row.status === OutboxStatus.PENDING) return new Date();
   if (row.status === OutboxStatus.FAILED) {
     return row.nextAttemptAt ?? new Date();

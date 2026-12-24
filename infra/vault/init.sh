@@ -42,6 +42,7 @@ vault kv put secret/tropis \
   SMTP_HOST="mailpit" SMTP_PORT="1025" SMTP_FROM="noreply@tropis.local" \
   SMTP_USER="" SMTP_PASS="" TEMPORAL_API_KEY="" \
   API_KEY_SEAL_KEY="NkfwXy2uB1mQ0Zr8sV5tKc3LhJpDeGiAoTnWqYx4R7E" API_KEY_SEAL_KEY_PREVIOUS="" SERVICE_CALLER_TOKENS="" LOG_HASH_KEY="dev-only-log-hash-key-change-me-32chars" SERVICE_TOKEN="dev-only-service-token-change-me-32chars" KEYS_SERVICE_TOKEN="dev-only-keys-service-token-change-me" KEYS_ADMIN_TOKEN="dev-only-keys-admin-token-change-me" \
+  KEYS_DATA_TOKEN="dev-only-keys-data-token-change-me-32" USER_DATA_KEY="Vq3TzR8mWc1LxYp6HsKd0NfUjB4aGe9QoXiE2tC7rZw" USER_DATA_KEY_PREVIOUS="" \
   GOOGLE_CLIENT_ID="" GOOGLE_CLIENT_SECRET="" \
   GITHUB_CLIENT_ID="" GITHUB_CLIENT_SECRET="" TURNSTILE_SECRET_KEY="" \
   HARBOR_TRACK_API_KEY_ID="" HARBOR_TRACK_API_SECRET=""

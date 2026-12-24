@@ -13,6 +13,7 @@ import {
   DeleteUserCommand,
   DeleteUserHandler,
 } from '../commands/delete-user.command';
+import { USER_ERROR_CODES } from '../constants/user.constants';
 import { UserRole, UserStatus } from '../constants/user.enums';
 import type { UserRepository } from '../repositories/user.repository';
 
@@ -33,6 +34,7 @@ const doc = (overrides: Record<string, unknown> = {}) => ({
 describe('UpdateUserHandler', () => {
   let repo: {
     findById: jest.Mock;
+    findByEmail: jest.Mock;
     update: jest.Mock;
     touchOtherAdmins: jest.Mock;
   };
@@ -43,6 +45,7 @@ describe('UpdateUserHandler', () => {
   beforeEach(() => {
     repo = {
       findById: jest.fn().mockResolvedValue(doc()),
+      findByEmail: jest.fn().mockResolvedValue(null),
       update: jest.fn((_t: unknown, _id: string, data: object) =>
         Promise.resolve(doc(data as Record<string, unknown>)),
       ),
@@ -79,6 +82,16 @@ describe('UpdateUserHandler', () => {
   ])('ends existing sessions when %s changes', async (_label, patch) => {
     await handler.execute(new UpdateUserCommand(ID, patch));
     expect(endedSessions()).toBe(true);
+  });
+
+  // Reproduces the gap: the unique index holds an encrypted address apart from
+  // the same one in a record from before, so two people could have it.
+  it("refuses somebody else's email", async () => {
+    repo.findByEmail.mockResolvedValue(doc({ _id: { toString: () => 'b' } }));
+    await expect(
+      handler.execute(new UpdateUserCommand(ID, { email: 'b@example.com' })),
+    ).rejects.toMatchObject({ code: USER_ERROR_CODES.ALREADY_EXISTS });
+    expect(repo.update).not.toHaveBeenCalled();
   });
 
   it('changes the password in identity, and writes none of it to the user', async () => {

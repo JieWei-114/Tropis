@@ -26,16 +26,42 @@ export type UserDocument = HydratedDocument<User>;
  *   All find queries filter { deletedAt: null } automatically
  */
 
+/** What identifies the person, encrypted (repositories/personal-data.cipher.ts). */
+@Schema({ _id: false })
+export class SealedPersonalData {
+  /** The person's own key, wrapped by the master key. */
+  @Prop({ type: String, required: true })
+  key: string;
+
+  @Prop({ type: String })
+  name?: string;
+
+  @Prop({ type: String })
+  email?: string;
+
+  @Prop({ type: String })
+  age?: string;
+}
+
 @Schema({ timestamps: true, versionKey: false })
 export class User {
-  @Prop({ required: true, trim: true })
+  /**
+   * UserRepository answers with `name`, `email` and `age` readable; what
+   * MongoDB holds is `personal`, no name or age, and as `email` a fingerprint
+   * to find and compare it by. Only a record written before they were
+   * encrypted, or one that was anonymized, holds plain values here.
+   */
+  @Prop({ trim: true })
   name: string;
 
   @Prop({ required: true, lowercase: true })
   email: string;
 
-  @Prop({ min: 0, max: 120 })
+  @Prop()
   age?: number;
+
+  @Prop({ type: SchemaFactory.createForClass(SealedPersonalData) })
+  personal?: SealedPersonalData;
 
   @Prop({ type: String, enum: UserStatus, default: UserStatus.ACTIVE })
   status: UserStatus;

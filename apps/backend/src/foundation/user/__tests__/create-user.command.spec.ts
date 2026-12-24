@@ -28,7 +28,7 @@ describe('CreateUserHandler idempotency', () => {
     new CreateUserCommand(
       'Ada',
       'ada@example.com',
-      'password-1',
+      'correct-horse-1',
       36,
       key,
       undefined,
@@ -115,7 +115,11 @@ describe('CreateUserHandler idempotency', () => {
   it('stores the password with identity and none of it on the user', async () => {
     const { id } = await handler.execute(command());
     await expect(
-      credentials.service.verifyPassword(toTenantId('acme'), id, 'password-1'),
+      credentials.service.verifyPassword(
+        toTenantId('acme'),
+        id,
+        'correct-horse-1',
+      ),
     ).resolves.toBe(true);
     expect(JSON.stringify(repo.create.mock.calls)).not.toMatch(
       /password|argon/,
