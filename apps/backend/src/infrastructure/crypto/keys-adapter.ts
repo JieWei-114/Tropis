@@ -1,6 +1,9 @@
 import type { ConfigService } from '@nestjs/config';
 import { selectAdapter } from '../capability';
-import { NativeKeysAdapter } from './adapters/native/native-keys.adapter';
+import {
+  NativeKeysAdapter,
+  type KeysTokens,
+} from './adapters/native/native-keys.adapter';
 
 /**
  * Who holds the private keys: `local`, this process (development, tests), or
@@ -21,7 +24,7 @@ export function keysAreNative(config: ConfigService): boolean {
   );
 }
 
-let shared: { url: string; token: string; adapter: NativeKeysAdapter } | null =
+let shared: (KeysTokens & { url: string; adapter: NativeKeysAdapter }) | null =
   null;
 
 /**
@@ -32,9 +35,15 @@ let shared: { url: string; token: string; adapter: NativeKeysAdapter } | null =
 export function nativeKeys(config: ConfigService): NativeKeysAdapter | null {
   if (!keysAreNative(config)) return null;
   const url = config.getOrThrow<string>('KEYS_SERVICE_URL');
-  const token = config.get<string>('KEYS_SERVICE_TOKEN') ?? '';
-  if (shared?.url !== url || shared.token !== token) {
-    shared = { url, token, adapter: new NativeKeysAdapter(url, token) };
+  const signIn = config.get<string>('KEYS_SERVICE_TOKEN');
+  const admin = config.get<string>('KEYS_ADMIN_TOKEN');
+  if (
+    shared?.url !== url ||
+    shared.signIn !== signIn ||
+    shared.admin !== admin
+  ) {
+    const adapter = new NativeKeysAdapter(url, { signIn, admin });
+    shared = { url, signIn, admin, adapter };
   }
   return shared.adapter;
 }

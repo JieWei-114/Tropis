@@ -86,6 +86,17 @@ export const ED25519_KEYS = Joi.string().pattern(
   'comma-separated 32-byte keys, base64url',
 );
 
+/** What a role sends the keys service; needed with KEYS_ADAPTER=native. */
+export function keysToken(
+  key: 'KEYS_SERVICE_TOKEN' | 'KEYS_ADMIN_TOKEN',
+): Joi.AlternativesSchema {
+  return Joi.when('KEYS_ADAPTER', {
+    is: 'native',
+    then: notCommitted(Joi.string().min(32).required(), key),
+    otherwise: Joi.string().allow('').optional(),
+  });
+}
+
 /**
  * A secret this process needs while it holds the keys itself: with
  * KEYS_ADAPTER=native the keys service does.

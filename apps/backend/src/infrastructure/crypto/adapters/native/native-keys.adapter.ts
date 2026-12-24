@@ -35,15 +35,23 @@ const PURPOSES: Record<HmacPurpose, RpcPurpose> = {
   'oauth-state': RpcPurpose.OAUTH_STATE,
 };
 
+/** The tokens this process holds; a deployed role has its own and no other. */
+export interface KeysTokens {
+  /** KEYS_SERVICE_TOKEN: whoever holds it can open a session as anyone. */
+  signIn?: string;
+  /** KEYS_ADMIN_TOKEN: issues partner API keys and signs nothing. */
+  admin?: string;
+}
+
 /**
  * Every private-key operation over gRPC to the keys service
  * (services/rust/keys, tropis.keys.internal.v1.KeysService). This process
  * then holds no private key: a compromised backend can use them while it is
  * compromised, and cannot take them away.
  *
- * Every call carries `x-service-token` (KEYS_SERVICE_TOKEN): whoever holds
- * it can open a session as anyone, so it is not the SERVICE_TOKEN that
- * internal callers share.
+ * Every call carries `x-service-token`, and the service answers each token
+ * only the methods of its role (KeysTokens). Neither is the SERVICE_TOKEN
+ * that internal callers share.
  *
  * Errors: a refused signature is the AppError of its reason, and an RPC
  * failure that of its ErrorInfo reason, else SERVICE_UNAVAILABLE /
@@ -55,18 +63,25 @@ export class NativeKeysAdapter {
   readonly hmac: KeyedHmacPort;
   readonly signatures: RequestSignaturesPort;
 
-  constructor(baseUrl: string, serviceToken: string, transport?: Transport) {
-    if (!serviceToken) {
+  constructor(baseUrl: string, tokens: KeysTokens, transport?: Transport) {
+    // Either may check a partner's signature, which is also the health probe.
+    const any = tokens.signIn || tokens.admin;
+    if (!any) {
       throw new Error(
-        'KEYS_ADAPTER=native requires KEYS_SERVICE_TOKEN: the keys service answers only callers that send it',
+        'KEYS_ADAPTER=native requires KEYS_SERVICE_TOKEN (public role) or KEYS_ADMIN_TOKEN (admin role): the keys service answers only callers that send one',
       );
     }
     const client: Client<typeof KeysService> = createClient(
       KeysService,
       transport ?? createGrpcTransport({ baseUrl }),
     );
-    const headers = { [HEADERS.SERVICE_TOKEN]: serviceToken };
-    const options = { timeoutMs: CALL_TIMEOUT_MS, headers };
+    // Without its token a method is refused by the service (FORBIDDEN).
+    const as = (token = '') => ({
+      timeoutMs: CALL_TIMEOUT_MS,
+      headers: { [HEADERS.SERVICE_TOKEN]: token },
+    });
+    const signIn = as(tokens.signIn);
+    const admin = as(tokens.admin);
 
     this.tokens = {
       sign: async (claims: AccessTokenClaims, ttlSeconds: number) => {
@@ -80,7 +95,7 @@ export class NativeKeysAdapter {
               tokenVersion: BigInt(claims.tv),
               ttlSeconds,
             },
-            options,
+            signIn,
           ),
         );
         return token;
@@ -90,13 +105,13 @@ export class NativeKeysAdapter {
     this.hmac = {
       tag: async (purpose, data) => {
         const { tag } = await call(() =>
-          client.tagHmac({ purpose: PURPOSES[purpose], data }, options),
+          client.tagHmac({ purpose: PURPOSES[purpose], data }, signIn),
         );
         return tag;
       },
       verify: async (purpose, data, tag) => {
         const { valid } = await call(() =>
-          client.verifyHmac({ purpose: PURPOSES[purpose], data, tag }, options),
+          client.verifyHmac({ purpose: PURPOSES[purpose], data, tag }, signIn),
         );
         return valid;
       },
@@ -105,7 +120,7 @@ export class NativeKeysAdapter {
     this.signatures = {
       issueSecret: async (tenantId, keyId) => {
         const { secret, sealedSecret } = await call(() =>
-          client.issueApiKeySecret({ tenantId, keyId }, options),
+          client.issueApiKeySecret({ tenantId, keyId }, admin),
         );
         return { secret, sealedSecret };
       },
@@ -127,7 +142,7 @@ export class NativeKeysAdapter {
               tenantId: key.tenantId,
               sealedSecret: key.sealedSecret,
             },
-            options,
+            as(any),
           ),
         );
         if (!answer.valid) {
@@ -139,7 +154,10 @@ export class NativeKeysAdapter {
       /** Any answer (even a refusal) proves the service is serving. */
       health: (): Promise<CapabilityHealth> =>
         probeCapability('native', () =>
-          client.verifySignature({}, { timeoutMs: HEALTH_TIMEOUT_MS, headers }),
+          client.verifySignature(
+            {},
+            { ...as(any), timeoutMs: HEALTH_TIMEOUT_MS },
+          ),
         ),
     };
   }

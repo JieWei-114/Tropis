@@ -732,6 +732,7 @@ services:
       API_KEY_SEAL_KEY: '${API_KEY_SEAL_KEY:-NkfwXy2uB1mQ0Zr8sV5tKc3LhJpDeGiAoTnWqYx4R7E}'
       API_KEY_SEAL_KEY_PREVIOUS: '${API_KEY_SEAL_KEY_PREVIOUS:-}'
       KEYS_SERVICE_TOKEN: '${KEYS_SERVICE_TOKEN:-dev-only-keys-service-token-change-me}'
+      KEYS_ADMIN_TOKEN: '${KEYS_ADMIN_TOKEN:-dev-only-keys-admin-token-change-me}'
       # Local stop: no load balancer to wait for.
       SHUTDOWN_DELAY_MS: 0
       OTEL_EXPORTER_OTLP_ENDPOINT: '${KEYS_OTLP_ENDPOINT:-}'

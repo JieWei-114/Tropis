@@ -1,5 +1,5 @@
 import * as Joi from 'joi';
-import { connection, KEY_32_BYTES, notCommitted, whereHeld } from './rules';
+import { connection, KEY_32_BYTES, whereHeld } from './rules';
 
 /**
  * Partner API keys: the public role checks requests signed with them, the
@@ -12,13 +12,6 @@ export const apiKeysEnv = {
     'the keys service URL',
     { key: 'KEYS_ADAPTER', is: 'native' },
   ),
-  // Sent to the keys service. Whoever holds it can open a session as anyone,
-  // so it is its own secret, for the roles below only.
-  KEYS_SERVICE_TOKEN: Joi.when('KEYS_ADAPTER', {
-    is: 'native',
-    then: notCommitted(Joi.string().min(32).required(), 'KEYS_SERVICE_TOKEN'),
-    otherwise: Joi.string().allow('').optional(),
-  }),
 
   // Encrypts the partner API key secrets the registry stores
   // (foundation/api-keys; docs/api-conventions.md, request signing).

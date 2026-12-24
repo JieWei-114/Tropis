@@ -38,17 +38,19 @@ const MAX_CONNECTION_AGE_GRACE: Duration = Duration::from_secs(10);
 #[derive(Clone)]
 pub struct ServeOptions {
     pub service_token: String,
+    pub admin_token: String,
     pub hardening: Hardening,
     pub shutdown_delay: Duration,
     pub drain_timeout: Duration,
 }
 
-/// By hand, like `Config`'s: a derived Debug would print the service token
+/// By hand, like `Config`'s: a derived Debug would print the tokens
 /// the moment anyone logs the options.
 impl std::fmt::Debug for ServeOptions {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ServeOptions")
             .field("service_token", &"<redacted>")
+            .field("admin_token", &"<redacted>")
             .field("hardening", &self.hardening)
             .field("shutdown_delay", &self.shutdown_delay)
             .field("drain_timeout", &self.drain_timeout)
@@ -81,7 +83,7 @@ pub async fn serve<S: KeysService>(
     let keys = InterceptedService::new(
         KeysServiceServer::new(service)
             .max_decoding_message_size(options.hardening.max_message_bytes),
-        ServiceTokenCheck::new(&options.service_token),
+        ServiceTokenCheck::new(&options.service_token, &options.admin_token),
     );
     let stop = CancellationToken::new();
     let server = tonic::transport::Server::builder()
@@ -144,15 +146,16 @@ mod tests {
 
     // Reproduces the gap: the derived Debug printed the service token.
     #[test]
-    fn debug_never_prints_the_service_token() {
+    fn debug_never_prints_a_token() {
         let options = ServeOptions {
             service_token: "s3cret-token".to_owned(),
+            admin_token: "s3cret-admin".to_owned(),
             hardening: Hardening::DEFAULT,
             shutdown_delay: Duration::from_secs(1),
             drain_timeout: Duration::from_secs(1),
         };
         let printed = format!("{options:?}");
-        assert!(!printed.contains("s3cret-token"), "{printed}");
+        assert!(!printed.contains("s3cret"), "{printed}");
         assert!(printed.contains("<redacted>"));
     }
 }

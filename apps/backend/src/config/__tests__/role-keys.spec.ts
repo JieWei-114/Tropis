@@ -17,6 +17,8 @@ const REACHED_NOT_USED: Partial<Record<Role, string[]>> = {
     'RPC_INTERNAL_PORT',
     'SERVICE_TOKEN',
     'SERVICE_CALLER_TOKENS',
+    // keys-adapter.ts names the token of either role.
+    'KEYS_ADMIN_TOKEN',
   ],
   // Both verify tokens with JWT_PUBLIC_KEYS, which they require.
   admin: [
@@ -25,6 +27,7 @@ const REACHED_NOT_USED: Partial<Record<Role, string[]>> = {
     'SERVICE_TOKEN',
     'SERVICE_CALLER_TOKENS',
     'JWT_PRIVATE_KEY',
+    'KEYS_SERVICE_TOKEN',
   ],
   internal: [
     'RPC_PUBLIC_PORT',
@@ -33,6 +36,7 @@ const REACHED_NOT_USED: Partial<Record<Role, string[]>> = {
     'JWT_PRIVATE_KEY',
     'KEYS_SERVICE_URL',
     'KEYS_SERVICE_TOKEN',
+    'KEYS_ADMIN_TOKEN',
   ],
   // It only verifies tokens; http-exception and rpc code it shares with the
   // public role names the rest.
@@ -40,6 +44,7 @@ const REACHED_NOT_USED: Partial<Record<Role, string[]>> = {
     'JWT_PRIVATE_KEY',
     'KEYS_SERVICE_URL',
     'KEYS_SERVICE_TOKEN',
+    'KEYS_ADMIN_TOKEN',
     'SERVICE_TOKEN',
   ],
 };

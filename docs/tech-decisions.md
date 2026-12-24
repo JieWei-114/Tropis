@@ -264,6 +264,7 @@ Authentication, tenancy and RBAC:
 
 - **What**: `KEYS_ADAPTER` says who holds the keys that sign access tokens, protect refresh tokens and check partner signatures: `local` (the backend process; development default) or `native` (the Rust keys service, `services/rust/keys`).
 - **Why a service**: isolation, not speed. The operations take microseconds and a network hop costs more; what it buys is that code execution in the backend no longer yields the keys. That is also why it offers narrow operations (a token from typed claims, never arbitrary bytes) and has no method that signs a partner request.
+- **One token per caller**: the public role's may sign access tokens, the admin role's may only issue partner keys, so a leak of the admin role's opens no session.
 - **Use `native` when** the backend faces the internet with real accounts. **Stay `local`** in development and tests.
 - **Not in the service**: password hashing (argon2id has no key to protect, and sending passwords to one more process only adds a place to leak them) and token verification (public keys, so every process does it itself).
 - **Consequence**: signing in and refreshing stop while the service is down; requests with a valid access token keep working.

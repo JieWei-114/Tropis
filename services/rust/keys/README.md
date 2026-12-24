@@ -12,10 +12,18 @@ operation and never receives a key. Why it is a separate service:
 - `VerifySignature` — a partner's request signature ([docs/api-conventions.md](../../../docs/api-conventions.md), § Request signing): timestamp window ±300 s, then a constant-time compare with the key's secret, which the caller sends sealed as the registry stores it. Returns `valid` and `reason` (`OK | SIGNATURE_EXPIRED | API_KEY_UNKNOWN | SIGNATURE_INVALID`). There is no method to sign one.
 - `IssueApiKeySecret` — a new partner secret, in the clear for the partner and sealed for the registry (AES-256-GCM, bound to its tenant and key id). There is no method to open one.
 
-Every call must carry `x-service-token` (constant-time compare against
-`KEYS_SERVICE_TOKEN`); a missing or wrong one answers `PERMISSION_DENIED` with
-ErrorInfo `FORBIDDEN`. Whoever holds that token can open a session as anyone,
-so it is not the `SERVICE_TOKEN` internal callers share. Health needs no token.
+Every call must carry `x-service-token` (constant-time compare). Each calling
+role has its own, and it opens only that role's methods:
+
+| Token                | Held by     | May call                                                      |
+| -------------------- | ----------- | ------------------------------------------------------------- |
+| `KEYS_SERVICE_TOKEN` | public role | `SignAccessToken`, `TagHmac`, `VerifyHmac`, `VerifySignature` |
+| `KEYS_ADMIN_TOKEN`   | admin role  | `IssueApiKeySecret`, `VerifySignature`                        |
+
+Anything else answers `PERMISSION_DENIED` with ErrorInfo `FORBIDDEN`. Whoever
+holds `KEYS_SERVICE_TOKEN` can open a session as anyone, so it is neither the
+admin role's nor the `SERVICE_TOKEN` internal callers share. Health needs no
+token.
 
 Tokens and tags are identical to the backend's local adapter:
 `apps/backend/test/conformance/keys.conformance.spec.ts` runs one suite against
@@ -47,7 +55,8 @@ malformed one stops startup with an error naming the key and its shape.
 | `AUTH_HMAC_KEY_PREVIOUS`       | unset                   | The one before the last rotation, while its refresh tokens live                                                                                                    |
 | `API_KEY_SEAL_KEY`             | (required)              | Seals partner API key secrets: 32 random bytes in base64url (`make auth-keys`)                                                                                     |
 | `API_KEY_SEAL_KEY_PREVIOUS`    | unset                   | The one before the last rotation: opens what it sealed                                                                                                             |
-| `KEYS_SERVICE_TOKEN`           | (required)              | At least 32 characters; the `x-service-token` every caller must send                                                                                               |
+| `KEYS_SERVICE_TOKEN`           | (required)              | At least 32 characters; the `x-service-token` of the public role                                                                                                   |
+| `KEYS_ADMIN_TOKEN`             | (required)              | The same for the admin role; must differ from `KEYS_SERVICE_TOKEN`                                                                                                 |
 | `GRPC_PORT`                    | `50052`                 | gRPC listen port                                                                                                                                                   |
 | `OPS_PORT`                     | `9464`                  | `GET /metrics` (Prometheus); never routed by an ingress                                                                                                            |
 | `SHUTDOWN_DELAY_MS`            | `10000`                 | After SIGTERM, how long health reports NOT_SERVING while calls are still answered, so load balancers stop routing here first                                       |
@@ -92,6 +101,7 @@ malformed one stops startup with an error naming the key and its shape.
 # with a fresh set of keys:
 env $(make -s auth-keys) SHUTDOWN_DELAY_MS=0 \
   KEYS_SERVICE_TOKEN=dev-only-keys-service-token-change-me \
+  KEYS_ADMIN_TOKEN=dev-only-keys-admin-token-change-me \
   cargo run -p keys
 
 # Compose (keys profile): the backend's development keys unless set in the
