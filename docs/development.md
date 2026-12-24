@@ -158,7 +158,7 @@ the backend does not boot on core alone.
 | `lineage`       | `make up-lineage`       | `marquez`, `marquez-web`, `marquez-db`; the command starts the `lakehouse` and `orchestration` profiles too and makes them report                                                                                                   |
 | `keys`          | `make up-keys`          | `keys` (Rust gRPC, holds the private keys; used with `KEYS_ADAPTER=native`) — see [services/rust/keys/README.md](../services/rust/keys/README.md)                                                                                   |
 | `observability` | `make up-obs`           | `otel-collector`, `jaeger`, `loki`, `prometheus`, `alertmanager`, `grafana`                                                                                                                                                         |
-| `tools`         | `make up-tools`         | `grpcui`, `pulsar-manager`, `redisinsight`, `mongo-express`, `pgadmin`, `kibana`, `clickhouse-ui`, `metabase`, `temporal-ui`, `dozzle`                                                                                              |
+| `tools`         | `make up-tools`         | `grpcui`, `pulsar-manager`, `redisinsight`, `mongo-express`, `pgadmin`, `kibana`, `clickhouse-ui`, `superset`, `temporal-ui`, `dozzle`                                                                                              |
 
 - `make up-all` enables every profile.
 - Images are pinned to explicit versions (only the `tools` UIs follow
@@ -231,7 +231,7 @@ reachable from the network.
 | pgAdmin                       | 5050             | `tools`         | http://localhost:5050 — desktop mode, no login                                                                                                                     |
 | Kibana                        | 5601             | `tools`         | http://localhost:5601                                                                                                                                              |
 | CH-UI                         | 8124             | `tools`         | http://localhost:8124 — connect to `http://localhost:8123`, user `default`                                                                                         |
-| Metabase                      | 3200             | `tools`         | http://localhost:3200 — BI over ClickHouse                                                                                                                         |
+| Superset                      | 3200             | `tools`         | http://localhost:3200 — the Product overview dashboard, over ClickHouse (admin / tropis_dev_password)                                                              |
 | Temporal Web UI               | 8233             | `tools`         | http://localhost:8233                                                                                                                                              |
 | Dozzle                        | 9999             | `tools`         | http://localhost:9999 — live container logs                                                                                                                        |
 
@@ -265,7 +265,7 @@ for how to add one.
 | Email                    | Mailpit                       | `make up` → http://localhost:8025                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Redis                    | RedisInsight                  | `make up-tools` → http://localhost:5540                                                                                                                                                                                                                                                                                                                                                                                                          |
 | MongoDB                  | mongo-express                 | `make up-tools` → http://localhost:8085                                                                                                                                                                                                                                                                                                                                                                                                          |
-| ClickHouse               | CH-UI / Metabase              | `make up-tools` → http://localhost:8124 (CH-UI) · http://localhost:3200 (Metabase)                                                                                                                                                                                                                                                                                                                                                               |
+| ClickHouse               | CH-UI / Superset              | `make up-tools` → http://localhost:8124 (CH-UI) · http://localhost:3200 (Superset)                                                                                                                                                                                                                                                                                                                                                               |
 | Elasticsearch            | Kibana                        | `make up-tools` → http://localhost:5601                                                                                                                                                                                                                                                                                                                                                                                                          |
 | PostgreSQL               | pgAdmin                       | `make up-tools` → http://localhost:5050                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Object storage           | SeaweedFS admin page          | `make up` → http://localhost:9902 (`tropis` / `tropis_dev_password`)                                                                                                                                                                                                                                                                                                                                                                             |
@@ -467,8 +467,12 @@ docker exec -it tropis_clickhouse clickhouse-client \
 
 Tables come from the [migrations](#migrations).
 **CH-UI** (http://localhost:8124) connects from the browser, so use
-`http://localhost:8123` with user `default`. **Metabase** (http://localhost:3200)
-asks for its own setup on first visit.
+`http://localhost:8123` with user `default`. **Superset** (http://localhost:3200,
+admin / tropis*dev_password) opens with the \_Product overview* dashboard. It reads
+the `gold` tables, so it is empty until the lake's models ran once; to see it with
+sixty made-up days, load `data/demo/history.sql` into Trino and run `lake_models`.
+Dashboards are files in `data/superset/dashboards`, loaded at each start: export
+yours from the UI and add it there, or it lives only in your volume.
 
 ### Prometheus, Grafana and Alertmanager
 
@@ -1163,7 +1167,7 @@ Symptom: browser console `CORS policy` errors on calls to `localhost:50051` or `
 ### Port conflicts
 
 Aerospike holds host ports 3000, 3001 and 3003, which is why the backend runs
-on 3100, Grafana on 3101 and Metabase on 3200. Other easily-hit ports: Pulsar
+on 3100, Grafana on 3101 and Superset on 3200. Other easily-hit ports: Pulsar
 admin 8080, Flink 8081, Temporal UI 8233.
 
 ```bash

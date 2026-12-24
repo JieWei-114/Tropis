@@ -87,7 +87,7 @@ Each technology is classified by how the running code uses it.
 | Prometheus + Alertmanager              | Metrics scrape and alert rules (`infra/prometheus/`)                                                               |
 | Grafana                                | Dashboards over Prometheus (`infra/grafana/provisioning/`, `infra/grafana/dashboards/`)                            |
 | Kubernetes (kustomize) + Argo CD       | Deployment and GitOps ([deployment.md](deployment.md))                                                             |
-| `tools` profile admin UIs              | mongo-express, clickhouse-ui, pulsar-manager, grpcui, pgAdmin, Kibana, RedisInsight, Dozzle, Temporal UI, Metabase |
+| `tools` profile admin UIs              | mongo-express, clickhouse-ui, pulsar-manager, grpcui, pgAdmin, Kibana, RedisInsight, Dozzle, Temporal UI, Superset |
 
 ### Available, with a reference use only
 

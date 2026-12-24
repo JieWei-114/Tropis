@@ -1080,30 +1080,33 @@ services:
       GF_USERS_ALLOW_SIGN_UP: 'false'
       GF_INSTALL_PLUGINS: grafana-clickhouse-datasource
 
-  # ── Metabase (BI / self-serve analytics UI) ────────────────────────
-  # Dashboards + ad-hoc questions over ClickHouse tracking data.
-  # First-run setup (one-time, via the UI at http://localhost:3200):
-  #   Admin → Databases → Add database → ClickHouse
-  #     host: clickhouse, port: 8123, database: logs, user: default (no password)
-  #   (Metabase bundles a native ClickHouse driver in recent versions —
-  #   official since v0.50; no plugin jar needed.)
-  # Reference queries to recreate as questions: infra/clickhouse/queries/.
-  # App state (dashboards, users) persists in the H2 file on metabase_data.
-  metabase:
+  # ── Superset (dashboards over ClickHouse) ──────────────────────────
+  # Its dashboards are files in data/superset/dashboards, loaded at each start
+  # over what it has; what you make in the UI beside them stays in its volume.
+  superset:
     profiles: ['tools']
-    image: metabase/metabase:latest
-    container_name: tropis_metabase
+    build: ../../data/superset
+    image: tropis-superset
+    container_name: tropis_superset
     depends_on:
       clickhouse:
         condition: service_started
         required: false
     ports:
-      - '127.0.0.1:3200:3000' # Web UI → http://localhost:3200 (host 3000 taken by Aerospike)
+      - '127.0.0.1:3200:8088' # http://localhost:3200 — admin / tropis_dev_password
     environment:
-      MB_DB_TYPE: h2 # embedded app DB — fine for local dev
-      MB_DB_FILE: /metabase-data/metabase.db
+      SUPERSET_SECRET_KEY: dev-only-superset-secret-key-change-me
+      SUPERSET_ADMIN: admin
+      SUPERSET_ADMIN_PASSWORD: tropis_dev_password
     volumes:
-      - metabase_data:/metabase-data
+      - superset_data:/app/superset_home
+      - ../../data/superset/dashboards:/opt/tropis/dashboards:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -sf http://localhost:8088/health']
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    mem_limit: 1g
     restart: unless-stopped
 
   # ── Keys (Rust gRPC — holds the private keys) ──────────────────────
@@ -1153,6 +1156,6 @@ volumes:
   prometheus_data:
   grafana_data:
   temporal_postgres_data:
-  metabase_data:
+  superset_data:
   neo4j_data:
   kafka_data:

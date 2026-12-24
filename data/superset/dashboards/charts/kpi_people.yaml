@@ -1,0 +1,43 @@
+slice_name: Signed-in people
+description: On the latest day
+certified_by: null
+certification_details: null
+viz_type: big_number
+params:
+  viz_type: big_number
+  datasource: 1__table
+  adhoc_filters:
+    - expressionType: SIMPLE
+      subject: day
+      operator: TEMPORAL_RANGE
+      comparator: Last 30 days
+      clause: WHERE
+      sqlExpression: null
+      isExtra: false
+      isNew: false
+      datasourceWarning: false
+      filterOptionName: filter_day
+  extra_form_data: {}
+  dashboards: []
+  metric: people
+  x_axis: day
+  granularity_sqla: day
+  time_grain_sqla: P1D
+  compare_lag: 7
+  compare_suffix: vs a week before
+  show_trend_line: true
+  start_y_axis_at_zero: true
+  y_axis_format: ',d'
+  color_picker:
+    r: 37
+    g: 125
+    b: 224
+    a: 1
+  header_font_size: 0.4
+  subheader_font_size: 0.15
+  time_format: '%d %b'
+query_context: null
+cache_timeout: null
+uuid: d7780ce6-6364-5121-83ca-7e68fa4827e9
+version: 1.0.0
+dataset_uuid: 1c680d25-0587-5d7d-bac8-639bd69d715b

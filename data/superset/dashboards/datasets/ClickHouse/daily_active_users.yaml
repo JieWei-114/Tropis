@@ -1,0 +1,108 @@
+table_name: daily_active_users
+main_dttm_col: day
+description: Who came, per tenant and day (UTC)
+default_endpoint: null
+offset: 0
+cache_timeout: null
+catalog: null
+schema: gold
+sql: null
+params: null
+template_params: null
+filter_select_enabled: true
+fetch_values_predicate: null
+extra: null
+normalize_columns: false
+always_filter_main_dttm: false
+uuid: 1c680d25-0587-5d7d-bac8-639bd69d715b
+metrics:
+  - metric_name: people
+    verbose_name: Signed-in people
+    metric_type: null
+    expression: sum(signed_in_people)
+    description: null
+    d3format: ',d'
+    currency: null
+    extra: null
+    warning_text: null
+  - metric_name: devices
+    verbose_name: Devices
+    metric_type: null
+    expression: sum(devices)
+    description: null
+    d3format: ',d'
+    currency: null
+    extra: null
+    warning_text: null
+  - metric_name: visits
+    verbose_name: Visits
+    metric_type: null
+    expression: sum(sessions)
+    description: null
+    d3format: ',d'
+    currency: null
+    extra: null
+    warning_text: null
+columns:
+  - column_name: tenant_id
+    verbose_name: Tenant
+    is_dttm: false
+    is_active: true
+    type: String
+    advanced_data_type: null
+    groupby: true
+    filterable: true
+    expression: null
+    description: null
+    python_date_format: null
+    extra: null
+  - column_name: day
+    verbose_name: Day
+    is_dttm: true
+    is_active: true
+    type: Date
+    advanced_data_type: null
+    groupby: true
+    filterable: true
+    expression: null
+    description: null
+    python_date_format: null
+    extra: null
+  - column_name: signed_in_people
+    verbose_name: Signed-in people
+    is_dttm: false
+    is_active: true
+    type: Int64
+    advanced_data_type: null
+    groupby: true
+    filterable: true
+    expression: null
+    description: null
+    python_date_format: null
+    extra: null
+  - column_name: devices
+    verbose_name: Devices
+    is_dttm: false
+    is_active: true
+    type: Int64
+    advanced_data_type: null
+    groupby: true
+    filterable: true
+    expression: null
+    description: null
+    python_date_format: null
+    extra: null
+  - column_name: sessions
+    verbose_name: Visits
+    is_dttm: false
+    is_active: true
+    type: Int64
+    advanced_data_type: null
+    groupby: true
+    filterable: true
+    expression: null
+    description: null
+    python_date_format: null
+    extra: null
+version: 1.0.0
+database_uuid: db40006a-e3b9-5b9f-9e85-97c1c793fc53

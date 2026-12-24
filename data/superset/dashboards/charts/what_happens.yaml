@@ -1,0 +1,41 @@
+slice_name: What people do most
+description: Events by kind; the tracking plan says what each one means.
+certified_by: null
+certification_details: null
+viz_type: echarts_timeseries_bar
+params:
+  viz_type: echarts_timeseries_bar
+  datasource: 1__table
+  adhoc_filters:
+    - expressionType: SIMPLE
+      subject: day
+      operator: TEMPORAL_RANGE
+      comparator: Last 30 days
+      clause: WHERE
+      sqlExpression: null
+      isExtra: false
+      isNew: false
+      datasourceWarning: false
+      filterOptionName: filter_day
+  extra_form_data: {}
+  dashboards: []
+  metrics:
+    - events
+  groupby: []
+  x_axis: event
+  x_axis_sort: events
+  x_axis_sort_asc: true
+  xAxisForceCategorical: true
+  orientation: horizontal
+  show_value: true
+  show_legend: false
+  color_scheme: tropis
+  y_axis_format: ',d'
+  truncateYAxis: false
+  row_limit: 12
+  rich_tooltip: false
+query_context: null
+cache_timeout: null
+uuid: 0484c0bd-f12a-51fe-a04a-5dd0bd95b5e9
+version: 1.0.0
+dataset_uuid: bf5f8d2e-4fc6-5e94-8d3e-07bb836d22a5

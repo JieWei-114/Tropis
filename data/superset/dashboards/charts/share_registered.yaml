@@ -1,0 +1,44 @@
+slice_name: Of those who came, registered
+description: Share of new devices on which somebody registered.
+certified_by: null
+certification_details: null
+viz_type: echarts_timeseries_line
+params:
+  viz_type: echarts_timeseries_line
+  datasource: 1__table
+  adhoc_filters:
+    - expressionType: SIMPLE
+      subject: day
+      operator: TEMPORAL_RANGE
+      comparator: Last 30 days
+      clause: WHERE
+      sqlExpression: null
+      isExtra: false
+      isNew: false
+      datasourceWarning: false
+      filterOptionName: filter_day
+  extra_form_data: {}
+  dashboards: []
+  metrics:
+    - share_registered
+  groupby: []
+  seriesType: line
+  markerEnabled: true
+  markerSize: 6
+  show_legend: false
+  legendOrientation: top
+  legendType: plain
+  rich_tooltip: true
+  x_axis: day
+  time_grain_sqla: P1D
+  color_scheme: tropis
+  x_axis_time_format: '%d %b'
+  y_axis_format: .0%
+  truncateYAxis: false
+  x_axis_title: ''
+  y_axis_title: ''
+query_context: null
+cache_timeout: null
+uuid: bbf4a36a-01af-57e0-a454-165e474911de
+version: 1.0.0
+dataset_uuid: 5671dbc0-8a4a-5cde-9c64-1976da42390f

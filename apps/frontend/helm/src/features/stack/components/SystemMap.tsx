@@ -10,6 +10,7 @@ type Category =
   | 'services'
   | 'data'
   | 'streaming'
+  | 'lake'
   | 'observability'
   | 'security'
   | 'delivery';
@@ -20,6 +21,7 @@ const CATEGORIES: Category[] = [
   'services',
   'data',
   'streaming',
+  'lake',
   'observability',
   'security',
   'delivery',
@@ -117,6 +119,40 @@ const TECHS: Tech[] = [
     url: 'http://localhost:8233',
   },
   {
+    name: 'Superset',
+    category: 'lake',
+    kind: 'business dashboards',
+    url: 'http://localhost:3200',
+  },
+  {
+    name: 'Trino',
+    category: 'lake',
+    kind: 'SQL over the lake',
+    url: 'http://localhost:8090',
+  },
+  {
+    name: 'Apache Iceberg',
+    category: 'lake',
+    kind: 'table format, catalogued by Polaris',
+  },
+  {
+    name: 'Airflow',
+    category: 'lake',
+    kind: 'scheduled runs of dbt and Spark',
+    url: 'http://localhost:8088',
+  },
+  {
+    name: 'Marquez',
+    category: 'lake',
+    kind: 'data lineage',
+    url: 'http://localhost:3300',
+  },
+  {
+    name: 'Debezium',
+    category: 'lake',
+    kind: 'change capture from MongoDB, through Kafka',
+  },
+  {
     name: 'Prometheus',
     category: 'observability',
     kind: 'metrics database',
@@ -144,12 +180,6 @@ const TECHS: Tech[] = [
     category: 'observability',
     kind: 'alerting',
     url: 'http://localhost:9093',
-  },
-  {
-    name: 'Metabase',
-    category: 'observability',
-    kind: 'BI dashboards',
-    url: 'http://localhost:3200',
   },
   {
     name: 'Vault',

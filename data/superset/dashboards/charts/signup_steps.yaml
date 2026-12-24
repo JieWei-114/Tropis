@@ -1,0 +1,40 @@
+slice_name: From first visit to signed in
+description: Devices first seen in the period, and how far each has come.
+certified_by: null
+certification_details: null
+viz_type: echarts_timeseries_bar
+params:
+  viz_type: echarts_timeseries_bar
+  datasource: 1__table
+  adhoc_filters:
+    - expressionType: SIMPLE
+      subject: day
+      operator: TEMPORAL_RANGE
+      comparator: Last 30 days
+      clause: WHERE
+      sqlExpression: null
+      isExtra: false
+      isNew: false
+      datasourceWarning: false
+      filterOptionName: filter_day
+  extra_form_data: {}
+  dashboards: []
+  metrics:
+    - devices
+  groupby: []
+  x_axis: step
+  x_axis_sort: step
+  x_axis_sort_asc: false
+  xAxisForceCategorical: true
+  orientation: horizontal
+  show_value: true
+  show_legend: false
+  color_scheme: tropis
+  y_axis_format: ',d'
+  truncateYAxis: false
+  rich_tooltip: false
+query_context: null
+cache_timeout: null
+uuid: f8541c33-8aa5-5067-b8d0-7521d1f5d32f
+version: 1.0.0
+dataset_uuid: d3da0e46-dbde-506c-967d-a8665035cb99
