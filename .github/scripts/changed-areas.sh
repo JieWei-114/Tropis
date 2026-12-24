@@ -16,6 +16,7 @@ while IFS= read -r path; do
     apps/desktop/*) add="rust" ;;
     services/rust/* | Cargo.toml | Cargo.lock | deny.toml) add="rust deploy" ;;
     services/flink/*) add="flink" ;;
+    data/*) add="flink infra" ;; # OutboxRowsTest reads data/debezium
     # Backend tests read the manifests and the monitoring rules.
     infra/*) add="infra backend deploy" ;;
     docs/runbooks.md) add="infra" ;; # check-runbooks.mjs

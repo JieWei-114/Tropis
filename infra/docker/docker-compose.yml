@@ -176,7 +176,7 @@ services:
   # kafka:19092. The controller listener stays internal (host 9093 is
   # Alertmanager's).
   kafka:
-    profiles: ['kafka']
+    profiles: ['kafka', 'lakehouse']
     image: apache/kafka:3.8.0
     container_name: tropis_kafka
     ports:
@@ -283,6 +283,9 @@ services:
       LAKE_FLINK_SECRET: flink_dev_secret
       LAKE_PERSON_KEY: dev-only-lake-person-key-change-me-32chars
       LAKE_CHECKPOINT_MS: 10000
+      # OutboxToLakeJob
+      KAFKA_BROKERS: kafka:19092
+      SCHEMA_REGISTRY_URL: http://schema-registry:8080
     volumes:
       - flink_data:/opt/flink/data
     healthcheck:
@@ -601,6 +604,102 @@ services:
       - ../../data/lake:/lake:ro
     entrypoint:
       ['trino', '--server', 'http://trino:8080', '--file', '/lake/bronze.sql']
+
+  # ── Change data capture: MongoDB's outbox into Kafka ───────────────
+  # Apicurio keeps the Avro schema Debezium writes with, and refuses one that
+  # old readers could not read. It keeps them in a Kafka topic: without the
+  # schemas the messages beside them could not be read either.
+  schema-registry:
+    profiles: ['lakehouse']
+    image: apicurio/apicurio-registry:3.4.1
+    container_name: tropis_schema_registry
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      APICURIO_STORAGE_KIND: kafkasql
+      APICURIO_KAFKASQL_BOOTSTRAP_SERVERS: kafka:19092
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -sf http://localhost:9000/health/ready']
+      interval: 5s
+      timeout: 5s
+      retries: 24
+    mem_limit: 768m
+    restart: unless-stopped
+
+  # Made ahead: Debezium would create it with the first event, and until then
+  # OutboxToLakeJob fails on a topic that is not there. One partition keeps the
+  # outbox's order; the retention is as long as the outbox keeps its own rows.
+  cdc-topics:
+    profiles: ['lakehouse']
+    image: apache/kafka:3.8.0
+    container_name: tropis_cdc_topics
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: >
+      /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092
+      --create --if-not-exists --topic cdc.tropis.outbox --partitions 1
+      --replication-factor 1 --config retention.ms=604800000
+
+  debezium:
+    profiles: ['lakehouse']
+    image: quay.io/debezium/connect:3.8.0.Final
+    container_name: tropis_debezium
+    ports:
+      - '127.0.0.1:8083:8083' # Kafka Connect REST: connector status
+    depends_on:
+      schema-registry:
+        condition: service_healthy
+      cdc-topics:
+        condition: service_completed_successfully
+      mongo-rs-reconfig:
+        condition: service_completed_successfully
+    environment:
+      BOOTSTRAP_SERVERS: kafka:19092
+      GROUP_ID: tropis-cdc
+      CONFIG_STORAGE_TOPIC: _connect_configs
+      OFFSET_STORAGE_TOPIC: _connect_offsets
+      STATUS_STORAGE_TOPIC: _connect_status
+      ENABLE_APICURIO_CONVERTERS: 'true'
+      # Only MongoDB's connector: loading all of them takes a minute and 1 GB.
+      CONNECT_PLUGIN_PATH: /tmp/plugins
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+      # outbox.json reads these.
+      CONNECT_CONFIG_PROVIDERS: env
+      CONNECT_CONFIG_PROVIDERS_ENV_CLASS: org.apache.kafka.common.config.provider.EnvVarConfigProvider
+      CONNECT_CONFIG_PROVIDERS_ENV_PARAM_ALLOWLIST_PATTERN: CDC_.*|SCHEMA_REGISTRY_URL
+      CDC_MONGODB_URI: mongodb://mongodb:27017/?replicaSet=rs0
+      CDC_TOPIC_REPLICAS: '1'
+      SCHEMA_REGISTRY_URL: http://schema-registry:8080
+    entrypoint:
+      - bash
+      - -c
+      - |
+        mkdir -p /tmp/plugins
+        ln -sfn /kafka/connect/debezium-connector-mongodb /tmp/plugins/mongodb
+        exec /docker-entrypoint.sh start
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -sf http://localhost:8083/connectors']
+      interval: 5s
+      timeout: 5s
+      retries: 24
+    mem_limit: 1g
+    restart: unless-stopped
+
+  debezium-init:
+    profiles: ['lakehouse']
+    image: curlimages/curl:8.17.0
+    container_name: tropis_debezium_init
+    depends_on:
+      debezium:
+        condition: service_healthy
+    environment:
+      CONNECT_URL: http://debezium:8083
+      SCHEMA_REGISTRY_URL: http://schema-registry:8080
+    volumes:
+      - ../../data/debezium:/debezium:ro
+    entrypoint: ['sh', '/debezium/register.sh']
 
   # ── Mailpit (dev SMTP trap) ────────────────────────────────────────
   # Catches all outbound email in dev — no real emails are sent.
