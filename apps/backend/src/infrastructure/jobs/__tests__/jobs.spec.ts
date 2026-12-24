@@ -57,7 +57,7 @@ const mockQueue = () => ({
   getFailedCount: jest.fn().mockResolvedValue(0),
   getJobCounts: jest.fn().mockResolvedValue({ waiting: 0, delayed: 0 }),
   close: jest.fn().mockResolvedValue(undefined),
-  client: Promise.resolve({ ping: jest.fn().mockResolvedValue('PONG') }),
+  isPaused: jest.fn().mockResolvedValue(false),
 });
 
 const ACME = { scope: 'tenant', tenantId: 'acme' };
