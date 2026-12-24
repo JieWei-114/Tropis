@@ -1,6 +1,7 @@
 import * as React from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 
 import { cn } from '@/lib/utils';
 
@@ -24,24 +25,27 @@ const DialogContent = ({
   className,
   children,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content>) => (
-  <DialogPortal>
-    <DialogOverlay />
-    <DialogPrimitive.Content
-      className={cn(
-        'fixed top-1/2 left-1/2 z-dialog flex w-[calc(100%-2rem)] max-w-130 -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-panel border border-border bg-card',
-        className,
-      )}
-      {...props}
-    >
-      {children}
-      <DialogPrimitive.Close className="absolute top-3.75 right-4 cursor-pointer rounded border-none bg-transparent px-1.5 py-0.5 text-base leading-none text-muted hover:bg-border hover:text-heading">
-        <X className="size-4" aria-hidden="true" />
-        <span className="sr-only">Close</span>
-      </DialogPrimitive.Close>
-    </DialogPrimitive.Content>
-  </DialogPortal>
-);
+}: React.ComponentProps<typeof DialogPrimitive.Content>) => {
+  const { t } = useTranslation();
+  return (
+    <DialogPortal>
+      <DialogOverlay />
+      <DialogPrimitive.Content
+        className={cn(
+          'fixed top-1/2 left-1/2 z-dialog flex w-[calc(100%-2rem)] max-w-130 -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-panel border border-border bg-card',
+          className,
+        )}
+        {...props}
+      >
+        {children}
+        <DialogPrimitive.Close className="absolute top-3 right-3.5 inline-flex size-8 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-muted hover:bg-border hover:text-heading">
+          <X className="size-4" aria-hidden="true" />
+          <span className="sr-only">{t('common.close')}</span>
+        </DialogPrimitive.Close>
+      </DialogPrimitive.Content>
+    </DialogPortal>
+  );
+};
 
 function DialogHeader({
   className,

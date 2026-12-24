@@ -67,6 +67,7 @@ export default function LiveRateChart() {
         axes: [
           {
             ...axis,
+            space: 90, // the width of "100 s ago", and air around it
             values: (_u, ticks) =>
               ticks.map((s) =>
                 s === 0

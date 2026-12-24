@@ -32,6 +32,7 @@ export function createFormat(language: string) {
     day: 'numeric',
     timeZone: 'UTC',
   });
+  const list = new Intl.ListFormat(language);
   const zone =
     new Intl.DateTimeFormat(language, { timeZoneName: 'short' })
       .formatToParts()
@@ -46,6 +47,8 @@ export function createFormat(language: string) {
     minute: (at: number | Date) => minute.format(at),
     /** Tue, Mar 3 of 2026-03-03 */
     day: (date: string) => day.format(new Date(date)),
+    /** a, b, and c */
+    list: (items: string[]) => list.format(items),
     zone,
   };
 }

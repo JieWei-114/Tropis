@@ -24,6 +24,7 @@ import {
 } from '../features/users';
 import { useOnboardingWorkflows } from '../features/workflows';
 import { Can } from '../state/Can';
+import { useToastStore } from '../state/zustand/toastStore';
 import { useCan } from '../state/tanstack/usePermissions';
 import type { User, CreateUserPayload, ReplaceUserPayload } from '../lib/api';
 
@@ -35,7 +36,8 @@ export function UsersPage() {
   const { t } = useTranslation();
   // ── UI state (local — not server data) ────────────────────────────
   const [modalUser, setModalUser] = useState<User | null | 'new'>(null);
-  const [lastAction, setLastAction] = useState('');
+  const [similarName, setSimilarName] = useState('');
+  const push = useToastStore((s) => s.push);
   const view = useUserView();
   const { q, similarTo } = view;
   const [avatarUrls, setAvatarUrls] = useState<Record<string, string>>({});
@@ -71,12 +73,11 @@ export function UsersPage() {
 
   const handleFindSimilar = (user: { id: string; name: string }) => {
     view.showSimilarTo(user.id);
-    setLastAction(t('users.actions.showingSimilarTo', { name: user.name }));
+    setSimilarName(user.name);
   };
 
   const handleClearSimilar = () => {
     view.showDirectory();
-    setLastAction('');
   };
 
   const handleAvatarClick = (user: User) => {
@@ -97,7 +98,6 @@ export function UsersPage() {
       {
         onSuccess: (url) => {
           setAvatarUrls((prev) => ({ ...prev, [user.id]: url }));
-          setLastAction(t('users.actions.avatarUploaded', { name: user.name }));
         },
       },
     );
@@ -111,17 +111,13 @@ export function UsersPage() {
   ) => {
     setActionError('');
     if (method === 'POST') {
-      const created = await createMutation.mutateAsync(
-        data as CreateUserPayload,
-      );
-      setLastAction(t('users.actions.created', { name: created.name }));
+      await createMutation.mutateAsync(data as CreateUserPayload);
     } else {
       const editingUser = modalUser as User;
-      const updated = await replaceMutation.mutateAsync({
+      await replaceMutation.mutateAsync({
         id: editingUser.id,
         data: data as ReplaceUserPayload,
       });
-      setLastAction(t('users.actions.updated', { name: updated.name }));
     }
   };
 
@@ -129,7 +125,6 @@ export function UsersPage() {
     try {
       setActionError('');
       await deleteMutation.mutateAsync(user.id);
-      setLastAction(t('users.actions.deleted', { name: user.name }));
     } catch (err) {
       setActionError(errorMessage(err));
     }
@@ -179,15 +174,17 @@ export function UsersPage() {
           {q && search.isFetching && (
             <span className="text-xs text-muted">{t('common.loading')}</span>
           )}
-          {lastAction && (
-            <span role="status" className="text-ui text-success">
-              {lastAction}
-            </span>
-          )}
           {similarTo && (
-            <Button variant="outline" onClick={handleClearSimilar}>
-              {t('users.clearSimilar')}
-            </Button>
+            <>
+              {similarName && (
+                <span role="status" className="text-ui text-body">
+                  {t('users.actions.showingSimilarTo', { name: similarName })}
+                </span>
+              )}
+              <Button variant="outline" onClick={handleClearSimilar}>
+                {t('users.clearSimilar')}
+              </Button>
+            </>
           )}
         </div>
 
@@ -247,12 +244,13 @@ export function UsersPage() {
                     { id: u.id, roles: [role as Role] },
                     {
                       onSuccess: () =>
-                        setLastAction(
-                          t('users.actions.roleChanged', {
+                        push({
+                          type: 'success',
+                          title: t('users.actions.roleChanged', {
                             name: u.name,
                             role: t(`users.roles.${role}`),
                           }),
-                        ),
+                        }),
                       onError: (e: Error) => setActionError(errorMessage(e)),
                     },
                   );

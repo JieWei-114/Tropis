@@ -5,6 +5,19 @@ function rowFor(page: Page, email: string) {
   return page.getByRole('row', { name: new RegExp(email) });
 }
 
+/**
+ * Searches, and waits for its answer: until then the table shows the directory,
+ * and a row found there is gone again a moment later.
+ */
+async function searchFor(page: Page, name: string) {
+  const search = page.getByPlaceholder(/Search by name or email/);
+  await search.fill('');
+  await expect(page).not.toHaveURL(/[?&]q=/);
+  await search.fill(name);
+  await expect(page).toHaveURL(new RegExp(`[?&]q=${name}`));
+  await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
+}
+
 test.describe('users CRUD', () => {
   test('create, search, edit, delete a user via the UI', async ({ page }) => {
     await loginAsAdmin(page);
@@ -28,10 +41,8 @@ test.describe('users CRUD', () => {
     // page has no pager, so a brand-new user is NOT reliably in that list.
     // Search is the only view guaranteed to contain it. Elasticsearch
     // indexing can lag, so poll generously.
-    const search = page.getByPlaceholder(/Search by name or email/);
     await expect(async () => {
-      await search.fill('');
-      await search.fill(subject.name);
+      await searchFor(page, subject.name);
       await expect(rowFor(page, subject.email)).toBeVisible({ timeout: 5_000 });
     }).toPass({ timeout: 60_000, intervals: [3_000] });
 
@@ -52,8 +63,7 @@ test.describe('users CRUD', () => {
     // The filtered view is served by Elasticsearch, which reindexes
     // asynchronously — re-run the query until the rename shows up.
     await expect(async () => {
-      await search.fill('');
-      await search.fill(subject.name);
+      await searchFor(page, subject.name);
       await expect(rowFor(page, subject.email)).toContainText(newName, {
         timeout: 5_000,
       });
@@ -65,8 +75,7 @@ test.describe('users CRUD', () => {
     await row.getByRole('button', { name: 'Confirm' }).click();
     // Same reindex lag on the way out — poll until the row is gone.
     await expect(async () => {
-      await search.fill('');
-      await search.fill(subject.name);
+      await searchFor(page, subject.name);
       await expect(rowFor(page, subject.email)).toHaveCount(0, {
         timeout: 5_000,
       });

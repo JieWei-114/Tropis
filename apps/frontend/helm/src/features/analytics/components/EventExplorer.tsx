@@ -18,7 +18,8 @@ export function EventExplorer({ events, onMore }: Props) {
       <VirtualRows
         label={t('analytics.explorer.title')}
         columns="8rem minmax(6rem, 1fr) minmax(8rem, 2fr) 10rem"
-        phoneColumns="6.5rem minmax(0, 1fr) 0 auto"
+        phoneColumns="6.5rem minmax(0, 1fr)"
+        phoneHides={[2, 3]}
         head={[
           t('analytics.explorer.type'),
           t('analytics.explorer.user'),
@@ -29,7 +30,14 @@ export function EventExplorer({ events, onMore }: Props) {
         rowKey={(e) => e.eventId}
         cells={(e) => [
           <EventBadge type={e.eventType} />,
-          e.userId,
+          <>
+            {e.userId}
+            {/* Under the user on a phone, where a column of its own would
+                leave the IDs cut to the same few characters. */}
+            <span className="block truncate text-micro leading-tight text-muted tabular-nums md:hidden">
+              {format.dateTime(e.timestamp)}
+            </span>
+          </>,
           <span className="font-mono text-xs text-muted">
             {JSON.stringify(e.metadata)}
           </span>,

@@ -19,7 +19,8 @@
     },
     "retry": "Retry",
     "loadFailed": "Couldn't load this.",
-    "refreshFailed": "Couldn't refresh. This is the last data that arrived."
+    "refreshFailed": "Couldn't refresh. This is the last data that arrived.",
+    "close": "Close"
   },
   "nav": {
     "analytics": "Overview",
@@ -172,10 +173,6 @@
     "clearSimilar": "Show everyone",
     "similarFooter": "The {{total}} people whose profiles are closest.",
     "actions": {
-      "created": "Created {{name}}",
-      "updated": "Updated {{name}}",
-      "deleted": "Deleted {{name}}",
-      "avatarUploaded": "Avatar uploaded for {{name}}",
       "showingSimilarTo": "People like {{name}}",
       "roleChanged": "{{name}} is now {{role}}"
     },
@@ -341,7 +338,8 @@
       "allUp": "Everything we check is running",
       "down_one": "{{count}} part is not answering",
       "down_other": "{{count}} parts are not answering",
-      "count": "{{up}} of {{total}} checked parts are up."
+      "count": "{{up}} of {{total}} checked parts are up.",
+      "who": "{{names}}. "
     },
     "status": {
       "up": "Running",
@@ -359,7 +357,45 @@
       "security": "Keeps the secrets, and decides who may do what.",
       "delivery": "Brings new versions out, and helps while developing."
     },
-    "builtWithAbout": "Languages and libraries in the code."
+    "builtWithAbout": "Languages and libraries in the code.",
+    "kinds": {
+      "Backend": "NestJS · RPC (Connect, gRPC, gRPC-Web) + REST",
+      "Keys": "Rust gRPC service (:50052)",
+      "PostgreSQL": "relational database",
+      "MongoDB": "document database",
+      "ClickHouse": "columnar OLAP database",
+      "Redis": "in-memory key-value store",
+      "Aerospike": "key-value store",
+      "Elasticsearch": "search engine",
+      "pgvector": "vector search (Postgres extension)",
+      "SeaweedFS": "S3 object storage",
+      "Pulsar": "message broker",
+      "Flink": "stream processing",
+      "Temporal": "workflow engine",
+      "Superset": "business dashboards",
+      "Trino": "SQL over the lake",
+      "Apache Iceberg": "table format, catalogued by Polaris",
+      "Airflow": "scheduled runs of dbt and Spark",
+      "Marquez": "data lineage",
+      "Debezium": "change capture from MongoDB, through Kafka",
+      "Prometheus": "metrics database",
+      "Grafana": "metrics dashboards",
+      "Jaeger": "distributed tracing",
+      "OpenTelemetry Collector": "telemetry pipeline",
+      "Alertmanager": "alerting",
+      "Vault": "secrets manager",
+      "OPA": "policy engine (Wasm, in the backend)",
+      "Argo CD": "GitOps continuous delivery",
+      "Mailpit": "email testing",
+      "grpcui": "gRPC test console",
+      "Dozzle": "container logs"
+    },
+    "groups": {
+      "languages": "Languages",
+      "backend": "Backend",
+      "frontend": "Frontend",
+      "platform": "Platform"
+    }
   },
   "behavior": {
     "funnelTitle": "From a visit to signing in",

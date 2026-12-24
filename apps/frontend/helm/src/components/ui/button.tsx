@@ -36,7 +36,7 @@ const buttonVariants = cva(
         default: 'rounded-control px-4 py-1.75 text-ui',
         sm: 'rounded-chip px-2.5 py-1 text-xs',
         icon: 'size-8 rounded-md text-base',
-        bar: 'rounded-md px-2 py-1 text-ui leading-none',
+        bar: 'h-8 rounded-md px-2.5 text-ui leading-none',
         none: '',
       },
     },

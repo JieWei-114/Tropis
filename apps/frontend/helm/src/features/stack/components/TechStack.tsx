@@ -6,10 +6,10 @@ import { Section } from '../../../components/Page';
  * app is built on. Unlike the service list, these have no status or console —
  * they're the tech the code itself uses.
  */
-const GROUPS: { label: string; items: string[] }[] = [
-  { label: 'Languages', items: ['TypeScript', 'Rust', 'Java'] },
+const GROUPS: { key: string; items: string[] }[] = [
+  { key: 'languages', items: ['TypeScript', 'Rust', 'Java'] },
   {
-    label: 'Backend',
+    key: 'backend',
     items: [
       'NestJS',
       'Connect RPC',
@@ -24,7 +24,7 @@ const GROUPS: { label: string; items: string[] }[] = [
     ],
   },
   {
-    label: 'Frontend',
+    key: 'frontend',
     items: [
       'React',
       'Next.js',
@@ -36,7 +36,7 @@ const GROUPS: { label: string; items: string[] }[] = [
       'Tauri',
     ],
   },
-  { label: 'Platform', items: ['Docker', 'Kubernetes', 'Helm', 'Argo CD'] },
+  { key: 'platform', items: ['Docker', 'Kubernetes', 'Helm', 'Argo CD'] },
 ];
 
 export function TechStack() {
@@ -50,10 +50,10 @@ export function TechStack() {
       <dl className="flex flex-col gap-3 text-ui">
         {GROUPS.map((group) => (
           <div
-            key={group.label}
+            key={group.key}
             className="grid grid-cols-[6rem_minmax(0,1fr)] gap-4 max-md:grid-cols-1 max-md:gap-0.5"
           >
-            <dt className="text-muted">{group.label}</dt>
+            <dt className="text-muted">{t(`stack.groups.${group.key}`)}</dt>
             <dd className="text-body">{group.items.join(', ')}</dd>
           </div>
         ))}

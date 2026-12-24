@@ -14,6 +14,7 @@ import { loginAsAdmin } from './helpers';
  */
 
 const VIEWPORTS = [
+  { name: 'phone-narrowest', width: 320, height: 568 },
   { name: 'phone-small', width: 375, height: 667 },
   { name: 'phone', width: 390, height: 844 },
   { name: 'tablet', width: 768, height: 1024 },
@@ -87,12 +88,16 @@ test.describe('responsive shell', () => {
     page,
   }) => {
     await loginAsAdmin(page);
-    await page.setViewportSize({ width: 375, height: 667 });
+    await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/analytics');
 
     // These live in the desktop sidebar, so the mobile header must carry its
     // own copies or a phone user cannot sign out or switch language at all.
-    await expect(page.getByRole('button', { name: 'Logout' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /theme/i })).toBeVisible();
+    // In the viewport whole: a button cut off at the edge counts as visible.
+    for (const name of ['Logout', /theme/i, /language/i]) {
+      await expect(page.getByRole('button', { name })).toBeInViewport({
+        ratio: 1,
+      });
+    }
   });
 });

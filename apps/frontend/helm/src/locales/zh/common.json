@@ -19,7 +19,8 @@
     },
     "retry": "重试",
     "loadFailed": "无法载入这部分资料。",
-    "refreshFailed": "无法更新，目前显示的是上一次收到的资料。"
+    "refreshFailed": "无法更新，目前显示的是上一次收到的资料。",
+    "close": "关闭"
   },
   "nav": {
     "analytics": "总览",
@@ -42,15 +43,15 @@
     "newUserTitle": "新用户",
     "newUserJoined": "{{name}} 刚刚加入",
     "someone": "有人",
-    "userUpdatedTitle": "帐号已更新",
-    "userUpdatedBody": "你的帐号资料已变更。",
+    "userUpdatedTitle": "账号已更新",
+    "userUpdatedBody": "你的账号资料已变更。",
     "notification": "通知",
     "dismiss": "关闭通知",
     "users": {
       "createFailed": "新建失败",
       "createFailedBody": "无法新建用户",
       "created": "已新建用户",
-      "createdBody": "已新增 {{name}}",
+      "createdBody": "已新建 {{name}}",
       "saved": "已更新用户",
       "savedBody": "已保存 {{name}}",
       "deleted": "已删除用户",
@@ -156,26 +157,22 @@
       "or": "或",
       "starting": "正在跳转…"
     },
-    "restoreUnreachable": "暂时连不到服务器，正在重试，你的登入状态会保留。",
+    "restoreUnreachable": "暂时连不到服务器，正在重试，你的登录状态会保留。",
     "humanCheckFailed": "真人验证无法载入。请允许 challenges.cloudflare.com，或重新载入页面。",
-    "registeredSignInFailed": "帐号已建立，但自动登入失败（{{reason}}）。请登入继续。",
+    "registeredSignInFailed": "账号已创建，但自动登录失败（{{reason}}）。请登录继续。",
     "welcome": "欢迎回来",
-    "welcomeNew": "建立账号",
+    "welcomeNew": "创建账号",
     "intro": "Tropis 控制台：看产品里发生什么、管理用户、确认一切运作正常。"
   },
   "users": {
     "title": "用户",
-    "newUser": "新增用户",
+    "newUser": "新建用户",
     "logout": "退出登录",
-    "searchPlaceholder": "用名字或 email 查找",
-    "noUsers": "没有符合的人。试试名字或 email 的一部分。",
+    "searchPlaceholder": "按姓名或邮箱搜索",
+    "noUsers": "没有符合的人。试试姓名或邮箱的一部分。",
     "clearSimilar": "显示所有人",
     "similarFooter": "资料最接近的 {{total}} 个人。",
     "actions": {
-      "created": "已创建 {{name}}",
-      "updated": "已更新 {{name}}",
-      "deleted": "已删除 {{name}}",
-      "avatarUploaded": "已为 {{name}} 上传头像",
       "showingSimilarTo": "和 {{name}} 相似的人",
       "roleChanged": "{{name}} 的角色已改为 {{role}}"
     },
@@ -213,7 +210,7 @@
       "age": "年龄",
       "status": "状态 *",
       "create": "创建",
-      "save": "储存"
+      "save": "保存"
     },
     "validation": {
       "nameRequired": "请输入姓名",
@@ -225,8 +222,8 @@
     "adminRequired": "管理用户目录需要管理员账号。请让管理员为你授予该角色 (make promote-admin EMAIL=<你的邮箱>)，然后重新登录。",
     "showingCount": "显示 {{shown}} / {{total}} 位用户",
     "loadMore": "载入更多",
-    "roleConfirm": "将 {{name}} 的角色改为 {{role}}？这会取代他目前的所有角色。",
-    "roleSelfDemote": "你正在移除自己的 admin 角色，之后将无法再管理用户与角色。确定改为 {{role}}？",
+    "roleConfirm": "将 {{name}} 的角色改为 {{role}}？这会取代目前的所有角色。",
+    "roleSelfDemote": "你正在移除自己的管理员角色，之后将无法再管理用户与角色。确定改为 {{role}}？",
     "map": {
       "open": "相似的人地图",
       "close": "收起地图",
@@ -339,7 +336,8 @@
     "summary": {
       "allUp": "检查的部分全部正常",
       "down_other": "有 {{count}} 个部分没有回应",
-      "count": "检查了 {{total}} 个部分，{{up}} 个正常。"
+      "count": "检查了 {{total}} 个部分，{{up}} 个正常。",
+      "who": "{{names}}。"
     },
     "status": {
       "up": "正常",
@@ -357,7 +355,45 @@
       "security": "保管密钥，并决定谁可以做什么。",
       "delivery": "推出新版本，也协助开发。"
     },
-    "builtWithAbout": "代码里用到的语言和库。"
+    "builtWithAbout": "代码里用到的语言和库。",
+    "kinds": {
+      "Backend": "NestJS · RPC（Connect、gRPC、gRPC-Web）与 REST",
+      "Keys": "Rust 写的 gRPC 服务（:50052）",
+      "PostgreSQL": "关系型数据库",
+      "MongoDB": "文档数据库",
+      "ClickHouse": "列式分析数据库",
+      "Redis": "内存键值存储",
+      "Aerospike": "键值存储",
+      "Elasticsearch": "搜索引擎",
+      "pgvector": "向量搜索（Postgres 扩展）",
+      "SeaweedFS": "S3 对象存储",
+      "Pulsar": "消息队列",
+      "Flink": "流式计算",
+      "Temporal": "工作流引擎",
+      "Superset": "业务报表",
+      "Trino": "用 SQL 查询数据湖",
+      "Apache Iceberg": "表格式，由 Polaris 管理目录",
+      "Airflow": "定时运行 dbt 和 Spark",
+      "Marquez": "数据血缘",
+      "Debezium": "从 MongoDB 捕获变更，经过 Kafka",
+      "Prometheus": "指标数据库",
+      "Grafana": "指标仪表盘",
+      "Jaeger": "分布式追踪",
+      "OpenTelemetry Collector": "遥测数据管道",
+      "Alertmanager": "警报通知",
+      "Vault": "密钥管理",
+      "OPA": "策略引擎（Wasm，在后端里运行）",
+      "Argo CD": "GitOps 持续交付",
+      "Mailpit": "邮件测试",
+      "grpcui": "gRPC 测试控制台",
+      "Dozzle": "容器日志"
+    },
+    "groups": {
+      "languages": "语言",
+      "backend": "后端",
+      "frontend": "前端",
+      "platform": "平台"
+    }
   },
   "behavior": {
     "funnelTitle": "从打开页面到登录",

@@ -42,7 +42,7 @@ export function PeopleList({
   onChoose: (userId: string) => void;
 }) {
   return (
-    <ul className="flex flex-col gap-0.5">
+    <ul className="flex flex-col gap-0.5 rounded-xl border border-border bg-card p-1.5">
       {users.map((user) => (
         <li key={user.id}>
           <Button

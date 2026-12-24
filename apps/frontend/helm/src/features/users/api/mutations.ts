@@ -17,7 +17,11 @@ import {
   type UserPage,
 } from '../../../lib/api';
 import { parseApiError } from '../../../lib/error';
-import { useToastStore } from '../../../state/zustand/toastStore';
+import {
+  createdKey,
+  savedKey,
+  useToastStore,
+} from '../../../state/zustand/toastStore';
 import type { Role } from '../roles';
 import { userKeys } from './keys';
 
@@ -103,6 +107,7 @@ export function useCreateUser() {
       // Invalidate so real server data replaces the optimistic entry
       void qc.invalidateQueries({ queryKey: userKeys.list() });
       push({
+        key: createdKey(user.id),
         type: 'success',
         title: t('toasts.users.created'),
         message: t('toasts.users.createdBody', { name: user.name }),
@@ -126,7 +131,8 @@ export function useReplaceUser() {
       void qc.invalidateQueries({ queryKey: userKeys.list() });
       qc.setQueryData(userKeys.detail(user.id), user);
       push({
-        type: 'info',
+        key: savedKey(user.id),
+        type: 'success',
         title: t('toasts.users.saved'),
         message: t('toasts.users.savedBody', { name: user.name }),
       });
@@ -146,7 +152,7 @@ export function useDeleteUser() {
       // Remove from list cache immediately without re-fetch
       editListedUsers(qc, (users) => users.filter((u) => u.id !== id), -1);
       qc.removeQueries({ queryKey: userKeys.detail(id) });
-      push({ type: 'warning', title: t('toasts.users.deleted') });
+      push({ type: 'success', title: t('toasts.users.deleted') });
     },
   });
 }
