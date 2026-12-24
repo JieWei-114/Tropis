@@ -67,6 +67,7 @@ jest.mock('kafkajs', () => ({
         connect: () => Promise.resolve(),
         disconnect: () => Promise.resolve(),
         createTopics: () => Promise.resolve(true),
+        fetchTopicMetadata: () => Promise.resolve({ topics: [] }),
         fetchOffsets: () => Promise.resolve([{ partitions: [] }]),
         fetchTopicOffsets: () => Promise.resolve([]),
         setOffsets: () => Promise.resolve(),
