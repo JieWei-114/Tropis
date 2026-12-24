@@ -69,13 +69,14 @@ export function toKafkaTopic(topic: string): string {
   return mapped;
 }
 
-const COORDINATOR_RETRIES = 20;
-const COORDINATOR_RETRY_DELAY_MS = 500;
+const ADMIN_RETRIES = 20;
+const ADMIN_RETRY_DELAY_MS = 500;
 
 /**
  * Retries errors Kafka marks retriable. The group coordinator answers
  * "not available" / "not the correct coordinator" while __consumer_offsets
- * is still being created, and the admin client does not retry those itself.
+ * is still being created, and a broker does not know a topic made a moment
+ * ago; the admin client does not retry those itself.
  */
 async function retryRetriable<T>(fn: () => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt += 1) {
@@ -83,8 +84,8 @@ async function retryRetriable<T>(fn: () => Promise<T>): Promise<T> {
       return await fn();
     } catch (err) {
       const retriable = (err as { retriable?: boolean }).retriable === true;
-      if (!retriable || attempt >= COORDINATOR_RETRIES) throw err;
-      await new Promise((r) => setTimeout(r, COORDINATOR_RETRY_DELAY_MS));
+      if (!retriable || attempt >= ADMIN_RETRIES) throw err;
+      await new Promise((r) => setTimeout(r, ADMIN_RETRY_DELAY_MS));
     }
   }
 }
@@ -163,7 +164,9 @@ export class KafkaMessagingAdapter
   implements MessagingAdapter, OnModuleDestroy
 {
   private readonly logger = createLogger('messaging');
+  /** The producer's and the admin's client. */
   private readonly kafka: Kafka;
+  private readonly newClient: () => Kafka;
   private readonly redelivery: RedeliveryOptions;
   private readonly handlerTimeoutMs?: number;
   private readonly concurrency: number;
@@ -173,12 +176,14 @@ export class KafkaMessagingAdapter
   private readonly subscriptions = new Set<MessageSubscription>();
 
   constructor(options: KafkaMessagingOptions) {
-    this.kafka = new Kafka({
-      clientId: options.clientId,
-      brokers: options.brokers,
-      logLevel: logLevel.WARN,
-      logCreator: kafkaLogCreator,
-    });
+    this.newClient = () =>
+      new Kafka({
+        clientId: options.clientId,
+        brokers: options.brokers,
+        logLevel: logLevel.WARN,
+        logCreator: kafkaLogCreator,
+      });
+    this.kafka = this.newClient();
     this.redelivery = options.redelivery ?? DEFAULT_REDELIVERY;
     this.handlerTimeoutMs = options.handlerTimeoutMs;
     this.concurrency = options.concurrency ?? DEFAULT_CONSUMER_CONCURRENCY;
@@ -226,7 +231,12 @@ export class KafkaMessagingAdapter
 
     await this.pinNewGroupToEnd(deadLetterSubscription(subscription), dlqTopic);
 
-    const consumer = this.kafka.consumer({ groupId: subscription });
+    // A client of its own. kafkajs keeps the committed offsets of a group once
+    // per client, and a member that joins empties them: a second member of the
+    // same group in this process made the first one crash ("Cannot read
+    // properties of undefined") and its messages come twice. The client holds
+    // no connection; each consumer opens its own either way.
+    const consumer = this.newClient().consumer({ groupId: subscription });
     const labels = consumerLabels(
       'kafka',
       destinationName(topic),
@@ -476,10 +486,18 @@ export class KafkaMessagingAdapter
         const known = this.knownTopics.get(topic);
         if (known) return known;
         const created = this.getAdmin()
-          .then((admin) =>
-            admin.createTopics({ topics: [{ topic }], waitForLeaders: true }),
-          )
-          .then(() => undefined)
+          .then(async (admin) => {
+            // Not `waitForLeaders`: it gives up when the broker does not know
+            // the new topic yet, which happens for a moment under load, and
+            // does not wait at all for one another process just created.
+            await admin.createTopics({
+              topics: [{ topic }],
+              waitForLeaders: false,
+            });
+            await retryRetriable(() =>
+              admin.fetchTopicMetadata({ topics: [topic] }),
+            );
+          })
           .catch((err) => {
             this.knownTopics.delete(topic);
             throw err;
