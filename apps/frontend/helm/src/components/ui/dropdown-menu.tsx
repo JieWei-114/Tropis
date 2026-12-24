@@ -22,7 +22,7 @@ const DropdownMenuSubTrigger = ({
 }) => (
   <DropdownMenuPrimitive.SubTrigger
     className={cn(
-      'flex cursor-pointer items-center rounded-sm px-2 py-1.5 text-[13px] outline-none select-none data-[highlighted]:bg-raised data-[highlighted]:text-heading data-[state=open]:bg-raised',
+      'flex cursor-pointer items-center rounded-sm px-2 py-1.5 text-ui outline-none select-none data-[highlighted]:bg-raised data-[highlighted]:text-heading data-[state=open]:bg-raised',
       inset && 'pl-8',
       className,
     )}
@@ -39,7 +39,7 @@ const DropdownMenuSubContent = ({
 }: React.ComponentProps<typeof DropdownMenuPrimitive.SubContent>) => (
   <DropdownMenuPrimitive.SubContent
     className={cn(
-      'z-[300] min-w-[8rem] overflow-hidden rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md',
+      'z-popover min-w-32 overflow-hidden rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md',
       className,
     )}
     {...props}
@@ -55,7 +55,7 @@ const DropdownMenuContent = ({
     <DropdownMenuPrimitive.Content
       sideOffset={sideOffset}
       className={cn(
-        'z-[300] min-w-[8rem] overflow-hidden rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md',
+        'z-popover min-w-32 overflow-hidden rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md',
         className,
       )}
       {...props}
@@ -72,7 +72,7 @@ const DropdownMenuItem = ({
 }) => (
   <DropdownMenuPrimitive.Item
     className={cn(
-      'relative flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-[13px] outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-raised data-[highlighted]:text-heading',
+      'relative flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-ui outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-raised data-[highlighted]:text-heading',
       inset && 'pl-8',
       className,
     )}
@@ -89,7 +89,7 @@ const DropdownMenuCheckboxItem = ({
   <DropdownMenuPrimitive.CheckboxItem
     checked={checked}
     className={cn(
-      'relative flex cursor-pointer items-center rounded-sm py-1.5 pr-2 pl-8 text-[13px] outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-raised data-[highlighted]:text-heading',
+      'relative flex cursor-pointer items-center rounded-sm py-1.5 pr-2 pl-8 text-ui outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-raised data-[highlighted]:text-heading',
       className,
     )}
     {...props}
@@ -110,7 +110,7 @@ const DropdownMenuRadioItem = ({
 }: React.ComponentProps<typeof DropdownMenuPrimitive.RadioItem>) => (
   <DropdownMenuPrimitive.RadioItem
     className={cn(
-      'relative flex cursor-pointer items-center rounded-sm py-1.5 pr-2 pl-8 text-[13px] outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-raised data-[highlighted]:text-heading',
+      'relative flex cursor-pointer items-center rounded-sm py-1.5 pr-2 pl-8 text-ui outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-raised data-[highlighted]:text-heading',
       className,
     )}
     {...props}
@@ -157,10 +157,7 @@ function DropdownMenuShortcut({
 }: React.HTMLAttributes<HTMLSpanElement>) {
   return (
     <span
-      className={cn(
-        'ml-auto text-[11px] tracking-widest text-faint',
-        className,
-      )}
+      className={cn('ml-auto text-micro tracking-widest text-faint', className)}
       {...props}
     />
   );

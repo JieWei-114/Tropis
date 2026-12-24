@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ANALYTICS_EVENT_TYPES, TRACKING_EVENTS } from '@tropis/shared';
@@ -74,7 +75,7 @@ export function FireEventPanel({ onEventFired }: Props) {
         </label>
         <input
           id="fire-event-user-id"
-          className="rounded-md border border-border bg-input px-3 py-2 text-[13px] text-foreground outline-none focus:border-primary"
+          className="rounded-md border border-border bg-input px-3 py-2 text-ui text-foreground outline-none focus:border-primary"
           value={userId}
           onChange={(e) => setUserId(e.target.value)}
           placeholder={t('analytics.userIdPlaceholder')}
@@ -83,9 +84,11 @@ export function FireEventPanel({ onEventFired }: Props) {
 
       <div className="flex flex-col gap-2">
         {EVENT_TYPES.map(({ type, labelKey }) => (
-          <button
+          <Button
             key={type}
-            className="cursor-pointer rounded-lg border border-edge bg-transparent px-3.5 py-2.5 text-left transition-colors enabled:hover:bg-surface disabled:cursor-not-allowed disabled:opacity-40"
+            variant="plain"
+            size="none"
+            className="justify-start rounded-lg border border-edge px-3.5 py-3.25 enabled:hover:bg-surface"
             disabled={firing !== null}
             onClick={() => {
               void handleFire(type);
@@ -95,7 +98,7 @@ export function FireEventPanel({ onEventFired }: Props) {
               type={type}
               label={firing === type ? t('analytics.sending') : t(labelKey)}
             />
-          </button>
+          </Button>
         ))}
       </div>
 

@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -38,7 +39,7 @@ const LIVE_MS = 8_000;
 
 /** Room for a chart, so the page does not jump when the data arrives. */
 const chartSkeleton = (
-  <div className="h-[260px] animate-pulse rounded-lg bg-raised" />
+  <div className="h-65 animate-pulse rounded-lg bg-raised" />
 );
 
 /**
@@ -129,30 +130,27 @@ export function AnalyticsPage() {
   }, [qc, refreshStats]);
 
   return (
-    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-8 pt-8 pb-12 max-md:px-4">
+    <div className="mx-auto flex w-full max-w-360 flex-col gap-6 px-8 pt-8 pb-12 max-md:px-4">
       <Seo title={t('analytics.title')} noindex />
 
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl font-bold tracking-[-0.4px] text-heading">
+            <h1 className="text-2xl font-bold tracking-title text-heading">
               {t('analytics.title')}
             </h1>
             {live && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-success/30 bg-success/10 px-2.5 py-0.5 text-[11px] font-medium text-success">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-success/30 bg-success/10 px-2.5 py-0.5 text-micro font-medium text-success">
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-success" />
                 {t('analytics.live')}
               </span>
             )}
           </div>
-          <p className="text-[13px] text-muted">{t('analytics.subtitle')}</p>
+          <p className="text-ui text-muted">{t('analytics.subtitle')}</p>
         </div>
-        <button
-          className="cursor-pointer rounded-lg border border-border bg-card px-4 py-2 text-[13px] font-medium text-soft transition-colors hover:bg-surface"
-          onClick={refreshAll}
-        >
+        <Button variant="secondary" onClick={refreshAll}>
           {t('common.refresh')}
-        </button>
+        </Button>
       </header>
 
       <ErrorBoundary name="stats-cards" variant="panel">
@@ -165,7 +163,7 @@ export function AnalyticsPage() {
       </ErrorBoundary>
 
       {/* Main column + activity rail — not a single stacked ribbon. */}
-      <div className="grid grid-cols-[minmax(0,1fr)_336px] gap-6 max-[1100px]:grid-cols-1">
+      <div className="grid grid-cols-[minmax(0,1fr)_336px] gap-6 max-rail:grid-cols-1">
         <div className="flex min-w-0 flex-col gap-6">
           <QueryPanel
             name="chart.events"
@@ -196,7 +194,7 @@ export function AnalyticsPage() {
           >
             {(data) => <FunnelChart rows={data.funnel} />}
           </QueryPanel>
-          <div className="grid grid-cols-2 gap-6 max-[720px]:grid-cols-1">
+          <div className="grid grid-cols-2 gap-6 max-pair:grid-cols-1">
             <QueryPanel
               name="table.top-pages"
               title={t('behavior.topPages')}
@@ -227,7 +225,7 @@ export function AnalyticsPage() {
           </QueryPanel>
         </div>
 
-        <aside className="flex min-w-0 flex-col gap-6 self-start max-[1100px]:flex-row max-[720px]:flex-col">
+        <aside className="flex min-w-0 flex-col gap-6 self-start max-rail:flex-row max-pair:flex-col">
           <Can perm="analytics:write">
             <div className="min-w-0 flex-1">
               <ErrorBoundary name="fire-event" variant="panel">
@@ -235,7 +233,7 @@ export function AnalyticsPage() {
               </ErrorBoundary>
             </div>
           </Can>
-          <div className="min-w-0 flex-1 max-[1100px]:min-w-0">
+          <div className="min-w-0 flex-1 max-rail:min-w-0">
             <LiveFeedPanel />
           </div>
         </aside>

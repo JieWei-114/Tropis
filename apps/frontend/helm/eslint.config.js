@@ -33,6 +33,19 @@ export default tseslint.config(
         'warn',
         { allowConstantExport: true },
       ],
+      // Sizes have names (src/index.css), controls have one component.
+      'no-restricted-syntax': [
+        'error',
+        ...['Literal[value=', 'TemplateElement[value.raw='].map((node) => ({
+          selector: `${node}/-\\[-?[\\d.]+(px|rem|em)\\]/]`,
+          message:
+            'Use the scale (p-3.5, max-w-130) or a token of src/index.css, not a size in brackets.',
+        })),
+        {
+          selector: 'JSXOpeningElement[name.name="button"]',
+          message: 'Use <Button> (components/ui/button.tsx).',
+        },
+      ],
       '@typescript-eslint/no-floating-promises': 'error',
       '@typescript-eslint/no-unsafe-assignment': 'warn',
       '@typescript-eslint/no-unsafe-member-access': 'warn',
@@ -40,5 +53,10 @@ export default tseslint.config(
       '@typescript-eslint/no-unsafe-return': 'warn',
       '@typescript-eslint/no-explicit-any': 'off',
     },
+  },
+  // Where <Button> is made.
+  {
+    files: ['src/components/ui/button.tsx', 'src/**/__tests__/**'],
+    rules: { 'no-restricted-syntax': 'off' },
   },
 );

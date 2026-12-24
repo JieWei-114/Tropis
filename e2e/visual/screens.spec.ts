@@ -1,0 +1,84 @@
+import { test, expect, type Page } from '@playwright/test';
+
+/**
+ * One picture per screen, theme and width. They catch what no assertion
+ * names: a token that changed a colour somewhere else, a column that slid, a
+ * control that lost its border.
+ */
+const SIZES = {
+  desktop: { width: 1280, height: 860 },
+  phone: { width: 390, height: 844 },
+};
+const PAGES = {
+  analytics: 'Daily unique visitors',
+  users: 'admin@example.com',
+  stack: 'Temporal',
+};
+
+async function start(page: Page, theme: string, path: string) {
+  // The clock stands still, so every time and chart axis is the same.
+  await page.clock.setFixedTime(new Date('2026-03-04T10:20:30Z'));
+  await page.addInitScript((t) => {
+    localStorage.setItem('theme', t);
+    localStorage.setItem('trk_consent', 'denied');
+  }, theme);
+  await page.goto(`${path}?mock-push=0`);
+  await expect(page.getByTestId('login-email')).toBeVisible();
+}
+
+async function signIn(page: Page, who = 'admin') {
+  await page.getByTestId('login-email').fill(`${who}@example.com`);
+  await page.getByTestId('login-password').fill('Password123!');
+  await page.getByRole('button', { name: 'Sign in' }).last().click();
+}
+
+for (const theme of ['light', 'dark']) {
+  for (const [size, viewport] of Object.entries(SIZES)) {
+    test.describe(`${theme}, ${size}`, () => {
+      test.use({ viewport });
+
+      test('sign-in and register', async ({ page }) => {
+        await start(page, theme, '/');
+        await expect(page).toHaveScreenshot(`sign-in-${size}-${theme}.png`);
+        await page.getByRole('button', { name: 'Register' }).click();
+        await expect(page).toHaveScreenshot(`register-${size}-${theme}.png`);
+      });
+
+      for (const [name, content] of Object.entries(PAGES)) {
+        test(name, async ({ page }) => {
+          await start(page, theme, `/${name}`);
+          await signIn(page);
+          await expect(page.getByText(content).first()).toBeVisible();
+          await expect(
+            page
+              .getByText('Live', { exact: true })
+              .locator('visible=true')
+              .first(),
+          ).toBeVisible();
+          await expect(page).toHaveScreenshot(`${name}-${size}-${theme}.png`, {
+            fullPage: true,
+          });
+        });
+      }
+
+      test('dialog, menu and toast', async ({ page }) => {
+        await start(page, theme, '/users');
+        await signIn(page);
+        await page.getByRole('button', { name: '+ New User' }).click();
+        await page.getByTestId('user-name').fill('New Person');
+        await page.getByRole('button', { name: 'Create' }).click();
+        await expect(page).toHaveScreenshot(`dialog-${size}-${theme}.png`);
+        await page.getByTestId('user-email').fill('new@example.com');
+        await page.getByTestId('user-password').fill('Password123!');
+        await page.getByTestId('user-age').fill('30');
+        await page.getByRole('button', { name: 'Create' }).click();
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        await page
+          .getByRole('button', { name: /language/i })
+          .locator('visible=true')
+          .click();
+        await expect(page).toHaveScreenshot(`toast-menu-${size}-${theme}.png`);
+      });
+    });
+  }
+}

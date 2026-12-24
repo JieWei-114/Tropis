@@ -20,15 +20,15 @@ export function StackPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-7 px-8 py-8 max-md:px-4">
+    <div className="mx-auto flex w-full max-w-360 flex-col gap-7 px-8 py-8 max-md:px-4">
       <Seo title={t('stack.title')} noindex />
       {/* ── Header ── */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1.5">
-          <h1 className="text-2xl font-bold tracking-[-0.4px] text-heading">
+          <h1 className="text-2xl font-bold tracking-title text-heading">
             {t('stack.title')}
           </h1>
-          <p className="text-[13px] text-muted">{t('stack.subtitle')}</p>
+          <p className="text-ui text-muted">{t('stack.subtitle')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {lastChecked && (

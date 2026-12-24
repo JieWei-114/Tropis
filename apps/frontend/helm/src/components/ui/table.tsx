@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 const Table = ({ className, ...props }: React.ComponentProps<'table'>) => (
   <div className="overflow-x-auto rounded-xl border border-border max-md:max-w-full">
     <table
-      className={cn('w-full border-collapse text-[13px]', className)}
+      className={cn('w-full border-collapse text-ui', className)}
       {...props}
     />
   </div>
@@ -36,7 +36,7 @@ const TableRow = ({ className, ...props }: React.ComponentProps<'tr'>) => (
 const TableHead = ({ className, ...props }: React.ComponentProps<'th'>) => (
   <th
     className={cn(
-      'border-b border-border px-4 py-[11px] text-left text-[11px] font-semibold tracking-[0.5px] text-muted uppercase',
+      'border-b border-border px-4 py-2.75 text-left text-micro font-semibold tracking-caps text-muted uppercase',
       className,
     )}
     {...props}
@@ -45,7 +45,7 @@ const TableHead = ({ className, ...props }: React.ComponentProps<'th'>) => (
 
 const TableCell = ({ className, ...props }: React.ComponentProps<'td'>) => (
   <td
-    className={cn('px-4 py-[11px] align-middle text-body', className)}
+    className={cn('px-4 py-2.75 align-middle text-body', className)}
     {...props}
   />
 );

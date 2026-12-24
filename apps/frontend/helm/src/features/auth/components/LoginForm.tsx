@@ -145,7 +145,7 @@ export function LoginForm({ onLogin }: Props) {
   };
 
   const tabClass = (active: boolean) =>
-    `flex-1 cursor-pointer rounded-md border-none py-[7px] text-[13px] font-medium transition-colors ${
+    `flex-1 cursor-pointer rounded-md border-none py-1.75 text-ui font-medium transition-colors ${
       active
         ? 'bg-raised text-heading'
         : 'bg-transparent text-muted hover:text-body'
@@ -153,32 +153,36 @@ export function LoginForm({ onLogin }: Props) {
 
   return (
     <div className="flex min-h-[calc(100dvh-58px)] items-center justify-center px-4 py-10">
-      <Card className="w-full max-w-[400px]">
+      <Card className="w-full max-w-100">
         <form
-          className="flex flex-col gap-[18px] px-8 py-9"
+          className="flex flex-col gap-4.5 px-8 py-9"
           noValidate
           onSubmit={(e) => {
             void handleSubmit(onSubmit)(e);
           }}
         >
           {/* Mode toggle */}
-          <div className="flex rounded-lg border border-border bg-input p-[3px]">
-            <button
+          <div className="flex rounded-lg border border-border bg-input p-0.75">
+            <Button
               type="button"
               aria-pressed={mode === 'login'}
+              variant="plain"
+              size="none"
               className={tabClass(mode === 'login')}
               onClick={() => reset('login')}
             >
               {t('auth.signIn')}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
               aria-pressed={mode === 'register'}
+              variant="plain"
+              size="none"
               className={tabClass(mode === 'register')}
               onClick={() => reset('register')}
             >
               {t('auth.register')}
-            </button>
+            </Button>
           </div>
 
           <p className="text-xs text-muted [&_code]:text-primary-soft">
@@ -206,7 +210,7 @@ export function LoginForm({ onLogin }: Props) {
 
           {mode === 'register' && (
             <div className="flex gap-3.5">
-              <div className="flex flex-1 flex-col gap-[5px]">
+              <div className="flex flex-1 flex-col gap-1.25">
                 <Label htmlFor="login-name">{t('auth.name')}</Label>
                 <Input
                   id="login-name"
@@ -223,7 +227,7 @@ export function LoginForm({ onLogin }: Props) {
                   message={errors.name?.message}
                 />
               </div>
-              <div className="flex max-w-20 flex-1 flex-col gap-[5px]">
+              <div className="flex max-w-20 flex-1 flex-col gap-1.25">
                 <Label htmlFor="login-age">{t('auth.age')}</Label>
                 <Input
                   id="login-age"
@@ -243,7 +247,7 @@ export function LoginForm({ onLogin }: Props) {
             </div>
           )}
 
-          <div className="flex flex-1 flex-col gap-[5px]">
+          <div className="flex flex-1 flex-col gap-1.25">
             <Label htmlFor="login-email">{t('auth.email')}</Label>
             <Input
               id="login-email"
@@ -259,7 +263,7 @@ export function LoginForm({ onLogin }: Props) {
             />
           </div>
 
-          <div className="flex flex-1 flex-col gap-[5px]">
+          <div className="flex flex-1 flex-col gap-1.25">
             <Label htmlFor="login-password">{t('auth.password')}</Label>
             <Input
               id="login-password"

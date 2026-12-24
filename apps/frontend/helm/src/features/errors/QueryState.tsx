@@ -60,7 +60,7 @@ export function QueryState<T>({
     }
     return (
       <div role="alert" className="flex flex-col items-start gap-2 py-4">
-        <p className="text-[13px] text-danger">{t('common.loadFailed')}</p>
+        <p className="text-ui text-danger">{t('common.loadFailed')}</p>
         <p className="text-xs text-muted">{errorMessage(error)}</p>
         {retry}
       </div>
@@ -77,7 +77,7 @@ export function QueryState<T>({
         </div>
       )}
       {isEmpty?.(data) ? (
-        <p className="py-6 text-center text-[13px] text-muted">{empty}</p>
+        <p className="py-6 text-center text-ui text-muted">{empty}</p>
       ) : (
         children(data)
       )}

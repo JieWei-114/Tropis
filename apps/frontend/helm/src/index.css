@@ -62,8 +62,31 @@
   --color-ring: var(--primary);
 }
 
+/*
+ * Sizes by what they are for; everything else is Tailwind's 4px scale (p-3.5,
+ * max-w-130). A size in brackets fails the lint (eslint.config.js): one more
+ * 13.5px here and there is how a design stops being one. A name added here
+ * also goes to src/lib/utils.ts, or `cn` cannot tell it from a colour.
+ */
 @theme {
   --font-sans: 'Inter', system-ui, sans-serif;
+
+  /* Without a line height of their own: a control sets its own height. */
+  --text-tiny: 0.625rem; /* a badge in the mobile bar */
+  --text-micro: 0.6875rem; /* column heads, footnotes */
+  --text-ui: 0.8125rem; /* controls, tables: most of the console */
+  --text-figure: 2rem; /* the one number of a card */
+
+  --tracking-caps: 0.5px;
+  --tracking-title: -0.4px;
+
+  --radius-chip: 5px;
+  --radius-control: 7px;
+  --radius-panel: 14px;
+
+  /* Where a layout changes because of what is in it, not of a device. */
+  --breakpoint-pair: 45rem; /* two charts next to each other */
+  --breakpoint-rail: 68.75rem; /* the column at the side of the dashboard */
 
   --animate-fade-in: fade-in 0.3s ease;
   --animate-blink: blink 1.5s infinite;
@@ -99,6 +122,23 @@
       transform: translateX(0);
     }
   }
+}
+
+/* What covers what, lowest first. */
+@utility z-sticky {
+  z-index: 100;
+}
+@utility z-banner {
+  z-index: 150;
+}
+@utility z-dialog {
+  z-index: 200;
+}
+@utility z-popover {
+  z-index: 300; /* a select inside a dialog */
+}
+@utility z-toast {
+  z-index: 400;
 }
 
 /* Hide scrollbar but stay swipeable (mobile nav tabs) */

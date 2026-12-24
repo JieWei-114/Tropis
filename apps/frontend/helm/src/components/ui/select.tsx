@@ -16,7 +16,7 @@ const SelectTrigger = ({
 }: React.ComponentProps<typeof SelectPrimitive.Trigger>) => (
   <SelectPrimitive.Trigger
     className={cn(
-      'flex w-full cursor-pointer items-center justify-between gap-2 rounded-[7px] border border-border bg-input px-3 py-2 text-[13px] text-foreground outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-50 [&>span]:truncate',
+      'flex w-full cursor-pointer items-center justify-between gap-2 rounded-control border border-border bg-input px-3 py-2 text-ui text-foreground outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-50 [&>span]:truncate',
       className,
     )}
     {...props}
@@ -68,7 +68,7 @@ const SelectContent = ({
     <SelectPrimitive.Content
       position={position}
       className={cn(
-        'relative z-[300] max-h-96 min-w-[8rem] overflow-hidden rounded-md border border-border bg-popover text-popover-foreground shadow-md',
+        'relative z-popover max-h-96 min-w-32 overflow-hidden rounded-md border border-border bg-popover text-popover-foreground shadow-md',
         position === 'popper' &&
           'data-[side=bottom]:translate-y-1 data-[side=top]:-translate-y-1',
         className,
@@ -107,7 +107,7 @@ const SelectItem = ({
 }: React.ComponentProps<typeof SelectPrimitive.Item>) => (
   <SelectPrimitive.Item
     className={cn(
-      'relative flex w-full cursor-pointer items-center rounded-sm py-1.5 pr-8 pl-2 text-[13px] outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-raised data-[highlighted]:text-heading',
+      'relative flex w-full cursor-pointer items-center rounded-sm py-1.5 pr-8 pl-2 text-ui outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-raised data-[highlighted]:text-heading',
       className,
     )}
     {...props}

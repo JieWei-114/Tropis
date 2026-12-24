@@ -136,12 +136,12 @@ export function UsersPage() {
   const errorMsg = actionError || (forbidden ? t('users.adminRequired') : '');
 
   return (
-    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-8 py-8 max-md:px-4">
+    <div className="mx-auto flex w-full max-w-360 flex-col gap-5 px-8 py-8 max-md:px-4">
       <Seo title={t('users.title')} noindex />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-heading">{t('users.title')}</h1>
-          <p className="mt-[3px] text-xs text-muted">
+          <p className="mt-0.75 text-xs text-muted">
             gRPC{' '}
             <span className="font-mono text-primary-soft">
               UserAdminService
@@ -165,10 +165,10 @@ export function UsersPage() {
 
       {/* ── Search bar ── */}
       <div className="flex flex-wrap items-center gap-3">
-        <div className="flex min-w-[260px] flex-1 items-center gap-2 rounded-lg border border-border bg-card px-3 py-1.5">
+        <div className="flex min-w-65 flex-1 items-center gap-2 rounded-lg border border-border bg-card px-3 py-1.5">
           <input
             aria-label={t('users.searchPlaceholder')}
-            className="flex-1 border-none bg-transparent text-[13px] text-foreground outline-none placeholder:text-faint"
+            className="flex-1 border-none bg-transparent text-ui text-foreground outline-none placeholder:text-faint"
             placeholder={t('users.searchPlaceholder')}
             value={view.text}
             onChange={(e) => view.search(e.target.value)}
@@ -180,13 +180,15 @@ export function UsersPage() {
         {similarTo && (
           <span className="rounded-md border border-primary/25 bg-primary/10 px-2.5 py-1 text-xs text-primary-soft">
             {t('users.showingSimilar')}
-            <button
-              className="cursor-pointer border-none bg-transparent px-1 text-xs text-primary-soft"
+            <Button
+              variant="link"
+              size="none"
+              className="px-1 text-xs text-primary-soft"
               onClick={handleClearSimilar}
             >
               {' '}
               {t('users.clearSimilar')}
-            </button>
+            </Button>
           </span>
         )}
       </div>
@@ -248,7 +250,7 @@ export function UsersPage() {
 
       {/* Paging belongs to the directory, not to search or similar results. */}
       {!similarTo && !q && totalUsers > 0 && (
-        <div className="flex items-center justify-between gap-3 text-[12px] text-muted">
+        <div className="flex items-center justify-between gap-3 text-xs text-muted">
           <span>
             {t('users.showingCount', {
               shown: allUsers.length,
@@ -271,7 +273,7 @@ export function UsersPage() {
       )}
 
       {similarTo && similar.data && similar.data.length > 0 && (
-        <p className="mt-2 text-[11px] text-muted">
+        <p className="mt-2 text-micro text-muted">
           {t('users.similarFooter', { total: similar.data.length })}
         </p>
       )}

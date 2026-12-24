@@ -219,9 +219,9 @@ function Row({
     <div className="grid grid-cols-[1fr_88px_240px] items-center gap-4 px-5 py-3.5 max-md:grid-cols-1 max-md:gap-1">
       <div className="min-w-0">
         <span className="text-sm font-semibold text-heading">{tech.name}</span>
-        <span className="ml-2 text-[11px] text-muted">{tech.kind}</span>
+        <span className="ml-2 text-micro text-muted">{tech.kind}</span>
         {note && (
-          <span className="ml-2 rounded-full bg-surface px-2 py-0.5 text-[10.5px] font-medium text-soft">
+          <span className="ml-2 rounded-full bg-surface px-2 py-0.5 text-tiny font-medium text-soft">
             {note}
           </span>
         )}
@@ -264,7 +264,7 @@ export function SystemMap({
               <h3 className={`text-sm font-semibold ${accent}`}>
                 {t(`stack.categories.${key}`)}
               </h3>
-              <span className="text-[11px] text-faint">{rows.length}</span>
+              <span className="text-micro text-faint">{rows.length}</span>
             </div>
             <div className="divide-y divide-border-soft overflow-hidden rounded-xl border border-border bg-card">
               {rows.map((t) => (

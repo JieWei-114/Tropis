@@ -121,6 +121,14 @@ cd e2e && npx playwright install firefox webkit   # once
 cd e2e && E2E_ALL_BROWSERS=1 npx playwright test
 ```
 
+## Screenshot tests
+
+`make test-visual` opens every helm screen in both themes at 1280 and 390 px and compares it with the picture in `e2e/visual/screens.spec.ts-snapshots/` (CI job `visual`). It catches what no assertion names: a token that changed a colour on another page, a column that slid.
+
+- helm runs on the backend in the page (`dev:mock`), with the clock and the data standing still; nothing else has to be up.
+- Every system draws text differently, so the browser runs in Playwright's container (`e2e/visual/run.sh`), here and in CI. Docker is needed.
+- After a change that was meant: `make test-visual UPDATE=1`, look at the new pictures, and commit them with the change. CI keeps expected, actual and difference of a failure in the `visual-report` artifact.
+
 ## Load tests
 
 k6 scenarios in `load/scenarios/` (`health.js`, `track-ingest.js`, `login.js`) hold latency and error thresholds on the REST fast paths; a breached threshold makes k6 exit non-zero. `make load-test` runs all three through the `grafana/k6` Docker image against a running stack and refuses to start if `/api/health` is not healthy. Never point them at production. Scenarios, thresholds and options: [`load/README.md`](../load/README.md).
@@ -150,6 +158,7 @@ Check locally with `pnpm --filter @tropis/backend test:cov`.
 ```bash
 make test        # unit tests in every workspace (pnpm -r test: backend Jest, helm, harbor, SDK, shared)
 make test-int    # backend integration suite (Testcontainers, Docker only)
+make test-visual # helm screens against their pictures (Docker)
 make test-e2e    # full stack: compose up, Jest E2E, Playwright, teardown
 make rust-test   # Rust: fmt check, clippy, cargo test
 make load-test   # k6 scenarios against a running stack

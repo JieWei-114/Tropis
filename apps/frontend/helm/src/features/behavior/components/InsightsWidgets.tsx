@@ -15,13 +15,13 @@ export function TopPagesTable({ rows }: { rows: Insights['topPages'] }) {
   return (
     <>
       <div className="overflow-x-auto rounded-xl border border-border max-md:max-w-full">
-        <table className="w-full border-collapse text-[13px] max-md:min-w-[560px] [&_tbody_tr]:border-b [&_tbody_tr]:border-border-soft [&_tbody_tr:hover]:bg-surface [&_tbody_tr:last-child]:border-b-0 [&_td]:px-4 [&_td]:py-[11px] [&_td]:align-middle [&_td]:text-body">
+        <table className="w-full border-collapse text-ui max-md:min-w-140 [&_tbody_tr]:border-b [&_tbody_tr]:border-border-soft [&_tbody_tr:hover]:bg-surface [&_tbody_tr:last-child]:border-b-0 [&_td]:px-4 [&_td]:py-2.75 [&_td]:align-middle [&_td]:text-body">
           <thead className="bg-surface">
             <tr>
-              <th className="border-b border-border px-4 py-[11px] text-left text-[11px] font-semibold tracking-[0.5px] text-muted uppercase">
+              <th className="border-b border-border px-4 py-2.75 text-left text-micro font-semibold tracking-caps text-muted uppercase">
                 {t('behavior.table.page')}
               </th>
-              <th className="border-b border-border px-4 py-[11px] text-left text-[11px] font-semibold tracking-[0.5px] text-muted uppercase">
+              <th className="border-b border-border px-4 py-2.75 text-left text-micro font-semibold tracking-caps text-muted uppercase">
                 {t('behavior.table.views')}
               </th>
             </tr>
@@ -81,13 +81,13 @@ export function DailyUniquesTable({
   return (
     <>
       <div className="overflow-x-auto rounded-xl border border-border max-md:max-w-full">
-        <table className="w-full border-collapse text-[13px] max-md:min-w-[560px] [&_tbody_tr]:border-b [&_tbody_tr]:border-border-soft [&_tbody_tr:hover]:bg-surface [&_tbody_tr:last-child]:border-b-0 [&_td]:px-4 [&_td]:py-[11px] [&_td]:align-middle [&_td]:text-body">
+        <table className="w-full border-collapse text-ui max-md:min-w-140 [&_tbody_tr]:border-b [&_tbody_tr]:border-border-soft [&_tbody_tr:hover]:bg-surface [&_tbody_tr:last-child]:border-b-0 [&_td]:px-4 [&_td]:py-2.75 [&_td]:align-middle [&_td]:text-body">
           <thead className="bg-surface">
             <tr>
-              <th className="border-b border-border px-4 py-[11px] text-left text-[11px] font-semibold tracking-[0.5px] text-muted uppercase">
+              <th className="border-b border-border px-4 py-2.75 text-left text-micro font-semibold tracking-caps text-muted uppercase">
                 {t('behavior.table.day')}
               </th>
-              <th className="border-b border-border px-4 py-[11px] text-left text-[11px] font-semibold tracking-[0.5px] text-muted uppercase">
+              <th className="border-b border-border px-4 py-2.75 text-left text-micro font-semibold tracking-caps text-muted uppercase">
                 {t('behavior.table.uniques')}
               </th>
             </tr>
@@ -116,7 +116,7 @@ export function FunnelChart({ rows }: { rows: Insights['funnel'] }) {
           const pct = Math.round((100 * s.users) / base);
           return (
             <div key={s.step} className="flex flex-col gap-1">
-              <div className="flex items-baseline justify-between text-[13px]">
+              <div className="flex items-baseline justify-between text-ui">
                 <span className="font-mono text-xs text-primary-soft">
                   {i + 1}. {s.step}
                 </span>

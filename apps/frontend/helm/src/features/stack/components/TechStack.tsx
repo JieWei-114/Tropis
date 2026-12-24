@@ -49,7 +49,7 @@ export function TechStack() {
           key={g.label}
           className="grid grid-cols-[110px_1fr] gap-4 max-md:grid-cols-1 max-md:gap-1.5"
         >
-          <span className="pt-1 text-[11px] font-semibold tracking-wide text-faint uppercase">
+          <span className="pt-1 text-micro font-semibold tracking-wide text-faint uppercase">
             {g.label}
           </span>
           <div className="flex flex-wrap gap-2">

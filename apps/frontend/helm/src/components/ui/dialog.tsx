@@ -15,7 +15,7 @@ const DialogOverlay = ({
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Overlay>) => (
   <DialogPrimitive.Overlay
-    className={cn('fixed inset-0 z-[200] bg-black/65', className)}
+    className={cn('fixed inset-0 z-dialog bg-black/65', className)}
     {...props}
   />
 );
@@ -29,13 +29,13 @@ const DialogContent = ({
     <DialogOverlay />
     <DialogPrimitive.Content
       className={cn(
-        'fixed top-1/2 left-1/2 z-[200] flex w-[calc(100%-2rem)] max-w-[520px] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[14px] border border-border bg-card',
+        'fixed top-1/2 left-1/2 z-dialog flex w-[calc(100%-2rem)] max-w-130 -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-panel border border-border bg-card',
         className,
       )}
       {...props}
     >
       {children}
-      <DialogPrimitive.Close className="absolute top-[15px] right-4 cursor-pointer rounded border-none bg-transparent px-1.5 py-0.5 text-base leading-none text-muted hover:bg-border hover:text-heading">
+      <DialogPrimitive.Close className="absolute top-3.75 right-4 cursor-pointer rounded border-none bg-transparent px-1.5 py-0.5 text-base leading-none text-muted hover:bg-border hover:text-heading">
         <X className="size-4" aria-hidden="true" />
         <span className="sr-only">Close</span>
       </DialogPrimitive.Close>
@@ -50,7 +50,7 @@ function DialogHeader({
   return (
     <div
       className={cn(
-        'flex items-center justify-between border-b border-border px-5 pt-[18px] pb-3.5',
+        'flex items-center justify-between border-b border-border px-5 pt-4.5 pb-3.5',
         className,
       )}
       {...props}
