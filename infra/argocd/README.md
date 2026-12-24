@@ -1,7 +1,7 @@
 # Argo CD
 
 Install and UI access for Argo CD. Applying these manifests, what each
-Application tracks, the one-deploy-path rule and rollback under Argo are in
+Application tracks, the token CI asks with and rollback are in
 [docs/deployment.md](../../docs/deployment.md#gitops-with-argo-cd).
 
 ## Install

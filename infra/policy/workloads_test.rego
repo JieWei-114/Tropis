@@ -5,7 +5,11 @@ import rego.v1
 good := {
 	"kind": "Deployment",
 	"metadata": {"name": "app"},
-	"spec": {"template": {"spec": {
+	"spec": {"template": {"metadata": {"labels": {
+		"cost-center": "tropis",
+		"environment": "production",
+		"app.kubernetes.io/part-of": "tropis",
+	}}, "spec": {
 		"automountServiceAccountToken": false,
 		"securityContext": {"runAsNonRoot": true},
 		"containers": [{
@@ -38,9 +42,20 @@ test_each_gap_is_named if {
 	}
 }
 
+test_pods_nobody_pays_for_are_named if {
+	object := json.remove(good, ["/spec/template/metadata/labels/cost-center"])
+	deny == {"Deployment/app: its pods have no label cost-center, so nobody is billed for them"} with input as object
+	count(deny) == 3 with input as {"kind": "FlinkDeployment", "metadata": {"name": "job"}, "spec": {"podTemplate": {}}}
+}
+
 test_a_missing_probe_is_named if {
 	object := json.remove(good, [concat("/", [container, "livenessProbe"])])
 	deny == {"Deployment/app: container app has no livenessProbe"} with input as object
+}
+
+test_a_stateful_set_is_held_to_the_same if {
+	object := json.remove(json.patch(good, [{"op": "replace", "path": "/kind", "value": "StatefulSet"}]), [concat("/", [container, "readinessProbe"])])
+	deny == {"StatefulSet/app: container app has no readinessProbe"} with input as object
 }
 
 test_an_init_container_is_held_to_the_same if {

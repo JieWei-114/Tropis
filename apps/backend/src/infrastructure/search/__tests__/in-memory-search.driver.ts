@@ -18,6 +18,10 @@ export class InMemorySearchDriver implements SearchDriver {
     return Promise.resolve();
   }
 
+  publishIndex(): Promise<void> {
+    return Promise.resolve();
+  }
+
   put(index: string, docId: string, doc: SearchDocument): Promise<void> {
     if (!this.indices.has(index)) this.indices.set(index, new Map());
     this.indices.get(index)!.set(docId, doc);

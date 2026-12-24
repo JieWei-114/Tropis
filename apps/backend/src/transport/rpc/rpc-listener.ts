@@ -1,6 +1,7 @@
 import * as http from 'http';
 import * as http2 from 'http2';
 import * as net from 'net';
+import * as tls from 'tls';
 import type { AddressInfo } from 'net';
 import type { RpcRequestHandler } from './rpc-cors';
 
@@ -12,8 +13,8 @@ const SNIFF_TIMEOUT_MS = 10_000;
 /**
  * Transport limits, so a slow or greedy client holds bounded resources:
  *
- * - HTTP/1.1: the headers must arrive within HEADERS_TIMEOUT_MS and the
- *   whole request within REQUEST_TIMEOUT_MS (slowloris), headers at most
+ * - HTTP/1.1: the headers must arrive within `headersTimeout` and the
+ *   whole request within `requestTimeout` (slowloris), headers at most
  *   MAX_HEADER_BYTES;
  * - HTTP/2: at most MAX_CONCURRENT_STREAMS calls per connection, the same
  *   header cap, and MAX_SESSION_MEMORY_MB of buffered data per session
@@ -22,14 +23,19 @@ const SNIFF_TIMEOUT_MS = 10_000;
  * The request timeout sits above the RPC server deadline
  * (admission.interceptor.ts), so it only ends a request still uploading.
  */
-const HEADERS_TIMEOUT_MS = 10_000;
-const REQUEST_TIMEOUT_MS = 30_000;
+const HTTP1_TIMEOUTS = {
+  headersTimeout: 10_000,
+  requestTimeout: 30_000,
+  /** How often connections are looked at, so the most either is overrun by. */
+  connectionsCheckingInterval: 5_000,
+};
 const MAX_HEADER_BYTES = 16 * 1024;
 const MAX_CONCURRENT_STREAMS = 100;
 const MAX_SESSION_MEMORY_MB = 10;
 
 /**
- * One TCP port that speaks both cleartext HTTP/2 and HTTP/1.1.
+ * One TCP port that speaks both HTTP/2 and HTTP/1.1, in cleartext or, on the
+ * internal tier with MTLS_DIR, over mutual TLS.
  *
  * gRPC needs HTTP/2 (trailers, bidi streaming for reflection), while browsers
  * and curl use the Connect and gRPC-Web protocols over HTTP/1.1. Node's
@@ -40,7 +46,7 @@ const MAX_SESSION_MEMORY_MB = 10;
 export class RpcListener {
   private readonly h1: http.Server;
   private readonly h2: http2.Http2Server;
-  private readonly tcp: net.Server;
+  private readonly tcp: net.Server | tls.Server;
   private readonly sessions = new Set<http2.ServerHttp2Session>();
   /** HTTP/1.1 connections and how many requests each has in flight. */
   private readonly h1Sockets = new Map<net.Socket, number>();
@@ -48,13 +54,17 @@ export class RpcListener {
   private readonly unrouted = new Set<net.Socket>();
   private closing = false;
 
-  constructor(handler: RpcRequestHandler) {
+  /**
+   * With `mutual`, the port speaks TLS only, and a caller without a certificate
+   * of that CA does not get as far as its first byte.
+   */
+  constructor(
+    handler: RpcRequestHandler,
+    mutual?: { ca: string; cert: string; key: string },
+    timeouts = HTTP1_TIMEOUTS,
+  ) {
     this.h1 = http.createServer(
-      {
-        headersTimeout: HEADERS_TIMEOUT_MS,
-        requestTimeout: REQUEST_TIMEOUT_MS,
-        maxHeaderSize: MAX_HEADER_BYTES,
-      },
+      { ...timeouts, maxHeaderSize: MAX_HEADER_BYTES },
       (req, res) => {
         const socket = req.socket;
         if (this.h1Sockets.has(socket)) {
@@ -70,6 +80,9 @@ export class RpcListener {
         handler(req, res);
       },
     );
+    // Node looks for overdue requests only from its `listening` event on, and
+    // this server never listens itself: it is handed its connections.
+    this.h1.emit('listening');
     this.h2 = http2.createServer(
       {
         maxSessionMemory: MAX_SESSION_MEMORY_MB,
@@ -84,7 +97,20 @@ export class RpcListener {
       this.sessions.add(session);
       session.once('close', () => this.sessions.delete(session));
     });
-    this.tcp = net.createServer((socket) => this.route(socket));
+    const route = (socket: net.Socket) => this.route(socket);
+    this.tcp = mutual
+      ? tls.createServer(
+          {
+            ...mutual,
+            requestCert: true,
+            rejectUnauthorized: true,
+            minVersion: 'TLSv1.2',
+            handshakeTimeout: SNIFF_TIMEOUT_MS,
+            ALPNProtocols: ['h2', 'http/1.1'],
+          },
+          route,
+        )
+      : net.createServer(route);
   }
 
   listen(port: number, host = '0.0.0.0'): Promise<number> {

@@ -29,6 +29,8 @@ import { RpcAuthzService } from '../rpc-authz.service';
 import { AuthorizationService } from '../../http/authz/authorization.service';
 import { UserSearchService } from '../../../foundation/user-directory/services/user-search.service';
 import { POLICY } from '../../../infrastructure/policy/policy.port';
+import { FLAGS } from '../../../infrastructure/flags/flags.port';
+import { flagsWithout } from '../../../infrastructure/flags/__tests__/flags-with';
 import { RATE_LIMIT } from '../../../infrastructure/ratelimit/ratelimit.port';
 import { HUMAN_CHECK } from '../../../infrastructure/human-check/human-check.port';
 import { InMemoryRateLimitAdapter } from '../../../infrastructure/ratelimit/__tests__/in-memory-ratelimit.adapter';
@@ -157,6 +159,7 @@ describe('RpcServer (live listeners)', () => {
         { provide: TOKEN_VERIFIER, useValue: verifier.verifier },
         { provide: RATE_LIMIT, useValue: rateLimit },
         { provide: HUMAN_CHECK, useValue: humanCheck },
+        { provide: FLAGS, useValue: flagsWithout() },
         {
           provide: ConfigService,
           useValue: {
@@ -508,7 +511,7 @@ describe('RpcServer (live listeners)', () => {
       expect(userService.findPage).not.toHaveBeenCalled();
     });
 
-    // Reproduces A-001: any signed-in user could list, search and delete the
+    // Reproduces the gap: any signed-in user could list, search and delete the
     // users of a tenant through the public API.
     it('answers UNIMPLEMENTED for the methods retired from the public API', async () => {
       const client = createClient(UserServiceDesc, connect(ports.publicPort));

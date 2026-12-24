@@ -5,8 +5,10 @@
  * Fields that go through unchanged are picked from the generated messages, so
  * renaming or retyping one in a proto fails the build here instead of
  * drifting apart. Written out are only those the facade changes: a narrower
- * type, or a Timestamp as epoch ms.
+ * type, or a Timestamp as epoch ms or ISO 8601. field-coverage.test.ts fails for
+ * a field a proto gets and the facade does not hand on.
  */
+import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import type {
   EventResponse,
   EventStat,
@@ -24,6 +26,10 @@ import type { CurrentUserResponse } from './gen/auth/v1/auth_pb';
 import type { UserPoint as UserPointMessage } from './gen/user/admin/v1/user_admin_pb';
 import type { UserResponse } from './gen/user/v1/user_pb';
 
+/** A Timestamp as this SDK hands out moments of a record: ISO 8601, or null. */
+export const isoTime = (time: Timestamp | undefined): string | null =>
+  time ? timestampDate(time).toISOString() : null;
+
 export interface User extends Pick<
   UserResponse,
   'id' | 'name' | 'email' | 'age' | 'loginCount'
@@ -31,6 +37,9 @@ export interface User extends Pick<
   status: 'active' | 'inactive';
   /** admin | editor | viewer | member | operator */
   roles: string[];
+  /** ISO 8601; null when the server does not know it. */
+  createdAt: string | null;
+  updatedAt: string | null;
 }
 
 export interface AnalyticsEvent extends Pick<
@@ -173,5 +182,5 @@ export interface TrackingInsights {
 /** The signed-in user (AuthService.GetCurrentUser). */
 export type CurrentUser = Pick<
   CurrentUserResponse,
-  'userId' | 'email' | 'roles' | 'permissions'
+  'userId' | 'email' | 'roles' | 'permissions' | 'featuresOff'
 >;

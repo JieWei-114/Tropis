@@ -13,7 +13,6 @@ import {
 jest.setTimeout(240_000);
 
 const ROOT_TOKEN = 'conformance-root';
-const TRANSIT_KEY = 'conformance-data';
 const SEEDED = { path: 'secret/data/tropis', key: 'API_KEY', value: 'k-1' };
 
 const config = (values: Record<string, string>) =>
@@ -73,8 +72,6 @@ describeWithDocker('Secrets conformance (vault)')(
           60_000,
           container,
         );
-        await vault(url, 'sys/mounts/transit', { type: 'transit' });
-        await vault(url, `transit/keys/${TRANSIT_KEY}`);
         await vault(url, SEEDED.path, {
           data: { [SEEDED.key]: SEEDED.value },
         });
@@ -88,7 +85,6 @@ describeWithDocker('Secrets conformance (vault)')(
     describeSecretsPort('vault', {
       live: {
         seeded: SEEDED,
-        encryptionKey: TRANSIT_KEY,
         make: () => connected({ VAULT_ADDR: url, VAULT_TOKEN: ROOT_TOKEN }),
         teardown: (port) => (port as VaultSecretsAdapter).onModuleDestroy(),
       },

@@ -2,7 +2,7 @@
 # enough for the log volume of one product. Logs arrive over OTLP from the
 # collector agents (otel-agent.yaml). Storage: the bucket below in
 # production (an object store keeps logs past a lost volume); retention
-# bounds cost (D-14) and is applied by the compactor.
+# bounds cost and is applied by the compactor.
 deploymentMode: SingleBinary
 
 loki:

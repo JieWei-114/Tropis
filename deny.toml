@@ -1,7 +1,7 @@
 # cargo-deny policy for the root Cargo workspace (services/rust/*).
 # apps/desktop/src-tauri is its own workspace with its own deny.toml.
 # CI runs `cargo deny --locked check advisories bans licenses sources` on
-# every push and pull request (ci.yml, job `rust-deny`) and nightly
+# every push and pull request (ci-rust.yml, job `rust-deny`) and nightly
 # (audit.yml), so an advisory published between pushes still alerts.
 #
 # Every `ignore` entry names its reason and the condition that removes it;

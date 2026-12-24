@@ -27,6 +27,7 @@ models:
                   - identity.user.erased
                   - analytics.event.recorded
                   - audit.entry.recorded
+                  - tenancy.tenant.suspended
 
   - name: users
     description: Accounts as their events left them, by pseudonym.

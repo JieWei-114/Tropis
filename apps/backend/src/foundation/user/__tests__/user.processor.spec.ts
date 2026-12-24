@@ -1,6 +1,7 @@
 import type { ConfigService } from '@nestjs/config';
 import type { EventEnvelope } from '@tropis/contracts-events';
 import { toTenantId } from '../../../kernel/keyspace';
+import { AppLogger } from '../../../kernel/observability/logger';
 import { TenantContext } from '../../../kernel/tenant/tenant.context';
 import type { CachePort } from '../../../infrastructure/cache/cache.port';
 import {
@@ -33,6 +34,7 @@ import type { UserRepository } from '../repositories/user.repository';
 import { OnboardingService } from '../../onboarding/services/onboarding.service';
 import type { UserService } from '../services/user.service';
 import { UserAvatarService } from '../services/user-avatar.service';
+import { UserReadModels } from '../services/user-read-models.service';
 import { UserProjectionService } from '../services/user-projection.service';
 import { UserSearchService } from '../../user-directory/services/user-search.service';
 import type { UserSimilarityService } from '../../user-directory/services/user-similarity.service';
@@ -144,6 +146,7 @@ describe('UserProcessor', () => {
         {} as UserService,
         new TenantContext(),
       ),
+      new UserReadModels(),
     );
     void h.register(new UserProcessor(h.idempotency, projection));
   });
@@ -262,7 +265,7 @@ describe('UserProcessor', () => {
     );
   });
 
-  // Reproduces A-061: one subscription ran them all, so while Elasticsearch
+  // Reproduces the gap: one subscription ran them all, so while Elasticsearch
   // was down no later user got a welcome email or an onboarding.
   it('holds back only the effect whose store is down', async () => {
     search.index.mockRejectedValue(
@@ -322,7 +325,7 @@ describe('UserProcessor', () => {
     expect(vector.remove).toHaveBeenCalled();
   });
 
-  // Reproduces A-165: the uploaded pictures were never deleted.
+  // Reproduces the gap: the uploaded pictures were never deleted.
   it("deletes an erased user's pictures, and only then", async () => {
     await handle(created('user-1', 'acme'), { type: USER_EVENTS.DELETED });
     expect(objects.deletePrefix).not.toHaveBeenCalled();
@@ -339,6 +342,31 @@ describe('UserProcessor', () => {
     // A read model restored from a backup is emptied again.
     expect(search.index).not.toHaveBeenCalled();
     expect(search.remove).toHaveBeenLastCalledWith('acme', 'users', 'user-1');
+  });
+
+  // Support is asked whether somebody is gone everywhere; production logs info.
+  it('says at info where a deleted user was removed, and nothing for an update', async () => {
+    const info = jest.spyOn(AppLogger.prototype, 'info');
+
+    await handle(created('user-1', 'acme'), { type: USER_EVENTS.UPDATED });
+    expect(info).not.toHaveBeenCalled();
+    await handle(created('user-1', 'acme'), {
+      id: 'evt-2',
+      type: USER_EVENTS.DELETED,
+    });
+
+    expect(
+      info.mock.calls.map(([event, , fields]) => [
+        event,
+        fields?.['user.id'],
+        fields?.['user.effect'],
+      ]),
+    ).toEqual([
+      ['user-removed', 'user-1', 'user-search'],
+      ['user-removed', 'user-1', 'user-similarity'],
+      ['user-removed', 'user-1', 'user-profile-cache'],
+    ]);
+    info.mockRestore();
   });
 
   it('projects the current user, not a stale event payload', async () => {

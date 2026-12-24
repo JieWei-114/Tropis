@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent } from 'react';
 import { userKeys } from '../features/users/api/keys';
-import { workflowKeys } from '../features/workflows/api/keys';
+import { onboardingKeys } from '../features/onboarding/api/keys';
 import { eventStream, presence, type RealtimeEvent } from '../lib/realtime';
 import { recordEvent } from '../lib/telemetry';
 import { queryClient } from '../state/tanstack/queryClient';
@@ -29,7 +29,7 @@ export function useRealtimeSync(onEvent: (e: RealtimeEvent) => void): boolean {
       switch (e.payload.case) {
         case 'userCreated':
           refetch(userKeys.all());
-          refetch(workflowKeys.all()); // their onboarding starts now
+          refetch(onboardingKeys.all()); // their onboarding starts now
           break;
         case 'userUpdated':
           refetch(userKeys.all());

@@ -25,6 +25,8 @@ import { AuthService } from '../gen/auth/v1/auth_pb';
 import { UserService } from '../gen/user/v1/user_pb';
 import { AnalyticsService } from '../gen/analytics/v1/analytics_pb';
 import { ApiKeyAdminService } from '../gen/apikey/admin/v1/api_key_admin_pb';
+import { MembershipAdminService } from '../gen/membership/admin/v1/membership_admin_pb';
+import { MetricsAdminService } from '../gen/metrics/admin/v1/metrics_admin_pb';
 import { OpsAdminService } from '../gen/ops/admin/v1/ops_admin_pb';
 import { PointsAdminService } from '../gen/points/admin/v1/points_admin_pb';
 import { TenantAdminService } from '../gen/tenant/admin/v1/tenant_admin_pb';
@@ -79,6 +81,8 @@ export interface AdminSdk {
   apiKeys: Client<typeof ApiKeyAdminService>;
   ops: Client<typeof OpsAdminService>;
   points: Client<typeof PointsAdminService>;
+  membership: Client<typeof MembershipAdminService>;
+  metrics: Client<typeof MetricsAdminService>;
 }
 
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -173,5 +177,7 @@ export function createAdminSdk(options: SdkOptions): AdminSdk {
     apiKeys: createClient(ApiKeyAdminService, transport),
     ops: createClient(OpsAdminService, transport),
     points: createClient(PointsAdminService, transport),
+    membership: createClient(MembershipAdminService, transport),
+    metrics: createClient(MetricsAdminService, transport),
   };
 }

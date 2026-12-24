@@ -1,5 +1,5 @@
-import { stackQuery } from '../features/stack';
-import { onboardingQuery } from '../features/workflows';
+import { stackQuery } from '../features/ops';
+import { onboardingQuery } from '../features/onboarding';
 import { queryClient } from '../state/tanstack/queryClient';
 
 export { StackPage as Page } from './StackPage';

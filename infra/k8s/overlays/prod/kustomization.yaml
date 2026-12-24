@@ -71,9 +71,11 @@ configMapGenerator:
       # absolute URLs (validated in env.validation.ts, split in cors.constants.ts).
       - CORS_ORIGIN=https://app.yourdomain.com # ← replace
       - KEYSPACE_ENV=production
-      # This environment's own Pulsar namespace (docs/deployment.md#pulsar-namespaces).
+      # This environment's own Pulsar namespace (docs/deployment.md#before-a-rollout).
       - PULSAR_NAMESPACE=tropis/prod
-      # Two Redis instances (D-23, docs/deployment.md#redis): state persists
+      # And its own Temporal namespace (docs/deployment.md#before-a-rollout).
+      - TEMPORAL_NAMESPACE=tropis-prod
+      # Two Redis instances (docs/deployment.md#redis): state persists
       # (AOF), never evicts and has a replica; cache may evict.
       - REDIS_STATE_HOST=redis-state-svc # ← replace
       - REDIS_CACHE_HOST=redis-cache-svc # ← replace
@@ -101,6 +103,9 @@ configMapGenerator:
     literals:
       - SITE_URL=https://yourdomain.com # ← replace
       - CONSOLE_URL=https://app.yourdomain.com # ← replace
+      # https://yourdomain.com/otlp once the collector's browser route runs
+      # (docs/deployment.md#browser-telemetry).
+      - OTLP_BROWSER_URL=
 
 # Fixed replica counts for the roles without an HPA.
 patches:
@@ -119,7 +124,7 @@ patches:
   # backend-public runs in a Rollout (components/canary).
   - target:
       kind: Deployment
-      name: backend-realtime|backend-worker|helm
+      name: backend-realtime|backend-worker-.*|helm
     patch: |-
       - op: remove
         path: /spec/replicas
@@ -128,14 +133,6 @@ patches:
       kind: Deployment
       metadata:
         name: backend-admin
-        namespace: tropis
-      spec:
-        replicas: 2
-  - patch: |-
-      apiVersion: apps/v1
-      kind: Deployment
-      metadata:
-        name: backend-internal
         namespace: tropis
       spec:
         replicas: 2

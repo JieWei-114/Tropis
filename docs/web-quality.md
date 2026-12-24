@@ -14,7 +14,8 @@ How the frontend gets discovered, ranks, and passes an audit — organised by th
 > This split is how the project gets full SEO without server-rendering the
 > dashboard: SEO-critical pages are server-rendered in harbor; the admin stays
 > a static SPA. helm calls the backend from the browser through `@tropis/sdk`;
-> harbor's server asks it, so a visitor's browser talks to harbor only.
+> harbor's server asks it, so a visitor's browser talks to harbor only, and to
+> the telemetry collector where that is on (`OTLP_BROWSER_URL`).
 
 ## SEO — harbor (public site)
 
@@ -45,7 +46,7 @@ Adding a page: [the checklist](#adding-a-public-page--checklist-harbor).
 
 helm is CSR and lives behind auth, so it must not be indexed. Per-page
 metadata is set with the `<Seo>` component
-(`apps/frontend/helm/src/features/seo/Seo.tsx`, via `react-helmet-async`) — mainly to
+(`apps/frontend/helm/src/features/seo/Seo.tsx`, which writes the tags itself) — mainly to
 mark routes `noindex` and to give correct titles/social previews when an admin
 shares a link. Every helm page renders `<Seo … noindex />`, so a page stays
 out of the index even where `public/robots.txt` is not honoured:
@@ -112,8 +113,12 @@ Rule of thumb: **needs SEO or must render without JS → harbor. Behind login �
   LCP / INP / CLS / FCP / TTFB and sends them through the tracking pipeline as
   the `perf.web_vitals` event (see [tracking-plan.md](tracking-plan.md)) — so
   field data lands in ClickHouse, not just lab Lighthouse runs.
-- **Objectives** (helm): on 75 % of page loads LCP is under 2.5 s and INP under
-  200 ms; the browser's verdicts are counted by the collector and an alert
+- **Real-user metrics** (harbor): `features/telemetry/` sends LCP, INP and CLS and
+  what broke, with the page and nothing about the visitor, so it needs no consent
+  and stores nothing. It loads after the page and adds nothing visible to its
+  weight (the vitals library is a chunk of its own).
+- **Objectives** (helm and harbor, each its own): on 75 % of page loads LCP is
+  under 2.5 s and INP under 200 ms; the browser's verdicts are counted by the collector and an alert
   follows ([runbooks.md](runbooks.md#service-levels)).
 - **Bundle size** (helm): chunking is left to Vite/Rollup's defaults — a
   hand-rolled `manualChunks` that isolates React breaks React's load order at
@@ -140,7 +145,7 @@ Chrome and Edge 111, Firefox 128, Safari 16.4 (`build.target` in helm's
   every ground, in both themes. Chart colours are not text colours: beside a
   label they are a dot (`EventBadge`).
 - `prefers-reduced-motion` turns animations and transitions off (`index.css`).
-- The helm app shell (`src/app/App.tsx`) ships a skip-to-content link. The
+- The helm app shell (`src/app/Shell.tsx`) ships a skip-to-content link. The
   loading fallback (`PageFallback`) and toasts (`components/Toasts.tsx`) are
   announced with `role="status"`; form errors (`LoginForm`, `UserModal`) and
   error toasts with `role="alert"`. Keep new UI keyboard-navigable and labelled.
@@ -155,8 +160,8 @@ Chrome and Edge 111, Firefox 128, Safari 16.4 (`build.target` in helm's
   ([deployment.md](deployment.md#frontends-endpoints-are-set-when-the-container-starts));
   `scripts/csp.mjs` fails the image build when the inline script's hash is stale.
 - harbor's `next.config.mjs` sends the same headers plus
-  `Strict-Transport-Security`. Its CSP (`lib/csp.mjs`) has no
-  `'unsafe-inline'` for scripts: a kept page allows its own inline scripts by
+  `Strict-Transport-Security`. Its CSP (`lib/csp.mjs`) allows calls to the
+  origin and the telemetry collector, and has no `'unsafe-inline'` for scripts: a kept page allows its own inline scripts by
   their hashes, worked out once when it is stored (`cache-handler.mjs`); a page
   made per visit carries a nonce (`middleware.ts`), which a kept page cannot,
   since everybody would get the same one. `pnpm check:served` checks both
@@ -202,5 +207,5 @@ discoverable it must be served from harbor with links that resolve there.
 4. `cached: true` there unless it must be rendered for each visit.
 
 For an admin (helm) route instead: add the page under `apps/frontend/helm/src/pages/`,
-register its `<Route>` in `src/app/App.tsx`, mark it `<Seo … noindex />`, and keep it
+register it in `src/app/routes.tsx` and `src/app/preload.ts`, mark it `<Seo … noindex />`, and keep it
 out of any sitemap.

@@ -6,6 +6,7 @@
 # a moving tag points at.
 #
 #   pin-images.sh <overlay dir> images.txt
+# Needs kustomize.
 set -euo pipefail
 
 overlay="$1"

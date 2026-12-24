@@ -1,22 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
-import { loginAsAdmin, freshUser } from './helpers';
-
-function rowFor(page: Page, email: string) {
-  return page.getByRole('row', { name: new RegExp(email) });
-}
-
-/**
- * Searches, and waits for its answer: until then the table shows the directory,
- * and a row found there is gone again a moment later.
- */
-async function searchFor(page: Page, name: string) {
-  const search = page.getByPlaceholder(/Search by name or email/);
-  await search.fill('');
-  await expect(page).not.toHaveURL(/[?&]q=/);
-  await search.fill(name);
-  await expect(page).toHaveURL(new RegExp(`[?&]q=${name}`));
-  await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
-}
+import { test, expect } from '@playwright/test';
+import { loginAsAdmin, freshUser, rowFor, searchFor } from './helpers';
 
 test.describe('users CRUD', () => {
   test('create, search, edit, delete a user via the UI', async ({ page }) => {

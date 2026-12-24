@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/button';
-import { useCallback, useEffect } from 'react';
+import { Suspense, useCallback, useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Page, Section } from '../components/Page';
@@ -7,7 +7,7 @@ import { ErrorBoundary, QueryPanel, QueryState } from '../features/errors';
 import { Seo } from '../features/seo';
 import type { AnalyticsEvent } from '../lib/api';
 import { useFormat } from '../lib/format';
-import { eventStream, toAnalyticsEvent } from '../lib/realtime';
+import { eventStream, toAnalyticsDigest } from '../lib/realtime';
 import { throttle } from '../lib/throttle';
 import { Can } from '../state/Can';
 import {
@@ -16,20 +16,21 @@ import {
   MinutelyChart,
   LiveFeed,
   FireEventPanel,
+  MetricsExport,
   pushRecentEvents,
   useAnalyticsStats,
   useMinutelyStats,
   useRecentEvents,
 } from '../features/analytics';
 import { analyticsKeys } from '../features/analytics/api/keys';
-import { behaviorKeys } from '../features/behavior/api/keys';
+import { trackingKeys } from '../features/tracking/api/keys';
 import {
   DailyVisitors,
   Funnel,
   TopActions,
   TopPages,
   useTrackingInsights,
-} from '../features/behavior';
+} from '../features/tracking';
 
 /** Pushed events are put on screen together this often, not one by one. */
 const FEED_BATCH_MS = 250;
@@ -81,13 +82,13 @@ export function AnalyticsPage() {
 
   const refreshAll = useCallback(() => {
     void qc.invalidateQueries({ queryKey: analyticsKeys.all() });
-    void qc.invalidateQueries({ queryKey: behaviorKeys.all() });
+    void qc.invalidateQueries({ queryKey: trackingKeys.all() });
   }, [qc]);
 
   useEffect(() => {
-    // The event stream feeds both stories: an analytics event goes into the
-    // live feed and refreshes the stats, a tracking batch refreshes the
-    // behavior insights. All throttled, or a burst of events would cost a
+    // The event stream feeds both stories: a digest of new analytics events
+    // goes into the live feed and refreshes the stats, a tracking batch
+    // refreshes the tracking insights. All throttled, or a burst of events would cost a
     // render and two RPCs each.
     let arrived: AnalyticsEvent[] = [];
     const showArrived = throttle(() => {
@@ -96,12 +97,12 @@ export function AnalyticsPage() {
     }, FEED_BATCH_MS);
     const readStats = throttle(refreshStats, STATS_EVERY_MS);
     const readInsights = throttle(
-      () => void qc.invalidateQueries({ queryKey: behaviorKeys.all() }),
+      () => void qc.invalidateQueries({ queryKey: trackingKeys.all() }),
       INSIGHTS_EVERY_MS,
     );
     const unsubscribe = eventStream.subscribe(({ payload }) => {
-      if (payload.case === 'analyticsEvent') {
-        arrived.push(toAnalyticsEvent(payload.value));
+      if (payload.case === 'analyticsDigest') {
+        arrived.push(...toAnalyticsDigest(payload.value).sample);
         showArrived();
         readStats();
       } else if (payload.case === 'trackingBatch') {
@@ -181,19 +182,19 @@ export function AnalyticsPage() {
           </QueryPanel>
           <QueryPanel
             name="table.top-pages"
-            title={t('behavior.topPages')}
+            title={t('tracking.topPages')}
             query={insights}
             isEmpty={(data) => data.topPages.length === 0}
-            empty={t('behavior.noPageViews')}
+            empty={t('tracking.noPageViews')}
           >
             {(data) => <TopPages rows={data.topPages} />}
           </QueryPanel>
           <QueryPanel
             name="chart.events-by-name"
-            title={t('behavior.eventsByName')}
+            title={t('tracking.eventsByName')}
             query={insights}
             isEmpty={(data) => data.eventsByName.length === 0}
-            empty={t('behavior.noEvents')}
+            empty={t('tracking.noEvents')}
           >
             {(data) => <TopActions rows={data.eventsByName} />}
           </QueryPanel>
@@ -207,24 +208,41 @@ export function AnalyticsPage() {
         <div className="grid grid-cols-2 gap-5 max-rail:grid-cols-1">
           <QueryPanel
             name="table.daily-uniques"
-            title={t('behavior.dailyUniques')}
+            title={t('tracking.dailyUniques')}
             query={insights}
             isEmpty={(data) => data.dailyUniques.length === 0}
-            empty={t('behavior.noData')}
+            empty={t('tracking.noData')}
           >
             {(data) => <DailyVisitors rows={data.dailyUniques} />}
           </QueryPanel>
           <QueryPanel
             name="chart.funnel"
-            title={t('behavior.funnelTitle')}
+            title={t('tracking.funnelTitle')}
             query={insights}
             isEmpty={(data) => data.funnel.length === 0}
-            empty={t('behavior.funnelEmpty')}
+            empty={t('tracking.funnelEmpty')}
           >
             {(data) => <Funnel rows={data.funnel} />}
           </QueryPanel>
         </div>
       </Section>
+
+      <Can perm="analytics:export">
+        <Section
+          title={t('analytics.export.title')}
+          intro={t('analytics.export.intro')}
+        >
+          <ErrorBoundary name="metrics-export" variant="panel">
+            <Suspense
+              fallback={
+                <div className="h-40 animate-pulse rounded-xl bg-raised" />
+              }
+            >
+              <MetricsExport />
+            </Suspense>
+          </ErrorBoundary>
+        </Section>
+      </Can>
     </Page>
   );
 }

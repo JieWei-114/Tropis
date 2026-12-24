@@ -17,6 +17,7 @@ import { redisEnv } from './env/redis.env';
 import { rpcEnv } from './env/rpc.env';
 import { signInEnv } from './env/sign-in.env';
 import { userDataEnv } from './env/user-data.env';
+import { warehouseEnv } from './env/warehouse.env';
 
 export { LOCAL_ENVS } from './env/rules';
 
@@ -63,6 +64,7 @@ const ROLE_ENV: Record<Role, Joi.SchemaMap> = {
     ...integrationEnv,
     ...adminEnv,
     ...apiKeysEnv,
+    ...objectsEnv,
   },
   internal: {
     ...processEnv,
@@ -91,11 +93,14 @@ const ROLE_ENV: Record<Role, Joi.SchemaMap> = {
     ...backgroundEnv,
     ...objectsEnv,
     ...olapEnv,
+    ...warehouseEnv,
   },
   scheduler: { ...processEnv, ...redisEnv },
 };
 
-const ALL_ENV: Joi.SchemaMap = Object.assign({}, ...Object.values(ROLE_ENV));
+const ALL_ENV: Joi.SchemaMap = Object.fromEntries(
+  Object.values(ROLE_ENV).flatMap((env) => Object.entries(env)),
+);
 
 /** Every declared key, as one process running every role (`all`) needs it. */
 export const envValidationSchema = Joi.object(ALL_ENV);

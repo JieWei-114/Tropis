@@ -74,7 +74,7 @@ process.env.MONGODB_URI = mongo.getConnectionString();
 Suites:
 
 - `auth`, `outbox`, `repository` and `membership-graph` (`*.integration.spec.ts`): queries, indexes, transactions with the outbox (a domain write and its outbox row commit or roll back together) and the graph projection, which unit tests cannot cover honestly.
-- One conformance suite per capability adapter (`*.conformance.spec.ts`): cache, dedup, documents, kv (Redis and Aerospike), lock, ratelimit, realtime, messaging (Pulsar and Kafka), graph, jobs, objects, olap, relational (tenant fences under RLS), search, vector, mail, signing, workflow (a Temporal dev server, `temporal server start-dev`; no worker polls the conformance queue, so executions stay running and visibility queries are polled until they catch up) and secrets (a Vault dev server with KV v2 and Transit). The policy needs no container: its suite runs against the compiled module in the unit tests (`src/infrastructure/policy/__tests__/`), and the rules themselves are tested in Rego (`apps/backend/policy/authz_test.rego`, `make policy`). The outbox has no port (D-09) and so no shared suite: `outbox.conformance.spec.ts` states its delivery contract directly against MongoDB (every row once, each aggregate in order across concurrent relays, lease takeover after a crashed holder, backoff and DEAD rows holding back only their own aggregate, skip and redrive), and is what a change to the relay is held to.
+- One conformance suite per capability adapter (`*.conformance.spec.ts`): cache, dedup, documents, kv (Redis and Aerospike), lock, ratelimit, realtime, messaging (Pulsar and Kafka), graph, jobs, objects, olap, relational (tenant fences under RLS), search, vector, mail, signing, workflow (a Temporal dev server, `temporal server start-dev`; no worker polls the conformance queue, so executions stay running and visibility queries are polled until they catch up) and secrets (a Vault dev server with KV v2). The policy needs no container: its suite runs against the compiled module in the unit tests (`src/infrastructure/policy/__tests__/`), and the rules themselves are tested in Rego (`apps/backend/policy/authz_test.rego`, `make policy`). The outbox has no port and so no shared suite: `outbox.conformance.spec.ts` states its delivery contract directly against MongoDB (every row once, each aggregate in order across concurrent relays, lease takeover after a crashed holder, backoff and DEAD rows holding back only their own aggregate, skip and redrive), and is what a change to the relay is held to.
 
 ### Capability conformance
 
@@ -134,11 +134,11 @@ cd e2e && E2E_ALL_BROWSERS=1 npx playwright test
 
 ## Public site
 
-`make test-site` builds harbor and opens it in a real browser at desktop and phone size, without a backend (`e2e/site/`; CI job `harbor`): every page in both languages, no script the policy blocks, axe, the language link, the poll, and all of it again without JavaScript.
+`make test-site` builds harbor and opens it in a real browser at desktop and phone size, without a backend (`e2e/site/`; CI job `harbor`): every page in both languages, no script the policy blocks, axe, what a page reports about itself, the language link, the poll, and all of it again without JavaScript.
 
 ## Load tests
 
-k6 scenarios in `load/scenarios/` (`health.js`, `track-ingest.js`, `login.js`) hold latency and error thresholds on the REST fast paths; a breached threshold makes k6 exit non-zero. `make load-test` runs all three through the `grafana/k6` Docker image against a running stack and refuses to start if `/api/health` is not healthy. `steps.js` measures instead: how far one instance goes, and what follows from it. Never point them at production. Scenarios, thresholds and options: [`load/README.md`](../load/README.md).
+k6 scenarios in `load/scenarios/` (`health.js`, `track-ingest.js`, `login.js`) hold latency and error thresholds on the REST fast paths; a breached threshold makes k6 exit non-zero. `make load-test` runs all three through the `grafana/k6` Docker image against a running stack and refuses to start if `/api/health` is not healthy. `make load-steps` measures instead (`steps.js`): how far one instance goes, and whether everything recorded reached ClickHouse and how fast. Never point them at production. Scenarios, thresholds and options: [`load/README.md`](../load/README.md).
 
 ## Coverage
 

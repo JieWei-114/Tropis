@@ -63,7 +63,8 @@ helm asks with `<PrivacyChoices />` (`features/privacy/`), which stays reachable
 at the foot of every page. This makes the numbers those of the people who
 agreed, `perf.web_vitals` included. Errors, traces and what the
 [service levels](runbooks.md#service-levels) count are telemetry
-(`lib/telemetry.ts`), carry no id of the person, and do not pass this gate.
+(`lib/telemetry.ts`; the public site's
+`features/telemetry/`), carry no id of the person, and do not pass this gate.
 
 A signed-in person's answer is kept in the audit trail
 (`UserService.RecordTrackingConsent`; action `privacy.tracking_granted` or
@@ -110,7 +111,7 @@ Call sites are in `apps/frontend/helm/src/` unless a row says otherwise.
 | Name                 | When fired                                                                                                                                                                                                                        | Props                                                                                   | Owner    |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | -------- |
 | `page.view`          | Auto on every SPA route change, and for the current page when consent is given (`<PageTracker />` in `app/PageTracker.tsx` → `tracker.page`)                                                                                      | `{ path: string }`                                                                      | frontend |
-| `nav.click`          | Sidebar or mobile top-bar nav link clicked (`app/App.tsx`)                                                                                                                                                                        | `{ to: string; label: string }`                                                         | frontend |
+| `nav.click`          | Sidebar or mobile top-bar nav link clicked (`app/Shell.tsx`)                                                                                                                                                                      | `{ to: string; label: string }`                                                         | frontend |
 | `user.login`         | Successful sign-in from the form, after the session has identified the user (`LoginForm`, both modes)                                                                                                                             | `{ mode: 'login' \| 'register' }`                                                       | frontend |
 | `user.register`      | Account created via the register form, before auto-login (`LoginForm`)                                                                                                                                                            | none                                                                                    | frontend |
 | `button.click`       | Generic UI button click (the `FireEventPanel` demo buttons)                                                                                                                                                                       | `{ label: string; eventType: string }`                                                  | frontend |

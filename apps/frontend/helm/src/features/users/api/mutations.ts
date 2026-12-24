@@ -103,6 +103,8 @@ export function useCreateUser() {
         status: 'active',
         loginCount: 0,
         roles: [],
+        createdAt: null,
+        updatedAt: null,
       };
       editListedUsers(qc, (users, i) => (i === 0 ? [row, ...users] : users), 1);
       return { pendingId };

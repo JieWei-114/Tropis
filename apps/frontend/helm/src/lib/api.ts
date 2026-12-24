@@ -75,13 +75,17 @@ export type {
   OnboardingWorkflows,
   UserPage,
   UserPoint,
+  ExportMetric,
+  InvitationChain,
+  Member,
+  MemberPage,
   MovePointsPayload,
   PointsAccount,
   PointsEntry,
   PointsEntryPage,
   PointsReason,
 } from '@tropis/sdk';
-export { POINTS_REASONS } from '@tropis/sdk';
+export { EXPORT_METRICS, POINTS_REASONS } from '@tropis/sdk';
 
 // Auth
 export const login = api.login;
@@ -110,6 +114,14 @@ export const listOnboardingWorkflows = api.admin.listOnboardingWorkflows;
 export const watchOnboarding = api.admin.watchOnboarding;
 export const getStack = api.admin.getStack;
 export const getUser = api.admin.getUser;
+
+// Admin tier: product metrics as a file
+export const createMetricsExport = api.admin.createMetricsExport;
+export const getMetricsExport = api.admin.getMetricsExport;
+
+// Admin tier: who invited whom
+export const listMembers = api.admin.listMembers;
+export const getInvitationChain = api.admin.getInvitationChain;
 
 // Admin tier: the points ledger
 export const getPointsAccount = api.admin.getPointsAccount;

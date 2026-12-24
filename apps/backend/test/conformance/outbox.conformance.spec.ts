@@ -1,7 +1,7 @@
 /**
  * Outbox conformance — the delivery contract of the outbox and its relay,
  * against real MongoDB (mongo:7 single-node replica set). The outbox has no
- * port (D-09), so this suite is what a change to it is held to (another
+ * port, so this suite is what a change to it is held to (another
  * lease, another wake-up, a CDC relay):
  *
  *   1. Every row is published, each aggregate's rows in order, by any number

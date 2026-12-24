@@ -8,12 +8,21 @@ import rego.v1
 
 pod := input.spec.template.spec if input.kind == "Deployment"
 
+pod := input.spec.template.spec if input.kind == "StatefulSet"
+
 pod := input.spec.template.spec if input.kind == "Job"
 
 pod := input.spec.jobTemplate.spec.template.spec if input.kind == "CronJob"
 
 # Init containers too: they run in the same pod, and a backup's dumps are some.
 containers := array.concat(object.get(pod, "containers", []), object.get(pod, "initContainers", []))
+
+# What the operator turns into the pods of a Flink job.
+pod_template := input.spec.podTemplate if input.kind == "FlinkDeployment"
+
+pod_template := input.spec.jobTemplate.spec.template if input.kind == "CronJob"
+
+pod_template := input.spec.template if input.kind in {"Deployment", "Job"}
 
 name := sprintf("%s/%s", [input.kind, input.metadata.name])
 
@@ -49,7 +58,7 @@ deny contains sprintf("%s: container %s sets no %s", [name, c.name, what]) if {
 }
 
 deny contains sprintf("%s: container %s has no %s", [name, c.name, probe]) if {
-	input.kind == "Deployment"
+	input.kind in {"Deployment", "StatefulSet"}
 	some c in pod.containers
 	some probe in ["readinessProbe", "livenessProbe"]
 	not c[probe]
@@ -71,6 +80,14 @@ deny contains sprintf("%s: secrets come from Vault, never from git", [name]) if 
 deny contains sprintf("%s: allows the development secrets", [name]) if {
 	input.kind == "ConfigMap"
 	input.data.ALLOW_DEV_SECRETS == "true"
+}
+
+# On the pods and not only on the object: OpenCost and the cloud bill read them
+# there, and what has none ends up under "unallocated".
+deny contains sprintf("%s: its pods have no label %s, so nobody is billed for them", [name, label]) if {
+	pod_template
+	some label in ["cost-center", "environment", "app.kubernetes.io/part-of"]
+	object.get(pod_template, ["metadata", "labels", label], "") == ""
 }
 
 # Readiness says when traffic may come. A process beside another one, with no

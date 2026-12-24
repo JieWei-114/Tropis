@@ -1,5 +1,5 @@
 # prometheus-community/prometheus: Prometheus, Alertmanager and
-# kube-state-metrics for the cluster (D-14 metrics and alerting).
+# kube-state-metrics for the cluster (metrics and alerting).
 # The Prometheus config and both rule files are the repository's own
 # (infra/prometheus/prometheus-k8s.yml, alerts*.yml, slo.yml): install.sh
 # puts them in the ConfigMap `prometheus-config`, which the server reads
@@ -83,12 +83,19 @@ kube-state-metrics:
 # node-exporter for the nodes' clocks only (node_timex_*: ClockSkewHigh,
 # ClockNotSynchronised): signatures and token expiry compare timestamps
 # against the pod's clock. Container metrics come from the kubelet's
-# cAdvisor. Nothing pushes metrics.
+# cAdvisor.
 prometheus-node-exporter:
   enabled: true
   fullnameOverride: node-exporter
   extraArgs:
     - --collector.disable-defaults
     - --collector.timex
+
+# For the one job whose result is worth keeping after its pod is gone: the
+# weekly restore drill (infra/k8s/components/backup/restore-drill.yaml).
 prometheus-pushgateway:
-  enabled: false
+  enabled: true
+  fullnameOverride: pushgateway
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 64Mi }

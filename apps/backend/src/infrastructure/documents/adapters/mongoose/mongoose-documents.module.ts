@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { MongooseModule, getConnectionToken } from '@nestjs/mongoose';
 import mongoose, { type Connection } from 'mongoose';
+import { measureMongoPool } from '../../../connections/pool-metrics';
+import { mutualTlsFor } from '../../../connections/tls';
 import { DOCUMENTS } from '../../documents.port';
 import { MongooseDocumentsAdapter } from './mongoose-documents.adapter';
 import { CollectionOwnersCheck } from './collection-owners';
@@ -17,8 +19,10 @@ export const MONGO_MAX_TIME_MS = 8_000;
 /** Options of the root connection; exported for the unit test. */
 export function mongooseOptions(config: ConfigService) {
   const nodeEnv = config.getOrThrow<string>('NODE_ENV');
+  const uri = config.getOrThrow<string>('MONGODB_URI');
   return {
-    uri: config.getOrThrow<string>('MONGODB_URI'),
+    uri,
+    ...mutualTlsFor(uri, config.get<string>('MTLS_DIR')),
     // Pool sized with RPC_MAX_IN_FLIGHT; a checkout that waits longer than
     // the wait-queue timeout fails fast instead of queueing every caller.
     maxPoolSize: config.getOrThrow<number>('MONGODB_MAX_POOL_SIZE'),
@@ -62,8 +66,10 @@ export function mongooseOptions(config: ConfigService) {
     {
       provide: DOCUMENTS,
       inject: [getConnectionToken()],
-      useFactory: (connection: Connection) =>
-        new MongooseDocumentsAdapter(connection),
+      useFactory: (connection: Connection) => {
+        measureMongoPool(connection.getClient());
+        return new MongooseDocumentsAdapter(connection);
+      },
     },
   ],
   exports: [DOCUMENTS],

@@ -9,6 +9,7 @@ import { sessionOf } from '../../../infrastructure/documents/transaction';
 import { USER_REQUIRED_INDEXES } from '../constants/user.indexes';
 import { User, UserDocument } from '../schemas/user.schema';
 import { PersonalDataCipher, type PersonalData } from './personal-data.cipher';
+import type { ReadModelUser } from '../interfaces/user-read-model.interface';
 import type { KeysetPosition } from '../../../kernel/pagination';
 
 /** One keyset page and where the next one continues (null on the last). */
@@ -249,6 +250,20 @@ export class UserRepository
       .lean()
       .exec();
     return rows.map((row) => String(row._id));
+  }
+
+  /** What a read model outside this unit is rebuilt from; null for no such user. */
+  async readModelUser(
+    tenantId: TenantId,
+    id: string,
+  ): Promise<ReadModelUser | null> {
+    const row = await this.findOne(tenantId, { _id: id })
+      .select({ invitedBy: 1, deletedAt: 1 })
+      .lean<Pick<User, 'invitedBy' | 'deletedAt'>>()
+      .exec();
+    return (
+      row && { userId: id, invitedBy: row.invitedBy, deleted: !!row.deletedAt }
+    );
   }
 
   /** Whether the tenant has this user, live or deleted; null when it never did. */

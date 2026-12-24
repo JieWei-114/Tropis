@@ -113,11 +113,15 @@ describe('Application (e2e)', () => {
     // sign-up; the admin tier needs a role, and the token verifier
     // reads roles from the member record, so register a real user, grant
     // admin, and log in.
-    await app.get<TenantDirectory>(TENANT_DIRECTORY).register({
-      id: toTenantId(TENANT),
-      name: 'E2E',
-      selfSignup: true,
-    });
+    // A local database may still have it from the last run.
+    const tenants = app.get<TenantDirectory>(TENANT_DIRECTORY);
+    if (!(await tenants.find(toTenantId(TENANT)))) {
+      await tenants.create({
+        id: toTenantId(TENANT),
+        name: 'E2E',
+        selfSignup: true,
+      });
+    }
     const email = `e2e-admin-${randomUUID()}@example.com`;
     const password = 'Password123!';
     const { id } = await users.signUp(

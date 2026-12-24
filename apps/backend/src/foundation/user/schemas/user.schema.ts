@@ -75,6 +75,13 @@ export class User {
   @Prop({ required: true })
   tenantId: string;
 
+  /**
+   * The user who added this one, when somebody did; unset for whoever signed
+   * up. The id outlives both accounts, so a chain of invitations stays whole.
+   */
+  @Prop({ type: String })
+  invitedBy?: string;
+
   // Signed into every access and refresh token; bumping it ends every
   // session issued before (password, email, role or status change).
   @Prop({ default: 0 })

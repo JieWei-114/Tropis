@@ -6,6 +6,7 @@ import { toTenantId } from '../../../kernel/keyspace';
 import { REBUILD_PAGE_SIZE } from '../constants/user-rebuild.constants';
 import { UserRebuildJob } from '../processors/user-rebuild.job';
 import { UserProjectionService } from '../services/user-projection.service';
+import { UserReadModels } from '../services/user-read-models.service';
 import {
   UserRebuildService,
   type RebuildPage,
@@ -28,38 +29,43 @@ function setup(userCount: number) {
   };
   // The real walk over the users, with the write to the store faked.
   const none = {} as never;
+  const publish = jest.fn().mockResolvedValue(undefined);
   const projection = new UserProjectionService(
     users as never,
+    { publish } as never,
     none,
     none,
     none,
     none,
     none,
-    none,
+    new UserReadModels(),
   );
   const apply = jest.spyOn(projection, 'apply').mockResolvedValue(undefined);
-  const enqueued: { data: RebuildPage; jobId: string }[] = [];
+  const enqueued: { tenant: string; data: RebuildPage; jobId: string }[] = [];
   const jobs = {
     enqueue: jest.fn(
       (
-        _t: string,
+        tenant: string,
         _q: string,
         _n: string,
         data: RebuildPage,
         o: { jobId: string },
       ) => {
-        enqueued.push({ data, jobId: o.jobId });
+        enqueued.push({ tenant, data, jobId: o.jobId });
         return Promise.resolve({ id: o.jobId });
       },
     ),
   };
   const release = jest.fn().mockResolvedValue(true);
   const lock = { acquire: jest.fn().mockResolvedValue({ release }) };
-  const rebuilds = new UserRebuildService(jobs as never, {} as never);
+  const rebuilds = new UserRebuildService(
+    jobs as never,
+    { listIds: () => Promise.resolve(['globex', TENANT]) } as never,
+  );
   const job = new UserRebuildJob(projection, rebuilds, lock as never);
-  const run = (data: RebuildPage) =>
-    job.process({ data, tenantId: TENANT } as never);
-  return { ids, users, apply, enqueued, lock, release, run };
+  const run = (data: RebuildPage, tenantId: string = TENANT) =>
+    job.process({ data, tenantId } as never);
+  return { rebuilds, publish, ids, users, apply, enqueued, lock, release, run };
 }
 
 const FIRST: RebuildPage = { projection: 'user-search', run: 'r1' };
@@ -124,5 +130,28 @@ describe('UserRebuildJob', () => {
     lock.acquire.mockRejectedValue(new CapabilityDisabledError('lock'));
     await run(FIRST);
     expect(apply).toHaveBeenCalledTimes(1);
+  });
+
+  // Queries move to a new index mapping when the last tenant is written: a
+  // tenant left out would have no search results at all.
+  it('goes from tenant to tenant and publishes the index after the last', async () => {
+    const { rebuilds, publish, enqueued, run } = setup(1);
+
+    await rebuilds.start('user-search');
+    await run(enqueued[0].data, enqueued[0].tenant);
+    expect(publish).not.toHaveBeenCalled();
+    await run(enqueued[1].data, enqueued[1].tenant);
+
+    expect(enqueued.map((e) => e.tenant)).toEqual([TENANT, 'globex']);
+    expect(publish).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['of one tenant', {}],
+    ['that began under another mapping version', { allOf: 0 }],
+  ])('does not publish a run %s', async (_what, page) => {
+    const { publish, run } = setup(1);
+    await run({ ...FIRST, ...page }, 'globex');
+    expect(publish).not.toHaveBeenCalled();
   });
 });

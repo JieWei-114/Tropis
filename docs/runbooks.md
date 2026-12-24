@@ -30,13 +30,17 @@ days. The part that may go wrong is the error budget.
 | `console-loading`  | 75 % of page loads show their main content within 2.5 s (LCP)          | 25 %         |
 | `console-response` | On 75 % of pages every click and key is answered within 200 ms (INP)   | 25 %         |
 | `console-errors`   | 99 % of page loads see no error                                        | 1 %          |
+| `site-loading`     | As `console-loading`, for the public site                              | 25 %         |
+| `site-response`    | As `console-response`, for the public site                             | 25 %         |
+| `site-errors`      | 99 % of the public site's page loads see no error                      | 1 %          |
 | `console-live`     | 99 % of the minutes somebody looks at live data it is live             | 1 %          |
 | `lake-bronze`      | 99 % of the minutes the lake is less than 5 minutes behind its sources | 1 %          |
 | `lake-gold`        | 99 % of the minutes no gold table is older than 75 minutes             | 1 %          |
 
-The `console-` objectives are what browsers report (`VITE_OTLP_URL`; without it
-they have no data). A browser that cannot reach the gateway reports nothing, so
-an outage shows in the first two rows, not here.
+The `console-` and `site-` objectives are what browsers report (`VITE_OTLP_URL`,
+`OTLP_BROWSER_URL`; without it they have no data). A browser that cannot reach the gateway reports nothing, so
+an outage shows in the first two rows, not here; that the site answers at all is
+asked from outside by the blackbox probe.
 
 The targets are starting values: set them from what users need once there is
 real traffic. `slo:burn_rate:1h` and its neighbours in Prometheus show how
@@ -66,7 +70,8 @@ the month. Nobody needs to get up for it.
 `code`; the latency histograms by `route` and `method`): it is usually one. For
 the console, Loki keeps each report with its page: `{service_name="tropis-helm"}
 | event_name="console.web_vital" | rating!="good"`, by `url_path`; errors have
-`error_source` and a stack.
+`error_source` and a stack. For the site: `{service_name="tropis-harbor"}` and
+`site.web_vital`.
 **Fix**: give it an owner this week.
 
 ## Turning a feature off
@@ -79,9 +84,8 @@ then see: `apps/backend/src/infrastructure/flags/flags.catalog.ts`.
    `off`. For one tenant only, leave it `on` and add
    `"targeting": { "if": [{ "in": [{ "var": "tenantId" }, ["<tenant>"]] }, "off"] }`.
 2. Commit that to `deploy/prod`; Argo CD applies it (Refresh in its UI skips the
-   wait for the next poll). Where the pipeline deploys without Argo CD:
-   `kubectl -n tropis edit configmap feature-flags`. With Argo CD that edit is
-   undone within minutes.
+   wait for the next poll). An edit in the cluster itself is undone within
+   minutes.
 3. Within about a minute each pod logs `flags.flags-changed` with the flag's
    name. `flags.flags-provider-error` instead means the file is not valid; the
    pods keep what they had.
@@ -105,7 +109,7 @@ path (port, annotation, policy) changed.
 silent meanwhile.
 **Check**: `kubectl -n tropis get deploy -l component=backend`; the pods'
 `prometheus.io/*` annotations; Prometheus _Status → Targets_, job `nestjs`.
-**Fix**: bring the Deployments back (a failed rollout: `kubectl rollout undo`),
+**Fix**: bring the Deployments back (a failed rollout: [roll back](deployment.md#rollback)),
 or restore the annotations or scrape job that was changed.
 
 ## Node.js runtime
@@ -136,8 +140,8 @@ rolling restart buys time. A legitimate need: raise the memory limit and
 **Means**: more than the threshold of HTTP requests fail with 5xx.
 **Check**: which routes (`route` label), the `error.code` in the logs, a deploy
 in the last hour, the `/readyz` of the pods.
-**Fix**: a bad deploy: `kubectl rollout undo` (or Argo rollback); a down
-dependency: see its own alert.
+**Fix**: a bad deploy: [roll back](deployment.md#rollback); a down dependency: see
+its own alert.
 
 ### HighHttpLatencyP95
 
@@ -183,6 +187,16 @@ records, `error.code`) and from which clients.
 **Fix**: an abusive source: block it at the gateway. Real traffic above the
 limit: raise the `RATE_LIMIT_*` value in the ConfigMap and roll out.
 
+### AuditEntryNotStored
+
+**Means**: the outbox (MongoDB) did not take an audit entry. The action itself
+went through or was refused as usual; only its record is missing.
+**Check**: the logs for `audit.entry-not-stored`: each record holds the whole
+entry (`audit.*` fields) and the error.
+**Fix**: restore MongoDB. Before the logs expire (30 days), copy the entries
+into `logs.audit_log` as an administrator of ClickHouse, with the original
+`audit.timestamp`.
+
 ## Jobs, outbox and messaging
 
 The `make` commands below act as an `operator` through `OpsAdminService`, so
@@ -197,6 +211,27 @@ and `HEALTH_URL` set ([development.md](development.md#dead-work)).
 with `__failReason`; the source queue names the producer.
 **Fix**: fix the cause, then `make jobs-dlq-replay ID=<id>`. Entries expire
 after 14 days.
+
+### JobsNotTaken
+
+**Means**: jobs are due and no worker starts one, for ten minutes.
+**Check**: the dashboard's "Jobs Waiting, Active and Delayed": as many active as
+the queue's concurrency means its workers are stuck in long jobs; none active
+means the queue is paused or the `backend-worker-jobs` pods do not take from it
+(their logs, `jobs.worker-error`).
+**Fix**: restart the `backend-worker-jobs` pods; a job a stopped worker held is
+taken up by another. A job that always runs to its timeout is a bug in it.
+
+### DatabasePoolWait
+
+**Means**: every connection of a role's MongoDB or Postgres pool is busy, so
+queries queue before they start.
+**Check**: slow queries first (MongoDB's `system.profile`, `pg_stat_activity`, the
+"Capability Latency p95" panel): connections that are held long are the usual
+cause. Then the traffic of the role.
+**Fix**: the slow query; else more replicas, or a larger pool
+(`MONGODB_MAX_POOL_SIZE`, `POSTGRES_POOL_MAX`) as far as the database's limit
+allows ([deployment.md](deployment.md#capacity-and-cost)).
 
 ### CapabilityUnavailable
 
@@ -227,17 +262,23 @@ topic's permissions.
 
 ### OutboxPendingBacklogGrowing
 
-**Means**: the relays publish slower than events are written.
-**Check**: relay poll duration, broker latency, worker CPU.
-**Fix**: a slow broker first; else more worker replicas (each relays).
+**Means**: the relays publish slower than events are written, or not at all
+because the broker does not answer.
+**Check**: `outbox.relay-broker-down` in the worker's logs and the
+`pulsar` target (DatastoreDown); else relay poll duration, broker latency,
+worker CPU.
+**Fix**: a slow broker first; else more `backend-worker-relay` replicas.
 
 ### OutboxRelayStalled
 
-**Means**: nothing publishes at all.
-**Check**: are worker pods running; their logs for `outbox.relay-poll-failed` and
+**Means**: no relay polls any more, so nothing is published. A broker that is
+down is not this one: the relays go on polling, and
+[OutboxPendingBacklogGrowing](#outboxpendingbackloggrowing) and
+[DatastoreDown](#datastoredown) fire.
+**Check**: are the `backend-worker-relay` pods running; their logs for `outbox.relay-poll-failed` and
 `outbox.relay-lease-failed` (both mean MongoDB: the rows and the leases,
 `outbox_leases`, are there).
-**Fix**: restore the worker role or MongoDB; events wait as PENDING
+**Fix**: restore the relay or MongoDB; events wait as PENDING
 and nothing is lost.
 
 ### ConsumerDeadLettering
@@ -259,7 +300,7 @@ message id.
 
 **Means**: unacknowledged messages keep growing.
 **Check**: the subscription's consumers (`pulsar-admin topics stats`), the
-worker pods, ConsumerFailureRateHigh.
+`backend-worker-events` pods, ConsumerFailureRateHigh.
 **Fix**: restore or scale the consumers. At the backlog quota producers wait
 ([deployment.md](deployment.md#data-retention)).
 
@@ -289,8 +330,8 @@ of backend-public is ready.
 **Check**: `kubectl -n <ns> describe deploy/<name>` (backend-public with the
 canary: `rollouts.argoproj.io/backend-public`) and the pods' Events:
 image pull errors, a failing readiness probe, a missing Secret key.
-**Fix**: roll back the change that caused it (`kubectl rollout undo`), or
-supply what is missing.
+**Fix**: [roll back](deployment.md#rollback) the change that caused it, or supply
+what is missing.
 
 ### PodReadinessFlapping
 
@@ -450,6 +491,19 @@ bucket policy). Then run one by hand:
 
 ## Secrets
 
+### RestoreDrillNotPassed
+
+**Means**: the weekly restore of the latest backup failed, or did not run. The
+backups may be useless, and it shows only when they are needed.
+**Check**: `tropis_restore_drill_store_success` (which store),
+`tropis_restore_drill_backup_timestamp_seconds` (how old the backup is: more
+than two days does not pass), then
+`kubectl -n tropis logs -l app=restore-drill --all-containers --tail=100`.
+**Fix**: an old backup is [BackupMissing](#backupmissing). A dump that cannot be
+restored: take one by hand (`kubectl -n tropis create job --from=cronjob/db-backup
+backup-now`), and repeat the drill
+(`kubectl -n tropis create job --from=cronjob/restore-drill drill-now`).
+
 ### SecretsTooOld
 
 **Means**: a secret is older than its limit, or has no date, in the daily check
@@ -484,6 +538,24 @@ provider's status page for a managed cluster.
 **Fix**: restore the primary (a stepped-down primary elects a new one in
 seconds; a longer outage is the provider's or the operator's). See
 [deployment.md](deployment.md#backups-and-disaster-recovery) for a restore.
+
+### PostgresUnreachable
+
+**Means**: the exporter runs but cannot sign in to or reach PostgreSQL. Only
+where the environment runs it (similar users, `VECTOR_ADAPTER=pgvector`).
+**Check**: the server itself, then the connection string in the Secret
+`postgres-exporter` and its user (`pg_monitor`).
+**Fix**: restore the server. The events that write vectors wait and are
+delivered again.
+
+### ElasticsearchUnreachable
+
+**Means**: the exporter runs but gets no answer from the cluster. Only where the
+environment runs it (user search, `SEARCH_ADAPTER=elasticsearch`).
+**Check**: `GET _cluster/health`, the disk of the nodes, then the user in the
+Secret `elasticsearch-exporter`.
+**Fix**: restore the cluster. Events that were waiting are delivered again; if
+the index is gone, `make projection-rebuild` builds it from MongoDB.
 
 ### RedisUnreachable
 
@@ -563,10 +635,11 @@ cache; a worker that caches something wrong keeps serving it.
 1. Check `sw.js` and `index.html` are served with `Cache-Control: no-cache`
    (`curl -sI https://app.<domain>/sw.js`): without it a browser keeps the
    old worker.
-2. Build and deploy a release with `PWA_SELF_DESTROY=true`
-   (`apps/frontend/helm/vite.config.ts`): its worker unregisters itself and
-   drops its caches on the next visit.
-3. Once users have loaded it (a day or two), deploy a normal build again.
+2. Set the repository variable `PWA_SELF_DESTROY` to `true` and release: the
+   worker of that build unregisters itself and drops its caches on the next
+   visit (`apps/frontend/helm/vite.config.ts`).
+3. Once users have loaded it (a day or two), delete the variable and release
+   again.
 
 ### Stale chunks after a deploy
 

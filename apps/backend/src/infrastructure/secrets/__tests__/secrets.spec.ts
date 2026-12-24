@@ -22,7 +22,6 @@ describe('VaultSecretsAdapter', () => {
     await adapter.onModuleInit();
 
     expect(adapter.isConnected).toBe(false);
-    await expect(adapter.encrypt('user-data', 'a@b.c')).resolves.toBeNull();
     await expect(adapter.health()).resolves.toMatchObject({
       status: 'disabled',
     });
@@ -95,7 +94,6 @@ describe('VaultSecretsAdapter', () => {
 describeSecretsPort('env', {
   live: {
     seeded: { path: 'ignored', key: 'CONFORMANCE_SECRET', value: 's3cret' },
-    encryptionKey: null,
     make: () => new EnvSecretsAdapter({ CONFORMANCE_SECRET: 's3cret' }),
   },
 });
@@ -103,13 +101,11 @@ describeSecretsPort('env', {
 describeSecretsPort('vault over an in-memory client', {
   live: {
     seeded: { path: 'secret/data/tropis', key: 'API_KEY', value: 'k-1' },
-    encryptionKey: 'user-data',
     make: async () => {
       const adapter = new VaultSecretsAdapter(
         config({ VAULT_ADDR: 'http://vault', VAULT_TOKEN: 'root' }),
         inMemoryVault({
           kv: { 'secret/data/tropis': { API_KEY: 'k-1' } },
-          transitKeys: ['user-data'],
         }),
       );
       await adapter.onModuleInit();

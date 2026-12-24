@@ -1,5 +1,6 @@
 import type { OnApplicationShutdown } from '@nestjs/common';
 import { createClient, type ClickHouseClient } from '@clickhouse/client';
+import type { MutualTls } from '../../../connections/tls';
 import { probeCapability, type CapabilityHealth } from '../../../capability';
 import type { TenantId } from '../../../../kernel/keyspace';
 import {
@@ -14,6 +15,7 @@ export interface ClickHouseOptions {
   username: string;
   password: string;
   database: string;
+  tls?: MutualTls;
   /** Sockets kept open (CLICKHOUSE_MAX_OPEN_CONNECTIONS). */
   maxOpenConnections?: number;
 }
@@ -27,6 +29,17 @@ export const CLICKHOUSE_INSERT_SETTINGS = {
   async_insert: 1,
   wait_for_async_insert: 1,
 } as const;
+
+/** As the ClickHouse client wants its certificates. */
+export function clickhouseTls(tls?: MutualTls) {
+  return (
+    tls && {
+      ca_cert: Buffer.from(tls.ca),
+      cert: Buffer.from(tls.cert),
+      key: Buffer.from(tls.key),
+    }
+  );
+}
 
 /** OlapDriver over ClickHouse, reading and writing JSONEachRow. */
 export class ClickHouseOlapDriver implements OlapDriver, OnApplicationShutdown {
@@ -42,6 +55,7 @@ export class ClickHouseOlapDriver implements OlapDriver, OnApplicationShutdown {
         password: options.password,
         database: options.database,
         max_open_connections: options.maxOpenConnections,
+        tls: clickhouseTls(options.tls),
       });
   }
 

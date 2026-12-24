@@ -118,7 +118,7 @@ export class OpsServer
     if (!this.probes) return send(res, 503, { status: 'starting' });
     try {
       const report = await this.probes.report(
-        requiredProbes(serviceInfo().role),
+        requiredProbes(serviceInfo()),
         'readiness',
       );
       send(res, report.status === 'ok' ? 200 : 503, withoutMessages(report));

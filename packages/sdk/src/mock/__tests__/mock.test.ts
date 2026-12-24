@@ -134,8 +134,11 @@ describe('mock backend', () => {
 
     await vi.waitFor(() => expect(heard).toHaveLength(1));
     expect(heard[0].payload).toMatchObject({
-      case: 'analyticsEvent',
-      value: { eventId: sent.eventId, eventType: 'purchase' },
+      case: 'analyticsDigest',
+      value: {
+        counts: { purchase: 1 },
+        sample: [{ eventId: sent.eventId, eventType: 'purchase' }],
+      },
     });
     stop();
   });

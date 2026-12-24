@@ -138,8 +138,6 @@ class FakeOutbox {
 
   settleHead = jest.fn<Promise<void>, [string]>().mockResolvedValue(undefined);
   repairHeads = jest.fn().mockResolvedValue(0);
-  deadLetterExhausted = jest.fn().mockResolvedValue(0);
-  countDead = jest.fn().mockResolvedValue(0);
   backlogByStatus = jest.fn().mockResolvedValue({ pending: 0 });
 }
 
@@ -296,9 +294,7 @@ describe('OutboxRelay', () => {
     expect(outbox.rows[1].status).toBe(OutboxStatus.PENDING);
 
     await relay.relay();
-    await relay.sweep();
     expect(outbox.dueAggregates).toHaveBeenCalledTimes(1);
-    expect(outbox.deadLetterExhausted).not.toHaveBeenCalled();
   });
 
   it('renews a lease longer than the publish timeout while a publish is in flight', async () => {

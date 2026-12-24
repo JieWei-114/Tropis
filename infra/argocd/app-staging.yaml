@@ -1,56 +1,73 @@
-# OPTIONAL — Argo CD Application for staging. Syncs infra/k8s/overlays/staging
-# on the branch `deploy/staging` into the tropis-staging namespace, mirroring
-# app-prod.yaml. Not `master`: its images have no tag until a deploy pins them.
-# To let Argo manage staging (deploy flow: dev → staging → prod), switch
-# deploy-staging.yml to its GitOps step, then uncomment and apply this.
-# ⚠️ Replace the placeholder repo URL first.
-#
-# apiVersion: argoproj.io/v1alpha1
-# kind: Application
-# metadata:
-#   name: tropis-staging
-#   namespace: argocd
-#   finalizers:
-#     - resources-finalizer.argocd.argoproj.io
-# spec:
-#   project: tropis # NOTE: project.yaml is scoped to the `tropis` namespace —
-#   #             add `tropis-staging` to its destinations before syncing.
-#   source:
-#     repoURL: https://github.com/tropis/tropis.git # ← placeholder — replace
-#     targetRevision: deploy/staging
-#     path: infra/k8s/overlays/staging
-#   destination:
-#     server: https://kubernetes.default.svc
-#     namespace: tropis-staging
-#   syncPolicy:
-#     automated:
-#       prune: true
-#       selfHeal: true
-#     syncOptions:
-#       - CreateNamespace=true
-#       # Old pods need their config while a canary runs.
-#       - PruneLast=true
-#       - RespectIgnoreDifferences=true
-#   # The HPAs own these replica counts (overlays/staging/hpa.yaml).
-#   ignoreDifferences:
-#     - group: argoproj.io
-#       kind: Rollout
-#       name: backend-public
-#       jsonPointers:
-#         - /spec/replicas
-#     - group: apps
-#       kind: Deployment
-#       name: backend-worker
-#       jsonPointers:
-#         - /spec/replicas
-#     - group: apps
-#       kind: Deployment
-#       name: backend-realtime
-#       jsonPointers:
-#         - /spec/replicas
-#     - group: apps
-#       kind: Deployment
-#       name: helm
-#       jsonPointers:
-#         - /spec/replicas
-#   revisionHistoryLimit: 10
+# Argo CD Application — staging. As app-prod.yaml, on the branch
+# `deploy/staging`, which holds one commit per tested commit of master, written
+# by deploy-staging.yml. Not `master`: its images have no tag until a deploy
+# pins them.
+# ⚠️ Replace the placeholder repo URL: https://github.com/tropis/tropis.git
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: tropis-staging
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: tropis
+
+  source:
+    repoURL: https://github.com/tropis/tropis.git # ← placeholder — replace
+    targetRevision: deploy/staging
+    path: infra/k8s/overlays/staging
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: tropis-staging
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      # Old pods need their config while a canary runs.
+      - PruneLast=true
+      - RespectIgnoreDifferences=true
+
+  # The HPAs own these replica counts (overlays/staging/hpa.yaml).
+  ignoreDifferences:
+    - group: argoproj.io
+      kind: Rollout
+      name: backend-public
+      jsonPointers:
+        - /spec/replicas
+    - group: apps
+      kind: Deployment
+      name: backend-worker-relay
+      jsonPointers:
+        - /spec/replicas
+    - group: apps
+      kind: Deployment
+      name: backend-worker-events
+      jsonPointers:
+        - /spec/replicas
+    - group: apps
+      kind: Deployment
+      name: backend-worker-jobs
+      jsonPointers:
+        - /spec/replicas
+    - group: apps
+      kind: Deployment
+      name: backend-worker-workflows
+      jsonPointers:
+        - /spec/replicas
+    - group: apps
+      kind: Deployment
+      name: backend-realtime
+      jsonPointers:
+        - /spec/replicas
+    - group: apps
+      kind: Deployment
+      name: helm
+      jsonPointers:
+        - /spec/replicas
+
+  revisionHistoryLimit: 10

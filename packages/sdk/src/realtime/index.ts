@@ -14,7 +14,7 @@ export {
   type Presence,
   type PresenceOptions,
 } from './presence';
-export { toAnalyticsEvent } from './analytics-event';
+export { toAnalyticsDigest, type AnalyticsDigest } from './analytics-digest';
 export {
   RealtimeEventSchema,
   type RealtimeEvent,

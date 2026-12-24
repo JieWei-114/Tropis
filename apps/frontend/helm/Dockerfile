@@ -35,7 +35,10 @@ COPY packages/contracts-errors/ ./packages/contracts-errors/
 # container writes when it starts (docker/render-config.sh). VITE_RELEASE says
 # what was built, the same everywhere (the `service.version` of its telemetry).
 ARG VITE_RELEASE=
+# `true` for one release takes a broken service worker away (vite.config.ts).
+ARG PWA_SELF_DESTROY=
 ENV VITE_RELEASE=$VITE_RELEASE \
+    PWA_SELF_DESTROY=$PWA_SELF_DESTROY \
     VITE_RUNTIME_CONFIG=true
 
 # Builds the workspace packages it uses first (prebuild).

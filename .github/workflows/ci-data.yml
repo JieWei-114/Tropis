@@ -10,6 +10,14 @@ permissions:
   contents: read
 
 jobs:
+  tenants:
+    name: Data platform — tenants kept apart in Trino
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: data/trino/access.test.sh
+
   image:
     name: Data platform — ${{ matrix.image }}
     runs-on: ubuntu-latest
@@ -43,7 +51,7 @@ jobs:
             file: services/flink/Dockerfile
 
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -61,17 +69,9 @@ jobs:
         run: docker run --rm --entrypoint bash -v "$PWD/data/check.sh:/check.sh:ro" "$LOCAL_IMAGE" /check.sh
 
       # A dashboard that does not import stops Superset's start.
-      - name: Start it with the dashboards
+      - name: Start it with the dashboards, for two tenants
         if: matrix.image == 'lake-superset'
-        run: |
-          docker run -d --name superset -e SUPERSET_SECRET_KEY=ci -e SUPERSET_ADMIN=admin -e SUPERSET_ADMIN_PASSWORD=ci \
-            -e SUPERSET_CLICKHOUSE_URI=clickhousedb://ci@ci:8123/gold "$LOCAL_IMAGE"
-          for _ in $(seq 60); do
-            docker exec superset curl -sf http://localhost:8088/health && exit 0
-            sleep 2
-          done
-          docker logs --tail 50 superset
-          exit 1
+        run: data/superset/tenants.test.sh "$LOCAL_IMAGE"
 
       - name: Start it
         if: matrix.image == 'lake-spark'
@@ -106,7 +106,7 @@ jobs:
 
       - name: Log in to GHCR
         if: env.PUBLISH == 'true'
-        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}

@@ -59,6 +59,16 @@ const ROTATION = new Set(
     .map((line) => line.split(/\s+/)[0]),
 );
 
+// What a component reads that not every environment includes.
+const OPTIONAL = new Set(
+  [
+    ...readFileSync(
+      join(here, 'components/neo4j/external-secret.yaml'),
+      'utf8',
+    ).matchAll(/property: (\S+)/g),
+  ].map(([, key]) => key),
+);
+
 const problems = [];
 const configs = {};
 const routes = {};
@@ -88,7 +98,7 @@ function check(env, objects) {
     problems.push(`${env}: ${key} has no line in rotation.txt`);
   }
   if (env === 'prod') {
-    for (const key of ROTATION.difference(fromVault)) {
+    for (const key of ROTATION.difference(fromVault).difference(OPTIONAL)) {
       problems.push(`rotation.txt: nothing reads ${key} from Vault`);
     }
   }
@@ -142,6 +152,11 @@ function check(env, objects) {
         spec: d.spec.template.spec,
       };
     }),
+    ...of('StatefulSet').map((s) => ({
+      name: s.metadata.name,
+      pods: s.spec.replicas ?? 1,
+      spec: s.spec.template.spec,
+    })),
     ...of('CronJob').map((c) => ({
       name: c.metadata.name,
       pods: 1,
@@ -215,18 +230,25 @@ function check(env, objects) {
 
   // Every backend pod may fill its pool. Past the database's limit new
   // connections are refused, which looks like an outage of the database.
-  const backendPods = workloads
-    .filter((w) => w.name.startsWith('backend-'))
-    .reduce((sum, w) => sum + w.pods, 0);
+  const backends = workloads.filter((w) => w.name.startsWith('backend-'));
   for (const [database, [key, fallback]] of Object.entries(POOLS)) {
-    const pool = Number(config[key] ?? fallback);
+    // A container's own value wins over the shared ConfigMap's.
+    const pool = (w) =>
+      Number(
+        w.spec.containers
+          .flatMap((c) => c.env ?? [])
+          .find((e) => e.name === key)?.value ??
+          config[key] ??
+          fallback,
+      );
+    const connections = backends.reduce((sum, w) => sum + w.pods * pool(w), 0);
     const limit = DATABASE_CONNECTIONS[env][database];
     console.log(
-      `${env}: ${database} ${backendPods} pods x ${pool} = ${backendPods * pool} connections, limit ${limit}`,
+      `${env}: ${database} ${connections} connections at full scale, limit ${limit}`,
     );
-    if (backendPods * pool > limit) {
+    if (connections > limit) {
       problems.push(
-        `${env}: ${backendPods} backend pods may open ${backendPods * pool} connections to ${database}, which accepts ${limit}`,
+        `${env}: the backend pods may open ${connections} connections to ${database}, which accepts ${limit}`,
       );
     }
   }
@@ -250,7 +272,7 @@ for (const [name, rules] of Object.entries(routes.local)) {
   }
 }
 
-// Production's data plane is its own (D-12). A name without a dot is a
+// Production's data plane is its own. A name without a dot is a
 // Service in the pod's own namespace, so it cannot be the other one's.
 for (const [key, value] of Object.entries(configs.prod)) {
   const isEndpoint = /_(HOST|URL|ADDRESS|ENDPOINT)$/.test(key);
@@ -265,7 +287,12 @@ for (const [key, value] of Object.entries(configs.prod)) {
     problems.push(`prod and staging both use ${key}=${value}`);
   }
 }
-for (const key of ['KEYSPACE_ENV', 'PULSAR_NAMESPACE', 'CORS_ORIGIN']) {
+for (const key of [
+  'KEYSPACE_ENV',
+  'PULSAR_NAMESPACE',
+  'TEMPORAL_NAMESPACE',
+  'CORS_ORIGIN',
+]) {
   if (configs.prod[key] === configs.staging[key]) {
     problems.push(`prod and staging have the same ${key}`);
   }

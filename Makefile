@@ -10,6 +10,7 @@ COMPOSE := docker compose -f infra/docker/docker-compose.yml
 # it to the gateway on Linux, so one target works everywhere.
 K6_BASE_URL ?= http://host.docker.internal:3100
 K6_OPS_URL ?= http://host.docker.internal:9464
+K6_RPC_URL ?= http://host.docker.internal:50051
 K6_TENANT_ID ?= dev
 K6_DOCKER_ARGS ?= --add-host=host.docker.internal:host-gateway
 
@@ -32,7 +33,7 @@ COMPOSE_ONESHOTS := mongo-rs-reconfig|vault-init|polaris-bootstrap|polaris-init|
 COMPOSE_WAIT_TIMEOUT ?= 300
 
 .DEFAULT_GOAL := help
-.PHONY: help start install dev up up-wait up-core up-all up-graph up-kafka up-stream up-lakehouse up-orchestration up-lineage data-tour up-keys up-obs up-tools down logs test test-int test-e2e test-visual test-site load-test lint build seed promote-admin promote-operator policy tenant-create api-key-create migrate proto backup restore rust-build rust-test android desktop pulsar-tail pulsar-send auth-keys realtime-listen outbox-status outbox-dead outbox-redrive outbox-skip jobs-dlq jobs-dlq-replay messaging-dlq messaging-dlq-redrive projection-rebuild sdk-repl symbolicate wf-demo kind kind-data kind-open kind-down k8s k8s-ui
+.PHONY: help start install dev up up-wait up-core up-all up-graph up-kafka up-stream up-lakehouse up-orchestration up-lineage data-tour up-keys up-obs up-tools down logs test test-int test-e2e test-visual test-site load-test load-steps lint build seed promote-admin promote-operator policy tenant-create api-key-create migrate proto backup restore rust-build rust-test android desktop pulsar-tail pulsar-send auth-keys realtime-listen outbox-status outbox-dead outbox-redrive outbox-skip jobs-dlq jobs-dlq-replay messaging-dlq messaging-dlq-redrive projection-rebuild sdk-repl symbolicate wf-demo kind kind-data kind-open kind-down k8s k8s-ui
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -148,6 +149,10 @@ load-test: ## Run k6 load scenarios via docker (stack must be UP: make up + back
 	  docker run --rm -i $(K6_DOCKER_ARGS) -e BASE_URL=$(K6_BASE_URL) -e OPS_URL=$(K6_OPS_URL) -e TENANT_ID=$(K6_TENANT_ID) grafana/k6 run - < load/scenarios/$$s.js; \
 	done
 
+load-steps: ## Measure how far one instance goes: CALL=event|read, RATES=100,200, STEP_S=15 (the rate limits must be raised; see load/README.md)
+	docker run --rm -i $(K6_DOCKER_ARGS) -e BASE_URL=$(K6_BASE_URL) -e RPC_URL=$(K6_RPC_URL) -e OPS_URL=$(K6_OPS_URL) -e TENANT_ID=$(K6_TENANT_ID) \
+	  $(foreach v,CALL RATES STEP_S RELAY_OPS_URL,$(if $($(v)),-e $(v)=$($(v)))) grafana/k6 run --quiet - < load/scenarios/steps.js
+
 lint: ## Lint all packages
 	pnpm -r lint
 
@@ -165,9 +170,9 @@ promote-operator: ## Grant the platform operator role (every tenant, dead work):
 	@test -n "$(EMAIL)$(USER_ID)" || { echo "Usage: make promote-operator EMAIL=<email>|USER_ID=<id> [TENANT_ID=dev]"; exit 1; }
 	pnpm --filter @tropis/devtools promote operator "$(or $(USER_ID),$(EMAIL))" "$(or $(TENANT_ID),dev)"
 
-tenant-create: ## Register or update a tenant: make tenant-create ID=<tenant> NAME=<name> [SELF_SIGNUP=true] [STATUS=active|suspended] (admin RPC, as an operator; BOOTSTRAP=true writes the first one to the DB)
-	@test -n "$(ID)" || { echo "Usage: make tenant-create ID=<tenant> NAME=<name> [SELF_SIGNUP=true] [STATUS=active|suspended]"; exit 1; }
-	BOOTSTRAP=$(BOOTSTRAP) pnpm --filter @tropis/devtools tenant-create "$(ID)" "$(or $(NAME),$(ID))" "$(or $(SELF_SIGNUP),false)" "$(or $(STATUS),active)"
+tenant-create: ## Register or update a tenant: make tenant-create ID=<tenant> NAME=<name> [SELF_SIGNUP=true] [STATUS=active|suspended] [REGION=<region>] (admin RPC, as an operator; BOOTSTRAP=true writes the first one to the DB)
+	@test -n "$(ID)" || { echo "Usage: make tenant-create ID=<tenant> NAME=<name> [SELF_SIGNUP=true] [STATUS=active|suspended] [REGION=<region>]"; exit 1; }
+	BOOTSTRAP=$(BOOTSTRAP) pnpm --filter @tropis/devtools tenant-create "$(ID)" "$(or $(NAME),$(ID))" "$(or $(SELF_SIGNUP),false)" "$(or $(STATUS),active)" "$(REGION)"
 
 # ── Dev tools (devtools/ — CLI tools; map in docs/development.md#dev-tools) ──────────────
 
@@ -220,8 +225,8 @@ messaging-dlq-redrive: ## Republish dead-lettered messages: make messaging-dlq-r
 	@test -n "$(TOPIC)" && test -n "$(SUB)" || { echo "Usage: make messaging-dlq-redrive TOPIC=<topic> SUB=<subscription> [COUNT=n]"; exit 1; }
 	TOPIC=$(TOPIC) SUB=$(SUB) COUNT=$(or $(COUNT),1) pnpm --filter @tropis/devtools messaging-dlq redrive
 
-projection-rebuild: ## Write a read model again from MongoDB: make projection-rebuild PROJECTION=user-search|user-similarity [TENANT=<id>]
-	@test -n "$(PROJECTION)" || { echo "Usage: make projection-rebuild PROJECTION=user-search|user-similarity [TENANT=<id>]"; exit 1; }
+projection-rebuild: ## Write a read model again from MongoDB: make projection-rebuild PROJECTION=user-search|user-similarity|membership-graph [TENANT=<id>]
+	@test -n "$(PROJECTION)" || { echo "Usage: make projection-rebuild PROJECTION=user-search|user-similarity|membership-graph [TENANT=<id>]"; exit 1; }
 	PROJECTION=$(PROJECTION) TENANT=$(TENANT) pnpm --filter @tropis/devtools projection-rebuild
 
 wf-demo: ## Demo the Temporal onboarding workflow (add CRASH=1 for the crash-recovery version)
@@ -267,8 +272,9 @@ k8s-ui: ## Headlamp — browser/desktop UI for the kind cluster (auto-installs v
 	@echo "Opening Headlamp — pick the '$(K8S_CTX)' context in the app (namespace: $(K8S_NS))."
 	@open -a Headlamp
 
-proto: ## Regenerate the protobuf + Connect types (buf generate → packages/sdk/src/gen and apps/backend/src/gen)
+proto: ## Regenerate the protobuf + Connect types (buf generate → packages/sdk/src/gen and apps/backend/src/gen) and the partner OpenAPI (docs/api)
 	packages/sdk/node_modules/.bin/buf generate
+	packages/sdk/node_modules/.bin/buf generate --template buf.gen.openapi.yaml
 
 policy: ## Test the authorization rules (apps/backend/policy) and compile them to the Wasm the backend embeds (needs Docker)
 	apps/backend/policy/build.sh

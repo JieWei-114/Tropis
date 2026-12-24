@@ -44,8 +44,16 @@ export type {
 // Admin facade (the admin tier)
 export {
   createAdminApi,
+  EXPORT_METRICS,
   POINTS_REASONS,
   type AdminApi,
+  type InvitationChain,
+  type ListMembersOptions,
+  type Member,
+  type MemberPage,
+  type ExportMetric,
+  type MetricsExport,
+  type MetricsExportPayload,
   type MovePointsPayload,
   type OnboardingWorkflow,
   type OnboardingWorkflows,

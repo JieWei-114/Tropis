@@ -1,0 +1,37 @@
+# The CA of what talks only inside the cluster: mutual TLS between the internal
+# RPC tier, its callers and the datastores (components/mtls), and Trino's login
+# (data/k8s/overlays/prod). cert-manager keeps its key and renews everything it
+# signs. Applied once per cluster, after cert-manager; nobody outside trusts it.
+#   kubectl apply -f infra/k8s/cluster/internal-ca.yaml
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: self-signed
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: tropis-internal-ca
+  namespace: cert-manager # where a ClusterIssuer looks for its Secret
+spec:
+  isCA: true
+  commonName: tropis internal CA
+  secretName: tropis-internal-ca
+  duration: 87600h # ten years
+  renewBefore: 8760h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    kind: ClusterIssuer
+    name: self-signed
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: tropis-internal
+spec:
+  ca:
+    secretName: tropis-internal-ca

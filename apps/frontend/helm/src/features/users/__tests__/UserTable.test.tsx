@@ -43,6 +43,8 @@ describe('UserTable', () => {
     status: 'active' as const,
     loginCount: 5,
     roles: ['viewer'],
+    createdAt: null,
+    updatedAt: null,
   };
 
   it('renders users and shows empty state when no rows exist', () => {

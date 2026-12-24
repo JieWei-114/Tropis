@@ -74,9 +74,20 @@ spec:
               args:
                 - |
                   set -eu
-                  mongodump --uri="$MONGODB_URI" --archive --gzip \
+                  # MTLS_DIR as in the backend (connections/tls.ts); this tool
+                  # wants the certificate and its key in one file.
+                  case "${MTLS_DIR:+$MONGODB_URI}" in
+                    mongodb+srv:* | *[?\&]tls=true* | *[?\&]ssl=true*)
+                      cat "$MTLS_DIR/tls.crt" "$MTLS_DIR/tls.key" > /tmp/client.pem
+                      set -- --ssl --sslCAFile="$MTLS_DIR/ca.crt" --sslPEMKeyFile=/tmp/client.pem ;;
+                  esac
+                  mongodump --uri="$MONGODB_URI" "$@" --archive --gzip \
                     > /backups/mongodb.archive.gz
               env:
+                - name: MTLS_DIR
+                  valueFrom:
+                    configMapKeyRef:
+                      { name: backend-config, key: MTLS_DIR, optional: true }
                 - name: MONGODB_URI
                   valueFrom:
                     secretKeyRef:
@@ -87,7 +98,11 @@ spec:
               resources: &dump
                 requests: { cpu: 100m, memory: 256Mi }
                 limits: { memory: 1Gi }
-              volumeMounts: *backups
+              volumeMounts: &backups-and-tmp
+                - name: backups
+                  mountPath: /backups
+                - name: tmp
+                  mountPath: /tmp
             # Only when the relational store is configured (POSTGRES_HOST set):
             # the base deploys none, and a dump of nothing must not fail the night.
             # Port and TLS as the backend's (connections/tls.ts): with TLS, the
@@ -105,6 +120,12 @@ spec:
                   fi
                   if [ "${POSTGRES_SSL:-false}" = true ]; then
                     export PGSSLMODE=verify-full PGSSLROOTCERT=system
+                    if [ -n "${MTLS_DIR:-}" ]; then
+                      # libpq refuses a key that others can read.
+                      (umask 077 && cp "$MTLS_DIR/tls.key" /tmp/tls.key)
+                      export PGSSLCERT="$MTLS_DIR/tls.crt" PGSSLKEY=/tmp/tls.key
+                      PGSSLROOTCERT="$MTLS_DIR/ca.crt"
+                    fi
                     if [ -n "${POSTGRES_SSL_CA:-}" ]; then
                       printf '%b\n' "$POSTGRES_SSL_CA" > /tmp/ca.pem
                       PGSSLROOTCERT=/tmp/ca.pem
@@ -134,11 +155,7 @@ spec:
                         optional: true,
                       }
               resources: *dump
-              volumeMounts:
-                - name: backups
-                  mountPath: /backups
-                - name: tmp
-                  mountPath: /tmp
+              volumeMounts: *backups-and-tmp
             # ClickHouse writes its backup to S3 itself (BACKUP ... TO S3), with
             # the bucket and credentials in a server-side named collection
             # `tropis_backups`, so no credential is part of the query (and so of
@@ -155,13 +172,25 @@ spec:
                     exit 0
                   fi
                   STAMP=$(cat /backups/STAMP)
-                  curl -fsS --max-time 10800 \
+                  case "${MTLS_DIR:+$CLICKHOUSE_HOST}" in
+                    https:*) set -- --cert "$MTLS_DIR/tls.crt" --key "$MTLS_DIR/tls.key" --cacert "$MTLS_DIR/ca.crt" ;;
+                  esac
+                  curl "$@" -fsS --max-time 10800 \
                     -H "X-ClickHouse-User: $CLICKHOUSE_USER" \
                     -H "X-ClickHouse-Key: ${CLICKHOUSE_PASSWORD:-}" \
                     --data-binary "BACKUP DATABASE $CLICKHOUSE_DATABASE TO S3(tropis_backups, 'clickhouse/$STAMP')" \
                     "$CLICKHOUSE_HOST/"
               envFrom: *backend-config
               env:
+                # Over the backend's own user, which envFrom brings.
+                - name: CLICKHOUSE_USER
+                  valueFrom:
+                    secretKeyRef:
+                      {
+                        name: backup-stores-secret,
+                        key: CLICKHOUSE_USER,
+                        optional: true,
+                      }
                 - name: CLICKHOUSE_PASSWORD
                   valueFrom:
                     secretKeyRef:
@@ -197,11 +226,7 @@ spec:
               resources:
                 requests: { cpu: 50m, memory: 128Mi }
                 limits: { memory: 512Mi }
-              volumeMounts:
-                - name: backups
-                  mountPath: /backups
-                - name: tmp
-                  mountPath: /tmp
+              volumeMounts: *backups-and-tmp
           volumes:
             - name: backups
               emptyDir:

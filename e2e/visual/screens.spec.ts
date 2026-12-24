@@ -96,6 +96,31 @@ for (const theme of ['light', 'dark']) {
         });
       });
 
+      test('who invited whom', async ({ page }) => {
+        await start(page, theme, '/users');
+        await signIn(page);
+        await page.getByRole('button', { name: 'Who invited whom' }).click();
+        await page.getByRole('button', { name: 'Aisha Tan' }).click();
+        await expect(
+          page.getByRole('heading', { name: 'Invited by Aisha Tan' }),
+        ).toBeVisible();
+        await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
+        await expect(page).toHaveScreenshot(`invitations-${size}-${theme}.png`);
+      });
+
+      test('a file of figures', async ({ page }) => {
+        await start(page, theme, '/analytics');
+        await signIn(page);
+        await page.getByRole('button', { name: 'Make the file' }).click();
+        await expect(page.getByRole('link', { name: 'Download' })).toBeVisible({
+          timeout: 30_000,
+        });
+        await page.mouse.move(0, 0);
+        await expect(
+          page.locator('section', { hasText: 'Take the figures with you' }),
+        ).toHaveScreenshot(`export-${size}-${theme}.png`);
+      });
+
       test('one ledger', async ({ page }) => {
         await start(page, theme, '/points');
         await signIn(page);

@@ -33,6 +33,15 @@ export interface SearchFieldMapping {
   analyzer?: string;
 }
 
+export interface SearchIndexDefinition {
+  /**
+   * Raised when a field changes in a way an index cannot take in place (its
+   * type or analyzer); a new field needs no new version. Starts at 1.
+   */
+  version: number;
+  fields: Record<string, SearchFieldMapping>;
+}
+
 export interface SearchQueryOptions {
   /** Fields to match, optionally boosted (`name^2`). */
   fields: string[];
@@ -48,11 +57,19 @@ export interface SearchResult<T> {
 }
 
 export interface SearchPort extends HealthCheckable {
-  /** Creates the index when missing; the tenant field is always mapped. */
-  ensureIndex(
-    index: string,
-    fields: Record<string, SearchFieldMapping>,
-  ): Promise<void>;
+  /**
+   * Creates the index when missing; the tenant field is always mapped.
+   *
+   * With a version other than the one queries read, both are kept: writes go
+   * to both, queries stay on the old one, and once every document was written
+   * again from its source, publishIndex() moves the queries over.
+   */
+  ensureIndex(index: string, definition: SearchIndexDefinition): Promise<void>;
+  /**
+   * Makes the version ensureIndex() declared the one queries read, in one
+   * step, and deletes the others.
+   */
+  publishIndex(index: string): Promise<void>;
   /** Inserts or replaces the tenant's document `id`. */
   index(
     tenantId: TenantId,
@@ -86,10 +103,8 @@ export interface SearchEngineQuery {
  * field and the tenant filter, so engines only translate.
  */
 export interface SearchDriver extends HealthCheckable {
-  ensureIndex(
-    index: string,
-    fields: Record<string, SearchFieldMapping>,
-  ): Promise<void>;
+  ensureIndex(index: string, definition: SearchIndexDefinition): Promise<void>;
+  publishIndex(index: string): Promise<void>;
   put(index: string, docId: string, doc: SearchDocument): Promise<void>;
   delete(index: string, docId: string): Promise<void>;
   search(

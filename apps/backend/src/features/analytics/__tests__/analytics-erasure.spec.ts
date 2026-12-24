@@ -2,7 +2,6 @@ import type { Model } from 'mongoose';
 import { EVENT_TYPES } from '@tropis/contracts-events';
 import { consumerHarness } from '../../../infrastructure/messaging/__tests__/consumer-harness';
 import type { OlapPort } from '../../../infrastructure/olap/olap.port';
-import type { RealtimePort } from '../../../infrastructure/realtime/realtime.port';
 import {
   ANALYTICS_ERASURE_SUBSCRIPTION,
   ANALYTICS_EVENTS_TABLE,
@@ -23,7 +22,6 @@ function setup() {
     new AnalyticsSinkService(
       new AnalyticsRepository(olap as unknown as OlapPort),
       new EventLogRepository(model as unknown as Model<EventLog>),
-      {} as RealtimePort,
     ),
   );
   void h.register(processor);

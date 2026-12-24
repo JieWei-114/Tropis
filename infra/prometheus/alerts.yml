@@ -1,7 +1,8 @@
 # Rules for the backend and Pulsar, loaded by the Compose Prometheus
 # (prometheus.yml) and by a cluster Prometheus (prometheus-k8s.yml, which also
 # loads alerts-k8s.yml). Both name the backend scrape job `nestjs` and give
-# each series a `role` (public, admin, internal, realtime, worker, scheduler; `all` locally).
+# each series a `role` (public, admin, internal, realtime, scheduler, and
+# worker-<profile> for each part of the worker; `all` locally).
 #
 # A rate or max() over series that are not scraped returns nothing, so such a
 # rule is silent exactly when the target is gone. The `absent()` rules in
@@ -84,13 +85,14 @@ groups:
           summary: 'HTTP p95 latency above 1s ({{ $labels.role }})'
           description: 'p95 request duration is {{ $value | humanizeDuration }} over the last 5 minutes.'
 
+  # The keys service counts its calls under the same names (role `keys`).
   - name: rpc
     rules:
       - alert: HighRpcServerErrorRate
         expr: |
-          sum by (namespace, role) (rate(tropis_rpc_server_requests_total{job="nestjs", code=~"unknown|internal|unavailable|data_loss|deadline_exceeded|unimplemented"}[5m]))
+          sum by (namespace, role) (rate(tropis_rpc_server_requests_total{job=~"nestjs|keys", code=~"unknown|internal|unavailable|data_loss|deadline_exceeded|unimplemented"}[5m]))
             /
-          sum by (namespace, role) (rate(tropis_rpc_server_requests_total{job="nestjs"}[5m])) > 0.05
+          sum by (namespace, role) (rate(tropis_rpc_server_requests_total{job=~"nestjs|keys"}[5m])) > 0.05
         for: 5m
         labels:
           severity: critical
@@ -102,7 +104,7 @@ groups:
       - alert: HighRpcLatencyP95
         expr: |
           histogram_quantile(0.95,
-            sum by (namespace, role, le) (rate(tropis_rpc_server_duration_seconds_bucket{job="nestjs"}[5m]))
+            sum by (namespace, role, le) (rate(tropis_rpc_server_duration_seconds_bucket{job=~"nestjs|keys"}[5m]))
           ) > 1
         for: 10m
         labels:
@@ -141,6 +143,16 @@ groups:
           summary: 'Over 5% of requests are rate limited ({{ $labels.role }})'
           description: '{{ $value | humanizePercentage }} of requests answered RATE_LIMITED for 10 minutes. Either an abusive client (check the auth and tracking limits by source) or limits set below real traffic (RATE_LIMIT_*).'
 
+      # One is enough: whoever did it is nowhere but in a log with a short life.
+      - alert: AuditEntryNotStored
+        expr: sum by (namespace) (increase(tropis_audit_entries_not_stored_total{job="nestjs"}[10m])) > 0
+        labels:
+          severity: critical
+        annotations:
+          runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#auditentrynotstored'
+          summary: 'Audit entries were not stored'
+          description: '{{ $value | humanize }} audit entries of the last 10 minutes could not be written to the outbox (MongoDB). Their only copy is the log record audit.entry-not-stored.'
+
   - name: jobs
     rules:
       - alert: JobsDeadLettered
@@ -152,6 +164,34 @@ groups:
           runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#jobsdeadlettered'
           summary: 'Jobs of {{ $labels.queue }} exhausted their retries'
           description: '{{ $value }} job(s) moved to the dead-letter queue in the last 10 minutes. Inspect and replay them with the devtools jobs-dlq tool once the cause is fixed.'
+
+      # Waiting and never taken: a busy queue finishes jobs all the time, and
+      # one that postpones them because a dependency is down counts as failing.
+      - alert: JobsNotTaken
+        expr: |
+          max by (namespace, queue) (min_over_time(tropis_jobs_queue_jobs{job="nestjs", state="waiting"}[10m])) > 0
+            unless on (namespace, queue)
+          sum by (namespace, queue) (increase(tropis_jobs_wait_seconds_count{job="nestjs"}[10m])) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#jobsnottaken'
+          summary: 'Jobs of {{ $labels.queue }} wait and nobody takes them'
+          description: '{{ $value }} job(s) of {{ $labels.queue }} are due, and none was started for 10 minutes: every worker of the queue is stuck in a job, or the queue is paused.'
+
+  - name: databases
+    rules:
+      - alert: DatabasePoolWait
+        expr: |
+          histogram_quantile(0.95, sum by (le, namespace, role, pool) (rate(tropis_db_pool_wait_seconds_bucket{job="nestjs"}[5m]))) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#databasepoolwait'
+          summary: 'The {{ $labels.role }} role waits for {{ $labels.pool }} connections'
+          description: 'One query in 20 waits {{ $value | humanizeDuration }} or more for a free connection, on top of its own time. At one second queries start to fail.'
 
   - name: capabilities
     rules:
@@ -199,8 +239,10 @@ groups:
         annotations:
           runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#outboxpendingbackloggrowing'
           summary: 'Outbox PENDING backlog above 100 and not draining'
-          description: 'Each relay poll publishes up to 50 aggregates and polls again at once after a full batch (otherwise every 5 seconds), so a floor of {{ $value }} PENDING rows over 10 minutes means the relays are not keeping up or not running. Check OutboxRelayStalled, the per-aggregate leases (outbox_leases in MongoDB), and whether writes are outpacing the relays.'
+          description: 'Each relay poll publishes up to 200 aggregates, 32 at once, and polls again at once after a full batch (otherwise every 5 seconds), so a floor of {{ $value }} PENDING rows over 10 minutes means the broker does not answer (outbox.relay-broker-down in the log), or the relays are not keeping up or not running. Check Pulsar, OutboxRelayStalled, the per-aggregate leases (outbox_leases in MongoDB), and whether writes are outpacing the relays.'
 
+      # Not for a broker that is down: the relay goes on polling then, and
+      # OutboxPendingBacklogGrowing and DatastoreDown tell.
       - alert: OutboxRelayStalled
         # When every worker of an environment is gone its series are too, so the
         # last poll of the past day counts; absent() is for one never seen.

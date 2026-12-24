@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { MembershipGraphAdminModule } from '../../features/membership-graph/membership-graph-admin.module';
+import { MetricsExportAdminModule } from '../../features/metrics-export/metrics-export-admin.module';
 import { PointsAdminModule } from '../../features/points/points-admin.module';
 import { ApiKeysAdminModule } from '../../foundation/api-keys/api-keys-admin.module';
 import { TokenVerifierModule } from '../../foundation/auth/token-verifier.module';
@@ -27,7 +29,9 @@ import { CoreModule } from '../shared/core.module';
     ApiKeysAdminModule,
     OpsAdminModule,
 
+    MembershipGraphAdminModule,
     PointsAdminModule,
+    MetricsExportAdminModule,
   ],
 })
 export class AdminModule {}

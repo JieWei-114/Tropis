@@ -9,6 +9,7 @@ import {
 } from '../gen/realtime/v1/realtime_pb';
 import { isolated } from './isolated';
 import { keepOpen, type Ended } from './keep-open';
+import { onePerBrowser } from './one-per-browser';
 
 export interface PresenceOptions {
   /** Origin of the Socket.IO server, e.g. http://localhost:3100. */
@@ -17,22 +18,23 @@ export interface PresenceOptions {
   session: Session;
 }
 
-/** Who is online, by user id: active, or away (connected, tab hidden). */
+/** Who is online, by user id: active, or away (connected, every tab hidden). */
 export type OnlineUsers = ReadonlyMap<string, 'active' | 'away'>;
 
 export interface Presence {
   /**
    * Counts the user as online for as long as someone is subscribed: active
-   * while the tab is visible, away while it is hidden. `onChange` hears who
-   * else is online in the tenant, if the user may see that; null while it is
-   * not known (not connected, or not allowed).
+   * while a tab of theirs is visible, away while all are hidden. `onChange`
+   * hears who else is online in the tenant, if the user may see that; null
+   * while it is not known (not connected, or not allowed).
    */
   subscribe(onChange?: (online: OnlineUsers | null) => void): () => void;
 }
 
 /**
  * Presence over Socket.IO (namespace /ws), the one thing that goes both ways.
- * What the server has to say otherwise comes over the event stream.
+ * What the server has to say otherwise comes over the event stream. One socket
+ * for all tabs of the browser (one-per-browser.ts).
  *
  * Socket.IO's own reconnect is off: it stops for good when the server closed
  * the socket or refused the handshake, which is what an expired token looks
@@ -41,6 +43,9 @@ export interface Presence {
 export function createPresence({ url, session }: PresenceOptions): Presence {
   const listeners = new Set<(online: OnlineUsers | null) => void>();
   let online: Map<string, 'active' | 'away'> | null = null;
+  let visible = true;
+  /** Tells the server whether somebody looks, while there is a connection. */
+  let tellState: (() => void) | undefined;
   let close: (() => void) | undefined;
 
   const publish = (next: typeof online) => {
@@ -49,7 +54,11 @@ export function createPresence({ url, session }: PresenceOptions): Presence {
     for (const listener of listeners) isolated(() => listener(next));
   };
 
-  const connect = (token: string, signal: AbortSignal): Promise<Ended> =>
+  const connect = (
+    token: string,
+    signal: AbortSignal,
+    changed: (next: typeof online) => void,
+  ): Promise<Ended> =>
     new Promise((resolve) => {
       const socket = io(`${url.replace(/\/$/, '')}/ws`, {
         auth: { token },
@@ -58,11 +67,8 @@ export function createPresence({ url, session }: PresenceOptions): Presence {
         reconnection: false,
         forceNew: true,
       });
-      const tellState = () => {
-        const hidden =
-          typeof document !== 'undefined' &&
-          document.visibilityState === 'hidden';
-        const state = hidden ? PresenceState.AWAY : PresenceState.ACTIVE;
+      const tell = () => {
+        const state = visible ? PresenceState.ACTIVE : PresenceState.AWAY;
         socket.emit(
           'presence.set',
           toJson(SetPresenceSchema, create(SetPresenceSchema, { state })),
@@ -70,31 +76,60 @@ export function createPresence({ url, session }: PresenceOptions): Presence {
       };
       const end = () => {
         signal.removeEventListener('abort', end);
-        if (typeof document !== 'undefined')
-          document.removeEventListener('visibilitychange', tellState);
+        if (tellState === tell) tellState = undefined;
         socket.removeAllListeners();
         socket.disconnect();
-        publish(null);
+        changed(null);
         resolve({});
       };
       signal.addEventListener('abort', end, { once: true });
-      if (typeof document !== 'undefined')
-        document.addEventListener('visibilitychange', tellState);
-      socket.on('connect', tellState);
+      tellState = tell;
+      socket.on('connect', tell);
       socket.on('disconnect', end);
       socket.on('connect_error', end);
       socket.on('presence', (body: JsonValue) => {
         const update = decode(body);
-        if (update) publish(applied(online, update));
+        if (update) changed(applied(online, update));
       });
     });
+
+  const start = () =>
+    onePerBrowser<{ online: [string, 'active' | 'away'][] | null }>(
+      `${url}/ws`,
+      session,
+      {
+        lead(tell) {
+          let stopped = false;
+          const changed = (next: typeof online) => {
+            if (stopped) return;
+            publish(next);
+            tell({ online: next && [...next] });
+          };
+          const stop = keepOpen(session, (token, signal) =>
+            connect(token, signal, changed),
+          );
+          return () => {
+            stopped = true;
+            stop();
+          };
+        },
+        state: () => ({ online: online && [...online] }),
+        hear: (told) => publish(told.online && new Map(told.online)),
+        forget: () => publish(null),
+        look(now) {
+          if (now === visible) return;
+          visible = now;
+          tellState?.();
+        },
+      },
+    );
 
   return {
     subscribe(onChange) {
       const listener = (users: OnlineUsers | null) => onChange?.(users);
       listeners.add(listener);
       isolated(() => listener(online));
-      close ??= keepOpen(session, connect);
+      close ??= start();
       return () => {
         listeners.delete(listener);
         if (listeners.size > 0) return;

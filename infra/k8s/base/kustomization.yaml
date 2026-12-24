@@ -1,10 +1,11 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-# Rollout order: the `argocd.argoproj.io/sync-wave` of each object. Argo CD
-# reads it, and so does .github/scripts/rollout.sh for the pipeline, so both
-# deploy the same way. A wave starts once the Deployments before it are up:
-#   0  config, Services, policies, secrets; keys
+# Rollout order: the `argocd.argoproj.io/sync-wave` of each object, which Argo
+# CD reads, and .github/scripts/rollout.sh on a local cluster. Going back turns
+# it round (../components/rollback). A wave starts once the
+# Deployments and StatefulSets before it are up:
+#   0  config, Services, policies, secrets; keys, Neo4j
 #   1  migrate: the schema, before the code that needs it
 #   2  worker: a consumer must know an event type before anyone publishes it
 #   3  scheduler, internal, admin, realtime
@@ -42,8 +43,8 @@ components:
   - ../components/pod-defaults
 
 # backend-config gets a content-hash suffix (and every reference to it is
-# rewritten), so a config change rolls the pods and `kubectl rollout undo`
-# returns the config the previous ReplicaSet ran with.
+# rewritten), so a config change rolls the pods, and the pods of the release
+# before keep the config they started with until they are gone.
 configMapGenerator:
   - name: backend-config
     namespace: tropis

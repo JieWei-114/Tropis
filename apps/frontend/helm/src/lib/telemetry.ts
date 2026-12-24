@@ -12,6 +12,7 @@
  * OpenTelemetry SDK (telemetry-otel.ts) comes after the first render, in a
  * chunk of its own, so it never delays the page.
  */
+import { stackFrames } from '@tropis/shared';
 import { parseApiError } from './error';
 import { env } from './env';
 import type {
@@ -29,22 +30,6 @@ const seen = new Set<string>();
 let failed = false;
 /** Now, or as soon as the SDK is there. */
 let deliver = (send: (otel: Otel) => void): void => void queue.push(send);
-
-/** `at f (https://host/x.js?v=1:1:2)` and `f@https://host/x.js:1:2`. */
-const FRAME = /^\s*at .+$|^.*@.+:\d+:\d+$/;
-
-/**
- * The frames of a stack. Its first line repeats the message, and URLs may
- * carry a query, so neither is kept.
- */
-export function stackFrames(stack: string | undefined): string {
-  return (stack ?? '')
-    .split('\n')
-    .filter((line) => FRAME.test(line))
-    .slice(0, 50)
-    .map((line) => line.trim().replace(/[?#][^:)\s]*/g, ''))
-    .join('\n');
-}
 
 /** Queues or sends one error, each distinct one once per page load. */
 export function reportError(

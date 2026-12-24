@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+package tropis.events.v1;
+
+import "events/v1/options.proto";
+
+option java_multiple_files = true;
+option java_package = "dev.tropis.contracts.events.v1";
+
+// An operator suspended a tenant: nobody can sign in to it any more. Published
+// through the outbox when its status becomes suspended, not again while it
+// stays so. Consumed by the tenant unit, which ends the tenant's open streams
+// and sockets; what else must stop with a tenant subscribes too.
+message TenantSuspended {
+  option (event) = {
+    type: "tenancy.tenant.suspended"
+    topic: "tenant-events"
+  };
+
+  string tenant_id = 1;
+}

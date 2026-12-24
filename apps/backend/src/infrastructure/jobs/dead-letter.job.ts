@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { failReason } from './fail-reason';
 import { createLogger } from '../../kernel/observability/logger';
 import { JobHandler } from './job-handler.decorator';
 import type { JobContext, JobProcessor } from './jobs.port';
@@ -28,10 +29,4 @@ export class DeadLetterJob implements JobProcessor<Record<string, unknown>> {
     );
     return Promise.resolve();
   }
-}
-
-function failReason(reason: unknown): string {
-  if (reason === undefined || reason === null) return 'unknown';
-  if (typeof reason === 'string') return reason;
-  return JSON.stringify(reason) ?? 'unknown';
 }

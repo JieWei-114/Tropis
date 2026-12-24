@@ -33,7 +33,16 @@ spec:
               app: backend-internal
         - podSelector:
             matchLabels:
-              app: backend-worker
+              app: backend-worker-relay
+        - podSelector:
+            matchLabels:
+              app: backend-worker-events
+        - podSelector:
+            matchLabels:
+              app: backend-worker-jobs
+        - podSelector:
+            matchLabels:
+              app: backend-worker-workflows
       ports:
         - protocol: TCP
           port: 50052

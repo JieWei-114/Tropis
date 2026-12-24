@@ -1,3 +1,5 @@
+# backend-internal's covers no pod while that role has none.
+#
 # The scheduler runs one replica and has no budget: a drain restarts it, and
 # a missed tick is re-enqueued on the next one.
 #
@@ -52,10 +54,43 @@ spec:
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
-  name: backend-worker
+  name: backend-worker-relay
   namespace: tropis
 spec:
   maxUnavailable: 1
   selector:
     matchLabels:
-      app: backend-worker
+      app: backend-worker-relay
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: backend-worker-events
+  namespace: tropis
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: backend-worker-events
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: backend-worker-jobs
+  namespace: tropis
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: backend-worker-jobs
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: backend-worker-workflows
+  namespace: tropis
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: backend-worker-workflows

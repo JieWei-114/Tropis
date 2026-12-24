@@ -69,6 +69,7 @@ public class OutboxRows extends RichFlatMapFunction<GenericRecord, RowData> impl
             "analytics.event.recorded", Map.of(
                     "userId", Rule.SUBJECT, "tenantId", Rule.COLUMN, "eventId", Rule.KEEP,
                     "eventType", Rule.KEEP, "metadata", Rule.CLIENT, "timestamp", Rule.KEEP),
+            "tenancy.tenant.suspended", Map.of("tenantId", Rule.COLUMN),
             "audit.entry.recorded", Map.of(
                     "actorUserId", Rule.SUBJECT, "action", Rule.KEEP, "caller", Rule.KEEP,
                     "resource", Rule.NEVER, // the whole URL, query included

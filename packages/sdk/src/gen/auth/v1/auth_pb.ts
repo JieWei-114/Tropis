@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file auth/v1/auth.proto.
  */
 export const file_auth_v1_auth: GenFile = /*@__PURE__*/
-  fileDesc("ChJhdXRoL3YxL2F1dGgucHJvdG8SDnRyb3Bpcy5hdXRoLnYxIi8KDExvZ2luUmVxdWVzdBINCgVlbWFpbBgBIAEoCRIQCghwYXNzd29yZBgCIAEoCSIlCg1Mb2dpblJlc3BvbnNlEhQKDGFjY2Vzc190b2tlbhgBIAEoCSIOCgxFbXB0eVJlcXVlc3QiIQoMVG9rZW5SZXF1ZXN0Eg0KBXRva2VuGAEgASgJOgIYASJZChNDdXJyZW50VXNlclJlc3BvbnNlEg8KB3VzZXJfaWQYASABKAkSDQoFZW1haWwYAiABKAkSDQoFcm9sZXMYAyADKAkSEwoLcGVybWlzc2lvbnMYBCADKAkyrQEKC0F1dGhTZXJ2aWNlEkkKBUxvZ2luEhwudHJvcGlzLmF1dGgudjEuTG9naW5SZXF1ZXN0Gh0udHJvcGlzLmF1dGgudjEuTG9naW5SZXNwb25zZSIDiAIBElMKDkdldEN1cnJlbnRVc2VyEhwudHJvcGlzLmF1dGgudjEuRW1wdHlSZXF1ZXN0GiMudHJvcGlzLmF1dGgudjEuQ3VycmVudFVzZXJSZXNwb25zZWIGcHJvdG8z");
+  fileDesc("ChJhdXRoL3YxL2F1dGgucHJvdG8SDnRyb3Bpcy5hdXRoLnYxIi8KDExvZ2luUmVxdWVzdBINCgVlbWFpbBgBIAEoCRIQCghwYXNzd29yZBgCIAEoCSIlCg1Mb2dpblJlc3BvbnNlEhQKDGFjY2Vzc190b2tlbhgBIAEoCSIOCgxFbXB0eVJlcXVlc3QiIQoMVG9rZW5SZXF1ZXN0Eg0KBXRva2VuGAEgASgJOgIYASJvChNDdXJyZW50VXNlclJlc3BvbnNlEg8KB3VzZXJfaWQYASABKAkSDQoFZW1haWwYAiABKAkSDQoFcm9sZXMYAyADKAkSEwoLcGVybWlzc2lvbnMYBCADKAkSFAoMZmVhdHVyZXNfb2ZmGAUgAygJMq0BCgtBdXRoU2VydmljZRJJCgVMb2dpbhIcLnRyb3Bpcy5hdXRoLnYxLkxvZ2luUmVxdWVzdBodLnRyb3Bpcy5hdXRoLnYxLkxvZ2luUmVzcG9uc2UiA4gCARJTCg5HZXRDdXJyZW50VXNlchIcLnRyb3Bpcy5hdXRoLnYxLkVtcHR5UmVxdWVzdBojLnRyb3Bpcy5hdXRoLnYxLkN1cnJlbnRVc2VyUmVzcG9uc2ViBnByb3RvMw");
 
 /**
  * @generated from message tropis.auth.v1.LoginRequest
@@ -116,6 +116,15 @@ export type CurrentUserResponse = Message<"tropis.auth.v1.CurrentUserResponse"> 
    * @generated from field: repeated string permissions = 4;
    */
   permissions: string[];
+
+  /**
+   * Features that are switched off now, of those a client shows something of
+   * (feature flags, FLAG_CATALOG `shown`), so it hides what would only be
+   * refused. Empty when all is on.
+   *
+   * @generated from field: repeated string features_off = 5;
+   */
+  featuresOff: string[];
 };
 
 /**

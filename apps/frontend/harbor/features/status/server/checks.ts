@@ -1,5 +1,6 @@
 import 'server-only';
 import { backendRpcUrl, backendUrl } from '@/lib/site';
+import { traceHeaders } from '@/lib/trace-headers';
 
 export type State = 'up' | 'slow' | 'down' | 'absent';
 export interface Check {
@@ -15,13 +16,14 @@ const SLOW_MS = 1_000;
 /** Asks once, and judges the answer by `healthy`. Never throws. */
 async function ask(
   url: string,
-  init: RequestInit,
+  init: { method?: string; headers?: Record<string, string>; body?: string },
   healthy: (answer: Response) => boolean | Promise<boolean>,
 ): Promise<Check> {
   const start = performance.now();
   try {
     const answer = await fetch(url, {
       ...init,
+      headers: { ...init.headers, ...traceHeaders() },
       cache: 'no-store',
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });

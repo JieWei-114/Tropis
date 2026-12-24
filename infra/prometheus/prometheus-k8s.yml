@@ -58,9 +58,10 @@ scrape_configs:
       - source_labels: [__meta_kubernetes_pod_name]
         target_label: pod
 
-  # What browsers report about the console, counted by the collector. Its
-  # `namespace` is the environment of the browser, not of the collector.
-  - job_name: console
+  # What browsers report about the console and the site, counted by the
+  # collector. Its `namespace` is the environment of the browser, not of the
+  # collector.
+  - job_name: browsers
     honor_labels: true
     kubernetes_sd_configs:
       - role: pod
@@ -93,6 +94,9 @@ scrape_configs:
         target_label: namespace
       - source_labels: [__meta_kubernetes_pod_name]
         target_label: pod
+      # The rules on RPC calls name who answers badly by `role`.
+      - target_label: role
+        replacement: keys
 
   # Container memory and CPU (cAdvisor), through the API server proxy.
   - job_name: kubelet-cadvisor
@@ -123,7 +127,7 @@ scrape_configs:
         regex: http-metrics|http
         action: keep
 
-  # ── Datastores and platform (A-125). Each job carries the name its alerts
+  # ── Datastores and platform. Each job carries the name its alerts
   # in alerts-k8s.yml read; a job with no target at all is reported by the
   # absent() rules there, so a datastore is never silently unwatched.
 
@@ -175,6 +179,62 @@ scrape_configs:
         target_label: redis_role
       - source_labels: [__meta_kubernetes_endpoint_port_name]
         regex: redis-exporter|http|metrics
+        action: keep
+
+  # PostgreSQL and Elasticsearch, where the environment runs them: without the
+  # exporter's Secret there is no exporter, no target and no alert (install.sh).
+  - job_name: postgres
+    kubernetes_sd_configs:
+      - role: endpoints
+        namespaces:
+          names: [monitoring]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_service_name]
+        regex: postgres-exporter
+        action: keep
+
+  - job_name: elasticsearch
+    kubernetes_sd_configs:
+      - role: endpoints
+        namespaces:
+          names: [monitoring]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_service_name]
+        regex: elasticsearch-exporter
+        action: keep
+
+  # The last restore drill's result, under the namespace it ran in.
+  - job_name: pushgateway
+    honor_labels: true
+    kubernetes_sd_configs:
+      - role: endpoints
+        namespaces:
+          names: [monitoring]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_service_name]
+        regex: pushgateway
+        action: keep
+
+  # What the nodes cost and what each container was given of them. Its own
+  # copies of what kube-state-metrics already says stay out, or sums would
+  # count twice; the labels of pods and namespaces only OpenCost has.
+  - job_name: opencost
+    honor_labels: true
+    scrape_interval: 1m
+    kubernetes_sd_configs:
+      - role: endpoints
+        namespaces:
+          names: [monitoring]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_service_name]
+        regex: opencost
+        action: keep
+      - source_labels: [__meta_kubernetes_endpoint_port_name]
+        regex: http
+        action: keep
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: (node|pv|pod|container|kubecost|opencost|deployment|statefulSet|service|cloud)_.*|kube_(node|namespace|pod)_(labels|annotations)
         action: keep
 
   # ClickHouse's built-in Prometheus endpoint (server config <prometheus>,
@@ -258,6 +318,8 @@ scrape_configs:
         labels: { module: http_2xx, endpoint: api }
       - targets: ['https://app.yourdomain.com/'] # ← replace
         labels: { module: http_2xx, endpoint: app }
+      - targets: ['https://yourdomain.com/'] # ← replace
+        labels: { module: http_2xx, endpoint: site }
       - targets: ['rpc.yourdomain.com:443'] # ← replace
         labels: { module: grpc_tls, endpoint: rpc }
     relabel_configs:

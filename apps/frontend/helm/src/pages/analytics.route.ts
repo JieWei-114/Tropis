@@ -1,5 +1,5 @@
 import { minutelyQuery, recentQuery, statsQuery } from '../features/analytics';
-import { insightsQuery } from '../features/behavior';
+import { insightsQuery } from '../features/tracking';
 import { queryClient } from '../state/tanstack/queryClient';
 
 export { AnalyticsPage as Page } from './AnalyticsPage';

@@ -6,11 +6,15 @@ import { Page } from '../components/Page';
 import { QueryPanel, QueryState, SkeletonRows } from '../features/errors';
 import { Seo } from '../features/seo';
 import {
+  Invitations,
+  InvitedList,
   SimilarityMap,
   UserTable,
   UserModal,
   useCreateUser,
   useDeleteUser,
+  useInvitationChain,
+  useInvited,
   useReplaceUser,
   useSetUserRoles,
   useSimilarUsers,
@@ -21,16 +25,77 @@ import {
   useUserView,
   type Role,
 } from '../features/users';
-import { useOnboardingWorkflows } from '../features/workflows';
+import { useOnboarding } from '../features/onboarding';
 import { Can } from '../state/Can';
 import { useToastStore } from '../state/zustand/toastStore';
 import { typing } from '../lib/useDraft';
-import { useCan } from '../state/tanstack/usePermissions';
+import { useCan, useSwitchedOff } from '../state/tanstack/usePermissions';
+import { useAuthStore } from '../state/zustand/authStore';
 import type { User, CreateUserPayload, ReplaceUserPayload } from '../lib/api';
 
 const mapSkeleton = (
   <div className="h-105 animate-pulse rounded-lg bg-raised" />
 );
+
+type ChooseUser = (userId: string) => void;
+
+function InvitationsPanel(props: { userId: string; onChoose: ChooseUser }) {
+  const { t } = useTranslation();
+  const chain = useInvitationChain(props.userId);
+  return (
+    <QueryPanel
+      name="users.invitations"
+      title={t('users.invitations.title')}
+      query={chain}
+    >
+      {(c) => (
+        <Suspense fallback={<SkeletonRows />}>
+          <Invitations
+            chain={c}
+            invited={
+              c.member && (
+                <Invited userId={c.member.userId} onChoose={props.onChoose} />
+              )
+            }
+            onChoose={props.onChoose}
+          />
+        </Suspense>
+      )}
+    </QueryPanel>
+  );
+}
+
+function Invited(props: { userId: string; onChoose: ChooseUser }) {
+  const { t } = useTranslation();
+  const query = useInvited(props.userId);
+  return (
+    <>
+      <QueryState
+        query={{ ...query, data: query.data?.pages.flatMap((p) => p.members) }}
+        skeleton={<SkeletonRows rows={3} />}
+      >
+        {(people) =>
+          people.length > 0 ? (
+            <InvitedList people={people} onChoose={props.onChoose} />
+          ) : (
+            <p className="text-ui text-muted">{t('users.invitations.none')}</p>
+          )
+        }
+      </QueryState>
+      {query.hasNextPage && !query.isFetchNextPageError && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="mt-2"
+          busy={query.isFetchingNextPage}
+          onClick={() => void query.fetchNextPage()}
+        >
+          {query.isFetchingNextPage ? t('common.loading') : t('users.loadMore')}
+        </Button>
+      )}
+    </>
+  );
+}
 
 export function UsersPage() {
   const { t } = useTranslation();
@@ -41,8 +106,12 @@ export function UsersPage() {
   const view = useUserView();
   const { q, similarTo } = view;
   const [avatarUser, setAvatarUser] = useState<User | null>(null);
-  const onboarding = useOnboardingWorkflows();
+  const onboarding = useOnboarding();
   const canManageRoles = useCan('user:manage_roles');
+  const canSeeInvitations = useCan('membership:read');
+  const me = useAuthStore((s) => s.userId);
+  const similarOff = useSwitchedOff('similar-users');
+  const mapOpen = view.mapOpen && !similarOff;
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // ── Server state — TanStack Query ────────────────────────────────
@@ -51,7 +120,7 @@ export function UsersPage() {
   const totalUsers = directory.data?.pages[0]?.totalSize ?? 0;
   const search = useUserSearch(q);
   const similar = useSimilarUsers(similarTo);
-  const points = useUserPoints(view.mapOpen);
+  const points = useUserPoints(mapOpen);
 
   const createMutation = useCreateUser();
   const replaceMutation = useReplaceUser();
@@ -137,13 +206,31 @@ export function UsersPage() {
             maxLength={200}
             {...typing((text, composing) => view.search(text, composing))}
           />
-          <Button
-            variant="outline"
-            aria-expanded={view.mapOpen}
-            onClick={view.toggleMap}
-          >
-            {view.mapOpen ? t('users.map.close') : t('users.map.open')}
-          </Button>
+          {!similarOff && (
+            <Button
+              variant="outline"
+              aria-expanded={mapOpen}
+              onClick={view.toggleMap}
+            >
+              {mapOpen ? t('users.map.close') : t('users.map.open')}
+            </Button>
+          )}
+          {/* Starts with one's own; the table and the names in it lead on. */}
+          {canSeeInvitations && me && (
+            <Button
+              variant="outline"
+              aria-expanded={view.invitationsOf !== null}
+              onClick={() =>
+                view.invitationsOf
+                  ? view.hideInvitations()
+                  : view.showInvitationsOf(me)
+              }
+            >
+              {view.invitationsOf
+                ? t('users.invitations.close')
+                : t('users.invitations.open')}
+            </Button>
+          )}
           {similarTo && (
             <>
               {/* Not after a reload, or Back to someone else's. */}
@@ -175,7 +262,14 @@ export function UsersPage() {
           }}
         />
 
-        {view.mapOpen && (
+        {canSeeInvitations && view.invitationsOf && (
+          <InvitationsPanel
+            userId={view.invitationsOf}
+            onChoose={view.showInvitationsOf}
+          />
+        )}
+
+        {mapOpen && (
           <QueryPanel
             name="chart.similarity"
             title={t('users.map.title')}
@@ -234,7 +328,12 @@ export function UsersPage() {
                     ? deleteMutation.variables
                     : undefined
                 }
-                onFindSimilar={handleFindSimilar}
+                onFindSimilar={similarOff ? undefined : handleFindSimilar}
+                onShowInvitations={
+                  canSeeInvitations
+                    ? (u) => view.showInvitationsOf(u.id)
+                    : undefined
+                }
                 onUploadAvatar={handleAvatarClick}
               />
             )}

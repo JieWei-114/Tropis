@@ -23,25 +23,20 @@ spec:
 apiVersion: keda.sh/v1alpha1
 kind: ScaledObject
 metadata:
-  name: backend-worker
+  name: backend-worker-relay
 spec:
   scaleTargetRef:
-    name: backend-worker
+    name: backend-worker-relay
   minReplicaCount: 1
   maxReplicaCount: 2
   advanced:
     horizontalPodAutoscalerConfig:
-      name: backend-worker-hpa
+      name: backend-worker-relay-hpa
   fallback:
     failureThreshold: 3
     replicas: 1
     behavior: currentReplicasIfHigher
   triggers:
-    - type: prometheus
-      metadata:
-        serverAddress: http://prometheus-server.monitoring.svc.cluster.local
-        query: sum(pulsar_subscription_back_log{job="pulsar", topic=~"persistent://tropis/staging/.*", topic!~".*-DLQ"})
-        threshold: '200'
     - type: prometheus
       metadata:
         serverAddress: http://prometheus-server.monitoring.svc.cluster.local
@@ -51,6 +46,79 @@ spec:
       metricType: Utilization
       metadata:
         value: '70'
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: backend-worker-events
+spec:
+  scaleTargetRef:
+    name: backend-worker-events
+  minReplicaCount: 1
+  maxReplicaCount: 2
+  advanced:
+    horizontalPodAutoscalerConfig:
+      name: backend-worker-events-hpa
+  fallback:
+    failureThreshold: 3
+    replicas: 1
+    behavior: currentReplicasIfHigher
+  triggers:
+    - type: prometheus
+      metadata:
+        serverAddress: http://prometheus-server.monitoring.svc.cluster.local
+        query: sum(pulsar_subscription_back_log{job="pulsar", topic=~"persistent://tropis/staging/.*", topic!~".*-DLQ", subscription!~"flink-.*"})
+        threshold: '200'
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: '70'
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: backend-worker-jobs
+spec:
+  scaleTargetRef:
+    name: backend-worker-jobs
+  minReplicaCount: 1
+  maxReplicaCount: 2
+  advanced:
+    horizontalPodAutoscalerConfig:
+      name: backend-worker-jobs-hpa
+  fallback:
+    failureThreshold: 3
+    replicas: 1
+    behavior: currentReplicasIfHigher
+  triggers:
+    - type: prometheus
+      metadata:
+        serverAddress: http://prometheus-server.monitoring.svc.cluster.local
+        query: sum(max by (queue) (tropis_jobs_queue_jobs{job="nestjs", namespace="tropis-staging", state="waiting"}))
+        threshold: '50'
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: '70'
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: backend-worker-workflows-hpa
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: backend-worker-workflows
+  minReplicas: 1
+  maxReplicas: 2
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
 ---
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler

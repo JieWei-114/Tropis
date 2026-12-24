@@ -55,7 +55,7 @@ describe('useRealtimeSync', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it.each([
-    ['userCreated', [['users'], ['workflows']]],
+    ['userCreated', [['users'], ['onboarding']]],
     ['userUpdated', [['users'], ['me']]],
   ])('refetches what a %s event changed, and hands it on', (name, keys) => {
     const onEvent = vi.fn();

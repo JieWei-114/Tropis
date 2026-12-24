@@ -7,6 +7,13 @@ kind: Component
 # first is each store's point-in-time recovery, which the store's operator or
 # managed service runs. Included by the staging and prod overlays, after
 # components/external-secrets (it reads the same SecretStore).
+# And the weekly drill that restores the latest of them.
 resources:
   - cronjob.yaml
+  - restore-drill.yaml
   - external-secret.yaml
+
+configMapGenerator:
+  - name: restore-drill
+    namespace: tropis
+    files: [restore-drill.sh]

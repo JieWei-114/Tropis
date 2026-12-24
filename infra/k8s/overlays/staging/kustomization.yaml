@@ -3,7 +3,7 @@ kind: Kustomization
 
 # Staging environment — same shape as prod, scaled down.
 # Deploy flow: dev (base) → staging (this overlay) → prod.
-#   kubectl apply -k infra/k8s/overlays/staging
+# Argo CD applies it (infra/argocd/app-staging.yaml).
 
 # Namespace transformer: retargets every namespaced resource (and renames the
 # base Namespace object) from `tropis` to `tropis-staging`. Prod keeps the base's
@@ -71,8 +71,10 @@ configMapGenerator:
       - LOG_LEVEL=info
       - CORS_ORIGIN=https://staging.yourdomain.com # ← replace with your domain
       - KEYSPACE_ENV=staging
-      # This environment's own Pulsar namespace (docs/deployment.md#pulsar-namespaces).
+      # This environment's own Pulsar namespace (docs/deployment.md#before-a-rollout).
       - PULSAR_NAMESPACE=tropis/staging
+      # And its own Temporal namespace (docs/deployment.md#before-a-rollout).
+      - TEMPORAL_NAMESPACE=tropis-staging
       - GOOGLE_CALLBACK_URL=https://api.staging.yourdomain.com/api/auth/google/callback # ← replace
       - GITHUB_CALLBACK_URL=https://api.staging.yourdomain.com/api/auth/github/callback # ← replace
       # deploy-staging.yml runs the end-to-end suite from one address, which
@@ -106,6 +108,9 @@ configMapGenerator:
     literals:
       - SITE_URL=https://site.staging.yourdomain.com # ← replace
       - CONSOLE_URL=https://staging.yourdomain.com # ← replace
+      # https://site.staging.yourdomain.com/otlp once the collector's browser route runs
+      # (docs/deployment.md#browser-telemetry).
+      - OTLP_BROWSER_URL=
 
 patches:
   # Routes last (the rollout order: base/kustomization.yaml).
@@ -132,7 +137,7 @@ patches:
   # backend-public runs in a Rollout (components/canary).
   - target:
       kind: Deployment
-      name: backend-realtime|backend-worker|helm
+      name: backend-realtime|backend-worker-.*|helm
     patch: |-
       - op: remove
         path: /spec/replicas
@@ -143,14 +148,6 @@ patches:
       kind: Deployment
       metadata:
         name: backend-admin
-        namespace: tropis
-      spec:
-        replicas: 1
-  - patch: |-
-      apiVersion: apps/v1
-      kind: Deployment
-      metadata:
-        name: backend-internal
         namespace: tropis
       spec:
         replicas: 1
@@ -171,12 +168,14 @@ patches:
                   requests:
                     cpu: "50m"
                     memory: "128Mi"
-  - patch: |-
+  - target:
+      kind: Deployment
+      name: backend-worker-.*
+    patch: |-
       apiVersion: apps/v1
       kind: Deployment
       metadata:
-        name: backend-worker
-        namespace: tropis
+        name: any
       spec:
         template:
           spec:

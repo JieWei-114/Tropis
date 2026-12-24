@@ -586,7 +586,7 @@ export const UserService: GenService<{
   },
   /**
    * The google.api.http annotation is the method's REST mapping for partners
-   * (D-06, docs/api-conventions.md#rest-mapping-for-partners): the gateway
+   * (docs/api-conventions.md#rest-mapping-for-partners): the gateway
    * transcodes it to this RPC, and CI generates the OpenAPI from it. Only
    * annotated methods are part of the partner API.
    *

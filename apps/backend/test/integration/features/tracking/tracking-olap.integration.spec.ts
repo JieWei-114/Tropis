@@ -1,34 +1,22 @@
 /**
  * The tracking insights SQL against ClickHouse built from
- * features/tracking/migrations/clickhouse: duplicates count once, the recent read
+ * the migrations, as the account the backend signs in with: duplicates count once, the recent read
  * widens past its first day only when that day is empty, and the funnel
  * counts every step from one scan.
  */
-import { execFileSync } from 'child_process';
 import { randomUUID } from 'crypto';
-import { readFileSync } from 'fs';
-import { join } from 'path';
-import { createClient, type ClickHouseClient } from '@clickhouse/client';
+import type { ClickHouseClient } from '@clickhouse/client';
 import { toTenantId } from '../../../../src/kernel/keyspace';
 import { ClickHouseOlapDriver } from '../../../../src/infrastructure/olap/adapters/clickhouse/clickhouse-olap.driver';
 import { OlapClient } from '../../../../src/infrastructure/olap/olap.client';
 import { TrackingRepository } from '../../../../src/features/tracking/repositories/tracking.repository';
 import type { ITrackingRow } from '../../../../src/features/tracking/interfaces/tracking.interface';
 import { describeWithDocker } from '../../../support/docker';
-import {
-  readyOrStop,
-  startContainer,
-  waitUntil,
-  type StartedContainer,
-} from '../../../support/containers';
+import { startMigratedClickHouse } from '../../../support/clickhouse';
+import type { StartedContainer } from '../../../support/containers';
 
 jest.setTimeout(240_000);
 
-const PASSWORD = 'tracking';
-const INIT = join(
-  __dirname,
-  '../../../../src/features/tracking/migrations/clickhouse/0000-tracking-tables.sql',
-);
 const DAY = 86_400_000;
 
 describeWithDocker('Tracking OLAP')('Tracking OLAP reads', () => {
@@ -58,41 +46,7 @@ describeWithDocker('Tracking OLAP')('Tracking OLAP reads', () => {
   });
 
   beforeAll(async () => {
-    container = startContainer({
-      image: 'clickhouse/clickhouse-server:24',
-      label: 'clickhouse-tracking',
-      ports: [8123],
-      env: { CLICKHOUSE_PASSWORD: PASSWORD },
-    });
-    ch = createClient({
-      url: `http://${container.host}:${container.port(8123)}`,
-      username: 'default',
-      password: PASSWORD,
-    });
-    await readyOrStop(container, () =>
-      waitUntil(
-        'clickhouse',
-        async () => {
-          await ch.command({ query: 'SELECT 1' });
-          return true;
-        },
-        120_000,
-        container,
-      ),
-    );
-    execFileSync(
-      'docker',
-      [
-        'exec',
-        '-i',
-        container.name,
-        'clickhouse-client',
-        '--password',
-        PASSWORD,
-        '--multiquery',
-      ],
-      { input: readFileSync(INIT) },
-    );
+    ({ container, ch } = await startMigratedClickHouse('clickhouse-tracking'));
     repo = new TrackingRepository(
       new OlapClient(new ClickHouseOlapDriver({} as never, ch)),
     );
@@ -158,7 +112,7 @@ describeWithDocker('Tracking OLAP')('Tracking OLAP reads', () => {
     expect(days.map(({ uniques }) => uniques)).toEqual([1]);
   });
 
-  // Reproduces A-165: nothing ever deleted these rows. Last: it changes them.
+  // Reproduces the gap: nothing ever deleted these rows. Last: it changes them.
   it('erases a user, and the browsers only they used while signed out', async () => {
     const T = toTenantId('erasure');
     const as = (userId: string, browser: string) => ({

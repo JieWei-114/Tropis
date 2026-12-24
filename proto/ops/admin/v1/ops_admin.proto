@@ -145,9 +145,9 @@ message RedriveMessagesResponse {
 }
 
 message RebuildProjectionRequest {
-  // user-search | user-similarity
+  // user-search | user-similarity | membership-graph
   string projection = 1 [
-    (buf.validate.field).string = {in: ["user-search", "user-similarity"]}
+    (buf.validate.field).string = {in: ["user-search", "user-similarity", "membership-graph"]}
   ];
   // empty: every tenant
   string tenant_id = 2 [
@@ -157,7 +157,7 @@ message RebuildProjectionRequest {
 }
 
 message RebuildProjectionResponse {
-  int32 tenant_count = 1; // tenants whose rebuild was queued
+  int32 tenant_count = 1; // tenants it will go through
 }
 
 message GetStackRequest {}

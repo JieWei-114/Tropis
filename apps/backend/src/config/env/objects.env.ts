@@ -13,7 +13,7 @@ export const objectsEnv = {
     .default('s3'),
 
   // S3-compatible object storage (OBJECTS_ADAPTER=s3): AWS S3, R2, GCS
-  // interop, or SeaweedFS locally. Formerly S3_*, still read for one release
+  // interop, or SeaweedFS locally. Formerly MINIO_*, still read for one release
   // (config/renamed-keys.ts).
   S3_ENDPOINT: connection(Joi.string(), 'localhost', 'the S3 endpoint host', {
     key: 'OBJECTS_ADAPTER',

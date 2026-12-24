@@ -30,6 +30,7 @@ async function open(tiers: Parameters<typeof rpcSurface>[0]) {
     stop: jest.fn().mockResolvedValue(undefined),
   };
   const config = {
+    get: () => undefined,
     getOrThrow: (key: string) => {
       asked.push(key);
       return ENV[key];

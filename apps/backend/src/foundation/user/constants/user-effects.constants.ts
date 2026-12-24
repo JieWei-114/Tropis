@@ -22,10 +22,15 @@ export const USER_EFFECTS = {
 
 export type UserEffect = keyof typeof USER_EFFECTS;
 
-/** The effects that are read models of the user store: they can be redone. */
+/**
+ * The read models of the user store: they can be redone. The first two are
+ * effects of this unit; another is written by the unit that owns it, which
+ * registers with UserReadModels.
+ */
 export const REBUILDABLE_PROJECTIONS = [
   'user-search',
   'user-similarity',
-] as const satisfies readonly UserEffect[];
+  'membership-graph',
+] as const;
 
 export type RebuildableProjection = (typeof REBUILDABLE_PROJECTIONS)[number];

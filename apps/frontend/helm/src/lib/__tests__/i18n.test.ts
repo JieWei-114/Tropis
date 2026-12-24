@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from 'i18next';
 import { i18nReady } from '../i18n';
 
@@ -16,6 +16,43 @@ describe('languages', () => {
     expect(keysOf('zh')).toEqual(keysOf('en'));
   });
 });
+
+describe('the first language', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([
+    [['zh-TW', 'en'], 'zh', '取消'],
+    [['fr-FR', 'zh'], 'zh', '取消'],
+    [['fr-FR'], 'en', 'Cancel'],
+  ])('of a browser that speaks %j is %s', async (browser, language, cancel) => {
+    const app = await open(browser);
+    expect(app.language).toBe(language);
+    expect(app.t('common.cancel')).toBe(cancel);
+    expect(document.documentElement.lang).toBe(language);
+  });
+
+  it('is the one chosen on an earlier visit', async () => {
+    await (await open(['zh-CN'])).changeLanguage('en');
+    expect((await open(['zh-CN'])).language).toBe('en');
+  });
+
+  it('is the browser’s where nothing can be kept', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    expect((await open(['zh-CN'])).language).toBe('zh');
+  });
+});
+
+/** The language the app opens in, for one visit. */
+async function open(browser: string[]) {
+  vi.resetModules();
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(browser);
+  const { i18nReady: ready } = await import('../i18n');
+  await ready;
+  return (await import('i18next')).default;
+}
 
 /** Every key of a language; plural forms, which differ by language, as one. */
 function keysOf(language: string): string[] {

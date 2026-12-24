@@ -1,0 +1,147 @@
+# The restore drill, every week: the latest off-site backup is restored into
+# databases that live for as long as this pod, and looked at. What each step
+# does: restore-drill.sh. A run that does not pass fails the Job, and
+# RestoreDrillNotPassed (infra/prometheus/alerts-k8s.yml) follows; the result
+# per store, the rows, the time taken and the age of the backup are metrics
+# (tropis_restore_drill_*, through the Pushgateway).
+#
+# It holds no credentials of a live store, only a key that reads the bucket.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: restore-drill
+  namespace: tropis
+spec:
+  schedule: '0 8 * * 0' # Sunday 08:00 UTC, after that night's backup
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    metadata:
+      labels:
+        app: restore-drill
+    spec:
+      backoffLimit: 0 # next week, or by hand once the cause is known
+      activeDeadlineSeconds: 14400 # 4 h, the time a recovery may take
+      template:
+        metadata:
+          labels:
+            app: restore-drill # selected by allow-restore-drill-egress
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            fsGroup: 999
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            - name: fetch
+              image: amazon/aws-cli:2.22.35
+              securityContext: &restricted
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              command: ['/bin/sh', '/script/restore-drill.sh', 'fetch']
+              env:
+                - name: HOME
+                  value: /tmp
+              envFrom:
+                - secretRef:
+                    name: restore-drill-s3
+              resources:
+                requests: { cpu: 50m, memory: 128Mi }
+                limits: { memory: 512Mi }
+              volumeMounts: &mounts
+                - name: drill
+                  mountPath: /drill
+                - name: script
+                  mountPath: /script
+                - name: tmp
+                  mountPath: /tmp
+            - name: mongodb
+              image: mongo:7
+              securityContext: *restricted
+              command: ['/bin/sh', '/script/restore-drill.sh', 'mongodb']
+              env:
+                - name: HOME # mongosh writes there
+                  value: /tmp
+              resources: &store
+                requests: { cpu: 250m, memory: 1Gi }
+                limits: { memory: 2Gi }
+              volumeMounts: *mounts
+            - name: postgres
+              image: pgvector/pgvector:pg16 # the plain image cannot restore vectors
+              securityContext: *restricted
+              command: ['/bin/sh', '/script/restore-drill.sh', 'postgres']
+              resources: *store
+              volumeMounts: *mounts
+            - name: clickhouse
+              image: clickhouse/clickhouse-server:24
+              securityContext: *restricted
+              command: ['/bin/sh', '/script/restore-drill.sh', 'clickhouse']
+              env:
+                - name: HOME
+                  value: /tmp
+              envFrom:
+                - configMapRef:
+                    name: backend-config # OLAP_ADAPTER, CLICKHOUSE_DATABASE
+                - secretRef:
+                    name: restore-drill-s3
+              resources: *store
+              volumeMounts: *mounts
+          containers:
+            - name: report
+              image: curlimages/curl:8.11.1
+              securityContext: *restricted
+              command: ['/bin/sh', '/script/restore-drill.sh', 'report']
+              env:
+                - name: POD_NAMESPACE
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.namespace
+                - name: PUSHGATEWAY_URL
+                  value: http://pushgateway.monitoring.svc:9091
+              resources:
+                requests: { cpu: 10m, memory: 16Mi }
+                limits: { memory: 64Mi }
+              volumeMounts: *mounts
+          volumes:
+            # The dumps and one restored store at a time.
+            - name: drill
+              emptyDir:
+                sizeLimit: 60Gi
+            - name: script
+              configMap:
+                name: restore-drill
+            - name: tmp
+              emptyDir:
+                sizeLimit: 256Mi
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-restore-drill-egress
+  namespace: tropis
+spec:
+  podSelector:
+    matchLabels:
+      app: restore-drill
+  policyTypes:
+    - Egress
+  egress:
+    - ports:
+        - protocol: TCP
+          port: 443 # the backup bucket
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - protocol: TCP
+          port: 9091 # the Pushgateway

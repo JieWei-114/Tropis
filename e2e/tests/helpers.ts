@@ -55,7 +55,7 @@ export async function registerAndLogin(
  * The `make test-e2e` target runs `make seed`, which registers tenant `dev`
  * and makes admin@example.com its admin.
  */
-const ADMIN = {
+export const ADMIN = {
   email: process.env.E2E_ADMIN_EMAIL ?? 'admin@example.com',
   password: process.env.E2E_ADMIN_PASSWORD ?? 'Password123!',
 };
@@ -121,4 +121,22 @@ export function sharedSession(): (page: Page) => Promise<void> {
 /** The sidebar badge once the event stream is open. */
 export function liveBadge(page: Page) {
   return page.getByText('Live', { exact: true }).first();
+}
+
+/** A person's row in the user table. */
+export function rowFor(page: Page, email: string) {
+  return page.getByRole('row', { name: new RegExp(email) });
+}
+
+/**
+ * Searches, and waits for its answer: until then the table shows the directory,
+ * and a row found there is gone again a moment later.
+ */
+export async function searchFor(page: Page, name: string) {
+  const search = page.getByPlaceholder(/Search by name or email/);
+  await search.fill('');
+  await expect(page).not.toHaveURL(/[?&]q=/);
+  await search.fill(name);
+  await expect(page).toHaveURL(new RegExp(`[?&]q=${name}`));
+  await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
 }

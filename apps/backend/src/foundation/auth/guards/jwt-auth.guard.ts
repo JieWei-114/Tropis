@@ -14,7 +14,7 @@ import {
 } from '../../../kernel/auth/token-verifier.port';
 
 /**
- * Registered as a global APP_GUARD in roles/public/public.module.ts, so
+ * Registered as a global APP_GUARD in roles/shared/http-edge.module.ts, so
  * HTTP routes are closed by default and @Public() is the explicit opt-out. The bearer token goes
  * through the shared TokenVerifier (the verification TenantMiddleware already
  * ran is reused), and the principal becomes `req.user`.

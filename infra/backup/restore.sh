@@ -108,11 +108,12 @@ if [ -d "$SRC/clickhouse" ]; then
     echo "    - ${CH_DB}.$(basename "$view" .view.sql) (view)"
     docker exec -i "$CH_CONTAINER" clickhouse-client --multiquery < "$view"
   done
-  # The row policies (the tenant fence) belong to the server, not to a table.
-  # Without its record, the next `make migrate` creates them again.
+  # The row policies (the tenant fence) and the backend's role belong to the
+  # server, not to a table. Without their records, the next `make migrate`
+  # creates them again.
   if [ -e "$SRC/clickhouse/schema_migrations.schema.sql" ]; then
     docker exec "$CH_CONTAINER" clickhouse-client --query \
-      "DELETE FROM ${CH_DB}.schema_migrations WHERE id = '0006-tenant-row-policies'"
+      "DELETE FROM ${CH_DB}.schema_migrations WHERE id IN ('0006-tenant-row-policies', '0007-backend-role')"
   fi
 else
   echo "==> Skipping ClickHouse (no clickhouse/ dir in backup)"

@@ -169,8 +169,7 @@ module.exports = {
       to: { circular: true, dependencyTypesNot: ['type-only'] },
     },
 
-    // ── Tiers: foundation never depends on what is built on it ──
-    // ── Layers (D-08, src/<layer>/README.md) ──
+    // ── Layers (src/<layer>/README.md) ──
     {
       name: 'kernel-depends-on-nothing',
       severity: 'error',
@@ -266,16 +265,13 @@ module.exports = {
       comment:
         'Inside a unit the layers point down: transports (controllers, gateways, ' +
         'processors) use services, services use repositories, repositories use ' +
-        'schemas. A lower layer importing a higher one ties storage to the transport.',
+        'schemas. A lower layer importing a transport ties the unit to it; the ' +
+        'steps below that are the next two rules.',
       from: {
         path: '^src/(foundation|features)/([^/]+)/(services|repositories|schemas|commands|queries)/',
       },
       to: {
-        path: [
-          '^src/$1/$2/(controllers|gateways|processors)/',
-          '^src/$1/$2/(services|commands|queries)/',
-        ],
-        pathNot: '^src/$1/$2/(services|commands|queries)/',
+        path: '^src/$1/$2/(controllers|gateways|processors)/',
       },
     },
     {

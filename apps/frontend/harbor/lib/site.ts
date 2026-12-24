@@ -43,6 +43,11 @@ function optionalUrl(name: string): string | null {
 export const backendUrl = () => optionalUrl('BACKEND_URL');
 export const backendRpcUrl = () => optionalUrl('BACKEND_RPC_URL');
 
+/** The collector's endpoint for browsers; null turns their telemetry off. */
+export const otlpBrowserUrl = () => optionalUrl('OTLP_BROWSER_URL');
+/** What was built, e.g. a commit: the `service.version` of the telemetry. */
+export const release = () => process.env.HARBOR_RELEASE?.trim() || 'dev';
+
 /** GitHub's list of releases, as its API gives it. */
 export const releasesUrl = () =>
   optionalUrl('RELEASES_URL') ??

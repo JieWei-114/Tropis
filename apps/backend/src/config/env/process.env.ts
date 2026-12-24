@@ -1,4 +1,5 @@
 import * as Joi from 'joi';
+import { WORKER_PROFILES } from '../../kernel/observability/service-info';
 import { DEV_SECRETS } from '../dev-secrets.constants';
 import { connection, inProduction, devSecretMessage } from './rules';
 
@@ -34,6 +35,12 @@ export const processEnv = {
       'scheduler',
     )
     .optional(),
+  // What one worker process runs: `all`, or only the outbox relay, the event
+  // consumers, the job workers or the workflow workers. Kubernetes runs one
+  // Deployment for each; the other roles ignore it.
+  WORKER_PROFILE: Joi.string()
+    .valid('all', ...WORKER_PROFILES)
+    .default('all'),
   SERVICE_VERSION: Joi.string().optional().allow(''),
   // Ops listener on every role: /livez, /readyz, /metrics. Never exposed
   // through the ingress.
@@ -80,9 +87,8 @@ export const processEnv = {
     Joi.ref('NODE_ENV'),
     "this deployment's name in lower-case kebab-case, e.g. staging",
   ),
-  // `env` (the default) reads secrets from the environment only; encrypt()
-  // then returns null and callers redact instead of storing plaintext.
-  // `vault` adds SecretsPort on Vault (Transit, dynamic credentials) and, in
+  // `env` (the default) reads secrets from the environment only.
+  // `vault` adds SecretsPort on Vault (dynamic credentials) and, in
   // development only, fills unset keys from Vault KV (vault-env-loader.ts);
   // production's static secrets come from External Secrets Operator.
   SECRETS_ADAPTER: Joi.string().valid('vault', 'env').default('env'),
@@ -94,6 +100,12 @@ export const processEnv = {
   VAULT_ROLE_ID: Joi.string().optional().allow(''),
   VAULT_SECRET_ID: Joi.string().optional().allow(''),
   VAULT_SECRET_PATH: Joi.string().default('secret/data/tropis'),
+
+  // Mutual TLS (connections/tls.ts): a directory with tls.crt, tls.key and
+  // ca.crt, as cert-manager writes them. Set, every datastore connection that
+  // speaks TLS shows this certificate, and the internal RPC listener takes
+  // calls over TLS only, from callers whose certificate that CA signed.
+  MTLS_DIR: Joi.string().optional().allow(''),
 
   // OpenTelemetry
   OTEL_SERVICE_NAME: Joi.string().default('tropis-backend'),

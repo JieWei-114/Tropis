@@ -1,4 +1,4 @@
-# backend-public: HTTP API (REST exceptions), public RPC listener and WebSocket gateway.
+# backend-public: HTTP API (REST exceptions), and public RPC listener.
 # Reached through backend-svc (ingress: api.<domain> -> 3100, rpc.<domain> -> 50051).
 apiVersion: apps/v1
 kind: Deployment

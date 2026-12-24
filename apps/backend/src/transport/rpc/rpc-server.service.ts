@@ -71,6 +71,8 @@ export interface RpcServerOptions {
   publicPort?: number;
   adminPort?: number;
   internalPort?: number;
+  /** Mutual TLS on the internal listener (MTLS_DIR). */
+  internalTls?: { ca: string; cert: string; key: string };
   host?: string;
   /** Serve grpc.reflection on every listener (config/grpc-reflection.ts). */
   reflection: boolean;
@@ -261,7 +263,10 @@ export class RpcServer implements BeforeApplicationShutdown {
           'In production the internal RPC listener needs SERVICE_CALLER_TOKENS with each caller\'s tenants and methods ({"<caller>": {"token": "...", "tenants": ["<tenant>"], "methods": ["<service>/<Method>"]}}); the shared SERVICE_TOKEN cannot be held to any',
         );
       }
-      const listener = new RpcListener(handlerFor('internal'));
+      const listener = new RpcListener(
+        handlerFor('internal'),
+        options.internalTls,
+      );
       this.listeners.push(listener);
       addresses.internalPort = await listener.listen(
         options.internalPort,

@@ -26,6 +26,11 @@ import {
   type EventResponseSchema,
 } from '../gen/analytics/v1/analytics_pb';
 import { AuthService } from '../gen/auth/v1/auth_pb';
+import { MembershipAdminService } from '../gen/membership/admin/v1/membership_admin_pb';
+import {
+  MetricsAdminService,
+  type MetricsExportSchema,
+} from '../gen/metrics/admin/v1/metrics_admin_pb';
 import { OpsAdminService } from '../gen/ops/admin/v1/ops_admin_pb';
 import {
   PointsAdminService,
@@ -49,6 +54,8 @@ export interface MockBackendOptions {
   pushEveryMs?: number;
   /** Milliseconds before an answer, so loading states can be seen. */
   latencyMs?: number;
+  /** Whether the membership graph is switched on, as it need not be. */
+  graph?: boolean;
   /** Keeps the session over a reload, as the refresh cookie does. */
   storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 }
@@ -86,6 +93,8 @@ const PERMISSIONS: Record<string, string[]> = {
     ),
     'analytics:read',
     'analytics:write',
+    'membership:read',
+    'analytics:export',
     'points:read',
     'points:write',
     'presence:list',
@@ -122,6 +131,7 @@ export function createMockBackend({
   events: eventCount = 400,
   pushEveryMs = 0,
   latencyMs = 0,
+  graph = true,
   storage,
 }: MockBackendOptions = {}): MockBackend {
   const pick = sequence(7);
@@ -159,6 +169,16 @@ export function createMockBackend({
       return person(`${first} ${last}`, email, ['member']);
     }),
   ];
+  /** Who added whom: everybody four others, but some signed up themselves. */
+  const invitedBy = new Map<string, string>();
+  const LEFT = 'user-left'; // had an account once, and invited people
+  users.forEach(({ id }, i) => {
+    if (i > 0 && i % 9 !== 0) {
+      invitedBy.set(id, users[Math.floor((i - 1) / 4)].id);
+    }
+  });
+  invitedBy.set(LEFT, users[1].id);
+  for (const { id } of users.slice(10, 13)) invitedBy.set(id, LEFT);
   const event = (at: number, type?: string, by?: string): MockEvent => ({
     eventId: nextId('event'),
     eventType: type ?? EVENT_TYPES[pick(EVENT_TYPES.length)],
@@ -224,23 +244,31 @@ export function createMockBackend({
     if (!user) throw new ConnectError('User not found', Code.NotFound);
     return user;
   };
+  const member = (userId: string) => {
+    const name = byId(userId)?.name ?? '';
+    return { userId, name, removed: !name };
+  };
   const refuseTaken = (email: string, id?: string) => {
     if (users.some((u) => u.email === email && u.id !== id)) {
       throw new ConnectError('Email already in use', Code.AlreadyExists);
     }
   };
-  const add = (req: {
-    name: string;
-    email: string;
-    password: string;
-    age: number;
-  }): MockUser => {
+  const add = (
+    req: {
+      name: string;
+      email: string;
+      password: string;
+      age: number;
+    },
+    by?: string,
+  ): MockUser => {
     const { name, email, age } = req;
     refuseTaken(email);
     passwords.set(email, req.password);
     const user = { ...person(name, email, ['member']), age, loginCount: 0 };
     user.status = 'active';
     users = [user, ...users];
+    if (by) invitedBy.set(user.id, by);
     push({ case: 'userCreated', value: { userId: user.id, name } });
     return user;
   };
@@ -258,6 +286,10 @@ export function createMockBackend({
     updatedAt: updateTime,
   });
 
+  const metricsExports = new Map<
+    string,
+    MessageInitShape<typeof MetricsExportSchema>
+  >();
   const ledgers = new Map<string, MockEntry[]>();
   /** Somebody's entries, oldest first; a short history the first time. */
   const ledger = (userId: string): MockEntry[] => {
@@ -320,13 +352,19 @@ export function createMockBackend({
   const record = (made: MockEvent): MockEvent => {
     events.unshift(made);
     push({
-      case: 'analyticsEvent',
+      case: 'analyticsDigest',
       value: {
-        eventId: made.eventId,
-        eventType: made.eventType,
-        userId: made.userId,
-        metadata: { source: 'mock' },
-        eventTime: made.eventTime,
+        startTime: timestampFromMs(Date.now() - 1000),
+        counts: { [made.eventType]: 1 },
+        sample: [
+          {
+            eventId: made.eventId,
+            eventType: made.eventType,
+            userId: made.userId,
+            metadata: { source: 'mock' },
+            eventTime: made.eventTime,
+          },
+        ],
       },
     });
     return made;
@@ -386,6 +424,7 @@ export function createMockBackend({
           email: caller.email,
           roles: caller.roles,
           permissions: granted(caller),
+          featuresOff: [],
         };
       },
     })
@@ -442,8 +481,7 @@ export function createMockBackend({
         };
       },
       createUser(req, ctx) {
-        need(ctx, 'user:create');
-        return add(req);
+        return add(req, need(ctx, 'user:create').id);
       },
       updateUser(req, ctx) {
         need(ctx, 'user:update');
@@ -609,6 +647,40 @@ export function createMockBackend({
         };
       },
     })
+    .service(MembershipAdminService, {
+      listMembers({ invitedBy: inviter, pageSize, pageToken }, ctx) {
+        need(ctx, 'membership:read');
+        if (!graph) return { available: false };
+        const ids = inviter
+          ? [...invitedBy].filter(([, by]) => by === inviter).map(([id]) => id)
+          : users.map((u) => u.id);
+        ids.sort();
+        const from = Number(pageToken) || 0;
+        const to = from + (pageSize || 20);
+        return {
+          available: true,
+          members: ids.slice(from, to).map(member),
+          nextPageToken: to < ids.length ? String(to) : '',
+        };
+      },
+      getInvitationChain({ userId }, ctx) {
+        need(ctx, 'membership:read');
+        if (!graph) return { available: false };
+        found(userId);
+        const inviters: string[] = [];
+        let next = invitedBy.get(userId);
+        while (next && inviters.length < 10) {
+          inviters.push(next);
+          next = invitedBy.get(next);
+        }
+        return {
+          available: true,
+          member: member(userId),
+          inviters: inviters.map(member),
+          more: next !== undefined,
+        };
+      },
+    })
     .service(PointsAdminService, {
       getPointsAccount({ userId, at }, ctx) {
         need(ctx, 'points:read');
@@ -652,6 +724,36 @@ export function createMockBackend({
         );
         entry.undoneBy = made.number;
         return made;
+      },
+    })
+    .service(MetricsAdminService, {
+      createMetricsExport({ metric, firstDay, lastDay }, ctx) {
+        const caller = need(ctx, 'analytics:export');
+        const made = {
+          id: (metricsExports.size + 1).toString(16).padStart(24, '0'),
+          metric,
+          firstDay,
+          lastDay,
+          status: 'pending',
+          createdBy: caller.id,
+          createTime: timestampFromMs(Date.now()),
+          expireTime: timestampFromMs(Date.now() + 7 * DAY),
+        };
+        // Ready by the time it is first read.
+        metricsExports.set(made.id, {
+          ...made,
+          status: 'ready',
+          rowCount: 1,
+          downloadUrl: `data:text/csv,${encodeURIComponent('day\r\n' + firstDay + '\r\n')}`,
+          finishTime: made.createTime,
+        });
+        return made;
+      },
+      getMetricsExport({ id }, ctx) {
+        need(ctx, 'analytics:export');
+        const found = metricsExports.get(id);
+        if (!found) throw new ConnectError('No such export', Code.NotFound);
+        return found;
       },
     });
   const rpcs = new Map(

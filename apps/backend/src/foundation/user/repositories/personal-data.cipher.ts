@@ -173,9 +173,8 @@ export class PersonalDataCipher {
   private remember(id: string, cipher: Promise<DataCipher | null>): void {
     this.opened.delete(id);
     // A Map keeps the order of insertion: the first is the oldest.
-    if (this.opened.size >= KEYS_MAX) {
-      this.opened.delete(this.opened.keys().next().value);
-    }
+    const [oldest] = this.opened.keys();
+    if (this.opened.size >= KEYS_MAX) this.opened.delete(oldest);
     this.opened.set(id, { until: Date.now() + KEY_TTL_MS, cipher });
   }
 

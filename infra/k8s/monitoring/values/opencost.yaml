@@ -1,0 +1,30 @@
+# opencost/opencost: what each pod costs, from its requests and use and the price
+# of its node (job `opencost` in prometheus-k8s.yml, dashboard "Cost").
+# On a cloud it reads the provider's list prices by itself: then set
+# customPricing.enabled to false. The prices here are the examples of
+# docs/deployment.md#capacity-and-cost, for a cluster that has none.
+fullnameOverride: opencost
+opencost:
+  exporter:
+    defaultClusterId: tropis # ← replace
+    resources:
+      requests: { cpu: 50m, memory: 128Mi }
+      limits: { memory: 1Gi }
+  prometheus:
+    internal:
+      serviceName: prometheus-server
+      namespaceName: monitoring
+      port: 80
+  customPricing:
+    enabled: true
+    costModel: # ← replace with yours, per hour
+      description: Example prices, not an offer
+      CPU: '0.031611' # USD per vCPU
+      RAM: '0.004237' # USD per GiB
+      storage: '0.00013699' # USD per GiB, 0.10 a month
+  # People read the dashboard in Grafana; `kubectl -n monitoring port-forward
+  # svc/opencost 9003` has the API for a question it does not answer.
+  ui:
+    enabled: false
+  mcp:
+    enabled: false

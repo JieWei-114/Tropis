@@ -86,6 +86,8 @@ test_only_admin_handles_points if {
 test_analytics if {
   only({"admin", "editor", "viewer"}, "analytics", "read")
   only({"admin", "editor"}, "analytics", "write")
+  # A file leaves the console, and costs a query on the lake.
+  only({"admin"}, "analytics", "export")
 }
 
 # Across tenants: a tenant's admin must never reach them.
@@ -101,6 +103,9 @@ test_only_operator_runs_the_platform if {
 test_who_sees_the_stack if only({"operator", "admin"}, "stack", "read")
 
 test_every_role_subscribes_to_realtime if only(roles, "realtime", "subscribe")
+
+# Names everybody in the tenant, as the list of users does.
+test_only_admins_see_who_invited_whom if only({"admin"}, "membership", "read")
 
 test_only_admins_see_who_is_online if only({"admin"}, "presence", "list")
 

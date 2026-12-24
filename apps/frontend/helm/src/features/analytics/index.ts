@@ -21,5 +21,8 @@ export {
   useRecentEvents,
 } from './api/queries';
 
+/** Loaded for those who may use it. */
+export const MetricsExport = lazy(() => import('./components/MetricsExport'));
+
 /** Loaded with the first page that shows it: its chart library is not small. */
 export const LiveRateChart = lazy(() => import('./components/LiveRateChart'));

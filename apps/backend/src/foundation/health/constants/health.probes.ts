@@ -1,4 +1,8 @@
 import type { Role } from '../../../config/env.validation';
+import type {
+  ServiceInfo,
+  WorkerProfile,
+} from '../../../kernel/observability/service-info';
 
 /**
  * One probe per capability, named after the capability, never the
@@ -11,6 +15,7 @@ export const PROBE_KEYS = [
   'vector',
   'search',
   'olap',
+  'warehouse',
   'objects',
   'graph',
   'cache',
@@ -64,6 +69,16 @@ export const READINESS_PROBES: Readonly<
   scheduler: ['jobs'],
 };
 
+/** The same for a worker that runs one profile (WORKER_PROFILE). */
+export const PROFILE_READINESS_PROBES: Readonly<
+  Record<WorkerProfile, readonly ProbeKey[]>
+> = {
+  relay: ['documents', 'messaging'],
+  events: ['documents', 'dedup', 'messaging', 'consumers'],
+  jobs: ['documents', 'lock', 'jobs'],
+  workflows: ['documents', 'workflow'],
+};
+
 /**
  * Optional probes that cost no network round trip, so /readyz runs them
  * next to the required ones; every other optional probe runs only for the
@@ -80,7 +95,11 @@ export const PROBE_CACHE_MS = 3_000;
 /** A probe that has not answered by then counts as down. */
 export const PROBE_TIMEOUT_MS = 3_000;
 
-/** The required probes of the role this process runs. */
-export function requiredProbes(role: string): readonly ProbeKey[] {
+/** The required probes of what this process runs. */
+export function requiredProbes({
+  role,
+  profile,
+}: Pick<ServiceInfo, 'role' | 'profile'>): readonly ProbeKey[] {
+  if (profile) return PROFILE_READINESS_PROBES[profile];
   return READINESS_PROBES[role as ServiceRole] ?? READINESS_PROBES.all;
 }

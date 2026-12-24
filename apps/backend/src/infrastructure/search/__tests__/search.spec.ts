@@ -21,7 +21,10 @@ describe('SearchClient', () => {
     ensure.mockRejectedValueOnce(new Error('down'));
     const client = new SearchClient(driver);
     await expect(
-      client.ensureIndex('users', { name: { type: 'text' } }),
+      client.ensureIndex('users', {
+        version: 2,
+        fields: { name: { type: 'text' } },
+      }),
     ).rejects.toThrow('down');
 
     await client.index(T, 'users', 'u1', { name: 'a' });
@@ -29,8 +32,8 @@ describe('SearchClient', () => {
 
     expect(ensure).toHaveBeenCalledTimes(2);
     expect(ensure).toHaveBeenLastCalledWith('users', {
-      name: { type: 'text' },
-      tenantId: { type: 'keyword' },
+      version: 2,
+      fields: { name: { type: 'text' }, tenantId: { type: 'keyword' } },
     });
     expect(ensure.mock.invocationCallOrder[1]).toBeLessThan(
       put.mock.invocationCallOrder[0],
@@ -42,7 +45,8 @@ describe('SearchClient', () => {
     const ensure = jest.spyOn(driver, 'ensureIndex');
     await new SearchClient(driver).index(T, 'notes', 'n1', { text: 'x' });
     expect(ensure).toHaveBeenCalledWith('notes', {
-      tenantId: { type: 'keyword' },
+      version: 1,
+      fields: { tenantId: { type: 'keyword' } },
     });
   });
 
@@ -73,12 +77,6 @@ describe('ElasticsearchSearchDriver', () => {
     info: jest.fn(),
     ping: jest.fn(),
     close: jest.fn().mockResolvedValue(undefined),
-    indices: {
-      exists: jest.fn(),
-      create: jest.fn(),
-      putMapping: jest.fn(),
-      getMapping: jest.fn(),
-    },
     index: jest.fn(),
     search: jest.fn(),
     delete: jest.fn(),
@@ -95,53 +93,6 @@ describe('ElasticsearchSearchDriver', () => {
     es.ping.mockRejectedValue(new Error('ECONNREFUSED'));
     await expect(driver.onModuleInit()).resolves.toBeUndefined();
     await expect(driver.health()).resolves.toMatchObject({ status: 'down' });
-  });
-
-  it('creates the index with its mappings when missing', async () => {
-    es.indices.exists.mockResolvedValue(false);
-    es.indices.create.mockResolvedValue({});
-    await driver.ensureIndex('users', { id: { type: 'keyword' } });
-    expect(es.indices.create).toHaveBeenCalledWith({
-      index: 'users',
-      mappings: {
-        dynamic_templates: [
-          {
-            tenant_keyword: {
-              match: 'tenantId',
-              mapping: { type: 'keyword' },
-            },
-          },
-        ],
-        properties: { id: { type: 'keyword' } },
-      },
-    });
-  });
-
-  it('refuses an existing index whose tenant field is not a keyword', async () => {
-    es.indices.exists.mockResolvedValue(true);
-    es.indices.putMapping.mockRejectedValue(new Error('conflict'));
-    es.indices.getMapping.mockResolvedValue({
-      users: { mappings: { properties: { tenantId: { type: 'text' } } } },
-    });
-    await expect(
-      driver.ensureIndex('users', { tenantId: { type: 'keyword' } }),
-    ).rejects.toThrow(/tenantId as text/);
-  });
-
-  it('adds missing fields to an existing index instead of recreating it', async () => {
-    es.indices.exists.mockResolvedValue(true);
-    es.indices.putMapping.mockResolvedValue({});
-    es.indices.getMapping.mockResolvedValue({
-      users: { mappings: { properties: { tenantId: { type: 'keyword' } } } },
-    });
-    await driver.ensureIndex('users', { tenantId: { type: 'keyword' } });
-    expect(es.indices.create).not.toHaveBeenCalled();
-    expect(es.indices.putMapping).toHaveBeenCalledWith(
-      expect.objectContaining({
-        index: 'users',
-        properties: { tenantId: { type: 'keyword' } },
-      }),
-    );
   });
 
   it('filters the query on the tenant field', async () => {
@@ -166,6 +117,7 @@ describe('ElasticsearchSearchDriver', () => {
               multi_match: {
                 query: 'ali',
                 fields: ['name^2'],
+                lenient: true,
                 fuzziness: 'AUTO',
               },
             },

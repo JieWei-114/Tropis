@@ -4,11 +4,7 @@
  * because it talks to another endpoint, which may not be reachable from where
  * the public one is.
  */
-import {
-  timestampDate,
-  timestampFromDate,
-  type Timestamp,
-} from '@bufbuild/protobuf/wkt';
+import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import type {
   CreateUserPayload,
   ListUsersOptions,
@@ -17,7 +13,7 @@ import type {
   UserPage,
   UserPoint,
 } from './types';
-import { PATCHABLE } from './types';
+import { isoTime, PATCHABLE } from './types';
 import { Code, ConnectError } from '@connectrpc/connect';
 import type { Refresher } from './auth/refresh';
 import type { AdminSdk } from './client/index';
@@ -25,6 +21,8 @@ import type {
   OnboardingRun,
   User as AdminUser,
 } from './gen/user/admin/v1/user_admin_pb';
+import type { Member as RpcMember } from './gen/membership/admin/v1/membership_admin_pb';
+import type { MetricsExport as RpcMetricsExport } from './gen/metrics/admin/v1/metrics_admin_pb';
 import type { PointsEntry as RpcPointsEntry } from './gen/points/admin/v1/points_admin_pb';
 import type { RequestOptions } from './rest/index';
 
@@ -72,6 +70,37 @@ export const POINTS_REASONS = [
 export type PointsReason = (typeof POINTS_REASONS)[number];
 
 /** What somebody has in the points ledger. */
+/** One metric of the tenant per period, as the data platform computes it. */
+export const EXPORT_METRICS = [
+  'daily_active_users',
+  'signup_funnel',
+  'retention_cohorts',
+  'events_per_tenant',
+] as const;
+export type ExportMetric = (typeof EXPORT_METRICS)[number];
+
+export interface MetricsExportPayload {
+  metric: ExportMetric;
+  /** YYYY-MM-DD in UTC, both included; at most 366 days. */
+  firstDay: string;
+  lastDay: string;
+}
+
+export interface MetricsExport extends MetricsExportPayload {
+  id: string;
+  status: 'pending' | 'ready' | 'failed';
+  /** 0 until it is ready. */
+  rowCount: number;
+  /** The CSV file, for some minutes; null until it is ready. */
+  downloadUrl: string | null;
+  createdBy: string;
+  createdAt: string | null;
+  /** null while it is pending. */
+  finishedAt: string | null;
+  /** The export and its file are deleted then. */
+  expiresAt: string | null;
+}
+
 export interface PointsAccount {
   userId: string;
   balance: number;
@@ -111,6 +140,40 @@ export interface MovePointsPayload {
   points: number;
   reason: PointsReason;
   note?: string;
+}
+
+export interface Member {
+  userId: string;
+  /** Empty once removed. */
+  name: string;
+  /** Their account was deleted; the chains they are part of keep them. */
+  removed: boolean;
+}
+
+export interface MemberPage {
+  /** False when the membership graph is switched off. */
+  available: boolean;
+  members: Member[];
+  nextPageToken: string;
+}
+
+/** Who invited somebody, back to whoever came first. */
+export interface InvitationChain {
+  /** False when the membership graph is switched off. */
+  available: boolean;
+  /** The one asked about; null when it is off. */
+  member: Member | null;
+  /** Their inviter first, then the inviter of that one, 10 at most. */
+  inviters: Member[];
+  /** The chain goes on: ask again for the last of `inviters`. */
+  more: boolean;
+}
+
+export interface ListMembersOptions {
+  /** Only the people this user invited; everybody without it. */
+  invitedBy?: string;
+  pageSize?: number;
+  pageToken?: string;
 }
 
 export interface AdminApi {
@@ -168,6 +231,16 @@ export interface AdminApi {
   ) => AsyncIterable<OnboardingWorkflow>;
   getStack: (request?: RequestOptions) => Promise<Stack>;
 
+  /** The members in the order they joined, or those one of them invited. */
+  listMembers: (
+    options?: ListMembersOptions,
+    request?: RequestOptions,
+  ) => Promise<MemberPage>;
+  getInvitationChain: (
+    userId: string,
+    request?: RequestOptions,
+  ) => Promise<InvitationChain>;
+
   /** What somebody has, or had at `at`. */
   getPointsAccount: (
     userId: string,
@@ -194,10 +267,17 @@ export interface AdminApi {
     body: { userId: string; number: number; note?: string },
     idempotencyKey?: string,
   ) => Promise<PointsEntry>;
-}
 
-const iso = (time: Timestamp | undefined): string | null =>
-  time ? timestampDate(time).toISOString() : null;
+  /** Starts an export; read it with getMetricsExport until it is not pending. */
+  createMetricsExport: (
+    body: MetricsExportPayload,
+    idempotencyKey?: string,
+  ) => Promise<MetricsExport>;
+  getMetricsExport: (
+    id: string,
+    request?: RequestOptions,
+  ) => Promise<MetricsExport>;
+}
 
 function toUser(u: AdminUser): User {
   return {
@@ -208,6 +288,8 @@ function toUser(u: AdminUser): User {
     status: (u.status || 'active') as User['status'],
     loginCount: u.loginCount,
     roles: u.roles,
+    createdAt: isoTime(u.createTime),
+    updatedAt: isoTime(u.updateTime),
   };
 }
 
@@ -215,8 +297,14 @@ const toOnboarding = (r: OnboardingRun): OnboardingWorkflow => ({
   workflowId: r.workflowId,
   userId: r.userId,
   status: r.status,
-  startTime: iso(r.startTime),
-  closeTime: iso(r.closeTime),
+  startTime: isoTime(r.startTime),
+  closeTime: isoTime(r.closeTime),
+});
+
+const toMember = ({ userId, name, removed }: RpcMember): Member => ({
+  userId,
+  name,
+  removed,
 });
 
 const toPointsEntry = (e: RpcPointsEntry): PointsEntry => ({
@@ -230,14 +318,28 @@ const toPointsEntry = (e: RpcPointsEntry): PointsEntry => ({
   undoes: e.undoes || null,
   undoneBy: e.undoneBy || null,
   createdBy: e.createdBy,
-  createdAt: iso(e.createdAt),
+  createdAt: isoTime(e.createdAt),
+});
+
+const toMetricsExport = (e: RpcMetricsExport): MetricsExport => ({
+  id: e.id,
+  metric: e.metric as ExportMetric,
+  firstDay: e.firstDay,
+  lastDay: e.lastDay,
+  status: e.status as MetricsExport['status'],
+  rowCount: e.rowCount,
+  downloadUrl: e.downloadUrl || null,
+  createdBy: e.createdBy,
+  createdAt: isoTime(e.createTime),
+  finishedAt: isoTime(e.finishTime),
+  expiresAt: isoTime(e.expireTime),
 });
 
 export function createAdminApi(
   clients: AdminSdk,
   refresh?: Refresher,
 ): AdminApi {
-  const { users, ops, points } = clients;
+  const { users, ops, points, membership, metrics } = clients;
   return {
     clients,
 
@@ -380,6 +482,26 @@ export function createAdminApi(
       };
     },
 
+    async listMembers(options = {}, request) {
+      const { available, members, nextPageToken } =
+        await membership.listMembers(options, { signal: request?.signal });
+      return { available, members: members.map(toMember), nextPageToken };
+    },
+
+    async getInvitationChain(userId, request) {
+      const { available, member, inviters, more } =
+        await membership.getInvitationChain(
+          { userId },
+          { signal: request?.signal },
+        );
+      return {
+        available,
+        member: member ? toMember(member) : null,
+        inviters: inviters.map(toMember),
+        more,
+      };
+    },
+
     async getPointsAccount(userId, at, request) {
       const res = await points.getPointsAccount(
         { userId, at: at && timestampFromDate(at) },
@@ -389,7 +511,7 @@ export function createAdminApi(
         userId: res.userId,
         balance: res.balance,
         entryCount: res.entryCount,
-        lastEntryAt: iso(res.lastEntryAt),
+        lastEntryAt: isoTime(res.lastEntryAt),
       };
     },
 
@@ -422,6 +544,21 @@ export function createAdminApi(
     ) {
       return toPointsEntry(
         await points.reversePointsEntry({ ...body, idempotencyKey }),
+      );
+    },
+
+    async createMetricsExport(
+      body,
+      idempotencyKey = globalThis.crypto.randomUUID(),
+    ) {
+      return toMetricsExport(
+        await metrics.createMetricsExport({ ...body, idempotencyKey }),
+      );
+    },
+
+    async getMetricsExport(id, request) {
+      return toMetricsExport(
+        await metrics.getMetricsExport({ id }, { signal: request?.signal }),
       );
     },
   };

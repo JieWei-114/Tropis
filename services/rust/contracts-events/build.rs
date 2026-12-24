@@ -7,11 +7,12 @@
 use std::path::PathBuf;
 
 const ROOT: &str = "../../../proto";
-const FILES: [&str; 4] = [
+const FILES: [&str; 5] = [
     "events/v1/options.proto",
     "events/v1/user.proto",
     "events/v1/analytics.proto",
     "events/v1/tracking.proto",
+    "events/v1/tenant.proto",
 ];
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

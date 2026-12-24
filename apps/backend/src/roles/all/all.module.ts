@@ -18,7 +18,7 @@ import { WorkerModule } from '../worker/worker.module';
     AdminModule,
     InternalModule,
     RealtimeRoleModule,
-    WorkerModule,
+    WorkerModule.forProfile(),
     SchedulerModule,
     // Not part of any deployed role: it has no login of its own.
     JobsDashboardModule,

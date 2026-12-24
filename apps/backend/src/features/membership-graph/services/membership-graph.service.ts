@@ -6,6 +6,10 @@ import {
   type GraphNodeRef,
   type GraphPort,
 } from '../../../infrastructure/graph/graph.port';
+import type {
+  ReadModelUser,
+  UserReadModel,
+} from '../../../foundation/user/interfaces/user-read-model.interface';
 import {
   INVITED,
   MAX_INVITATION_HOPS,
@@ -18,8 +22,13 @@ import {
 /** A user's membership as carried by identity.user.created / identity.user.updated. */
 export interface MembershipFacts {
   userId: string;
-  /** User who invited this one, when the event names one. */
+  /** User who invited this one, when somebody did. */
   invitedBy?: string;
+}
+
+export interface MembershipPage {
+  limit?: number;
+  offset?: number;
 }
 
 /**
@@ -33,7 +42,7 @@ export interface MembershipFacts {
  * arrives after it, such as a redelivered identity.user.updated, changes nothing.
  */
 @Injectable()
-export class MembershipGraphService {
+export class MembershipGraphService implements UserReadModel {
   constructor(@Inject(GRAPH) private readonly graph: GraphPort) {}
 
   async isEnabled(): Promise<boolean> {
@@ -71,23 +80,54 @@ export class MembershipGraphService {
     return this.graph.removeNode(tenantId, userNode(userId), [MEMBER_OF]);
   }
 
+  /**
+   * Writes one user as the user store has them, for a rebuild. A deleted one
+   * is removed first and only then linked to whoever invited them, so they are
+   * no member for a moment even in an empty graph, and chains through them are
+   * whole again.
+   */
+  async writeUser(
+    tenantId: TenantId,
+    { deleted, ...facts }: ReadModelUser,
+  ): Promise<void> {
+    if (!deleted) {
+      await this.recordMember(tenantId, facts);
+      return;
+    }
+    const { userId, invitedBy } = facts;
+    await this.removeMember(tenantId, userId);
+    if (!invitedBy || invitedBy === userId) return;
+    const [user, inviter] = [userNode(userId), userNode(invitedBy)];
+    await this.graph.merge(tenantId, {
+      nodes: [inviter, user],
+      edges: [{ from: inviter, type: INVITED, to: user }],
+    });
+  }
+
   /** Member user ids of the tenant, ordered by id. */
   async membersOf(
     tenantId: TenantId,
-    page: { limit?: number; offset?: number } = {},
+    page: MembershipPage = {},
   ): Promise<string[]> {
-    const limit = boundedInt(page.limit ?? 100, 1, MAX_MEMBERS_PAGE, 'limit');
-    const offset = boundedInt(
-      page.offset ?? 0,
-      0,
-      Number.MAX_SAFE_INTEGER,
-      'offset',
-    );
     return this.graph.neighbors(
       tenantId,
       tenantNode(tenantId),
       { type: MEMBER_OF, direction: 'in', label: USER_LABEL },
-      { limit, offset },
+      boundedPage(page),
+    );
+  }
+
+  /** Whom `userId` invited, removed users included, ordered by id. */
+  async invitedBy(
+    tenantId: TenantId,
+    userId: string,
+    page: MembershipPage = {},
+  ): Promise<string[]> {
+    return this.graph.neighbors(
+      tenantId,
+      userNode(userId),
+      { type: INVITED, direction: 'out', label: USER_LABEL },
+      boundedPage(page),
     );
   }
 
@@ -113,6 +153,11 @@ const userNode = (id: string): GraphNodeRef => ({ label: USER_LABEL, id });
 const tenantNode = (id: TenantId): GraphNodeRef => ({
   label: TENANT_LABEL,
   id,
+});
+
+const boundedPage = ({ limit = 100, offset = 0 }: MembershipPage) => ({
+  limit: boundedInt(limit, 1, MAX_MEMBERS_PAGE, 'limit'),
+  offset: boundedInt(offset, 0, Number.MAX_SAFE_INTEGER, 'offset'),
 });
 
 function boundedInt(

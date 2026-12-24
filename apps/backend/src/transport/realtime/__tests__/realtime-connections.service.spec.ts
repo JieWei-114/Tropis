@@ -1,5 +1,7 @@
 import type { ConfigService } from '@nestjs/config';
 import type { AuditLogService } from '../../../common/audit/audit-log.service';
+import { LocalRealtimeAdapter } from '../../../infrastructure/realtime/adapters/local/local-realtime.adapter';
+import { toTenantId } from '../../../kernel/keyspace';
 import {
   signAccessToken,
   testTokenVerifier,
@@ -19,11 +21,13 @@ import {
 describe('RealtimeConnections', () => {
   let t: TestVerifier;
   let audit: { record: jest.Mock };
+  let feed: LocalRealtimeAdapter;
   let connections: RealtimeConnections;
 
   const create = (limits: { max?: number; perUser?: number } = {}) =>
     new RealtimeConnections(
       t.verifier,
+      feed,
       audit as unknown as AuditLogService,
       {
         getOrThrow: (key: string) =>
@@ -57,6 +61,7 @@ describe('RealtimeConnections', () => {
     jest.useRealTimers();
     t = testTokenVerifier();
     audit = { record: jest.fn() };
+    feed = new LocalRealtimeAdapter();
     connections = create();
   });
 
@@ -101,6 +106,20 @@ describe('RealtimeConnections', () => {
     expect(end).not.toHaveBeenCalled();
     jest.advanceTimersByTime(1_100);
     expect(end).toHaveBeenCalled();
+  });
+
+  // Waiting for the sweep leaves a suspended tenant's users connected for a minute.
+  it("ends a tenant's connections when told to, and nobody else's", async () => {
+    const mine = await open();
+    const { tenantId } = await t.verifier.verify(signAccessToken());
+    await connections.onApplicationBootstrap();
+
+    await feed.disconnectTenant(toTenantId('someone-else'));
+    expect(mine.end).not.toHaveBeenCalled();
+    await feed.disconnectTenant(tenantId);
+
+    expect(mine.end).toHaveBeenCalledTimes(1);
+    connections.onModuleDestroy();
   });
 
   it('ends a connection whose token was revoked, and no other', async () => {

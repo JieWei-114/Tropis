@@ -23,9 +23,10 @@ message RealtimeEvent {
     UserCreated user_created = 10; // to admins
     UserUpdated user_updated = 11; // to that user only
     Notification notification = 12; // to that user only
-    AnalyticsEvent analytics_event = 13; // to the roles that read analytics
+    AnalyticsEvent analytics_event = 13 [deprecated = true]; // no longer sent: analytics_digest
     TrackingBatch tracking_batch = 14; // to the whole tenant
     Resync resync = 15; // from the server itself, never published
+    AnalyticsDigest analytics_digest = 16; // to the roles that read analytics
   }
 }
 
@@ -52,6 +53,16 @@ message AnalyticsEvent {
   string user_id = 3;
   google.protobuf.Struct metadata = 4;
   google.protobuf.Timestamp event_time = 5;
+}
+
+// The analytics events stored within one second. Several may count the same
+// second, one from each server process that stored some: add them up.
+message AnalyticsDigest {
+  google.protobuf.Timestamp start_time = 1; // the whole second it counts
+  map<string, int32> counts = 2; // events by type
+  // The newest of them, oldest first: enough to show what is happening, not
+  // the full list.
+  repeated AnalyticsEvent sample = 3;
 }
 
 // A batch of behaviour events landed; dashboards refetch their insights.

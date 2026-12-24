@@ -116,6 +116,7 @@ services:
       - '127.0.0.1:9000:9000' # Native binary protocol
     volumes:
       - clickhouse_data:/var/lib/clickhouse
+      - ../clickhouse/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     environment:
       CLICKHOUSE_DB: logs
       CLICKHOUSE_USER: default
@@ -370,7 +371,7 @@ services:
     ports:
       - '127.0.0.1:4317:4317' # OTLP gRPC receiver
       - '127.0.0.1:4318:4318' # OTLP HTTP receiver (NestJS sends here)
-      - '127.0.0.1:4319:4319' # OTLP HTTP receiver for browsers (the console sends here)
+      - '127.0.0.1:4319:4319' # OTLP HTTP receiver for browsers (the console and the site send here)
       - '127.0.0.1:8888:8888' # Prometheus metrics (self) — scraped by Prometheus
       - '127.0.0.1:8889:8889' # Prometheus exporter — NestJS metrics forwarded here
     volumes:
@@ -602,6 +603,12 @@ services:
       CLICKHOUSE_PASSWORD: '${CLICKHOUSE_PASSWORD:-}'
     volumes:
       - ../../data/trino/catalog:/etc/trino/catalog:ro
+      # Who may read what. No login here: `--user <name>` is believed, so
+      # another tenant's view is one line of groups.txt away.
+      - ../../data/trino/access-control.properties:/etc/trino/access-control.properties:ro
+      - ../../data/trino/group-provider.properties:/etc/trino/group-provider.properties:ro
+      - ../../data/trino/rules.json:/etc/trino/access/rules.json:ro
+      - ../../data/trino/groups.txt:/etc/trino/groups/groups.txt:ro
     # Half for the heap, where the image gives it 80%: beside it Trino holds
     # 0.9 GB after a few dbt builds, and the kernel ended it in the middle of
     # one. With an arena for every thread, malloc's share never stops growing.
@@ -1150,6 +1157,7 @@ services:
       SUPERSET_SECRET_KEY: dev-only-superset-secret-key-change-me
       SUPERSET_ADMIN: admin
       SUPERSET_ADMIN_PASSWORD: tropis_dev_password
+      SUPERSET_TENANTS: demo-north,demo-south,demo-west # roles that see one tenant (data/superset/tenants.py)
       SUPERSET_CLICKHOUSE_URI: clickhousedb://default@clickhouse:8123/gold
     volumes:
       - superset_data:/app/superset_home

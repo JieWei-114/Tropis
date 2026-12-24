@@ -1,5 +1,5 @@
 /**
- * The contract step of D-22: dropping `user_event_store`, the user event
+ * The contract step: dropping `user_event_store`, the user event
  * store the backend no longer writes or reads. Destructive, so it is an
  * operator's deliberate step (scripts/drop-user-event-store.ts), not a
  * migration: migrations only ever create.

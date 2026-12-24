@@ -128,7 +128,7 @@ function keyUses(): Use[] {
  * collection Mongoose gives that model, with the unit of the module that
  * registers it.
  */
-async function mongoUses(): Promise<Use[]> {
+function mongoUses(): Use[] {
   const uses: Use[] = [];
   for (const p of parsed) {
     const entries: { name: string; schema: string }[] = [];
@@ -332,8 +332,8 @@ function stale(store: DataStore, uses: Use[]): string[] {
 }
 
 describe('data owners (config/data-owners.ts)', () => {
-  it('lists every Mongo collection under the unit that registers its model', async () => {
-    const uses = await mongoUses();
+  it('lists every Mongo collection under the unit that registers its model', () => {
+    const uses = mongoUses();
     expect(strays(uses)).toEqual([]);
     expect(stale('mongo', uses)).toEqual([]);
   });

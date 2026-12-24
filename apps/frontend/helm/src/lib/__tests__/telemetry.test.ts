@@ -91,17 +91,4 @@ describe('telemetry', () => {
     await vi.waitFor(() => expect(firsts).toEqual([false, true, false]));
     expect(events).toEqual([{ name: 'console.page' }]);
   });
-
-  it('keeps the frames of a stack, without queries', async () => {
-    const { stackFrames } = await load();
-    const chrome =
-      'Error: token=secret\n  second line\n    at f (https://x.test/a.js?t=secret:1:2)\n    at g (https://x.test/b.js:3:4)';
-    expect(stackFrames(chrome)).toBe(
-      'at f (https://x.test/a.js:1:2)\nat g (https://x.test/b.js:3:4)',
-    );
-    expect(
-      stackFrames('f@https://x.test/a.js:1:2\n@https://x.test/b.js:3:4'),
-    ).toBe('f@https://x.test/a.js:1:2\n@https://x.test/b.js:3:4');
-    expect(stackFrames(undefined)).toBe('');
-  });
 });

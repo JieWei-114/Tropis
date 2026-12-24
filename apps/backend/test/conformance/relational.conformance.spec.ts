@@ -1,6 +1,8 @@
 import { execFileSync } from 'child_process';
 import { resolve } from 'path';
 import type { Pool } from 'pg';
+import { register } from 'prom-client';
+import { POOL_WAIT_METRIC } from '../../src/infrastructure/connections/pool-metrics';
 import { toTenantId } from '../../src/kernel/keyspace';
 import { PostgresRelationalAdapter } from '../../src/infrastructure/relational/adapters/postgres/postgres-relational.adapter';
 import { createPostgresPool } from '../../src/infrastructure/relational/adapters/postgres/postgres-relational.module';
@@ -109,6 +111,40 @@ describeWithDocker('Relational conformance (postgres)')(
       await lost;
       await expect(port.query('SELECT 1 AS n')).resolves.toEqual([{ n: 1 }]);
       await pool.end();
+    });
+
+    // The pool has 10 connections; the one that finds none free must be seen.
+    it('measures the wait for a pool connection, by query and by transaction', async () => {
+      const waits = async () => {
+        const { values } = (await register
+          .getSingleMetric(POOL_WAIT_METRIC)!
+          .get()) as {
+          values: {
+            metricName?: string;
+            labels: Record<string, unknown>;
+            value: number;
+          }[];
+        };
+        const of = (suffix: string) =>
+          values.find(
+            (v) =>
+              v.metricName === `${POOL_WAIT_METRIC}_${suffix}` &&
+              v.labels.pool === 'postgres' &&
+              v.labels.outcome === 'ok',
+          )!.value;
+        return { count: of('count'), sum: of('sum') };
+      };
+      const port = new PostgresRelationalAdapter(app);
+      const before = await waits();
+
+      await Promise.all(
+        Array.from({ length: 11 }, () => port.query('SELECT pg_sleep(0.3)')),
+      );
+      await port.withTenant(toTenantId('acme'), (tx) => tx.query('SELECT 1'));
+
+      const after = await waits();
+      expect(after.count - before.count).toBe(12);
+      expect(after.sum - before.sum).toBeGreaterThan(0.25);
     });
 
     describe('migrations', () => {

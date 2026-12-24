@@ -18,7 +18,7 @@ export function memoryStorage(initial: Record<string, string> = {}): Storage {
 }
 
 /** An unsigned JWT whose `exp` is `secondsFromNow` away. */
-export function jwt(secondsFromNow = 600): string {
+export function jwt(secondsFromNow = 600, claims: object = {}): string {
   const b64 = (v: object) =>
     btoa(JSON.stringify(v))
       .replace(/=+$/, '')
@@ -26,5 +26,6 @@ export function jwt(secondsFromNow = 600): string {
       .replace(/\//g, '_');
   return `${b64({ alg: 'none' })}.${b64({
     exp: Math.floor(Date.now() / 1000) + secondsFromNow,
+    ...claims,
   })}.sig`;
 }

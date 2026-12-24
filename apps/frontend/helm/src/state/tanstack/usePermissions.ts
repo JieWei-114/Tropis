@@ -4,8 +4,10 @@ import { useAuthStore } from '../zustand/authStore';
 
 /** The permissions the console shows something by (policy/authz.rego). */
 export type Permission =
+  | 'analytics:export'
   | 'analytics:read'
   | 'analytics:write'
+  | 'membership:read'
   | 'points:read'
   | 'points:write'
   | 'user:create'
@@ -25,6 +27,20 @@ export const meQuery = queryOptions({
 export function usePermissions(): readonly string[] | undefined {
   const authed = useAuthStore((s) => s.authed);
   return useQuery({ ...meQuery, enabled: authed }).data?.permissions;
+}
+
+/** The features the console can hide when they are switched off (feature flags). */
+export type SwitchableFeature = 'similar-users';
+
+/**
+ * Whether a feature is switched off, as the server said when it last told who
+ * is signed in. False while that is not known: a flag is on by default, and
+ * the server refuses what is off.
+ */
+export function useSwitchedOff(feature: SwitchableFeature): boolean {
+  const authed = useAuthStore((s) => s.authed);
+  const me = useQuery({ ...meQuery, enabled: authed }).data;
+  return me?.featuresOff.includes(feature) ?? false;
 }
 
 /**

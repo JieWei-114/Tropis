@@ -7,6 +7,7 @@ import {
   runInTenant,
   TenantContext,
 } from '../../../kernel/tenant/tenant.context';
+import { flagsWithout } from '../../../infrastructure/flags/__tests__/flags-with';
 import { InMemoryKvAdapter } from '../../../infrastructure/kv/__tests__/in-memory-kv.adapter';
 import { InMemoryRateLimitAdapter } from '../../../infrastructure/ratelimit/__tests__/in-memory-ratelimit.adapter';
 import { AuthRpcController } from '../controllers/auth.rpc.controller';
@@ -97,6 +98,7 @@ describe('AuthRpcController', () => {
       lockout,
       authz,
       new TenantContext(),
+      flagsWithout('similar-users', 'sign-up'),
     );
   });
 
@@ -210,9 +212,9 @@ describe('AuthRpcController', () => {
   describe('getCurrentUser', () => {
     it('names the verified caller, their current roles and what those grant', async () => {
       const token = signAccessToken({ sub: 'u1', email: 'a@example.com' });
-      const me = await controller.getCurrentUser(
-        {} as never,
-        await rpcTestContext(authz, bearer(token)),
+      const context = await rpcTestContext(authz, bearer(token));
+      const me = await runInTenant(ACME, () =>
+        controller.getCurrentUser({} as never, context),
       );
       expect(me).toMatchObject({
         userId: 'u1',
@@ -221,6 +223,8 @@ describe('AuthRpcController', () => {
       });
       expect(me.permissions).toContain('user:manage_roles');
       expect(me.permissions).not.toContain('tenant:create');
+      // Not every flag that is off: only those a client shows something of.
+      expect(me.featuresOff).toEqual(['similar-users']);
     });
 
     it.each([

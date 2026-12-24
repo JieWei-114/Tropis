@@ -1,4 +1,5 @@
 import mongoose, { type mongo } from 'mongoose';
+import type { MutualTls } from '../../connections/tls';
 import { migrationFiles, type MigrationFile } from '../migration-files';
 import type { MigrationStatus, MigrationStore } from '../migrations';
 import type { MongoMigration } from '../mongo-step';
@@ -69,9 +70,12 @@ export async function runMongoMigrations(
   return pending;
 }
 
-export async function mongoMigrations(uri: string): Promise<MigrationStore> {
+export async function mongoMigrations(
+  uri: string,
+  tls?: MutualTls,
+): Promise<MigrationStore> {
   const connection = await mongoose
-    .createConnection(uri, { autoIndex: false })
+    .createConnection(uri, { autoIndex: false, ...tls })
     .asPromise();
   const db = connection.db!;
   return {

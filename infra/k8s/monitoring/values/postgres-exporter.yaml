@@ -1,0 +1,12 @@
+# prometheus-community/prometheus-postgres-exporter (job `postgres` in
+# prometheus-k8s.yml), for an environment that runs PostgreSQL. Its connection
+# string, with a user holding only `pg_monitor`, is in the Secret
+# `postgres-exporter` (key data-source-name), never in git.
+fullnameOverride: postgres-exporter
+config:
+  datasourceSecret:
+    name: postgres-exporter
+    key: data-source-name
+resources:
+  requests: { cpu: 10m, memory: 32Mi }
+  limits: { memory: 128Mi }

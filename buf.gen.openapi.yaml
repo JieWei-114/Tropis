@@ -1,4 +1,4 @@
-# The partner API's OpenAPI document (D-06): every public method with a
+# The partner API's OpenAPI document: every public method with a
 # google.api.http annotation, and only those. Generated into docs/api/ and
 # committed, so a partner reads it from the repository; CI regenerates it and
 # fails when it differs (docs/api-conventions.md#rest-mapping-for-partners).
@@ -31,6 +31,7 @@ inputs:
     exclude_paths:
       - proto/apikey/admin
       - proto/points/admin
+      - proto/metrics/admin
       - proto/ops/admin
       - proto/tenant/admin
       - proto/user/admin

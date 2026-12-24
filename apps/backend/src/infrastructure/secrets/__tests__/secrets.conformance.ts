@@ -14,8 +14,6 @@ export interface SeededSecret {
 export interface SecretsConformanceTargets {
   live: ConformanceTarget<SecretsPort> & {
     seeded: SeededSecret;
-    /** Name of a usable encryption key, or null when the adapter has no key store. */
-    encryptionKey: string | null;
   };
   /** A port whose backing store cannot be reached, when the adapter has one. */
   unreachable?: ConformanceTarget<SecretsPort>;
@@ -23,11 +21,8 @@ export interface SecretsConformanceTargets {
 
 /**
  * Behaviour every SecretsPort adapter must share: a seeded secret reads
- * back, anything absent resolves null, encryption either round-trips
- * through ciphertext that differs from the plaintext or is unavailable
- * (both directions null, so callers redact), a ciphertext that was not
- * produced by encrypt() never decrypts, and a store that cannot answer
- * reports down and resolves null everywhere instead of throwing.
+ * back, anything absent resolves null, and a store that cannot answer reports
+ * down and resolves null everywhere instead of throwing.
  */
 export function describeSecretsPort(
   adapter: string,
@@ -63,39 +58,6 @@ export function describeSecretsPort(
         ).resolves.toBeNull();
       });
 
-      if (live.encryptionKey) {
-        const keyName = live.encryptionKey;
-
-        it('round-trips plaintext through ciphertext that hides it', async () => {
-          const plaintext = `user-${uniqueId()}@example.test`;
-          const ciphertext = await secrets.encrypt(keyName, plaintext);
-          expect(ciphertext).toEqual(expect.any(String));
-          expect(ciphertext).not.toContain(plaintext);
-          await expect(secrets.decrypt(keyName, ciphertext!)).resolves.toBe(
-            plaintext,
-          );
-        });
-
-        it('encrypts the same plaintext to different ciphertexts', async () => {
-          const a = await secrets.encrypt(keyName, 'same');
-          const b = await secrets.encrypt(keyName, 'same');
-          expect(a).not.toBe(b);
-        });
-
-        it('resolves null for a ciphertext it did not produce', async () => {
-          await expect(
-            secrets.decrypt(keyName, 'vault:v1:bm90LWEtY2lwaGVydGV4dA=='),
-          ).resolves.toBeNull();
-        });
-      } else {
-        it('has no key store, so encrypt and decrypt resolve null', async () => {
-          await expect(secrets.encrypt('any', 'a@b.c')).resolves.toBeNull();
-          await expect(
-            secrets.decrypt('any', 'vault:v1:x'),
-          ).resolves.toBeNull();
-        });
-      }
-
       it('resolves null when no dynamic database credentials are issued', async () => {
         await expect(
           secrets.getDynamicDbCredentials(`no-such-role-${uniqueId()}`),
@@ -123,10 +85,6 @@ export function describeSecretsPort(
         it('resolves null everywhere instead of throwing', async () => {
           await expect(
             secrets.getSecret(live.seeded.path, live.seeded.key),
-          ).resolves.toBeNull();
-          await expect(secrets.encrypt('any', 'a@b.c')).resolves.toBeNull();
-          await expect(
-            secrets.decrypt('any', 'vault:v1:x'),
           ).resolves.toBeNull();
           await expect(secrets.getDynamicDbCredentials()).resolves.toBeNull();
         });

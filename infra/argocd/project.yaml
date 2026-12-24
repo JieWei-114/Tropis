@@ -16,10 +16,12 @@ spec:
   sourceRepos:
     - https://github.com/tropis/tropis.git # ← placeholder — replace
 
-  # Only allow deploying into the tropis namespace of the local cluster
+  # Only the namespaces of production (and dev) and staging
   destinations:
     - server: https://kubernetes.default.svc
       namespace: tropis
+    - server: https://kubernetes.default.svc
+      namespace: tropis-staging
 
   # The base includes a Namespace object, so allow that cluster-scoped kind
   clusterResourceWhitelist:
@@ -30,3 +32,12 @@ spec:
   namespaceResourceWhitelist:
     - group: '*'
       kind: '*'
+
+  # What the deploy workflows ask with (.github/scripts/wait-for-argocd.sh): it
+  # may look at how a sync goes, and change nothing. Its token:
+  # docs/deployment.md#gitops-with-argo-cd.
+  roles:
+    - name: ci
+      description: The deploy workflows, read only
+      policies:
+        - p, proj:tropis:ci, applications, get, tropis/*, allow

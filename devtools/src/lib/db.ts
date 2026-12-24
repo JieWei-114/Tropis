@@ -32,6 +32,7 @@ export interface TenantInput {
   id: string;
   name: string;
   selfSignup: boolean;
+  region?: string;
   status?: 'active' | 'suspended';
 }
 
@@ -63,6 +64,7 @@ export async function registerTenant(input: TenantInput): Promise<void> {
         name: input.name,
         status: input.status ?? 'active',
         selfSignup: input.selfSignup,
+        ...(input.region && { region: input.region }),
         updatedAt: now,
       },
       $setOnInsert: { createdAt: now },

@@ -267,6 +267,7 @@ describe('UserAdminRpcController', () => {
     expect(users.create).toHaveBeenCalledWith(
       expect.objectContaining({ idempotencyKey: 'k1' }),
       'user:admin-1',
+      'admin-1', // who invited them
     );
   });
 

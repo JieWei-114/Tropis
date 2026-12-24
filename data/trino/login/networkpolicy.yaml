@@ -1,0 +1,18 @@
+# People come through the gateway, and only to the port that asks who they are.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: trino-people
+spec:
+  podSelector:
+    matchLabels:
+      app: trino
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: envoy-gateway-system
+      ports:
+        - protocol: TCP
+          port: 8443

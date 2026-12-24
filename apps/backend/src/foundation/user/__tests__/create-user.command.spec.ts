@@ -126,6 +126,32 @@ describe('CreateUserHandler idempotency', () => {
     );
   });
 
+  // The event is gone after some days; a rebuild reads it from the user.
+  it('keeps who added the user, on the user and in the event', async () => {
+    const added = (invitedBy?: string) =>
+      new CreateUserCommand(
+        'Ada',
+        'ada@example.com',
+        'correct-horse-1',
+        undefined,
+        undefined,
+        undefined,
+        'user:admin-1',
+        invitedBy,
+      );
+    await handler.execute(added('admin-1'));
+    await handler.execute(added());
+
+    const stored = repo.create.mock.calls.map((c: unknown[]) => c[1]);
+    const sent = outbox.write.mock.calls.map(
+      (c: unknown[]) => (c[0] as { data: unknown }).data,
+    );
+    for (const [byAdmin, bySelf] of [stored, sent]) {
+      expect(byAdmin).toMatchObject({ invitedBy: 'admin-1' });
+      expect(bySelf).not.toHaveProperty('invitedBy');
+    }
+  });
+
   it('refuses a short password before anything is written', async () => {
     await expect(
       handler.execute(new CreateUserCommand('Ada', 'ada@example.com', 'short')),

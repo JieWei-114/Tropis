@@ -19,7 +19,7 @@ ports:
     containerPort: 4319
     servicePort: 4319
     protocol: TCP
-  # Scraped on each pod (prometheus-k8s.yml, job `console`).
+  # Scraped on each pod (prometheus-k8s.yml, job `browsers`).
   console-metrics:
     enabled: true
     containerPort: 8889
@@ -40,6 +40,9 @@ config:
             allowed_origins:
               - https://app.yourdomain.com # ← replace (the console)
               - https://staging.yourdomain.com # ← replace
+              - https://yourdomain.com # ← replace (the public site)
+              - https://www.yourdomain.com # ← replace
+              - https://site.staging.yourdomain.com # ← replace
               - tauri://localhost
               - http://tauri.localhost
               - capacitor://localhost
@@ -49,10 +52,10 @@ config:
       error_mode: ignore
       traces:
         span:
-          - resource.attributes["service.name"] != "tropis-helm"
+          - not IsMatch(resource.attributes["service.name"], "^tropis-(helm|harbor)$")
       logs:
         log_record:
-          - resource.attributes["service.name"] != "tropis-helm"
+          - not IsMatch(resource.attributes["service.name"], "^tropis-(helm|harbor)$")
     # Which environment a browser belongs to, from the header the gateway's
     # /otlp route sets on every request (overlays/*/gateway.yaml). Before
     # `batch`, which mixes requests.
@@ -61,14 +64,14 @@ config:
         - key: namespace
           from_context: metadata.x-tropis-namespace
           action: upsert
-    transform/console:
+    transform/browser:
       metric_statements:
         - keep_keys(resource.attributes, ["service.name"])
-    delta_to_cumulative/console:
+    delta_to_cumulative/browser:
       max_stale: 24h
   connectors:
     # As in infra/otel/otel-collector.yaml, which says why, and by environment.
-    count/console:
+    count/browser:
       logs:
         console.pages:
           description: Page loads of the console.
@@ -79,7 +82,7 @@ config:
         console.pages.failed:
           description: Page loads in which an error reached nobody but a boundary.
           conditions:
-            - attributes["page.first_error"] == true
+            - attributes["page.first_error"] == true and resource.attributes["service.name"] == "tropis-helm"
           attributes:
             - key: namespace
         console.web_vitals:
@@ -102,6 +105,26 @@ config:
             - attributes["event.name"] == "console.live" and attributes["open"] == false
           attributes:
             - key: namespace
+        site.pages:
+          description: Page loads of the public site.
+          conditions:
+            - attributes["event.name"] == "site.page"
+          attributes:
+            - key: namespace
+        site.pages.failed:
+          description: Page loads in which an error reached nobody.
+          conditions:
+            - attributes["page.first_error"] == true and resource.attributes["service.name"] == "tropis-harbor"
+          attributes:
+            - key: namespace
+        site.web_vitals:
+          description: Core Web Vitals, each with its verdict.
+          conditions:
+            - attributes["event.name"] == "site.web_vital" and IsMatch(attributes["metric"], "^(LCP|INP|CLS)$") and IsMatch(attributes["rating"], "^(good|needs-improvement|poor)$")
+          attributes:
+            - key: namespace
+            - key: metric
+            - key: rating
   exporters:
     prometheus:
       endpoint: 0.0.0.0:8889
@@ -131,10 +154,10 @@ config:
       logs/browser:
         receivers: [otlp/browser]
         processors: [memory_limiter, filter/browser, attributes/browser, batch]
-        exporters: [otlphttp/loki, count/console]
-      metrics/console:
-        receivers: [count/console]
-        processors: [transform/console, delta_to_cumulative/console]
+        exporters: [otlphttp/loki, count/browser]
+      metrics/browser:
+        receivers: [count/browser]
+        processors: [transform/browser, delta_to_cumulative/browser]
         exporters: [prometheus]
       # Other metrics are scraped by Prometheus; the pods' logs come from the
       # agents.

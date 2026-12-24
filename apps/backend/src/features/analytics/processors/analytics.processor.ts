@@ -13,6 +13,7 @@ import {
   ANALYTICS_TOPIC,
 } from '../constants/analytics.constants';
 import type { IEventLog } from '../interfaces/analytics.interface';
+import { AnalyticsLiveFeed } from '../services/analytics-live-feed.service';
 import { AnalyticsSinkService } from '../services/analytics-sink.service';
 
 /** STREAM_ENGINE value under which this processor owns OLAP writes. */
@@ -33,6 +34,7 @@ export class AnalyticsProcessor implements ConditionalConsumer {
   constructor(
     private readonly idempotency: Idempotency,
     private readonly sink: AnalyticsSinkService,
+    private readonly live: AnalyticsLiveFeed,
     private readonly config: ConfigService,
   ) {}
 
@@ -69,6 +71,6 @@ export class AnalyticsProcessor implements ConditionalConsumer {
       ANALYTICS_EVENT_SEEN.global(data.eventId),
       () => this.sink.store(tenantId, data),
     );
-    if (fresh) await this.sink.publishLive(tenantId, data);
+    if (fresh) this.live.add(tenantId, data);
   }
 }

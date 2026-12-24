@@ -7,7 +7,6 @@ import {
   apiKeyStatus,
   type ApiKeyDirectory,
   type ApiKeyRecord,
-  type ApiKeyScope,
 } from '../../../kernel/auth/api-key-directory.port';
 import {
   REQUEST_SIGNATURES,

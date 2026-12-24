@@ -119,6 +119,20 @@ describe('BullmqJobsAdapter', () => {
     expect((await adapter.deadJobs(2)).map((j) => j.id)).toEqual(['a', 'b']);
   });
 
+  // Reproduces the gap: the operator read "[object Object]".
+  it('says why a job died when what it threw was no text', async () => {
+    const thrown = { code: 'EENVELOPE' };
+    Object.assign(queues[QUEUE_DLQ], {
+      getJobs: jest
+        .fn()
+        .mockResolvedValue([
+          { id: 'a', name: 'n', timestamp: 1, data: { __failReason: thrown } },
+        ]),
+    });
+    const [dead] = await adapter.deadJobs(1);
+    expect(dead.failReason).toBe('{"code":"EENVELOPE"}');
+  });
+
   // Reproduces the gap: a replayed job was kept in Redis for ever.
   it("replays a dead job under its queue's retention", async () => {
     Object.assign(queues[QUEUE_DLQ], {

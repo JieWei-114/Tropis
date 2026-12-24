@@ -33,7 +33,7 @@ export type RealtimePayload = Extract<
       | 'userCreated'
       | 'userUpdated'
       | 'notification'
-      | 'analyticsEvent'
+      | 'analyticsDigest'
       | 'trackingBatch';
   }
 >;
@@ -53,6 +53,11 @@ export interface RealtimePort extends HealthCheckable {
   ): Promise<void>;
   /** Every open connection of one tenant. */
   publishToTenant(tenantId: TenantId, payload: RealtimePayload): Promise<void>;
+  /**
+   * Has every process end its connections of one tenant, now. Not kept: a
+   * process that misses it finds them in its next sweep.
+   */
+  disconnectTenant(tenantId: TenantId): Promise<void>;
 }
 
 /** One event as a client gets it. */
@@ -86,6 +91,8 @@ export interface RealtimeFeed {
     options: { rooms: readonly string[]; after?: string },
     deliver: (message: FeedMessage) => void,
   ): Promise<FeedSubscription>;
+  /** Hears every disconnectTenant, whichever process asked for it. */
+  onDisconnect(listener: (tenantId: TenantId) => void): Promise<void>;
 }
 
 export type OnlineState = 'active' | 'away';
