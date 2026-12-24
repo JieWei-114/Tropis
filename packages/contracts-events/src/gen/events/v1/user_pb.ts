@@ -262,7 +262,7 @@ export const UserDeletedSchema: GenMessage<UserDeleted, {jsonType: UserDeletedJs
  * The personal data of a deleted user is gone from the user store, for good:
  * every other unit that keeps something about the person, by their id, deletes
  * it now. Published when the retention period after the deletion ends, or an
- * admin asks for it earlier (UserAdminService.EraseUser).
+ * admin asks for it earlier (UserAdminService.PurgeUser).
  *
  * @generated from message tropis.events.v1.UserErased
  */
@@ -282,7 +282,7 @@ export type UserErased = Message<"tropis.events.v1.UserErased"> & {
  * The personal data of a deleted user is gone from the user store, for good:
  * every other unit that keeps something about the person, by their id, deletes
  * it now. Published when the retention period after the deletion ends, or an
- * admin asks for it earlier (UserAdminService.EraseUser).
+ * admin asks for it earlier (UserAdminService.PurgeUser).
  *
  * @generated from message tropis.events.v1.UserErased
  */

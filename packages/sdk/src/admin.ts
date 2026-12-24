@@ -93,7 +93,7 @@ export interface AdminApi {
    * when the retention period ends. Cannot be undone; refused
    * (FailedPrecondition) while the user is not deleted.
    */
-  eraseUser: (id: string) => Promise<void>;
+  purgeUser: (id: string) => Promise<void>;
   /** Replaces every role the user has. */
   setUserRoles: (id: string, roles: string[]) => Promise<User>;
   listOnboardingWorkflows: (
@@ -202,8 +202,8 @@ export function createAdminApi(
       await users.deleteUser({ id });
     },
 
-    async eraseUser(id) {
-      await users.eraseUser({ id });
+    async purgeUser(id) {
+      await users.purgeUser({ id });
     },
 
     async setUserRoles(id, roles) {

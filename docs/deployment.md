@@ -1489,7 +1489,7 @@ need a legal confirmation before they are switched on in production.
 What each store holds about a person, and how it goes. Deleting a user
 (`DeleteUser`) can still be undone and only hides them; **erasing** cannot. It
 runs `DELETED_USER_RETENTION_DAYS` after the deletion, or at once when an admin
-calls `UserAdminService.EraseUser` on a deleted user (the answer to a person
+calls `UserAdminService.PurgeUser` on a deleted user (the answer to a person
 who asks). MongoDB is cleaned in one transaction with the event
 `identity.user.erased`; every other store has a consumer of that event, which
 is redelivered until it succeeds.
@@ -1518,8 +1518,8 @@ starts to store something about a person adds a row here and a consumer
 **After restoring any store from a backup**, erase again whoever was erased
 since that backup: the restored copy still holds them. List them from MongoDB
 (`db.users.find({ anonymizedAt: { $gt: ISODate('<backup time>') } }, { tenantId: 1 })`)
-or, when MongoDB itself was restored, from the audit log (action `user.erase`;
-the ones the retention job erased, it erases again), then call `EraseUser` for
+or, when MongoDB itself was restored, from the audit log (action `user.purge`;
+the ones the retention job erased, it erases again), then call `PurgeUser` for
 each. Redriving a tracking or analytics dead-letter message older than an
 erasure needs the same.
 

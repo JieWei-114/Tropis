@@ -19,7 +19,7 @@ import {
 } from '../../auth/__tests__/token-fixtures';
 import {
   DeleteUserRequestSchema,
-  EraseUserRequestSchema,
+  PurgeUserRequestSchema,
   GetUserRequestSchema,
   ListOnboardingRequestSchema,
   ListSimilarUsersRequestSchema,
@@ -169,9 +169,9 @@ describe('UserAdminRpcController', () => {
         controller.deleteUser(create(DeleteUserRequestSchema, { id: 'u2' }), c),
     ],
     [
-      'eraseUser',
+      'purgeUser',
       (c) =>
-        controller.eraseUser(create(EraseUserRequestSchema, { id: 'u2' }), c),
+        controller.purgeUser(create(PurgeUserRequestSchema, { id: 'u2' }), c),
     ],
     [
       'setUserRoles',

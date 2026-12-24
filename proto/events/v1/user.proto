@@ -67,7 +67,7 @@ message UserDeleted {
 // The personal data of a deleted user is gone from the user store, for good:
 // every other unit that keeps something about the person, by their id, deletes
 // it now. Published when the retention period after the deletion ends, or an
-// admin asks for it earlier (UserAdminService.EraseUser).
+// admin asks for it earlier (UserAdminService.PurgeUser).
 message UserErased {
   option (event) = {
     type: "identity.user.erased"
