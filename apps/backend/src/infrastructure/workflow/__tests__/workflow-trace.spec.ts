@@ -107,17 +107,6 @@ describe('workflow trace propagation', () => {
     expect(span.attributes['temporal.workflow.id']).toBe('onboarding-u1');
   });
 
-  it('starts a new trace for an activity whose workflow carried none', async () => {
-    const ctx = {
-      info: { activityType: 'a', attempt: 1 },
-    } as unknown as ActivityContext;
-    const { inbound } = traceActivityInterceptors(ctx);
-    await inbound!.execute!({ args: [], headers: {} }, () =>
-      Promise.resolve(undefined),
-    );
-    expect(otel.spans()[0].parentSpanContext).toBeUndefined();
-  });
-
   it('binds the execution tenant for the activity logs and span', async () => {
     const ctx = {
       info: {
@@ -134,6 +123,8 @@ describe('workflow trace propagation', () => {
     });
     expect(tenant).toBe('acme');
     expect(otel.spans()[0].attributes['tenant.id']).toBe('acme');
+    // No trace headers: the activity starts a trace of its own.
+    expect(otel.spans()[0].parentSpanContext).toBeUndefined();
     expect(tenantOfWorkflowId('onboarding-u1')).toBeUndefined();
   });
 

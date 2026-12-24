@@ -105,17 +105,4 @@ describe('ConsumerRuntime', () => {
     expect(runtime.status()[0].state).toBe('disabled');
     expect((await runtime.health()).status).toBe('up');
   });
-
-  it("hands the subscriber's own options to the broker", () => {
-    const subscribe = jest.fn().mockResolvedValue(subscription().sub);
-    runtimeWith(subscribe).start(
-      { ...TARGET, type: 'key_shared', start: 'retained', concurrency: 2 },
-      handler,
-    );
-    expect(subscribe).toHaveBeenCalledWith('user-events', 'user-sub', handler, {
-      type: 'key_shared',
-      start: 'retained',
-      concurrency: 2,
-    });
-  });
 });

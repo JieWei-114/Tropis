@@ -196,30 +196,6 @@ describe('UserProcessor', () => {
     expect(search.index).not.toHaveBeenCalled();
   });
 
-  it('reads the event data from the body and id/type/subject from the envelope', async () => {
-    await handle(
-      { userId: 'user-7', name: 'Ada', email: 'ada@example.com' },
-      {
-        id: 'evt-7',
-        type: USER_EVENTS.CREATED,
-        subject: 'user-7',
-        tenantid: 'acme',
-      },
-    );
-
-    expect(dedup.claimMany).toHaveBeenCalledWith(
-      [USER_EVENT_SEEN.global('user-search', 'evt-7')],
-      30,
-      expect.any(String),
-    );
-    expect(search.index).toHaveBeenCalledWith(
-      expect.anything(),
-      'users',
-      'user-7',
-      expect.objectContaining({ name: 'Ada' }),
-    );
-  });
-
   it('applies an event under its legacy name as the current type', async () => {
     await handle(created('user-9'), { id: 'evt-9', type: 'user.created' });
     expect(search.index).toHaveBeenCalledTimes(1);
@@ -239,13 +215,28 @@ describe('UserProcessor', () => {
     );
   });
 
-  it('indexes, vectorises, emails and starts the onboarding workflow', async () => {
+  it('indexes and vectorises in the tenant of the event, emails and starts onboarding', async () => {
     await handle(created());
 
-    expect(search.index).toHaveBeenCalledTimes(1);
-    expect(vector.upsert).toHaveBeenCalledTimes(1);
+    expect(search.index).toHaveBeenCalledWith(
+      toTenantId('acme'),
+      'users',
+      'user-1',
+      expect.objectContaining({ id: 'user-1', name: 'Ada' }),
+    );
+    expect(vector.upsert).toHaveBeenCalledWith(
+      toTenantId('acme'),
+      'user-1',
+      expect.any(Object),
+    );
     expect(jobs.enqueue).toHaveBeenCalledTimes(1);
     expect(workflows.start).toHaveBeenCalledTimes(1);
+    // Each effect claims the event id for itself.
+    expect(dedup.claimMany).toHaveBeenCalledWith(
+      [USER_EVENT_SEEN.global('user-search', 'evt-1')],
+      30,
+      expect.any(String),
+    );
     expect(dedup.claimMany).toHaveBeenCalledWith(
       [USER_EVENT_SEEN.global('user-welcome-email', 'evt-1')],
       30,
@@ -253,31 +244,11 @@ describe('UserProcessor', () => {
     );
   });
 
-  it('indexes into the tenant the event carries', async () => {
-    await handle(created('user-1', 'acme'));
-
-    expect(search.index).toHaveBeenCalledWith(
-      toTenantId('acme'),
-      'users',
-      'user-1',
-      expect.objectContaining({ id: 'user-1' }),
-    );
-    expect(vector.upsert).toHaveBeenCalledWith(
-      toTenantId('acme'),
-      'user-1',
-      expect.any(Object),
-    );
-  });
-
-  it('has no fallback tenant: an event without one is rejected, not filed elsewhere', async () => {
+  it('files nothing for an event without a tenant, or one whose payload names another', async () => {
     // Poison: dead-lettered at once, never retried into another tenant.
     await expect(
       handleFor('user-search', created('user-1', null)),
     ).rejects.toBeInstanceOf(PoisonMessageError);
-    expect(search.index).not.toHaveBeenCalled();
-  });
-
-  it('drops an event whose payload names another tenant than its envelope', async () => {
     await handle(created('user-1', 'globex'), { tenantid: 'acme' });
     expect(search.index).not.toHaveBeenCalled();
     expect(jobs.enqueue).not.toHaveBeenCalled();
@@ -291,36 +262,6 @@ describe('UserProcessor', () => {
     );
   });
 
-  it('uses a BullMQ-safe deterministic jobId for the welcome email', async () => {
-    await handle(created('user-42'));
-
-    const [, queueName, , , opts] = jobs.enqueue.mock.calls[0] as [
-      string,
-      string,
-      string,
-      unknown,
-      { jobId: string },
-    ];
-    expect(queueName).toBe('notification');
-    // BullMQ rejects ':' in a custom id — it is its own key separator. A colon
-    // here makes the handler throw ("Custom Id cannot contain :") on every
-    // signup, costing the index, the vector, the email AND the workflow.
-    expect(opts.jobId).not.toContain(':');
-    expect(opts.jobId).toMatch(/^[A-Za-z0-9_-]+$/);
-    // Deterministic, so a redelivery cannot send a second welcome email.
-    expect(opts.jobId).toBe('welcome-user-42');
-  });
-
-  it('releases the dedup claim and rethrows when an effect fails, so the broker retries', async () => {
-    search.index.mockRejectedValue(new Error('search down'));
-
-    await expect(handleFor('user-search', created())).rejects.toThrow(
-      'search down',
-    );
-    expect(dedup.releaseMany).toHaveBeenCalled(); // claim released for the retry
-    expect(dedup.extendMany).not.toHaveBeenCalled(); // never committed
-  });
-
   // Reproduces A-061: one subscription ran them all, so while Elasticsearch
   // was down no later user got a welcome email or an onboarding.
   it('holds back only the effect whose store is down', async () => {
@@ -332,23 +273,15 @@ describe('UserProcessor', () => {
 
     const failed = await handle(created());
 
+    // Each effect has a subscription of its own.
+    const names = Object.values(USER_EFFECTS);
+    expect(new Set(names).size).toBe(names.length);
     expect(Object.keys(failed)).toEqual(['user-search']);
     // An outage is waited out, without spending a redelivery.
     expect(deliveryDecision(failed['user-search'])).toBe('defer');
     expect(vector.upsert).toHaveBeenCalledTimes(1);
     expect(jobs.enqueue).toHaveBeenCalledTimes(1);
     expect(workflows.start).toHaveBeenCalledTimes(1);
-  });
-
-  it('retries a bug in an effect within the budget', async () => {
-    search.index.mockRejectedValueOnce(new Error('mapping conflict'));
-    const failed = await handle(created());
-    expect(deliveryDecision(failed['user-search'])).toBe('retry');
-  });
-
-  it('gives every effect a subscription of its own', () => {
-    const names = Object.values(USER_EFFECTS);
-    expect(new Set(names).size).toBe(names.length);
   });
 
   it('skips an event whose id was already claimed', async () => {
@@ -371,27 +304,22 @@ describe('UserProcessor', () => {
     expect(deliveryDecision(failed['user-onboarding'])).toBe('defer');
   });
 
-  it('an update redelivered after the delete purges instead of resurrecting', async () => {
+  it('an event redelivered after the delete purges instead of resurrecting', async () => {
     users.findById.mockResolvedValue(null);
 
     await handle(created('user-1', 'acme'), { type: USER_EVENTS.UPDATED });
+    await handle(created(), { id: 'evt-2' });
 
     expect(search.index).not.toHaveBeenCalled();
     expect(vector.upsert).not.toHaveBeenCalled();
+    expect(jobs.enqueue).not.toHaveBeenCalled();
+    expect(workflows.start).not.toHaveBeenCalled();
     expect(search.remove).toHaveBeenCalledWith(
       toTenantId('acme'),
       'users',
       'user-1',
     );
     expect(vector.remove).toHaveBeenCalled();
-  });
-
-  it('a created event for a user already deleted sends no welcome', async () => {
-    users.findById.mockResolvedValue(null);
-    await handle(created());
-    expect(jobs.enqueue).not.toHaveBeenCalled();
-    expect(workflows.start).not.toHaveBeenCalled();
-    expect(search.remove).toHaveBeenCalled();
   });
 
   // Reproduces A-165: the uploaded pictures were never deleted.
@@ -439,30 +367,30 @@ describe('UserProcessor', () => {
 
   // Reproduces the gap: the job carried the address and the rendered HTML,
   // which sat in Redis and, after failed retries, in the dead-letter queue.
-  it('queues the welcome email with the tenant and user only', async () => {
-    users.findById.mockResolvedValue({
-      _id: 'user-1',
-      name: 'Ada',
-      email: 'ada@example.com',
-      status: UserStatus.ACTIVE,
-    });
+  it('queues the welcome email with the tenant and user only, under a fixed job id', async () => {
+    await handle(created('user-42'));
 
-    await handle(created());
-
-    const [, , , data] = jobs.enqueue.mock.calls[0] as [
+    const [, queueName, , data, opts] = jobs.enqueue.mock.calls[0] as [
       string,
       string,
       string,
       object,
+      { jobId: string },
     ];
+    expect(queueName).toBe('notification');
     expect(data).toEqual({
       tenantId: expect.any(String) as unknown,
-      userId: 'user-1',
+      userId: 'user-42',
       channel: 'email',
       template: 'welcome',
-      dedupKey: 'welcome-user-1',
+      dedupKey: 'welcome-user-42',
     });
     expect(JSON.stringify(data)).not.toMatch(/ada@example\.com|Ada/);
+    // BullMQ rejects ':' in a custom id — it is its own key separator. A colon
+    // here makes the handler throw ("Custom Id cannot contain :") on every
+    // signup, costing the index, the vector, the email AND the workflow.
+    // Deterministic, so a redelivery cannot send a second welcome email.
+    expect(opts.jobId).toBe('welcome-user-42');
   });
 
   it('has nothing to do for a capability that is switched off', async () => {

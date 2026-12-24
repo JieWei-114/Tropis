@@ -1,7 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { CredentialsService } from '../../identity/services/credentials.service';
 import { testCredentials } from '../../identity/__tests__/test-credentials';
-import { NotFoundException } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { UserErasureService } from '../services/user-erasure.service';
@@ -105,30 +104,18 @@ describe('UserService', () => {
 
   // ── create ─────────────────────────────────────────────────────────
 
-  describe('create', () => {
-    it('dispatches CreateUserCommand and returns response', async () => {
-      const user = mockUser();
-      commandBus.execute.mockResolvedValue(user);
+  // Idempotency keys are kept apart per requester, so the name must arrive.
+  it("creates in the requester's name", async () => {
+    commandBus.execute.mockResolvedValue(mockUser());
 
-      const result = await service.create(
-        {
-          name: 'Alice',
-          email: 'alice@example.com',
-          password: 'secret',
-        },
-        'user:admin-1',
-      );
+    await service.create(
+      { name: 'Alice', email: 'alice@example.com', password: 'secret' },
+      'user:admin-1',
+    );
 
-      expect(commandBus.execute).toHaveBeenCalledWith(
-        expect.objectContaining({
-          email: 'alice@example.com',
-          name: 'Alice',
-          requester: 'user:admin-1',
-        }),
-      );
-      expect(result.email).toBe('alice@example.com');
-      expect(result.roles).toEqual([UserRole.VIEWER]);
-    });
+    expect(commandBus.execute).toHaveBeenCalledWith(
+      expect.objectContaining({ requester: 'user:admin-1' }),
+    );
   });
 
   // ── signUp ─────────────────────────────────────────────────────────
@@ -179,29 +166,20 @@ describe('UserService', () => {
 
   // ── findMember ─────────────────────────────────────────────────────
   describe('findMember', () => {
-    it("returns the member's live status, roles and token version", async () => {
-      repo.findAccess.mockResolvedValue({
-        status: UserStatus.ACTIVE,
-        roles: [UserRole.MEMBER],
-        tokenVersion: 2,
-      } as never);
-      await expect(service.findMember(TENANT, USER_ID)).resolves.toEqual({
-        status: UserStatus.ACTIVE,
-        roles: [UserRole.MEMBER],
-        tokenVersion: 2,
-      });
-    });
-
     // Reproduces the race: the verifier read roles through the profile
     // cache, and a refill that started before a demotion wrote the old
     // roles back after the change deleted them, for the cache TTL.
-    it('reads access fields from the store, never the profile cache', async () => {
-      repo.findAccess.mockResolvedValue({
+    it('returns live access fields from the store, never the profile cache', async () => {
+      const access = {
         status: UserStatus.ACTIVE,
         roles: [UserRole.MEMBER],
-        tokenVersion: 0,
-      } as never);
-      await service.findMember(TENANT, USER_ID);
+        tokenVersion: 2,
+      };
+      repo.findAccess.mockResolvedValue(access as never);
+
+      await expect(service.findMember(TENANT, USER_ID)).resolves.toEqual(
+        access,
+      );
       expect(cache.getOrLoad).not.toHaveBeenCalled();
       expect(repo.findAccess).toHaveBeenCalledWith(TENANT, USER_ID);
     });
@@ -214,92 +192,18 @@ describe('UserService', () => {
 
   // ── findById ───────────────────────────────────────────────────────
 
-  describe('findById', () => {
-    it('dispatches GetUserQuery', async () => {
-      queryBus.execute.mockResolvedValue(mockUser());
-
-      const result = await service.findById(USER_ID);
-
-      expect(queryBus.execute).toHaveBeenCalledWith(
-        expect.objectContaining({ id: USER_ID }),
-      );
-      expect(result.id).toBe(USER_ID);
-    });
-  });
-
-  describe('findPage', () => {
-    it('dispatches ListUsersPageQuery with the limit and position', async () => {
-      queryBus.execute.mockResolvedValue({ data: [], total: 0, next: null });
-      const position = { after: USER_ID, served: 20 };
-
-      await service.findPage(20, position);
-
-      expect(queryBus.execute).toHaveBeenCalledWith(
-        expect.objectContaining({ limit: 20, position }),
-      );
-    });
-
-    it('rejects a position whose key is not a user id', async () => {
-      await expect(
-        service.findPage(20, { after: 'not-an-id', served: 0 }),
-      ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
-      expect(queryBus.execute).not.toHaveBeenCalled();
-    });
+  it('rejects a page position whose key is not a user id', async () => {
+    await expect(
+      service.findPage(20, { after: 'not-an-id', served: 0 }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    expect(queryBus.execute).not.toHaveBeenCalled();
   });
 
   // ── update ─────────────────────────────────────────────────────────
 
-  describe('update', () => {
-    it('dispatches UpdateUserCommand and returns updated user', async () => {
-      commandBus.execute.mockResolvedValue(mockUser({ name: 'Bob' }));
-
-      const result = await service.update(USER_ID, { name: 'Bob' });
-
-      expect(commandBus.execute).toHaveBeenCalledWith(
-        expect.objectContaining({ id: USER_ID }),
-      );
-      expect(result.name).toBe('Bob');
-    });
-  });
-
   // ── delete ─────────────────────────────────────────────────────────
 
-  describe('delete', () => {
-    it('propagates NotFoundException from the command handler', async () => {
-      commandBus.execute.mockRejectedValue(
-        new NotFoundException('User missing not found'),
-      );
-
-      await expect(service.delete('64b7f0c2a1b2c3d4e5f60719')).rejects.toThrow(
-        NotFoundException,
-      );
-    });
-
-    it('dispatches DeleteUserCommand', async () => {
-      // DeleteUserCommand handler soft-deletes and returns the user's email
-      commandBus.execute.mockResolvedValue('alice@example.com');
-
-      await service.delete(USER_ID);
-
-      expect(commandBus.execute).toHaveBeenCalledWith(
-        expect.objectContaining({ id: USER_ID }),
-      );
-    });
-  });
-
   // ── roles ──────────────────────────────────────────────────────────
-
-  describe('updateRoles', () => {
-    it('dispatches UpdateRolesCommand', async () => {
-      commandBus.execute.mockResolvedValue([UserRole.ADMIN]);
-      await expect(
-        service.updateRoles(USER_ID, [UserRole.ADMIN]),
-      ).resolves.toEqual([UserRole.ADMIN]);
-      expect(commandBus.execute).toHaveBeenCalledWith(
-        expect.objectContaining({ id: USER_ID, roles: [UserRole.ADMIN] }),
-      );
-    });
-  });
 
   // ── current password ───────────────────────────────────────────────
 
@@ -369,13 +273,21 @@ describe('UserService', () => {
       expect(commandBus.execute).not.toHaveBeenCalled();
     });
 
-    it('accepts the change with the correct current password', async () => {
-      commandBus.execute.mockResolvedValue(mockUser());
-      await service.update(
-        USER_ID,
+    it.each([
+      [
+        'with the correct current password',
         { password: 'new-password-1' },
         { userId: USER_ID, currentPassword: 'old-password-1' },
-      );
+      ],
+      ['of the profile only', { name: 'Al' }, { userId: USER_ID }],
+      [
+        'by an admin of another user',
+        { password: 'new-password-1' },
+        { userId: 'admin-1' },
+      ],
+    ])('accepts a change %s', async (_label, dto, by) => {
+      commandBus.execute.mockResolvedValue(mockUser());
+      await service.update(USER_ID, dto, by);
       expect(commandBus.execute).toHaveBeenCalled();
     });
 
@@ -390,23 +302,6 @@ describe('UserService', () => {
         { password: 'new-password-1' },
         { userId: USER_ID },
       );
-      expect(commandBus.execute).toHaveBeenCalled();
-    });
-
-    it('does not ask for it on a profile-only change', async () => {
-      commandBus.execute.mockResolvedValue(mockUser());
-      await service.update(USER_ID, { name: 'Al' }, { userId: USER_ID });
-      expect(commandBus.execute).toHaveBeenCalled();
-    });
-
-    it('lets an admin reset another user without it', async () => {
-      commandBus.execute.mockResolvedValue(mockUser());
-      await service.update(
-        USER_ID,
-        { password: 'new-password-1' },
-        { userId: 'admin-1' },
-      );
-      expect(credentials.repository.findPasswordHash).not.toHaveBeenCalled();
       expect(commandBus.execute).toHaveBeenCalled();
     });
   });
@@ -430,17 +325,14 @@ describe('UserService', () => {
       expect(repo.findByIds).toHaveBeenCalledTimes(1);
       expect(repo.findByIds).toHaveBeenCalledWith(TENANT, [USER_ID, other]);
       expect(users.map((u) => u.id)).toEqual([USER_ID]);
-    });
-
-    it('asks the store nothing for no valid id', async () => {
       await expect(service.findManyByIds(TENANT, ['x'])).resolves.toEqual([]);
-      expect(repo.findByIds).not.toHaveBeenCalled();
+      expect(repo.findByIds).toHaveBeenCalledTimes(1);
     });
   });
 
   describe('findRecipient', () => {
-    it("reads the user's current address and status from the store", async () => {
-      repo.findById.mockResolvedValue({
+    it("reads the user's current address and status, null once deleted", async () => {
+      repo.findById.mockResolvedValueOnce({
         name: 'Ada',
         email: 'ada@x',
         status: UserStatus.INACTIVE,
@@ -452,9 +344,7 @@ describe('UserService', () => {
         status: UserStatus.INACTIVE,
       });
       expect(repo.findById).toHaveBeenCalledWith(TENANT, USER_ID);
-    });
 
-    it('is null for a deleted account or an id that cannot exist', async () => {
       repo.findById.mockResolvedValue(null);
       await expect(service.findRecipient(TENANT, USER_ID)).resolves.toBeNull();
       await expect(service.findRecipient(TENANT, 'x')).resolves.toBeNull();

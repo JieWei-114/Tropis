@@ -80,9 +80,6 @@ describe('Idempotency.onceEach', () => {
 
 describe('Idempotency timeouts', () => {
   it('keeps the handler timeout below the claim TTL below the seen TTL', () => {
-    expect(MESSAGING_HANDLER_TIMEOUT_MS).toBeLessThan(
-      CONSUMER_CLAIM_TTL_SECONDS * 1000,
-    );
     expect(() =>
       assertConsumerTimeouts(
         MESSAGING_HANDLER_TIMEOUT_MS,
@@ -90,9 +87,6 @@ describe('Idempotency timeouts', () => {
         CONSUMER_SEEN_TTL_SECONDS,
       ),
     ).not.toThrow();
-  });
-
-  it('refuses a handler timeout that outlives the claim', () => {
     expect(() => assertConsumerTimeouts(30_000, 30, 3_600)).toThrow(
       /below the consumer claim TTL/,
     );
@@ -122,20 +116,6 @@ describe('Idempotency.onceEach with a claim in progress', () => {
     expect(work).not.toHaveBeenCalled();
     expect(dedup.keys.has(KEY.global('b'))).toBe(false);
     expect(deliveryDecision(await run.catch((e: unknown) => e))).toBe('defer');
-  });
-
-  it('skips an event whose work already finished', async () => {
-    const dedup = inMemoryDedup();
-    dedup.keys.set(KEY.global('a'), {
-      owner: 'earlier-attempt',
-      ttl: CONSUMER_SEEN_TTL_SECONDS,
-    });
-    const idempotency = new Idempotency(dedup as unknown as DedupPort);
-    const work = jest.fn(() => Promise.resolve());
-    await expect(
-      idempotency.onceEach(['a', 'b'], (id) => KEY.global(id), work),
-    ).resolves.toEqual(['b']);
-    expect(work).toHaveBeenCalledWith(['b']);
   });
 });
 

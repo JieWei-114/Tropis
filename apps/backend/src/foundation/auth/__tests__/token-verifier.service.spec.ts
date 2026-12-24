@@ -1,4 +1,3 @@
-import { toTenantId } from '../../../kernel/keyspace';
 import { UserRole, UserStatus } from '../../user/constants/user.enums';
 import { TOKEN_REVOKED_KEY } from '../constants/auth.constants';
 import {
@@ -82,19 +81,32 @@ describe('TokenVerifierService', () => {
     ).resolves.toBe('AUTH_TOKEN_REVOKED');
   });
 
-  it('rejects the token of a suspended account (record status)', async () => {
-    const { verifier } = testTokenVerifier(UserStatus.INACTIVE);
-    await expect(code(verifier.verify(signAccessToken()))).resolves.toBe(
-      'AUTH_ACCOUNT_INACTIVE',
-    );
-  });
-
-  it('rejects a token whose user is not a member of the tenant', async () => {
-    const { verifier } = testTokenVerifier(null);
-    await expect(code(verifier.verify(signAccessToken()))).resolves.toBe(
+  it.each([
+    ['of a suspended account', [UserStatus.INACTIVE], 'AUTH_ACCOUNT_INACTIVE'],
+    ['of a user who is not a member', [null], 'AUTH_TOKEN_INVALID'],
+    [
+      'of a suspended tenant',
+      [
+        UserStatus.ACTIVE,
+        [UserRole.ADMIN],
+        activeTenant({ status: 'suspended' }),
+      ],
+      'TENANT_INACTIVE',
+    ],
+    [
+      'of an unregistered tenant',
+      [UserStatus.ACTIVE, [UserRole.ADMIN], null],
       'AUTH_TOKEN_INVALID',
-    );
-  });
+    ],
+  ] as [string, Parameters<typeof testTokenVerifier>, string][])(
+    'rejects a token %s',
+    async (_label, setup, expected) => {
+      const { verifier } = testTokenVerifier(...setup);
+      await expect(code(verifier.verify(signAccessToken()))).resolves.toBe(
+        expected,
+      );
+    },
+  );
 
   it('takes roles from the member record, not the token, so a demotion applies at once', async () => {
     const { verifier } = testTokenVerifier(UserStatus.ACTIVE, [
@@ -104,28 +116,6 @@ describe('TokenVerifierService', () => {
       signAccessToken({ roles: ['admin'] }),
     );
     expect(principal.roles).toEqual(['member']);
-  });
-
-  it('rejects a token whose tenant is suspended', async () => {
-    const { verifier } = testTokenVerifier(
-      UserStatus.ACTIVE,
-      [UserRole.ADMIN],
-      activeTenant({ status: 'suspended' }),
-    );
-    await expect(code(verifier.verify(signAccessToken()))).resolves.toBe(
-      'TENANT_INACTIVE',
-    );
-  });
-
-  it('rejects a token whose tenant is not registered', async () => {
-    const { verifier } = testTokenVerifier(
-      UserStatus.ACTIVE,
-      [UserRole.ADMIN],
-      null,
-    );
-    await expect(code(verifier.verify(signAccessToken()))).resolves.toBe(
-      'AUTH_TOKEN_INVALID',
-    );
   });
 
   it('fails closed when a store is unreachable', async () => {

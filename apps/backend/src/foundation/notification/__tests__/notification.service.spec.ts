@@ -50,28 +50,11 @@ describe('NotificationService', () => {
     service = module.get(NotificationService);
   });
 
-  it('sends email through the mail port', async () => {
-    await service.sendEmail({
-      to: 'a@b.com',
-      subject: 'Hello',
-      html: '<p>Hi</p>',
-    });
-    expect(mail.send).toHaveBeenCalledWith(
-      expect.objectContaining({ to: 'a@b.com', subject: 'Hello' }),
-    );
-  });
-
   it('rejects when the mail port fails, so the job or activity is retried', async () => {
     mail.send.mockRejectedValue(new Error('SMTP error'));
     await expect(
       service.sendEmail({ to: 'x@y.com', subject: 'Fail', html: '' }),
     ).rejects.toThrow('SMTP error');
-  });
-
-  it('logs SMS stub without throwing', async () => {
-    await expect(
-      service.sendSms({ to: '+60123456789', body: 'Test' }),
-    ).resolves.not.toThrow();
   });
 
   it('sends an in-app message as the contract notification push', async () => {

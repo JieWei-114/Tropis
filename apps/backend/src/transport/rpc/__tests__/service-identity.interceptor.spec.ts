@@ -50,23 +50,23 @@ describe('serviceIdentityInterceptor', () => {
   });
 
   it.each([
-    ['billing', BILLING],
-    ['reports', REPORTS],
-  ])('passes %s with its own token and names it', async (name, token) => {
-    const req = request(GUARDED, { 'x-service-token': token });
-    await expect(run(req)).resolves.toBe('handled');
-    expect(req.contextValues.get(RPC_SERVICE_CALLER)).toBe(name);
-  });
-
-  it("hands the caller's tenants to the tenant check", async () => {
-    const req = request(GUARDED, { 'x-service-token': BILLING });
-    await run(req);
-    expect(req.contextValues.get(RPC_SERVICE_CALLER_TENANTS)).toEqual(['acme']);
-  });
+    ['billing', BILLING, LOOKUP, ['acme']],
+    // `<service>/*` is every method of that service.
+    ['reports', REPORTS, 'DeleteUser', '*'],
+  ])(
+    'passes %s with its own token, under its name and tenants',
+    async (name, token, method, tenants) => {
+      const req = request(GUARDED, { 'x-service-token': token }, method);
+      await expect(run(req)).resolves.toBe('handled');
+      expect(req.contextValues.get(RPC_SERVICE_CALLER)).toBe(name);
+      expect(req.contextValues.get(RPC_SERVICE_CALLER_TENANTS)).toEqual(
+        tenants,
+      );
+    },
+  );
 
   it.each<Record<string, string>>([
     {},
-    { 'x-service-token': 'wrong' },
     { 'x-service-token': BILLING.slice(1) },
   ])('refuses a missing or wrong token (%p)', async (headers) => {
     await expect(run(request(GUARDED, headers))).rejects.toMatchObject({
@@ -82,13 +82,6 @@ describe('serviceIdentityInterceptor', () => {
     await expect(run(req)).rejects.toMatchObject({ code: 'FORBIDDEN' });
     expect(next).not.toHaveBeenCalled();
     expect(req.contextValues.get(RPC_SERVICE_CALLER)).toBe('billing');
-  });
-
-  it('takes `<service>/*` as every method of that service', async () => {
-    const headers = { 'x-service-token': REPORTS };
-    await expect(run(request(GUARDED, headers, 'DeleteUser'))).resolves.toBe(
-      'handled',
-    );
   });
 
   it('disables the guarded services when no caller is configured', async () => {

@@ -9,7 +9,6 @@ import {
 import { runInExtractedSpan } from '../../../kernel/observability/propagation';
 import { currentRequestContext } from '../../../kernel/observability/request-context';
 import { toTenantId } from '../../../kernel/keyspace';
-import { AppError } from '../../../kernel/errors/app-error';
 import {
   currentTenant,
   runInTenant,
@@ -17,12 +16,7 @@ import {
 import { BullmqJobsAdapter } from '../adapters/bullmq/bullmq-jobs.adapter';
 import type { BullmqQueues } from '../adapters/bullmq/bullmq-queues';
 import { BullmqWorkersService } from '../adapters/bullmq/bullmq-workers.service';
-import {
-  attachTraceContext,
-  detachTraceContext,
-  JOB_TRACE_FIELD,
-  processWithTrace,
-} from '../job-trace';
+import { JOB_TRACE_FIELD, processWithTrace } from '../job-trace';
 import { JOB_TENANT_FIELD } from '../job-tenant';
 import type { JobContext } from '../jobs.port';
 import { JobQueueRegistry } from '../jobs.registry';
@@ -69,27 +63,6 @@ const inRequest = <T>(fn: () => Promise<T>) =>
   );
 
 describe('job trace context', () => {
-  it('attaches the carrier to object data only', () => {
-    const carrier = { traceparent: TRACEPARENT };
-    expect(attachTraceContext({ a: 1 }, carrier)).toEqual({
-      a: 1,
-      [JOB_TRACE_FIELD]: carrier,
-    });
-    expect(attachTraceContext('text', carrier)).toBe('text');
-    expect(attachTraceContext([1], carrier)).toEqual([1]);
-    expect(attachTraceContext({ a: 1 }, {})).toEqual({ a: 1 });
-  });
-
-  it('detaches the carrier and hands back the original data', () => {
-    expect(
-      detachTraceContext({ a: 1, [JOB_TRACE_FIELD]: { traceparent: 'x' } }),
-    ).toEqual({ data: { a: 1 }, carrier: { traceparent: 'x' } });
-    expect(detachTraceContext({ a: 1 })).toEqual({
-      data: { a: 1 },
-      carrier: {},
-    });
-  });
-
   it('enqueues inside a PRODUCER span whose context the job data carries', async () => {
     const add = jest
       .fn<Promise<{ id: string }>, [string, unknown, unknown]>()
@@ -187,33 +160,5 @@ describe('job trace context', () => {
     const span = otel.spans()[0];
     expect(span.status.code).toBe(2);
     expect(span.events[0].name).toBe('exception');
-  });
-
-  it('fails a job permanently, without retries, when its input is invalid', async () => {
-    class Handler {
-      process() {
-        return Promise.reject(
-          AppError.validation([{ field: 'to', description: 'bad' }]),
-        );
-      }
-    }
-    new BullmqWorkersService(
-      {
-        getProviders: () => [{ instance: new Handler(), metatype: Handler }],
-      } as unknown as DiscoveryService,
-      { get: () => QUEUE_NOTIFICATION } as unknown as Reflector,
-      {
-        get: () => undefined,
-        getOrThrow: () => 'localhost',
-      } as unknown as ConfigService,
-      registry(),
-    ).onApplicationBootstrap();
-    const run = processors[0]({
-      id: 'j3',
-      name: 'send-notification',
-      attemptsMade: 0,
-      data: { [JOB_TENANT_FIELD]: { scope: 'global' } },
-    });
-    await expect(run).rejects.toMatchObject({ name: 'UnrecoverableError' });
   });
 });

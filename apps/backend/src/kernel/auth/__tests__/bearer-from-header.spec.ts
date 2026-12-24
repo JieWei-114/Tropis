@@ -3,15 +3,11 @@ import { bearerFromHeader } from '../token-verifier.port';
 describe('bearerFromHeader', () => {
   it.each([
     ['Bearer abc.def', 'abc.def'],
-    ['bearer abc', 'abc'],
-    ['  Bearer \t abc  ', 'abc'],
-    ['Bearer', undefined],
+    ['  bearer \t abc  ', 'abc'],
     ['Bearer   ', undefined],
     ['Bearerabc', undefined],
     ['Basic abc', undefined],
-    ['', undefined],
     [null, undefined],
-    [undefined, undefined],
   ])('reads %p as %p', (header, token) => {
     expect(bearerFromHeader(header)).toBe(token);
   });

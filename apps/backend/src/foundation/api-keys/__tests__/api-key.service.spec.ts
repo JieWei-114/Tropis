@@ -129,17 +129,8 @@ describe('ApiKeyService', () => {
     },
   );
 
-  it('issues no successor when the old key can no longer be rotated', async () => {
-    repo.findOwn.mockResolvedValue(OLD);
-    repo.replace.mockResolvedValue(false);
-    await expect(
-      service.rotate(ACME, 'ak_old', 1, 'admin-1'),
-    ).rejects.toMatchObject({ code: 'CONFLICT' });
-    expect(repo.create).not.toHaveBeenCalled();
-  });
-
-  it('answers NOT_FOUND for a key the tenant does not have', async () => {
-    repo.findOwn.mockResolvedValue(null);
+  it('refuses a key the tenant does not have, or that can no longer be rotated', async () => {
+    repo.findOwn.mockResolvedValueOnce(null);
     repo.revoke.mockResolvedValue(null);
     for (const attempt of [
       service.rotate(ACME, 'ak_none', 1, 'admin-1'),
@@ -147,13 +138,13 @@ describe('ApiKeyService', () => {
     ]) {
       await expect(attempt).rejects.toMatchObject({ code: 'NOT_FOUND' });
     }
-  });
 
-  it('shows a revoked key as revoked', async () => {
-    repo.revoke.mockResolvedValue({ ...OLD, revokedAt: NOW });
+    repo.findOwn.mockResolvedValue(OLD);
+    repo.replace.mockResolvedValue(false);
     await expect(
-      service.revoke(ACME, 'ak_old', 'admin-1'),
-    ).resolves.toMatchObject({ status: 'revoked', revokedAt: NOW });
+      service.rotate(ACME, 'ak_old', 1, 'admin-1'),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(repo.create).not.toHaveBeenCalled();
   });
 
   describe('recordUse', () => {

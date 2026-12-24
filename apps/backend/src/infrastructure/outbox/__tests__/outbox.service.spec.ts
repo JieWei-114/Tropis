@@ -118,45 +118,31 @@ describe('OutboxService', () => {
       expect(row.payload).toEqual({ ...created, loginCount: 0, roles: [] });
     });
 
-    it('refuses data that does not match, writing nothing', async () => {
+    it.each([
+      [
+        'data that does not match',
+        { data: { ...created, nickname: 'ada' } },
+        /identity\.user\.created: data does not match/,
+      ],
+      [
+        'another topic than its contract names',
+        { topic: 'analytics-events' },
+        'identity.user.created belongs on topic user-events',
+      ],
+    ])('refuses %s, writing nothing', async (_what, wrong, message) => {
       await expect(
         service.write({
           topic: 'user-events',
           aggregateId: 'user-1',
           type: 'identity.user.created',
           tenantId: 'acme',
-          data: { ...created, nickname: 'ada' },
+          data: created,
+          ...wrong,
         }),
-      ).rejects.toThrow(/identity\.user\.created: data does not match/);
+      ).rejects.toThrow(message);
       expect(model.create).not.toHaveBeenCalled();
       expect(heads.findOneAndUpdate).not.toHaveBeenCalled();
     });
-
-    it('refuses an event sent to another topic than its contract names', async () => {
-      await expect(
-        service.write({
-          topic: 'analytics-events',
-          aggregateId: 'user-1',
-          type: 'identity.user.created',
-          tenantId: 'acme',
-          data: created,
-        }),
-      ).rejects.toThrow('identity.user.created belongs on topic user-events');
-      expect(model.create).not.toHaveBeenCalled();
-    });
-  });
-
-  it('keeps a caller-supplied event id', async () => {
-    await expect(
-      service.write({
-        topic: 't',
-        aggregateId: 'a',
-        id: 'evt-9',
-        type: 'x.y.recorded',
-        tenantId: 'acme',
-        data: {},
-      }),
-    ).resolves.toBe('evt-9');
   });
 
   it('markFailed schedules the next attempt with jittered exponential backoff', async () => {
@@ -177,29 +163,20 @@ describe('OutboxService', () => {
     const delay = update.$set.nextAttemptAt.getTime() - before;
     expect(delay).toBeGreaterThanOrEqual(15_000);
     expect(delay).toBeLessThan(26_000);
-  });
-
-  it('retryDelayMs spreads rows that failed together', () => {
+    // The jitter spreads rows that failed together.
     expect(retryDelayMs(1, () => 0)).toBe(3_750);
     expect(retryDelayMs(1, () => 1)).toBe(6_250);
-    expect(retryDelayMs(3, () => 0.5)).toBe(20_000);
   });
 
-  it('markFailed moves a rejected row to DEAD on its first attempt', async () => {
+  it.each([
+    ['a rejected row on its first attempt', 0, true],
+    ['a row on its last attempt', 4, false],
+  ])('markFailed moves %s to DEAD', async (_what, attempts, permanent) => {
     const status = await service.markFailed(
-      { _id: new Types.ObjectId(), attempts: 0 } as never,
-      'MessageTooBig',
-      5,
-      { permanent: true },
-    );
-    expect(status).toBe(OutboxStatus.DEAD);
-  });
-
-  it('markFailed moves the row to DEAD on its last attempt', async () => {
-    const status = await service.markFailed(
-      { _id: new Types.ObjectId(), attempts: 4 } as never,
+      { _id: new Types.ObjectId(), attempts } as never,
       'boom',
       5,
+      { permanent },
     );
     expect(status).toBe(OutboxStatus.DEAD);
     const [, update] = model.updateOne.mock.calls[0] as [
@@ -212,46 +189,60 @@ describe('OutboxService', () => {
     });
   });
 
-  it('markFailed never moves a row that already left PENDING/FAILED', async () => {
+  it('marks a row failed or dispatched only while it is still open', async () => {
+    const open = { $in: [OutboxStatus.PENDING, OutboxStatus.FAILED] };
     model.updateOne.mockResolvedValueOnce({
       matchedCount: 0,
       modifiedCount: 0,
     });
+
     const status = await service.markFailed(
       { _id: new Types.ObjectId(), attempts: 0 } as never,
       'late timeout',
       5,
     );
-    const [filter] = model.updateOne.mock.calls[0] as [{ status: unknown }];
-    expect(filter.status).toEqual({
-      $in: [OutboxStatus.PENDING, OutboxStatus.FAILED],
-    });
-    expect(status).toBeNull();
-  });
-
-  it('markDispatched only transitions an open, undispatched row', async () => {
     await service.markDispatched(new Types.ObjectId().toString());
-    const [filter] = model.updateOne.mock.calls[0] as [{ status: unknown }];
-    expect(filter.status).toEqual({
-      $in: [OutboxStatus.PENDING, OutboxStatus.FAILED],
-    });
+
+    expect(status).toBeNull();
+    const filters = model.updateOne.mock.calls.map(
+      ([filter]: [{ status: unknown }]) => filter.status,
+    );
+    expect(filters).toEqual([open, open]);
   });
 
-  it('redrive puts only DEAD rows back to PENDING with a fresh budget', async () => {
-    await expect(service.redrive({ aggregateId: 'agg' })).resolves.toBe(2);
+  it('redrive puts only DEAD rows back with a fresh budget and requeues their heads', async () => {
+    await expect(service.redrive({ aggregateId: 'user-1' })).resolves.toBe(2);
     const [filter, update] = model.updateMany.mock.calls[0] as [
       Record<string, unknown>,
       { $set: Record<string, unknown> },
     ];
-    expect(filter).toEqual({ aggregateId: 'agg', status: OutboxStatus.DEAD });
+    expect(filter).toEqual({
+      aggregateId: 'user-1',
+      status: OutboxStatus.DEAD,
+    });
     expect(update.$set).toEqual({
       status: OutboxStatus.PENDING,
       attempts: 0,
       nextAttemptAt: null,
     });
+    expect(heads.bulkWrite).toHaveBeenCalledWith(
+      [
+        {
+          updateOne: {
+            filter: { _id: 'user-1' },
+            update: {
+              $set: { dueAt: expect.any(Date) as unknown },
+              $inc: { v: 1 },
+            },
+            upsert: true,
+          },
+        },
+      ],
+      { ordered: false },
+    );
   });
 
-  it('skip moves only DEAD rows to SKIPPED', async () => {
+  it('skip moves only DEAD rows to SKIPPED, and refuses a malformed row id', async () => {
     const id = new Types.ObjectId().toString();
     await service.skip({ id });
     const [filter, update] = model.updateMany.mock.calls[0] as [
@@ -261,45 +252,16 @@ describe('OutboxService', () => {
     expect(filter._id.toString()).toBe(id);
     expect(filter.status).toBe(OutboxStatus.DEAD);
     expect(update.$set.status).toBe(OutboxStatus.SKIPPED);
-  });
-
-  it('rejects a malformed row id', async () => {
     await expect(service.skip({ id: 'nope' })).rejects.toThrow(
       'Invalid outbox row id',
-    );
-  });
-
-  it('puts the aggregate in line in the same transaction as the row', async () => {
-    const session = { id: 'tx' };
-    await service.write(
-      {
-        topic: 't',
-        aggregateId: 'agg-1',
-        type: 'x.y.recorded',
-        tenantId: 'acme',
-        data: {},
-      },
-      session as never,
-    );
-    expect(heads.findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: 'agg-1' },
-      { $setOnInsert: { dueAt: expect.any(Date) as unknown }, $inc: { v: 1 } },
-      {
-        upsert: true,
-        returnDocument: 'after',
-        projection: { v: 1 },
-        session,
-      },
-    );
-    expect(heads.findOneAndUpdate.mock.invocationCallOrder[0]).toBeLessThan(
-      model.create.mock.invocationCallOrder[0],
     );
   });
 
   // Reproduces #12: rows of one aggregate were ordered by the writing pod's
   // clock; the order is now the head version each write took in its
   // transaction.
-  it("stamps each row with its aggregate's head version as seq", async () => {
+  it('takes the aggregate head in the transaction of the row, as its seq', async () => {
+    const session = { id: 'tx' };
     const input = {
       topic: 't',
       aggregateId: 'agg-1',
@@ -307,8 +269,21 @@ describe('OutboxService', () => {
       tenantId: 'acme',
       data: {},
     };
-    await service.write(input);
-    await service.write(input);
+
+    await service.write(input, session as never);
+    await expect(service.write({ ...input, id: 'evt-9' })).resolves.toBe(
+      'evt-9',
+    );
+
+    expect(heads.findOneAndUpdate).toHaveBeenNthCalledWith(
+      1,
+      { _id: 'agg-1' },
+      { $setOnInsert: { dueAt: expect.any(Date) as unknown }, $inc: { v: 1 } },
+      { upsert: true, returnDocument: 'after', projection: { v: 1 }, session },
+    );
+    expect(heads.findOneAndUpdate.mock.invocationCallOrder[0]).toBeLessThan(
+      model.create.mock.invocationCallOrder[0],
+    );
     const seqs = model.create.mock.calls.map(
       ([[row]]: [[{ seq: number }]]) => row.seq,
     );
@@ -334,24 +309,5 @@ describe('OutboxService', () => {
       { $set: { expireAt: Date } },
     ];
     expect(skipped.$set.expireAt).toBeInstanceOf(Date);
-  });
-
-  it('requeues the heads of redriven aggregates', async () => {
-    await service.redrive({ aggregateId: 'user-1' });
-    expect(heads.bulkWrite).toHaveBeenCalledWith(
-      [
-        {
-          updateOne: {
-            filter: { _id: 'user-1' },
-            update: {
-              $set: { dueAt: expect.any(Date) as unknown },
-              $inc: { v: 1 },
-            },
-            upsert: true,
-          },
-        },
-      ],
-      { ordered: false },
-    );
   });
 });

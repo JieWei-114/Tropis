@@ -38,56 +38,45 @@ describe('AuditInterceptor', () => {
     );
   });
 
-  it('does nothing for handlers without @Audited', async () => {
-    reflector.getAllAndOverride.mockReturnValue(undefined);
-    const handler = next();
+  it.each([
+    [
+      'a handler without @Audited',
+      undefined,
+      () => httpContext({ method: 'GET', url: '/x' }),
+    ],
+    // Other transports record their own entries.
+    ['a non-HTTP context', 'user.update', nonHttpContext],
+  ])('records nothing for %s', async (_case, action, ctx) => {
+    reflector.getAllAndOverride.mockReturnValue(action);
 
-    await firstValueFrom(
-      interceptor.intercept(httpContext({ method: 'GET', url: '/x' }), handler),
-    );
+    await firstValueFrom(interceptor.intercept(ctx(), next()));
 
     expect(auditLog.record).not.toHaveBeenCalled();
   });
 
-  it('records a success entry with actor/tenant from req.user (HTTP)', async () => {
+  it.each([
+    [
+      'the signed-in actor and tenant',
+      { user: { userId: 'user-1', tenantId: 'acme' } },
+      'user-1',
+    ],
+    ['an anonymous caller, tenant from the hint', { tenantId: 'acme' }, ''],
+  ])('records a success entry for %s', async (_case, who, actorUserId) => {
     reflector.getAllAndOverride.mockReturnValue('auth.logout');
-    const req = {
-      method: 'POST',
-      originalUrl: '/api/auth/logout',
-      user: { userId: 'user-1', tenantId: 'acme' },
-    };
+    const req = { method: 'POST', originalUrl: '/api/auth/logout', ...who };
 
     await firstValueFrom(interceptor.intercept(httpContext(req), next()));
 
     expect(auditLog.record).toHaveBeenCalledWith(
       expect.objectContaining({
         action: 'auth.logout',
-        actorUserId: 'user-1',
+        actorUserId,
         tenantId: 'acme',
         resource: 'POST /api/auth/logout',
         transport: 'http',
         outcome: AUDIT_OUTCOME.SUCCESS,
         timestamp: expect.any(Date) as unknown,
         traceId: expect.any(String) as unknown,
-      }),
-    );
-  });
-
-  it('records an anonymous entry under the resolved tenant hint', async () => {
-    reflector.getAllAndOverride.mockReturnValue('auth.login');
-    const req = {
-      method: 'POST',
-      originalUrl: '/api/auth/login',
-      tenantId: 'acme',
-    };
-
-    await firstValueFrom(interceptor.intercept(httpContext(req), next()));
-
-    expect(auditLog.record).toHaveBeenCalledWith(
-      expect.objectContaining({
-        actorUserId: '',
-        tenantId: 'acme',
-        outcome: AUDIT_OUTCOME.SUCCESS,
       }),
     );
   });
@@ -112,13 +101,5 @@ describe('AuditInterceptor', () => {
         error: 'nope',
       }),
     );
-  });
-
-  it('leaves non-HTTP contexts to their own transport', async () => {
-    reflector.getAllAndOverride.mockReturnValue('user.update');
-
-    await firstValueFrom(interceptor.intercept(nonHttpContext(), next()));
-
-    expect(auditLog.record).not.toHaveBeenCalled();
   });
 });

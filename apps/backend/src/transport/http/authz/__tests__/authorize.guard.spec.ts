@@ -1,7 +1,6 @@
 import type { ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import {
-  ALLOWED,
   DENIED,
   policyMock,
   shippedPolicy,
@@ -71,6 +70,7 @@ describe('AuthorizeGuard', () => {
         httpContext(Routes.prototype.owned, user(['member']), { id: 'u2' }),
       ),
     ).resolves.toBe(true);
+    expect(audit.record).not.toHaveBeenCalled();
     expect(policy.decide).toHaveBeenCalledWith({
       subject: { id: 'u1', tenant: 'acme', roles: ['member'] },
       action: 'update',
@@ -103,14 +103,6 @@ describe('AuthorizeGuard', () => {
         error: DENIED.reason,
       }),
     );
-  });
-
-  it('leaves no audit entry for an allowed call', async () => {
-    policy.decide.mockResolvedValue(ALLOWED);
-    await guard.canActivate(
-      httpContext(Routes.prototype.guarded, user(['admin'])),
-    );
-    expect(audit.record).not.toHaveBeenCalled();
   });
 
   it('rejects a protected route without a verified principal', async () => {

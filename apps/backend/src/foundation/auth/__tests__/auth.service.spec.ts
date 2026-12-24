@@ -144,17 +144,6 @@ describe('AuthService', () => {
   });
 
   describe('login', () => {
-    it('throws UnauthorizedException when email is not found', async () => {
-      userService.findAccountByEmail.mockResolvedValue(null);
-
-      await expect(
-        service.login(TENANT, {
-          email: 'unknown@example.com',
-          password: 'pass',
-        }),
-      ).rejects.toMatchObject({ status: 401 });
-    });
-
     // Reproduces the tenant enumeration: an anonymous login answered
     // TENANT_NOT_FOUND or TENANT_INACTIVE, telling a caller which tenant ids
     // exist and which are suspended.
@@ -191,86 +180,35 @@ describe('AuthService', () => {
       },
     );
 
-    it('signs the account token version into the access token', async () => {
-      const hash = await bcrypt.hash('secret123', 10);
-      userService.findAccountByEmail.mockResolvedValue({
-        ...mockUserWithPassword,
-        passwordHash: hash,
-        tokenVersion: 4,
-      } as never);
-      await service.login(TENANT, {
-        email: 'alice@example.com',
-        password: 'secret123',
-      });
-      const [claims, ttlSeconds] = jwtService.sign.mock.calls[0];
-      expect(claims).toMatchObject({ tv: 4 });
-      expect(ttlSeconds).toBe(900);
-      // Read fresh from the member record on every call instead.
-      expect(claims).not.toHaveProperty('roles');
-    });
-
-    it('refuses to issue a token for an account that is not active', async () => {
-      // status is an access-control field: issuing a token for a non-active
-      // account gives a suspended user full access, including the ability to
-      // reactivate itself.
-      const hash = await bcrypt.hash('correct', 10);
-      userService.findAccountByEmail.mockResolvedValue({
-        ...mockUserWithPassword,
-        passwordHash: hash,
-        status: UserStatus.INACTIVE,
-      } as never);
-
-      await expect(
-        service.login(TENANT, {
-          email: 'alice@example.com',
-          password: 'correct',
-        }),
-      ).rejects.toMatchObject({ status: 401 });
-    });
-
-    it('throws UnauthorizedException when password is wrong', async () => {
-      const hash = await bcrypt.hash('correct', 10);
+    it('issues a token pair, records the session and clears the lockout', async () => {
       userService.findAccountByEmail.mockResolvedValue(
         asUserWithPassword({
           ...mockUserWithPassword,
-          passwordHash: hash,
+          passwordHash: await bcrypt.hash('secret123', 4),
+          tokenVersion: 4,
         }),
       );
+      const createSession = jest.spyOn(sessions, 'create');
 
-      await expect(
-        service.login(TENANT, {
-          email: 'alice@example.com',
-          password: 'wrong',
-        }),
-      ).rejects.toMatchObject({ status: 401 });
-    });
-
-    it('returns access + refresh token pair on valid credentials', async () => {
-      const hash = await bcrypt.hash('secret123', 10);
-      userService.findAccountByEmail.mockResolvedValue(
-        asUserWithPassword({
-          ...mockUserWithPassword,
-          passwordHash: hash,
-        }),
+      const result = await service.login(
+        TENANT,
+        { email: 'alice@example.com', password: 'secret123' },
+        '10.0.0.1',
       );
-
-      const result = await service.login(TENANT, {
-        email: 'alice@example.com',
-        password: 'secret123',
-      });
 
       expect(result.accessToken).toBe('signed.jwt.token');
-      expect(typeof result.refreshToken).toBe('string');
-      expect(jwtService.sign).toHaveBeenCalledWith(
-        expect.objectContaining({
-          sub: 'user-123',
-          email: 'alice@example.com',
-          tenantId: expect.any(String) as unknown,
-          jti: expect.any(String) as unknown,
-        }),
-        900,
-      );
-      // refresh token persisted in kv, tenant-scoped, with a TTL
+      const [claims, ttlSeconds] = jwtService.sign.mock.calls[0];
+      expect(claims).toMatchObject({
+        sub: 'user-123',
+        email: 'alice@example.com',
+        tenantId: 'initech',
+        jti: expect.any(String) as unknown,
+        tv: 4,
+      });
+      // Read fresh from the member record on every call instead.
+      expect(claims).not.toHaveProperty('roles');
+      expect(ttlSeconds).toBe(900);
+      // refresh token persisted in kv, tenant-scoped
       const { tenantId, userId, tokenId } = JSON.parse(
         Buffer.from(result.refreshToken, 'base64url').toString('utf8'),
       ) as { tenantId: string; userId: string; tokenId: string };
@@ -281,47 +219,17 @@ describe('AuthService', () => {
       await expect(
         kv.exists(refreshKeyFor(tenantId, userId, tokenId)),
       ).resolves.toBe(true);
-    });
-
-    it('records a session on successful login (fire-and-forget)', async () => {
-      const createSpy = jest.spyOn(sessions, 'create');
-      const hash = await bcrypt.hash('secret123', 10);
-      userService.findAccountByEmail.mockResolvedValue(
-        asUserWithPassword({
-          ...mockUserWithPassword,
-          passwordHash: hash,
-        }),
-      );
-
-      await service.login(
-        TENANT,
-        { email: 'alice@example.com', password: 'secret123' },
-        '10.0.0.1',
-      );
-
-      expect(createSpy).toHaveBeenCalledWith(
+      expect(createSession).toHaveBeenCalledWith(
         TENANT,
         'user-123',
         'alice@example.com',
         '10.0.0.1',
       );
-    });
-
-    it('fires recordLogin after successful login (non-blocking)', async () => {
-      const hash = await bcrypt.hash('secret123', 10);
-      userService.findAccountByEmail.mockResolvedValue(
-        asUserWithPassword({
-          ...mockUserWithPassword,
-          passwordHash: hash,
-        }),
+      expect(lockout.reset).toHaveBeenCalledWith(
+        TENANT,
+        'alice@example.com',
+        '10.0.0.1',
       );
-
-      await service.login(TENANT, {
-        email: 'alice@example.com',
-        password: 'secret123',
-      });
-
-      expect(userService.recordLogin).toHaveBeenCalledWith(TENANT, 'user-123');
     });
 
     it('logs in even when recording the login fails, and logs why', async () => {
@@ -359,64 +267,10 @@ describe('AuthService', () => {
       ).rejects.toThrow('locked');
       expect(userService.findAccountByEmail).not.toHaveBeenCalled();
     });
-
-    it('records a lockout failure on wrong password', async () => {
-      const hash = await bcrypt.hash('correct', 10);
-      userService.findAccountByEmail.mockResolvedValue(
-        asUserWithPassword({
-          ...mockUserWithPassword,
-          passwordHash: hash,
-        }),
-      );
-
-      await expect(
-        service.login(
-          TENANT,
-          { email: 'alice@example.com', password: 'wrong' },
-          '1.2.3.4',
-        ),
-      ).rejects.toMatchObject({ status: 401 });
-      expect(lockout.recordFailure).toHaveBeenCalledWith(
-        TENANT,
-        'alice@example.com',
-        '1.2.3.4',
-      );
-    });
-
-    it('resets the lockout counter on successful login', async () => {
-      const hash = await bcrypt.hash('secret123', 10);
-      userService.findAccountByEmail.mockResolvedValue(
-        asUserWithPassword({
-          ...mockUserWithPassword,
-          passwordHash: hash,
-        }),
-      );
-
-      await service.login(
-        TENANT,
-        { email: 'alice@example.com', password: 'secret123' },
-        '1.2.3.4',
-      );
-
-      expect(lockout.reset).toHaveBeenCalledWith(
-        TENANT,
-        'alice@example.com',
-        '1.2.3.4',
-      );
-      expect(lockout.recordFailure).not.toHaveBeenCalled();
-    });
   });
 
   describe('refreshTokenOwner', () => {
-    it('names the tenant and user of a token we signed', async () => {
-      expect(
-        await service.refreshTokenOwner(
-          await encodeRefreshToken('user-123', 'tok-1'),
-        ),
-      ).toEqual({ tenantId: 'initech', userId: 'user-123' });
-    });
-
-    it('names nobody for a forged, malformed or missing token', async () => {
+    it('names the owner of a token we signed, nobody for a forged or missing one', async () => {
       const forged = Buffer.from(
         JSON.stringify({
           tenantId: 'initech',
@@ -425,31 +279,48 @@ describe('AuthService', () => {
           sig: 'f'.repeat(64),
         }),
       ).toString('base64url');
-      expect(await service.refreshTokenOwner(forged)).toBeNull();
-      expect(await service.refreshTokenOwner('garbage')).toBeNull();
-      expect(await service.refreshTokenOwner(undefined)).toBeNull();
+
+      await expect(
+        service.refreshTokenOwner(
+          await encodeRefreshToken('user-123', 'tok-1'),
+        ),
+      ).resolves.toEqual({ tenantId: 'initech', userId: 'user-123' });
+      await expect(service.refreshTokenOwner(forged)).resolves.toBeNull();
+      await expect(service.refreshTokenOwner('garbage')).resolves.toBeNull();
+      await expect(service.refreshTokenOwner(undefined)).resolves.toBeNull();
     });
   });
 
   describe('logout / isBlacklisted', () => {
-    it('blacklists the access token jti until the token expiry', async () => {
+    it('revokes the access token until it expires, the refresh token and the session', async () => {
       const exp = Math.floor(Date.now() / 1000) + 60;
-
+      await storeRefreshToken('user-123', 'tok-1');
       const set = jest.spyOn(kv, 'set');
+      const invalidate = jest.spyOn(sessions, 'invalidate');
 
-      await service.logout('jti-1', exp);
+      await service.logout(
+        'jti-1',
+        exp,
+        await encodeRefreshToken('user-123', 'tok-1'),
+      );
 
       expect(set).toHaveBeenCalledWith(
         TOKEN_REVOKED_KEY.global('jti-1'),
         true,
-        {
-          ttlSeconds: expect.any(Number) as number,
-        },
+        { ttlSeconds: expect.any(Number) as number },
       );
       const ttl = (set.mock.calls[0][2] as { ttlSeconds: number }).ttlSeconds;
       expect(ttl).toBeGreaterThanOrEqual(59);
       expect(ttl).toBeLessThanOrEqual(60);
       await expect(service.isBlacklisted('jti-1')).resolves.toBe(true);
+      // key stores a hash of the tokenId, not the raw id
+      await expect(
+        kv.exists(refreshKeyFor('initech', 'user-123', 'tok-1')),
+      ).resolves.toBe(false);
+      expect(refreshKeyFor('initech', 'user-123', 'tok-1')).toMatch(
+        /:user-123:[0-9a-f]{64}$/,
+      );
+      expect(invalidate).toHaveBeenCalledWith(TENANT, 'user-123');
     });
 
     it('does not blacklist an already-expired token', async () => {
@@ -459,64 +330,12 @@ describe('AuthService', () => {
       await service.logout('jti-1', exp);
 
       expect(set).not.toHaveBeenCalled();
-    });
-
-    it('deletes the paired refresh token on logout', async () => {
-      const exp = Math.floor(Date.now() / 1000) + 60;
-      await storeRefreshToken('user-123', 'tok-1');
-
-      await service.logout(
-        'jti-1',
-        exp,
-        await encodeRefreshToken('user-123', 'tok-1'),
-      );
-
-      // key stores a hash of the tokenId, not the raw id
-      await expect(
-        kv.exists(refreshKeyFor('initech', 'user-123', 'tok-1')),
-      ).resolves.toBe(false);
-      expect(refreshKeyFor('initech', 'user-123', 'tok-1')).toMatch(
-        /:user-123:[0-9a-f]{64}$/,
-      );
-    });
-
-    it('invalidates the session on logout', async () => {
-      const invalidateSpy = jest.spyOn(sessions, 'invalidate');
-      const exp = Math.floor(Date.now() / 1000) + 60;
-
-      await service.logout(
-        'jti-1',
-        exp,
-        await encodeRefreshToken('user-123', 'tok-1'),
-      );
-
-      expect(invalidateSpy).toHaveBeenCalledWith(TENANT, 'user-123');
-    });
-
-    it('isBlacklisted returns true when the jti key exists', async () => {
-      await kv.set(TOKEN_REVOKED_KEY.global('jti-1'), true, { ttlSeconds: 60 });
-      await expect(service.isBlacklisted('jti-1')).resolves.toBe(true);
-    });
-
-    it('isBlacklisted returns false when the jti key is absent', async () => {
       await expect(service.isBlacklisted('jti-1')).resolves.toBe(false);
     });
   });
 
   describe('refresh', () => {
-    it('throws UnauthorizedException for a malformed refresh token', async () => {
-      await expect(service.refresh('not-base64-json')).rejects.toMatchObject({
-        status: 401,
-      });
-    });
-
-    it('throws UnauthorizedException when the refresh token is revoked', async () => {
-      await expect(
-        service.refresh(await encodeRefreshToken('user-123', 'tok-1')),
-      ).rejects.toMatchObject({ status: 401 });
-    });
-
-    it('rejects a forged/tampered refresh token before any store lookup', async () => {
+    it('rejects a forged or malformed refresh token before any store lookup', async () => {
       await storeRefreshToken('victim', 'guess'); // the store would say "valid" if reached
       const del = jest.spyOn(kv, 'del');
       // Attacker fabricates {tenantId, userId, tokenId} with a bogus signature.
@@ -530,6 +349,9 @@ describe('AuthService', () => {
       ).toString('base64url');
 
       await expect(service.refresh(forged)).rejects.toMatchObject({
+        status: 401,
+      });
+      await expect(service.refresh('not-base64-json')).rejects.toMatchObject({
         status: 401,
       });
       expect(del).not.toHaveBeenCalled(); // rejected on signature, pre-lookup
@@ -553,7 +375,8 @@ describe('AuthService', () => {
       });
     });
 
-    it('rotates the token and issues a new pair', async () => {
+    it('rotates the token, issues a new pair and re-creates the session', async () => {
+      const createSession = jest.spyOn(sessions, 'create');
       await storeRefreshToken('user-123', 'tok-1');
       userService.findAccountById.mockResolvedValue(
         asUserWithPassword({
@@ -578,6 +401,11 @@ describe('AuthService', () => {
       );
       expect(result.accessToken).toBe('signed.jwt.token');
       expect(typeof result.refreshToken).toBe('string');
+      expect(createSession).toHaveBeenCalledWith(
+        TENANT,
+        'user-123',
+        'alice@example.com',
+      );
     });
 
     it('lets only one of two concurrent refreshes of the same token succeed', async () => {
@@ -601,48 +429,26 @@ describe('AuthService', () => {
       expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
     });
 
-    it('re-creates the session on refresh rotation', async () => {
-      const createSpy = jest.spyOn(sessions, 'create');
-      await storeRefreshToken('user-123', 'tok-1');
-      userService.findAccountById.mockResolvedValue(
-        asUserWithPassword({
-          id: 'user-123',
-          email: 'alice@example.com',
-          passwordHash: 'x',
-          status: UserStatus.ACTIVE,
-          tenantId: 'initech',
-        }),
-      );
-
-      await service.refresh(await encodeRefreshToken('user-123', 'tok-1'));
-
-      expect(createSpy).toHaveBeenCalledWith(
-        TENANT,
-        'user-123',
-        'alice@example.com',
-      );
-    });
-
     // Reproduces the suspension bypass: refresh never checked the account
     // status, so a suspended user could keep rotating refresh tokens and
     // minting access tokens.
-    it('refuses to refresh an account that is no longer active', async () => {
-      await storeRefreshToken('user-123', 'tok-1');
-      userService.findAccountById.mockResolvedValue(
-        asUserWithPassword({
-          id: 'user-123',
-          email: 'alice@example.com',
-          passwordHash: 'x',
-          status: UserStatus.INACTIVE,
-          tenantId: 'initech',
-        }),
-      );
+    it.each([
+      ['no longer active', UserStatus.INACTIVE, 'AUTH_ACCOUNT_INACTIVE'],
+      ['gone', null, 'AUTH_TOKEN_INVALID'],
+    ])(
+      'refuses to refresh an account that is %s',
+      async (_label, status, code) => {
+        await storeRefreshToken('user-123', 'tok-1');
+        userService.findAccountById.mockResolvedValue(
+          status && asUserWithPassword({ ...mockUserWithPassword, status }),
+        );
 
-      await expect(
-        service.refresh(await encodeRefreshToken('user-123', 'tok-1')),
-      ).rejects.toMatchObject({ code: 'AUTH_ACCOUNT_INACTIVE' });
-      expect(jwtService.sign).not.toHaveBeenCalled();
-    });
+        await expect(
+          service.refresh(await encodeRefreshToken('user-123', 'tok-1')),
+        ).rejects.toMatchObject({ code });
+        expect(jwtService.sign).not.toHaveBeenCalled();
+      },
+    );
 
     // Reproduces the gap: a password change left every refresh token valid,
     // so a stolen session survived the change.
@@ -667,15 +473,6 @@ describe('AuthService', () => {
         code: 'AUTH_TOKEN_REVOKED',
       });
       expect(jwtService.sign).not.toHaveBeenCalled();
-    });
-
-    it('throws UnauthorizedException when the user no longer exists', async () => {
-      await storeRefreshToken('user-123', 'tok-1');
-      userService.findAccountById.mockResolvedValue(null);
-
-      await expect(
-        service.refresh(await encodeRefreshToken('user-123', 'tok-1')),
-      ).rejects.toMatchObject({ status: 401 });
     });
   });
 });

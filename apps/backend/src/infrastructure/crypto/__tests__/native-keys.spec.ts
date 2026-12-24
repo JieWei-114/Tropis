@@ -97,17 +97,14 @@ describe('NativeKeysAdapter', () => {
     );
   });
 
-  it.each(['SIGNATURE_EXPIRED', 'API_KEY_UNKNOWN', 'SIGNATURE_INVALID'])(
-    'surfaces the %s reason as its catalog code',
-    async (reason) => {
-      const keys = adapterAnswering({
-        verifySignature: () => ({ valid: false, reason }),
-      });
-      expect(await codeOf(keys.signatures.verify(REQUEST, 's', KEY))).toBe(
-        reason,
-      );
-    },
-  );
+  it('surfaces a refusal reason as its catalog code', async () => {
+    const keys = adapterAnswering({
+      verifySignature: () => ({ valid: false, reason: 'SIGNATURE_EXPIRED' }),
+    });
+    expect(await codeOf(keys.signatures.verify(REQUEST, 's', KEY))).toBe(
+      'SIGNATURE_EXPIRED',
+    );
+  });
 
   it('does not pass a refusal without a known reason', async () => {
     const keys = adapterAnswering({

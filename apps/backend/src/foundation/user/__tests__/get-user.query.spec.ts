@@ -58,33 +58,18 @@ describe('GetUserHandler', () => {
     );
   });
 
-  it("does not serve tenant A's cached user to tenant B", async () => {
+  it("caches per tenant: tenant A's user is never served to tenant B", async () => {
+    await handler.execute(new GetUserQuery(USER_ID));
     await expect(
       handler.execute(new GetUserQuery(USER_ID)),
     ).resolves.toMatchObject({ name: 'Alice (acme)' });
+    expect(repo.findById).toHaveBeenCalledTimes(1);
 
     tenant = 'globex';
     await expect(
       handler.execute(new GetUserQuery(USER_ID)),
     ).rejects.toMatchObject({ code: 'USER_NOT_FOUND' });
     expect(repo.findById).toHaveBeenLastCalledWith('globex', USER_ID);
-  });
-
-  it('serves repeat reads of the same tenant from the cache', async () => {
-    await handler.execute(new GetUserQuery(USER_ID));
-    await handler.execute(new GetUserQuery(USER_ID));
-
-    expect(repo.findById).toHaveBeenCalledTimes(1);
-  });
-
-  it('shares one repository load between concurrent misses', async () => {
-    await Promise.all([
-      handler.execute(new GetUserQuery(USER_ID)),
-      handler.execute(new GetUserQuery(USER_ID)),
-      handler.execute(new GetUserQuery(USER_ID)),
-    ]);
-
-    expect(repo.findById).toHaveBeenCalledTimes(1);
   });
 
   it('does not cache a miss', async () => {

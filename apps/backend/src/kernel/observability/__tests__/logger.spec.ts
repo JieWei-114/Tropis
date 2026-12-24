@@ -5,12 +5,10 @@ import {
 import { context, trace } from '@opentelemetry/api';
 import { AppError } from '../../errors';
 import {
-  AppLogger,
   createLogger,
   eventName,
   formatRecord,
   isValidEventName,
-  LoggerFactory,
   toKebab,
 } from '../logger';
 import { createHash } from 'crypto';
@@ -50,34 +48,28 @@ describe('log record shape', () => {
     expect(r).not.toHaveProperty('hostname');
   });
 
-  it('records error fields, with the stack outside production', () => {
-    const { records } = captureLogs('info', { NODE_ENV: 'development' });
-    createLogger('user').error(
-      'lookup-failed',
-      'Lookup failed',
-      new AppError('USER_NOT_FOUND'),
-    );
-    expect(records[0]).toMatchObject({
+  it('records error fields, with the stack outside production or at debug level', () => {
+    const logError = (level: 'info' | 'debug', NODE_ENV: string) => {
+      const { records } = captureLogs(level, { NODE_ENV });
+      createLogger('user').error(
+        'lookup-failed',
+        'Lookup failed',
+        new AppError('USER_NOT_FOUND'),
+      );
+      return records[0];
+    };
+
+    const dev = logError('info', 'development');
+    expect(dev).toMatchObject({
       level: 'error',
       event: 'user.lookup-failed',
       'error.code': 'USER_NOT_FOUND',
       'error.type': 'AppError',
       'error.message': 'The user was not found.',
     });
-    expect(records[0]['error.stack']).toEqual(
-      expect.stringContaining('AppError'),
-    );
-  });
-
-  it('omits the stack in production unless the level is debug', () => {
-    const prod = captureLogs('info', { NODE_ENV: 'production' });
-    createLogger('user').error('x', 'x', new Error('boom'));
-    expect(prod.records[0]).not.toHaveProperty(['error.stack']);
-    expect(prod.records[0]['error.message']).toBe('boom');
-
-    const debug = captureLogs('debug', { NODE_ENV: 'production' });
-    createLogger('user').error('x', 'x', new Error('boom'));
-    expect(debug.records[0]).toHaveProperty(['error.stack']);
+    expect(dev['error.stack']).toEqual(expect.stringContaining('AppError'));
+    expect(logError('info', 'production')).not.toHaveProperty(['error.stack']);
+    expect(logError('debug', 'production')).toHaveProperty(['error.stack']);
   });
 
   it('adds span_id and the active span trace id', () => {
@@ -106,13 +98,6 @@ describe('log record shape', () => {
     });
   });
 
-  it('marks a record with neither event nor context as unclassified', () => {
-    expect(formatRecord({ msg: 'x' }, false)).toMatchObject({
-      module: 'app',
-      event: 'app.unclassified',
-    });
-  });
-
   it('applies redaction to every record', () => {
     const { records } = captureLogs();
     createLogger('auth').info(
@@ -138,10 +123,6 @@ describe('log record shape', () => {
     expect(JSON.stringify(r)).not.toContain('alice@example.com');
     expect(JSON.stringify(r)).not.toContain('hunter2');
   });
-
-  it('is injectable through LoggerFactory', () => {
-    expect(new LoggerFactory().forModule('x')).toBeInstanceOf(AppLogger);
-  });
 });
 
 describe('event names', () => {
@@ -162,10 +143,14 @@ describe('event names', () => {
     expect(isValidEventName('Outbox.Relay')).toBe(false);
   });
 
-  it('replaces an invalid event given directly to pino', () => {
+  it('replaces an invalid or missing event given directly to pino', () => {
     expect(formatRecord({ event: 'Bad Event', module: 'm' }, false).event).toBe(
       'm.bad-event',
     );
+    expect(formatRecord({ msg: 'x' }, false)).toMatchObject({
+      module: 'app',
+      event: 'app.unclassified',
+    });
   });
 });
 

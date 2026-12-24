@@ -200,16 +200,12 @@ describe('shutdown limits', () => {
     );
   });
 
-  it('reads the ops port before config is validated', () => {
-    expect(opsPortFromEnv({})).toBe(9464);
-    expect(opsPortFromEnv({ OPS_PORT: '9500' })).toBe(9500);
-  });
-
-  it('keeps the default for an invalid raw value instead of failing silently into NaN', () => {
+  it('reads the ops port and deadline before config is validated, keeping the default for an invalid value', () => {
     // Arrange
     const env = { SHUTDOWN_TIMEOUT_MS: '20s', OPS_PORT: '70000' };
 
     // Act / Assert: the default applies (and a config-invalid warning is logged)
+    expect(opsPortFromEnv({ OPS_PORT: '9500' })).toBe(9500);
     expect(shutdownDeadlineMs('public', env)).toBe(20_000);
     expect(opsPortFromEnv(env)).toBe(9464);
     expect(integerFromEnv({ X: '-1' }, 'X', 5, 1)).toBe(5);

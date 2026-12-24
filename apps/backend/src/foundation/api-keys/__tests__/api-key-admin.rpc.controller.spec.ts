@@ -28,11 +28,24 @@ describe('ApiKeyAdminRpcController', () => {
   );
   const ctx = {} as HandlerContext;
 
-  it("acts on the caller's own tenant", async () => {
+  it("lists, rotates and revokes in the caller's own tenant, as the caller", async () => {
     keys.list.mockResolvedValue([KEY, { ...KEY, status: 'revoked' }]);
+    keys.rotate.mockResolvedValue({ key: KEY, secret: 's2' });
+    keys.revoke.mockResolvedValue({ ...KEY, status: 'revoked' });
+
     const res = await controller.listApiKeys({} as never, ctx);
+    const rotated = await controller.rotateApiKey(
+      { id: 'ak_0', overlapHours: 24 } as never,
+      ctx,
+    );
+    const revoked = await controller.revokeApiKey({ id: 'ak_0' } as never, ctx);
+
     expect(keys.list).toHaveBeenCalledWith('acme');
     expect(res.keys?.map((k) => k.status)).toEqual(['active', 'revoked']);
+    expect(keys.rotate).toHaveBeenCalledWith('acme', 'ak_0', 24, 'admin-1');
+    expect(keys.revoke).toHaveBeenCalledWith('acme', 'ak_0', 'admin-1');
+    expect(rotated).toMatchObject({ key: { id: 'ak_1' }, secret: 's2' });
+    expect(revoked.status).toBe('revoked');
   });
 
   it('returns the secret of a new key, which 0 days leaves without an expiry', async () => {
@@ -57,19 +70,5 @@ describe('ApiKeyAdminRpcController', () => {
       'admin-1',
     );
     expect(res).toMatchObject({ key: { id: 'ak_1' }, secret: 's' });
-  });
-
-  it("rotates and revokes in the caller's tenant, as the caller", async () => {
-    keys.rotate.mockResolvedValue({ key: KEY, secret: 's2' });
-    keys.revoke.mockResolvedValue({ ...KEY, status: 'revoked' });
-    const rotated = await controller.rotateApiKey(
-      { id: 'ak_0', overlapHours: 24 } as never,
-      ctx,
-    );
-    const revoked = await controller.revokeApiKey({ id: 'ak_0' } as never, ctx);
-    expect(keys.rotate).toHaveBeenCalledWith('acme', 'ak_0', 24, 'admin-1');
-    expect(keys.revoke).toHaveBeenCalledWith('acme', 'ak_0', 'admin-1');
-    expect(rotated).toMatchObject({ key: { id: 'ak_1' }, secret: 's2' });
-    expect(revoked.status).toBe('revoked');
   });
 });

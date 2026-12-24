@@ -146,42 +146,7 @@ describe('PulsarMessagingAdapter', () => {
     await sub.close();
   });
 
-  it('retries a failed message in place, so nothing behind it of its key is handled first', async () => {
-    // Arrange
-    jest.useFakeTimers();
-    const { consumer, push } = fakeConsumer();
-    const { adapter } = adapterWith(consumer);
-    const seen: number[] = [];
-    let failOnce = true;
-    const sub = await adapter.subscribe(
-      't',
-      's',
-      (data) => {
-        const { n } = JSON.parse(data.toString()) as { n: number };
-        seen.push(n);
-        if (n === 1 && failOnce) {
-          failOnce = false;
-          throw new Error('transient');
-        }
-      },
-      { type: 'key_shared' },
-    );
-
-    // Act
-    push(message(1, 'k'));
-    push(message(2, 'k'));
-    await jest.advanceTimersByTimeAsync(0);
-    expect(seen).toEqual([1]);
-    await jest.advanceTimersByTimeAsync(redelivery.redeliveryDelayMs);
-
-    // Assert
-    expect(seen).toEqual([1, 1, 2]);
-    expect(consumer.acknowledge).toHaveBeenCalledTimes(2);
-    expect(consumer.negativeAcknowledge).not.toHaveBeenCalled();
-    await sub.close();
-  });
-
-  it('handles other keys while one key waits for its retry', async () => {
+  it('retries a failed message in place: its key waits behind it, other keys go on', async () => {
     // Arrange
     jest.useFakeTimers();
     const { consumer, push } = fakeConsumer();
@@ -212,6 +177,8 @@ describe('PulsarMessagingAdapter', () => {
     expect(seen).toEqual(['3']);
     await jest.advanceTimersByTimeAsync(redelivery.redeliveryDelayMs);
     expect(seen).toEqual(['3', '1', '2']);
+    expect(consumer.acknowledge).toHaveBeenCalledTimes(3);
+    expect(consumer.negativeAcknowledge).not.toHaveBeenCalled();
     await sub.close();
   });
 
@@ -289,99 +256,43 @@ describe('PulsarMessagingAdapter', () => {
     await sub.close();
   });
 
-  it('dead-letters a poison message at once, with why, then acks it', async () => {
-    // Arrange
-    const { consumer, push } = fakeConsumer();
-    const { adapter, send } = adapterWith(consumer);
-    let attempts = 0;
-    const sub = await adapter.subscribe('t', 's', () => {
-      attempts += 1;
-      throw new PoisonMessageError('not an object');
-    });
+  it.each([
+    ['poison', new PoisonMessageError('not an object'), 1],
+    ['poison', AppError.validation([]), 1],
+    ['exhausted', new Error('bug'), redelivery.maxRedeliveries + 1],
+  ])(
+    'dead-letters a %s message, saying why, then acks it',
+    async (reason, failure, tries) => {
+      // Arrange
+      jest.useFakeTimers();
+      const { consumer, push } = fakeConsumer();
+      const { adapter, send } = adapterWith(consumer);
+      let attempts = 0;
+      const sub = await adapter.subscribe('t', 's', () => {
+        attempts += 1;
+        throw failure;
+      });
 
-    // Act
-    push(message(1, 'k'));
-    await flush();
-    await flush();
+      // Act
+      push(message(1, 'k'));
+      await jest.advanceTimersByTimeAsync(10_000);
 
-    // Assert
-    expect(attempts).toBe(1);
-    expect(send).toHaveBeenCalledWith(
-      expect.objectContaining({
-        partitionKey: 'k',
-        properties: expect.objectContaining({
-          'x-dlq-reason': 'poison',
-          'x-dlq-error': 'not an object',
-          'x-dlq-original-topic': 'persistent://tropis/test/t',
-        }) as unknown,
-      }),
-    );
-    expect(consumer.acknowledge).toHaveBeenCalledTimes(1);
-    await sub.close();
-  });
-
-  it('dead-letters a permanent failure (a validation error) at once', async () => {
-    const { consumer, push } = fakeConsumer();
-    const { adapter, send } = adapterWith(consumer);
-    const sub = await adapter.subscribe('t', 's', () => {
-      throw AppError.validation([]);
-    });
-    push(message());
-    await flush();
-    await flush();
-    expect(send).toHaveBeenCalledTimes(1);
-    expect(consumer.acknowledge).toHaveBeenCalledTimes(1);
-    await sub.close();
-  });
-
-  it('dead-letters a message whose redeliveries ran out', async () => {
-    jest.useFakeTimers();
-    const { consumer, push } = fakeConsumer();
-    const { adapter, send } = adapterWith(consumer);
-    let attempts = 0;
-    const sub = await adapter.subscribe('t', 's', () => {
-      attempts += 1;
-      throw new Error('bug');
-    });
-    push(message());
-    await jest.advanceTimersByTimeAsync(10_000);
-    expect(attempts).toBe(redelivery.maxRedeliveries + 1);
-    expect(send).toHaveBeenCalledWith(
-      expect.objectContaining({
-        properties: expect.objectContaining({
-          'x-dlq-reason': 'exhausted',
-        }) as unknown,
-      }),
-    );
-    expect(consumer.acknowledge).toHaveBeenCalledTimes(1);
-    await sub.close();
-  });
-
-  it('waits out a dependency outage without spending redeliveries', async () => {
-    // Arrange: the sink is down for far more attempts than the budget.
-    jest.useFakeTimers();
-    const { consumer, push } = fakeConsumer();
-    const { adapter, send } = adapterWith(consumer);
-    let attempts = 0;
-    const sub = await adapter.subscribe('t', 's', () => {
-      attempts += 1;
-      if (attempts <= 10) {
-        throw new CapabilityUnavailableError('olap', {
-          cause: Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }),
-        });
-      }
-    });
-
-    // Act
-    push(message());
-    await jest.advanceTimersByTimeAsync(60_000);
-
-    // Assert
-    expect(attempts).toBe(11);
-    expect(send).not.toHaveBeenCalled();
-    expect(consumer.acknowledge).toHaveBeenCalledTimes(1);
-    await sub.close();
-  });
+      // Assert
+      expect(attempts).toBe(tries);
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          partitionKey: 'k',
+          properties: expect.objectContaining({
+            'x-dlq-reason': reason,
+            'x-dlq-error': failure.message,
+            'x-dlq-original-topic': 'persistent://tropis/test/t',
+          }) as unknown,
+        }),
+      );
+      expect(consumer.acknowledge).toHaveBeenCalledTimes(1);
+      await sub.close();
+    },
+  );
 
   it('abandons an attempt at the handler timeout, aborts its signal and retries', async () => {
     // Arrange
@@ -474,58 +385,34 @@ describe('PulsarMessagingAdapter.publish', () => {
     );
   });
 
-  it('reports a broker that cannot be reached as CapabilityUnavailableError', async () => {
-    const send = jest.fn(() =>
-      Promise.reject(new Error('Failed to send message: TimeOut')),
-    );
-    const { adapter } = adapterWith(fakeConsumer().consumer, send);
-    await expect(adapter.publish(null, 't', { n: 1 })).rejects.toBeInstanceOf(
+  it('classifies a send error: broker unreachable, message rejected, or as it is', async () => {
+    const failing = (message: string) => {
+      const cause = new Error(`Failed to send message: ${message}`);
+      const send = jest.fn(() => Promise.reject(cause));
+      const { adapter } = adapterWith(fakeConsumer().consumer, send);
+      return {
+        cause,
+        err: adapter.publish(null, 't', { n: 1 }).catch((e: unknown) => e),
+      };
+    };
+    expect(await failing('TimeOut').err).toBeInstanceOf(
       CapabilityUnavailableError,
     );
-  });
-
-  it('raises a rejection of the message itself as a permanent failure', async () => {
-    const rejected = new Error('Failed to send message: MessageTooBig');
-    const { adapter } = adapterWith(
-      fakeConsumer().consumer,
-      jest.fn(() => Promise.reject(rejected)),
-    );
-    const err = await adapter
-      .publish(null, 't', { n: 1 })
-      .catch((e: unknown) => e);
+    const rejected = failing('MessageTooBig');
+    const err = await rejected.err;
     expect(err).toBeInstanceOf(PermanentFailureError);
-    expect((err as Error).cause).toBe(rejected);
+    expect((err as Error).cause).toBe(rejected.cause);
+    const unknown = failing('UnknownError');
+    expect(await unknown.err).toBe(unknown.cause);
   });
 
-  it('keeps an unclassified send error as it is', async () => {
-    const odd = new Error('Failed to send message: UnknownError');
-    const { adapter } = adapterWith(
-      fakeConsumer().consumer,
-      jest.fn(() => Promise.reject(odd)),
-    );
-    await expect(adapter.publish(null, 't', { n: 1 })).rejects.toBe(odd);
-  });
-
-  it('drops a producer that can never send again and creates a new one', async () => {
+  it.each([
+    ['replaces a producer that can never send again', 'AlreadyClosed', 2],
+    ['keeps a producer after an outage, which it reconnects', 'TimeOut', 1],
+  ])('%s', async (_rule, error, producers) => {
     const send = jest
       .fn<Promise<void>, []>()
-      .mockRejectedValueOnce(new Error('Failed to send message: AlreadyClosed'))
-      .mockResolvedValue(undefined);
-    const { adapter, createProducer } = adapterWith(
-      fakeConsumer().consumer,
-      send,
-    );
-    await expect(adapter.publish(null, 't', { n: 1 })).rejects.toThrow(
-      /AlreadyClosed/,
-    );
-    await adapter.publish(null, 't', { n: 2 });
-    expect(createProducer).toHaveBeenCalledTimes(2);
-  });
-
-  it('keeps a producer after an outage, which the client reconnects', async () => {
-    const send = jest
-      .fn<Promise<void>, []>()
-      .mockRejectedValueOnce(new Error('Failed to send message: TimeOut'))
+      .mockRejectedValueOnce(new Error(`Failed to send message: ${error}`))
       .mockResolvedValue(undefined);
     const { adapter, createProducer } = adapterWith(
       fakeConsumer().consumer,
@@ -533,6 +420,6 @@ describe('PulsarMessagingAdapter.publish', () => {
     );
     await expect(adapter.publish(null, 't', { n: 1 })).rejects.toThrow();
     await adapter.publish(null, 't', { n: 2 });
-    expect(createProducer).toHaveBeenCalledTimes(1);
+    expect(createProducer).toHaveBeenCalledTimes(producers);
   });
 });

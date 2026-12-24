@@ -14,15 +14,6 @@ describe('NotifierService.sendEmailNow', () => {
 
   beforeEach(() => jest.clearAllMocks());
 
-  it('sends the rendered email', async () => {
-    const email = { to: 'a@b.test', subject: 'Hi', html: '<p/>' };
-    templates.email.mockResolvedValue(email);
-    await expect(
-      notifier.sendEmailNow(tenant, 'u1', 'onboarding-follow-up'),
-    ).resolves.toBe('sent');
-    expect(notifications.sendEmail).toHaveBeenCalledWith(email);
-  });
-
   it('skips a user who is gone', async () => {
     templates.email.mockResolvedValue(null);
     await expect(

@@ -127,30 +127,25 @@ describe('AnalyticsRpcController', () => {
   // userIds and metadata) and inject events into the pipeline.
 
   describe('authorization', () => {
-    const callsWithoutToken: [
-      string,
-      (
-        c: RpcCalls<AnalyticsRpcController>,
-        x: HandlerContext,
-      ) => Promise<unknown>,
-    ][] = [
-      ['createEvent', (c, x) => c.createEvent(event(), x)],
-      ['getStats', (c, x) => c.getStats(stats, x)],
-      ['getRecent', (c, x) => c.getRecent(recent, x)],
-      [
-        'getMinutelyStats',
-        (c, x) => c.getMinutelyStats(create(MinutelyStatsRequestSchema), x),
-      ],
+    const callsWithoutToken: ((
+      c: RpcCalls<AnalyticsRpcController>,
+      x: HandlerContext,
+    ) => Promise<unknown>)[] = [
+      (c, x) => c.createEvent(event(), x),
+      (c, x) => c.getStats(stats, x),
+      (c, x) => c.getRecent(recent, x),
+      (c, x) => c.getMinutelyStats(create(MinutelyStatsRequestSchema), x),
     ];
 
-    it.each(callsWithoutToken)('%s rejects an absent token', async (_n, fn) => {
-      await expect(fn(controller, ctx({}))).rejects.toMatchObject({
-        code: Code.Unauthenticated,
-      });
-      expect(analyticsService.create).not.toHaveBeenCalled();
-      expect(analyticsService.getStats).not.toHaveBeenCalled();
-      expect(analyticsService.getRecent).not.toHaveBeenCalled();
-      expect(analyticsService.getMinutelyStats).not.toHaveBeenCalled();
+    it('rejects an absent token on every method, before the service runs', async () => {
+      for (const call of callsWithoutToken) {
+        await expect(call(controller, ctx({}))).rejects.toMatchObject({
+          code: Code.Unauthenticated,
+        });
+      }
+      for (const fn of Object.values(analyticsService)) {
+        expect(fn).not.toHaveBeenCalled();
+      }
     });
 
     it('rejects an unverifiable token instead of falling back to the default tenant', async () => {
@@ -195,25 +190,31 @@ describe('AnalyticsRpcController', () => {
   // ── CreateEvent ──────────────────────────────────────────────────────────
 
   describe('createEvent', () => {
-    it('parses metadata JSON and delegates to AnalyticsService', async () => {
-      analyticsService.create.mockResolvedValue(mockEvent());
+    it('passes metadata to the service as an object and answers it as a JSON string', async () => {
+      analyticsService.create.mockResolvedValue(
+        mockEvent({ metadata: { page: '/about' } }),
+      );
 
       const res = await controller.createEvent(
         event({ metadata: '{"page":"/home"}' }),
         ctx(),
       );
+      await controller.createEvent(event(), ctx());
 
-      expect(analyticsService.create).toHaveBeenCalledWith(
-        'tenant-a',
-        expect.objectContaining({
-          eventType: 'page_view',
-          userId: 'user-123',
-          metadata: { page: '/home' },
-        }),
-      );
+      expect(analyticsService.create.mock.calls).toEqual([
+        [
+          'tenant-a',
+          expect.objectContaining({
+            eventType: 'page_view',
+            userId: 'user-123',
+            metadata: { page: '/home' },
+          }),
+        ],
+        ['tenant-a', expect.objectContaining({ metadata: {} })],
+      ]);
       expect(res.eventId).toBe('evt-123');
-      expect(res.eventType).toBe('page_view');
       expect(res.timestamp).toBe(1700000000000n);
+      expect(JSON.parse(res.metadata as string)).toEqual({ page: '/about' });
     });
 
     // Reproduces the gap: an unknown event type was cast through, and
@@ -233,85 +234,50 @@ describe('AnalyticsRpcController', () => {
         expect(analyticsService.create).not.toHaveBeenCalled();
       },
     );
-
-    it('handles missing metadata gracefully', async () => {
-      analyticsService.create.mockResolvedValue(mockEvent());
-
-      await controller.createEvent(event(), ctx());
-
-      expect(analyticsService.create).toHaveBeenCalledWith(
-        'tenant-a',
-        expect.objectContaining({ metadata: {} }),
-      );
-    });
-
-    it('serialises metadata back to a JSON string in the response', async () => {
-      analyticsService.create.mockResolvedValue(
-        mockEvent({ metadata: { page: '/about' } }),
-      );
-
-      const res = await controller.createEvent(event(), ctx());
-
-      expect(typeof res.metadata).toBe('string');
-      expect(JSON.parse(res.metadata as string)).toEqual({ page: '/about' });
-    });
   });
 
   // ── GetStats ─────────────────────────────────────────────────────────────
 
   describe('getStats', () => {
-    it('maps stats to the contract shape', async () => {
+    it("answers the token tenant's stats in the contract shape", async () => {
       analyticsService.getStats.mockResolvedValue(mockStats());
 
-      const res = await controller.getStats(stats, ctx());
-
-      expect(res.totalEvents).toBe(42);
-      expect(res.byType).toHaveLength(2);
-      expect(res.byType?.[0].eventType).toBe('page_view');
-      expect(res.byType?.[0].count).toBe(30);
-      expect(res.byType?.[0].lastSeen).toBe(1700000000000n);
-      expect(res.fromCache).toBe(false);
-    });
-
-    it('scopes stats to the tenant in the verified token', async () => {
-      analyticsService.getStats.mockResolvedValue(mockStats());
-
-      await controller.getStats(stats, ctx(bearer(tokenFor('tenant-b'))));
+      const res = await controller.getStats(
+        stats,
+        ctx(bearer(tokenFor('tenant-b'))),
+      );
 
       expect(analyticsService.getStats).toHaveBeenCalledWith('tenant-b');
+      expect(res.totalEvents).toBe(42);
+      expect(res.byType).toHaveLength(2);
+      expect(res.byType?.[0]).toMatchObject({
+        eventType: 'page_view',
+        count: 30,
+        lastSeen: 1700000000000n,
+      });
+      expect(res.fromCache).toBe(false);
     });
   });
 
   // ── GetRecent ────────────────────────────────────────────────────────────
 
   describe('getRecent', () => {
-    it('returns the list of recent events', async () => {
+    it("answers the live feed of the token's tenant", async () => {
       analyticsService.getRecent.mockResolvedValue([
         mockEvent(),
         mockEvent({ eventId: 'evt-456' }),
       ]);
 
-      const res = await controller.getRecent(recent, ctx());
-
-      expect(res.events).toHaveLength(2);
-      expect(res.events?.[0].eventId).toBe('evt-123');
-      expect(res.events?.[1].eventId).toBe('evt-456');
-    });
-
-    it('returns an empty list when there are no events', async () => {
-      analyticsService.getRecent.mockResolvedValue([]);
-
-      const res = await controller.getRecent(recent, ctx());
-
-      expect(res.events).toEqual([]);
-    });
-
-    it('scopes the live feed to the tenant in the verified token', async () => {
-      analyticsService.getRecent.mockResolvedValue([]);
-
-      await controller.getRecent(recent, ctx(bearer(tokenFor('tenant-b'))));
+      const res = await controller.getRecent(
+        recent,
+        ctx(bearer(tokenFor('tenant-b'))),
+      );
 
       expect(analyticsService.getRecent).toHaveBeenCalledWith('tenant-b');
+      expect(res.events).toMatchObject([
+        { eventId: 'evt-123' },
+        { eventId: 'evt-456' },
+      ]);
     });
   });
 
@@ -365,43 +331,24 @@ describe('AnalyticsRpcController', () => {
     const minutely = (minutes?: number) =>
       create(MinutelyStatsRequestSchema, minutes ? { minutes } : {});
 
-    it('maps minutely rows to the contract shape', async () => {
+    it('maps minutely rows, over 60 minutes by default and 24h at most', async () => {
       analyticsService.getMinutelyStats.mockResolvedValue([
         { windowMs: 1700000000000, eventType: 'page_view', count: 5 },
-        { windowMs: 1700000060000, eventType: 'page_view', count: 8 },
       ]);
 
       const res = await controller.getMinutelyStats(minutely(30), ctx());
-
-      expect(res.stats).toHaveLength(2);
-      expect(res.stats?.[0].windowMs).toBe(1700000000000n);
-      expect(res.stats?.[0].count).toBe(5);
-      expect(analyticsService.getMinutelyStats).toHaveBeenCalledWith(
-        'tenant-a',
-        30,
-      );
-    });
-
-    it('defaults to 60 minutes', async () => {
-      analyticsService.getMinutelyStats.mockResolvedValue([]);
-
       await controller.getMinutelyStats(minutely(), ctx());
-
-      expect(analyticsService.getMinutelyStats).toHaveBeenCalledWith(
-        'tenant-a',
-        60,
-      );
-    });
-
-    it('clamps an unbounded window to 24h', async () => {
-      analyticsService.getMinutelyStats.mockResolvedValue([]);
-
       await controller.getMinutelyStats(minutely(100_000), ctx());
 
-      expect(analyticsService.getMinutelyStats).toHaveBeenCalledWith(
-        'tenant-a',
-        24 * 60,
-      );
+      expect(res.stats?.[0]).toMatchObject({
+        windowMs: 1700000000000n,
+        count: 5,
+      });
+      expect(analyticsService.getMinutelyStats.mock.calls).toEqual([
+        ['tenant-a', 30],
+        ['tenant-a', 60],
+        ['tenant-a', 24 * 60],
+      ]);
     });
   });
 });

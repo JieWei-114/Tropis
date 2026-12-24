@@ -9,7 +9,7 @@ import {
   CreateUserCommand,
   CreateUserHandler,
 } from '../commands/create-user.command';
-import { USER_EVENTS, USER_TOPIC } from '../constants/user.constants';
+import { USER_TOPIC } from '../constants/user.constants';
 import type { UserRepository } from '../repositories/user.repository';
 
 describe('CreateUserHandler idempotency', () => {
@@ -102,11 +102,13 @@ describe('CreateUserHandler idempotency', () => {
     );
   });
 
-  it('returns the user it created for a repeat of the same key', async () => {
+  // Reproduces #25: the response was stored in a cache after the commit,
+  // fire-and-forget; when that store failed, a retry got ALREADY_EXISTS.
+  it('answers a repeat of the same key with the user it created', async () => {
     const first = await handler.execute(command('key-1'));
-    const repeat = await handler.execute(command('key-1'));
+    repo.findByEmail.mockResolvedValue({ _id: first.id });
 
-    expect(repeat).toEqual(first);
+    await expect(handler.execute(command('key-1'))).resolves.toEqual(first);
     expect(repo.create).toHaveBeenCalledTimes(1);
   });
 
@@ -127,28 +129,16 @@ describe('CreateUserHandler idempotency', () => {
     expect(repo.create).not.toHaveBeenCalled();
   });
 
-  it('keeps idempotency keys apart per tenant', async () => {
-    await handler.execute(command('key-1'));
-    tenant = 'globex';
-    await handler.execute(command('key-1'));
-    expect(repo.create).toHaveBeenCalledTimes(2);
-  });
-
   // Reproduces the gap: the key was scoped to the tenant only, so another
   // caller who guessed or saw a key received the first caller's response.
-  it('keeps idempotency keys apart per caller', async () => {
+  it('keeps idempotency keys apart per caller and per tenant', async () => {
     const first = await handler.execute(command('key-1', 'user:admin-1'));
     const other = await handler.execute(command('key-1', 'ip:198.51.100.7'));
-    expect(repo.create).toHaveBeenCalledTimes(2);
     expect(other.id).not.toBe(first.id);
-  });
 
-  // Reproduces #25: the response was stored in a cache after the commit,
-  // fire-and-forget; when that store failed, a retry got ALREADY_EXISTS.
-  it('answers a retry with the user even though nothing was cached', async () => {
-    const first = await handler.execute(command('key-1'));
-    repo.findByEmail.mockResolvedValue({ _id: first.id });
-    await expect(handler.execute(command('key-1'))).resolves.toEqual(first);
+    tenant = 'globex';
+    await handler.execute(command('key-1', 'user:admin-1'));
+    expect(repo.create).toHaveBeenCalledTimes(3);
   });
 
   it('resolves a request racing its own retry to the one user', async () => {
@@ -159,18 +149,6 @@ describe('CreateUserHandler idempotency', () => {
     expect(users).toHaveLength(1);
   });
 
-  it('stores the key and its requester with the user', async () => {
-    await handler.execute(command('key-1'));
-    expect(repo.create).toHaveBeenCalledWith(
-      'acme',
-      expect.objectContaining({
-        idempotencyKey: 'key-1',
-        idempotencyRequester: 'ip:203.0.113.9',
-      }),
-      expect.anything(),
-    );
-  });
-
   it('still reports a different request with a taken email as a conflict', async () => {
     repo.findByEmail.mockResolvedValueOnce({ _id: 'existing' });
     await expect(handler.execute(command('key-2'))).rejects.toBeInstanceOf(
@@ -178,14 +156,15 @@ describe('CreateUserHandler idempotency', () => {
     );
   });
 
-  it('writes the tenant into the outbox event payload', async () => {
+  it('writes the event, under its current name only, with the tenant', async () => {
     await handler.execute(command());
 
+    expect(outbox.write).toHaveBeenCalledTimes(1);
     expect(outbox.write).toHaveBeenCalledWith(
       expect.objectContaining({
         topic: USER_TOPIC,
         aggregateId: 'user-1',
-        type: USER_EVENTS.CREATED,
+        type: 'identity.user.created',
         tenantId: 'acme',
         data: expect.objectContaining({
           userId: 'user-1',
@@ -194,14 +173,5 @@ describe('CreateUserHandler idempotency', () => {
       }),
       expect.anything(),
     );
-  });
-
-  it('emits the event under its current name only', async () => {
-    await handler.execute(command());
-
-    const types = outbox.write.mock.calls.map(
-      ([event]: Parameters<OutboxService['write']>) => event.type,
-    );
-    expect(types).toEqual(['identity.user.created']);
   });
 });

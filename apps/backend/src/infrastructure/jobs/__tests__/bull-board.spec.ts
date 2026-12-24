@@ -6,22 +6,15 @@ import {
 } from '../adapters/bullmq/bull-board';
 
 describe('Bull Board', () => {
+  // Reproduces the gap: outside production the dashboard was mounted,
+  // unauthenticated, on every role's public HTTP port.
   it('is mounted only in the local `all` role outside production', () => {
     expect(bullBoardEnabled('development', 'all')).toBe(true);
     expect(bullBoardEnabled(undefined, undefined)).toBe(true);
     expect(bullBoardEnabled('production', 'all')).toBe(false);
-  });
-
-  // Reproduces the gap: outside production the dashboard was mounted,
-  // unauthenticated, on every role's public HTTP port.
-  it.each(['public', 'private', 'worker', 'scheduler'])(
-    'is not mounted in the %s role',
-    (role) => {
+    for (const role of ['public', 'private', 'worker', 'scheduler']) {
       expect(bullBoardEnabled('development', role)).toBe(false);
-    },
-  );
-
-  it('imports and provides nothing when disabled', () => {
+    }
     expect(bullBoardImports(false)).toEqual([]);
     expect(bullBoardProviders(false)).toEqual([]);
     expect(bullBoardImports(true)).toHaveLength(1);

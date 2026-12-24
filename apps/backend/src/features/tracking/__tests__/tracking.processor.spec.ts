@@ -58,32 +58,16 @@ function start() {
 }
 
 describe('TrackingProcessor', () => {
-  it('writes a redelivered batch once, deduplicated on event id', async () => {
-    const { deliver, insertEvents, written } = start();
+  it('writes each event id once, redelivered or in a later batch, and counts the skipped', async () => {
+    const { deliver, insertEvents, written, dedup, duplicates } = start();
 
-    await deliver(batch('e1', 'e2'));
-    await deliver(batch('e1', 'e2'));
-
-    expect(insertEvents).toHaveBeenCalledTimes(1);
-    expect(written()).toEqual(['e1', 'e2']);
-  });
-
-  it('counts the events it skipped as already written', async () => {
-    const { deliver, duplicates } = start();
-
-    await deliver(batch('e1', 'e2'));
-    await deliver(batch('e1', 'e3'));
-
-    expect(duplicates.inc).toHaveBeenCalledWith(1);
-  });
-
-  it('writes only the events of a batch not written before', async () => {
-    const { deliver, written, dedup } = start();
-
+    await deliver(batch('e1'));
     await deliver(batch('e1'));
     await deliver(batch('e1', 'e2'));
 
     expect(written()).toEqual(['e1', 'e2']);
+    expect(insertEvents).toHaveBeenCalledTimes(2);
+    expect(duplicates.inc).toHaveBeenCalledWith(1);
     expect(dedup.extendMany).toHaveBeenCalledWith(
       [TRACKING_EVENT_WRITTEN.forTenant(TENANT, 'e2')],
       TRACKING_SEEN_TTL_SECONDS,

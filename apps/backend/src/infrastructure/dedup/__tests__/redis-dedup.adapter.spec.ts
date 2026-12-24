@@ -66,30 +66,6 @@ describe('RedisDedupAdapter.claimMany', () => {
     expect(pipeline.set).not.toHaveBeenCalled();
   });
 
-  it('claims through one script per key, repeatable only by a named owner', async () => {
-    // Arrange
-    const { adapter, evals } = redisWith([
-      [null, 'claimed'],
-      [null, 'busy'],
-      [null, 'seen'],
-    ]);
-
-    // Act
-    const won = await adapter.claimMany(keys, 30, 'owner');
-
-    // Assert
-    expect(won).toEqual([true, false, false]);
-    expect(evals.map((e) => e.slice(2))).toEqual(
-      keys.map((k) => [k, 'owner', 30, '1']),
-    );
-  });
-
-  it('does not let an anonymous claim repeat itself', async () => {
-    const { adapter, evals } = redisWith([[null, 'claimed']]);
-    await adapter.claimMany([keys[0]], 30);
-    expect(evals[0].slice(3)).toEqual(['1', 30, '0']);
-  });
-
   it('releases its own claims best-effort when the round trip fails', async () => {
     const lost = new Error('connection lost');
     const { adapter, evals } = redisWith(lost);

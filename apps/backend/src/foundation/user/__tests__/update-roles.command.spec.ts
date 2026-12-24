@@ -61,8 +61,16 @@ describe('UpdateRolesHandler', () => {
 
   // Reproduces the gap: a role change wrote no event, so search, graph and
   // every other projection kept the old roles, and nothing recorded it.
-  it('writes identity.user.updated with the new roles to the outbox in the same transaction', async () => {
+  it('writes the new roles and their event in one transaction, and drops the cached profile', async () => {
     await handler.execute(new UpdateRolesCommand(ID, [UserRole.EDITOR]));
+
+    // The repository bumps the token version, ending sessions on old roles.
+    expect(repo.updateRoles).toHaveBeenCalledWith(
+      TENANT,
+      ID,
+      [UserRole.EDITOR],
+      expect.anything(),
+    );
     expect(outbox.write).toHaveBeenCalledWith(
       expect.objectContaining({
         topic: USER_TOPIC,
@@ -77,15 +85,8 @@ describe('UpdateRolesHandler', () => {
       }),
       expect.anything(),
     );
-  });
-
-  it('bumps the token version so sessions holding the old roles end', async () => {
-    await handler.execute(new UpdateRolesCommand(ID, [UserRole.EDITOR]));
-    expect(repo.updateRoles).toHaveBeenCalledWith(
-      TENANT,
-      ID,
-      [UserRole.EDITOR],
-      expect.anything(),
+    expect(cache.del).toHaveBeenCalledWith(
+      USER_PROFILE_CACHE.forTenant(TENANT, ID),
     );
   });
 
@@ -117,12 +118,5 @@ describe('UpdateRolesHandler', () => {
     await expect(
       handler.execute(new UpdateRolesCommand(ID, [UserRole.EDITOR])),
     ).rejects.toMatchObject({ code: 'USER_NOT_FOUND' });
-  });
-
-  it('drops the cached profile after the change', async () => {
-    await handler.execute(new UpdateRolesCommand(ID, [UserRole.EDITOR]));
-    expect(cache.del).toHaveBeenCalledWith(
-      USER_PROFILE_CACHE.forTenant(TENANT, ID),
-    );
   });
 });

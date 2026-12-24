@@ -170,16 +170,13 @@ describe('RedisEvictionPolicyCheck', () => {
     };
   };
 
-  it('stops a production boot when Redis may evict state keys', async () => {
+  it('stops a production boot unless Redis is noeviction, and only logs elsewhere', async () => {
     await expect(check('allkeys-lru', 'production').run()).rejects.toThrow(
       /maxmemory-policy is allkeys-lru/,
     );
     await expect(check('volatile-ttl', 'production').run()).rejects.toThrow(
       /must be noeviction/,
     );
-  });
-
-  it('accepts noeviction, and only logs an evicting policy outside production', async () => {
     await expect(
       check('noeviction', 'production').run(),
     ).resolves.toBeUndefined();
@@ -194,8 +191,11 @@ describe('RedisEvictionPolicyCheck', () => {
     expect(redis.once).toHaveBeenCalledWith('ready', expect.any(Function));
   });
 
-  it('logs, in production, a state Redis without AOF or shared with the cache', async () => {
+  it('logs, in production, only a state Redis without AOF or shared with the cache', async () => {
     const { records } = captureLogs();
+    await check('noeviction', 'production').run();
+    expect(records).toEqual([]);
+
     await check('noeviction', 'production', {
       appendonly: 'no',
       cacheHost: 'state',
@@ -206,11 +206,5 @@ describe('RedisEvictionPolicyCheck', () => {
         'redis.state-shares-cache',
       ]),
     );
-  });
-
-  it('says nothing of a persisted state Redis on its own instance', async () => {
-    const { records } = captureLogs();
-    await check('noeviction', 'production').run();
-    expect(records).toEqual([]);
   });
 });

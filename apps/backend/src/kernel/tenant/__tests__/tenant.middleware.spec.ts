@@ -37,15 +37,13 @@ describe('TenantMiddleware', () => {
     middleware = new TenantMiddleware(t.verifier as TokenVerifier);
   });
 
-  it('takes the tenant from a verified token', async () => {
-    const req = await run({ authorization: `Bearer ${signAccessToken()}` });
-    expect(req.tenantId).toBe(TEST_TENANT);
-  });
-
-  it('accepts a header that names the token tenant', async () => {
+  it.each<[string, Record<string, string>]>([
+    ['alone', {}],
+    ['with a header naming it', { 'x-tenant-id': TEST_TENANT }],
+  ])('takes the tenant from a verified token %s', async (_case, extra) => {
     const req = await run({
       authorization: `Bearer ${signAccessToken()}`,
-      'x-tenant-id': TEST_TENANT,
+      ...extra,
     });
     expect(req.tenantId).toBe(TEST_TENANT);
   });
@@ -67,15 +65,12 @@ describe('TenantMiddleware', () => {
     expect(req.tenantId).toBeUndefined();
   });
 
-  it('uses the header, or the query hint, without a token', async () => {
+  it('uses the header, or the query hint, without a token, and has no default', async () => {
     expect((await run({ 'x-tenant-id': 'globex' })).tenantId).toBe('globex');
     expect((await run({}, { tenant: 'initech' })).tenantId).toBe('initech');
-  });
-
-  it('resolves no tenant (no default) without a token or hint', async () => {
-    const req = await run({});
-    expect(req.tenantId).toBeUndefined();
-    expect(req.tenantError).toBeUndefined();
+    const none = await run({});
+    expect(none.tenantId).toBeUndefined();
+    expect(none.tenantError).toBeUndefined();
   });
 
   it('records TENANT_INVALID for a malformed hint', async () => {

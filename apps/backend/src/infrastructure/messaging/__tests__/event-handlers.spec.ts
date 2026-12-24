@@ -31,55 +31,39 @@ describe('EventHandler events', () => {
     return { ...h, handle };
   }
 
-  it('dead-letters a body that is not a JSON object at once', async () => {
+  // The event contracts (proto/events/v1): data of the wrong shape cannot be
+  // handled by any retry.
+  it.each([
+    ['a body that is not a JSON object', 'not an object', {}, 'acme'],
+    ['an event without a tenant', { a: 1 }, {}, null],
+    [
+      'data that does not match its event contract',
+      { userId: 42, tenantId: 'acme' },
+      { type: 'identity.user.deleted' },
+      'acme',
+    ],
+  ])('dead-letters %s at once', async (_what, data, envelope, tenant) => {
     // Arrange
     const h = started();
 
     // Act
-    const err = await h.deliver('not an object').catch((e: unknown) => e);
+    const err = await h
+      .deliver(data, envelope, tenant)
+      .catch((e: unknown) => e);
 
     // Assert
     expect(deliveryDecision(err)).toBe('dead-letter');
     expect(h.handle).not.toHaveBeenCalled();
   });
 
-  it('dead-letters an event without a tenant at once', async () => {
-    const h = started();
-    const err = await h.deliver({ a: 1 }, {}, null).catch((e: unknown) => e);
-    expect(deliveryDecision(err)).toBe('dead-letter');
-    expect(h.handle).not.toHaveBeenCalled();
-  });
-
-  // The event contracts (proto/events/v1): data of the wrong shape cannot be
-  // handled by any retry; a field the consumer does not know is a newer
-  // publisher's addition and is let through.
-  it('dead-letters data that does not match its event contract at once', async () => {
-    const h = started();
-    const err = await h
-      .deliver(
-        { userId: 42, tenantId: 'acme' },
-        { type: 'identity.user.deleted' },
-      )
-      .catch((e: unknown) => e);
-    expect(deliveryDecision(err)).toBe('dead-letter');
-    expect((err as Error).message).toMatch(/identity\.user\.deleted/);
-    expect(h.handle).not.toHaveBeenCalled();
-  });
-
-  it('hands over contracted data with unknown fields as it came, absent fields absent', async () => {
+  // A field the consumer does not know is a newer publisher's addition.
+  it('hands over data with unknown fields as it came, with the attempt signal', async () => {
     const h = started();
     const sent = { userId: 'u1', tenantId: 'acme', addedLater: true };
     await h.deliver(sent, { type: 'user.deleted' });
     expect(h.handle).toHaveBeenCalledWith(
-      expect.objectContaining({ data: sent }),
-    );
-  });
-
-  it('passes the attempt signal to the handler', async () => {
-    const h = started();
-    await h.deliver({ a: 1 });
-    expect(h.handle).toHaveBeenCalledWith(
       expect.objectContaining({
+        data: sent,
         signal: expect.any(AbortSignal) as unknown,
       }),
     );

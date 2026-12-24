@@ -5,7 +5,6 @@ import { AuditLogService } from '../../../common/audit/audit-log.service';
 import { shippedPolicy } from '../../../infrastructure/policy/__tests__/policy-doubles';
 import { POLICY } from '../../../infrastructure/policy/policy.port';
 import { TOKEN_VERIFIER } from '../../../kernel/auth/token-verifier.port';
-import { AppError } from '../../../kernel/errors';
 import { AuthorizationService } from '../../../transport/http/authz/authorization.service';
 import { RpcAuthzService } from '../../../transport/rpc/rpc-authz.service';
 import { toConnectError } from '../../../transport/rpc/rpc-errors';
@@ -128,15 +127,6 @@ describe('UserRpcController', () => {
       );
     });
 
-    it('propagates a sign-up refusal', async () => {
-      userService.signUp.mockRejectedValue(
-        new AppError('TENANT_SIGNUP_CLOSED'),
-      );
-      expect(await rpcCode(controller.signUp(request, ctx()))).toBe(
-        Code.PermissionDenied,
-      );
-    });
-
     it('refuses a short password before anything runs', async () => {
       expect(
         await rpcCode(
@@ -192,16 +182,13 @@ describe('UserRpcController', () => {
       expect(userService.findById).toHaveBeenCalledWith('user-123');
     });
 
-    it('rejects an expired token with UNAUTHENTICATED', async () => {
+    it.each([
+      ['an expired', expiredToken],
+      ['a forged', 'not-a-token'],
+      ['a missing', undefined],
+    ])('rejects %s token with UNAUTHENTICATED', async (_label, token) => {
       const code = await rpcCode(
-        controller.getMe(create(EmptyRequestSchema), ctx(expiredToken)),
-      );
-      expect(code).toBe(Code.Unauthenticated);
-    });
-
-    it('rejects an invalid token with UNAUTHENTICATED', async () => {
-      const code = await rpcCode(
-        controller.getMe(create(EmptyRequestSchema), ctx('not-a-token')),
+        controller.getMe(create(EmptyRequestSchema), ctx(token)),
       );
       expect(code).toBe(Code.Unauthenticated);
     });
@@ -212,20 +199,6 @@ describe('UserRpcController', () => {
   describe('update', () => {
     const req = (fields = {}) =>
       create(UpdateUserRequestSchema, { id: 'user-123', ...fields });
-
-    it('rejects a call without a token', async () => {
-      const code = await rpcCode(
-        controller.update(req({ name: 'Bob' }), ctx()),
-      );
-      expect(code).toBe(Code.Unauthenticated);
-    });
-
-    it('rejects an invalid token', async () => {
-      const code = await rpcCode(
-        controller.update(req({ name: 'Bob' }), ctx('not-a-token')),
-      );
-      expect(code).toBe(Code.Unauthenticated);
-    });
 
     it('passes only the set fields to UserService', async () => {
       userService.update.mockResolvedValue(mockUser({ name: 'Bob' }));
@@ -307,14 +280,13 @@ describe('UserRpcController', () => {
         status,
       });
 
-    it('rejects an omitted (empty) status as INVALID_ARGUMENT', async () => {
-      const code = await rpcCode(controller.replace(req(''), ctx(validToken)));
-      expect(code).toBe(Code.InvalidArgument);
-    });
-
-    it('lets the owner restate the current status but not change it', async () => {
+    it('needs a status: the owner may restate it, not change it', async () => {
       userService.findById.mockResolvedValue(mockUser());
       userService.update.mockResolvedValue(mockUser());
+
+      expect(await rpcCode(controller.replace(req(''), ctx(validToken)))).toBe(
+        Code.InvalidArgument,
+      );
 
       await controller.replace(req(UserStatus.ACTIVE), ctx(validToken));
       expect(userService.update).toHaveBeenCalled();

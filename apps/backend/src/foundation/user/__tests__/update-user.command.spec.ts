@@ -91,15 +91,11 @@ describe('UpdateUserHandler', () => {
     expect((repo.update.mock.calls[0] as unknown[])[2]).toEqual({});
   });
 
-  it('keeps sessions for a profile-only change', async () => {
-    await handler.execute(new UpdateUserCommand(ID, { name: 'Ada L.' }));
-    expect(endedSessions()).toBe(false);
-  });
-
-  it('keeps sessions when the email is restated unchanged', async () => {
-    await handler.execute(
-      new UpdateUserCommand(ID, { email: 'ADA@example.com' }),
-    );
+  it.each([
+    ['for a profile-only change', { name: 'Ada L.' }],
+    ['when the email is restated unchanged', { email: 'ADA@example.com' }],
+  ])('keeps sessions %s', async (_label, patch) => {
+    await handler.execute(new UpdateUserCommand(ID, patch));
     expect(endedSessions()).toBe(false);
   });
 

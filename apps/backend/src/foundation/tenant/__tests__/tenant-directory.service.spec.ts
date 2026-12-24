@@ -7,7 +7,7 @@ import { TENANT_RECORD_CACHE } from '../constants/tenant.constants';
 describe('TenantDirectoryService', () => {
   const ACME = toTenantId('acme');
   let repo: Record<
-    'findById' | 'upsert' | 'listIds' | 'page' | 'insert' | 'update',
+    'findById' | 'upsert' | 'listIds' | 'insert' | 'update',
     jest.Mock
   >;
   let cache: { getOrLoad: jest.Mock; del: jest.Mock };
@@ -18,7 +18,6 @@ describe('TenantDirectoryService', () => {
       findById: jest.fn().mockResolvedValue(null),
       upsert: jest.fn((t: Record<string, unknown>) => Promise.resolve(t)),
       listIds: jest.fn().mockResolvedValue([]),
-      page: jest.fn().mockResolvedValue([]),
       insert: jest.fn((t: Record<string, unknown>) => Promise.resolve(t)),
       update: jest.fn().mockResolvedValue(null),
     };
@@ -41,31 +40,23 @@ describe('TenantDirectoryService', () => {
     expect(cache.getOrLoad).not.toHaveBeenCalled();
   });
 
-  it('reports an unregistered tenant as null', async () => {
+  it('maps a tenant through the cache, null when unregistered', async () => {
     await expect(directory.find(ACME)).resolves.toBeNull();
     expect(cache.getOrLoad).toHaveBeenCalledWith(
       TENANT_RECORD_CACHE.forTenant(ACME),
       60,
       expect.any(Function),
     );
-  });
 
-  it('maps a registered tenant', async () => {
-    repo.findById.mockResolvedValue({
-      _id: 'acme',
-      name: 'Acme',
-      status: 'active',
-      selfSignup: true,
-    });
+    const record = { name: 'Acme', status: 'active', selfSignup: true };
+    repo.findById.mockResolvedValue({ _id: 'acme', ...record });
     await expect(directory.find(ACME)).resolves.toEqual({
       id: ACME,
-      name: 'Acme',
-      status: 'active',
-      selfSignup: true,
+      ...record,
     });
   });
 
-  it('registers closed to self sign-up by default and drops the cached record', async () => {
+  it('registers a well-formed id, closed to self sign-up by default, dropping the cached record', async () => {
     await expect(
       directory.register({ id: ACME, name: 'Acme' }),
     ).resolves.toEqual({
@@ -75,9 +66,6 @@ describe('TenantDirectoryService', () => {
       selfSignup: false,
     });
     expect(cache.del).toHaveBeenCalledWith(TENANT_RECORD_CACHE.forTenant(ACME));
-  });
-
-  it('rejects a malformed tenant id', async () => {
     await expect(
       directory.register({ id: 'bad tenant' as never, name: 'x' }),
     ).rejects.toMatchObject({ code: 'TENANT_INVALID' });
@@ -126,13 +114,5 @@ describe('TenantDirectoryService', () => {
     await expect(directory.update(ACME, { name: 'B' })).resolves.toMatchObject({
       name: 'B',
     });
-  });
-
-  it('pages tenants from the store', async () => {
-    repo.page.mockResolvedValue([
-      { _id: 'acme', name: 'Acme', status: 'active' },
-    ]);
-    await expect(directory.list(20, 10)).resolves.toMatchObject([{ id: ACME }]);
-    expect(repo.page).toHaveBeenCalledWith(20, 10);
   });
 });

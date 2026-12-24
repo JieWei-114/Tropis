@@ -30,21 +30,22 @@ describe('S3ObjectsAdapter', () => {
 
   beforeEach(() => jest.clearAllMocks());
 
-  it('creates the bucket on init if it does not exist', async () => {
-    client.bucketExists.mockResolvedValue(false);
+  it('creates the bucket on init only if it does not exist', async () => {
+    client.bucketExists.mockResolvedValueOnce(true);
+    await adapter.onModuleInit();
+    expect(client.makeBucket).not.toHaveBeenCalled();
+    client.bucketExists.mockResolvedValueOnce(false);
     await adapter.onModuleInit();
     expect(client.makeBucket).toHaveBeenCalledWith('app-uploads', 'us-east-1');
   });
 
-  it('skips bucket creation if the bucket already exists', async () => {
-    client.bucketExists.mockResolvedValue(true);
-    await adapter.onModuleInit();
-    expect(client.makeBucket).not.toHaveBeenCalled();
-  });
-
-  it('warns (does not throw) when the server is unreachable on init', async () => {
+  it('neither fails boot nor reports up when the server is unreachable', async () => {
     client.bucketExists.mockRejectedValue(new Error('ECONNREFUSED'));
     await expect(adapter.onModuleInit()).resolves.toBeUndefined();
+    await expect(adapter.health()).resolves.toMatchObject({
+      status: 'down',
+      adapter: 's3',
+    });
   });
 
   // Reproduces the gap: keys were bucket-global, so nothing but a path
@@ -62,18 +63,15 @@ describe('S3ObjectsAdapter', () => {
     );
   });
 
-  it('presigns a GET for the tenant key in the configured bucket', async () => {
+  it('presigns a GET for the tenant key, passing on the disposition', async () => {
     await expect(adapter.presignedGet(T, 'k', 60)).resolves.toBe(
       'http://signed',
     );
-    expect(client.presignedGetObject).toHaveBeenCalledWith(
+    expect(client.presignedGetObject).toHaveBeenLastCalledWith(
       'app-uploads',
       't.acme/k',
       60,
     );
-  });
-
-  it('asks the store to answer the presigned GET with the given disposition', async () => {
     await adapter.presignedGet(T, 'k', 60, {
       contentDisposition: 'attachment; filename="a.png"',
     });
@@ -109,14 +107,6 @@ describe('S3ObjectsAdapter', () => {
       't.acme/a/',
       true,
     );
-  });
-
-  it('reports down when the server does not answer', async () => {
-    client.bucketExists.mockRejectedValue(new Error('down'));
-    await expect(adapter.health()).resolves.toMatchObject({
-      status: 'down',
-      adapter: 's3',
-    });
   });
 });
 

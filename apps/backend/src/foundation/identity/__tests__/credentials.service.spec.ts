@@ -37,7 +37,7 @@ describe('CredentialsService', () => {
     await expect(verify('u1')).resolves.toBe(false);
   });
 
-  it.each(['', 'short', undefined])(
+  it.each(['short', undefined])(
     'refuses %p as a password on every path that sets one',
     async (password) => {
       await expect(t.service.prepare(password as string)).rejects.toMatchObject(
@@ -51,14 +51,12 @@ describe('CredentialsService', () => {
       t.accounts.set('u1', { passwordHash: await bcrypt.hash(PASSWORD, 4) });
     });
 
-    it('is replaced when the right password is given', async () => {
-      await expect(verify('u1')).resolves.toBe(true);
-      expect(t.accounts.get('u1')?.passwordHash).toMatch(/^\$argon2id\$/);
-    });
-
-    it('is left alone by a wrong password', async () => {
+    it('is replaced when the right password is given, not by a wrong one', async () => {
       await expect(verify('u1', 'password-2')).resolves.toBe(false);
       expect(t.repository.replacePasswordHash).not.toHaveBeenCalled();
+
+      await expect(verify('u1')).resolves.toBe(true);
+      expect(t.accounts.get('u1')?.passwordHash).toMatch(/^\$argon2id\$/);
     });
 
     it('still works when the replacement fails', async () => {

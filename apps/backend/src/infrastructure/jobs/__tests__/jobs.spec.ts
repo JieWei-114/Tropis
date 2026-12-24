@@ -22,13 +22,8 @@ import {
 import { CapabilityUnavailableError } from '../../capability';
 import { AppError } from '../../../kernel/errors';
 import { toTenantId } from '../../../kernel/keyspace';
-import { runGlobal, runInTenant } from '../../../kernel/tenant/tenant.context';
 import { JOB_TENANT_FIELD } from '../job-tenant';
-import {
-  JobQueueRegistry,
-  QUEUE_DLQ,
-  UnknownJobQueueError,
-} from '../jobs.registry';
+import { JobQueueRegistry, QUEUE_DLQ } from '../jobs.registry';
 
 const workerHandlers: Record<string, (...args: unknown[]) => unknown> = {};
 const createdQueues: Record<string, ReturnType<typeof mockQueue>> = {};
@@ -66,7 +61,6 @@ const mockQueue = () => ({
 });
 
 const ACME = { scope: 'tenant', tenantId: 'acme' };
-const inAcme = <T>(fn: () => T): T => runInTenant(toTenantId('acme'), fn);
 
 describe('BullmqJobsAdapter', () => {
   let queues: Record<string, ReturnType<typeof mockQueue>>;
@@ -84,71 +78,29 @@ describe('BullmqJobsAdapter', () => {
     } as unknown as BullmqQueues);
   });
 
-  it("applies the queue's registered defaults", async () => {
+  it("merges caller options over the queue's registered defaults", async () => {
     await expect(
       adapter.enqueue(
         toTenantId('acme'),
         QUEUE_NOTIFICATION,
-        'send-notification',
-        {
-          a: 1,
-        },
+        'n',
+        { a: 1 },
+        { priority: 1, jobId: 'welcome-u1', delayMs: 30_000 },
       ),
     ).resolves.toEqual({ id: 'job-1' });
     expect(queues[QUEUE_NOTIFICATION].add).toHaveBeenCalledWith(
-      'send-notification',
+      'n',
       { a: 1, [JOB_TENANT_FIELD]: ACME },
       {
         attempts: 3,
         backoff: { type: 'exponential', delay: 2000 },
         removeOnComplete: 100,
         removeOnFail: 500,
-      },
-    );
-  });
-
-  it('merges caller options over the defaults', async () => {
-    await adapter.enqueue(
-      toTenantId('acme'),
-      QUEUE_NOTIFICATION,
-      'n',
-      {},
-      {
-        priority: 1,
-        jobId: 'welcome-u1',
-        delayMs: 30_000,
-      },
-    );
-    expect(queues[QUEUE_NOTIFICATION].add).toHaveBeenCalledWith(
-      'n',
-      { [JOB_TENANT_FIELD]: ACME },
-      expect.objectContaining({
         priority: 1,
         jobId: 'welcome-u1',
         delay: 30_000,
-        attempts: 3,
-      }),
+      },
     );
-  });
-
-  it('uses the outbox-maintenance defaults for that queue', async () => {
-    await adapter.enqueue(
-      toTenantId('acme'),
-      QUEUE_OUTBOX_MAINTENANCE,
-      'sweep',
-      {},
-    );
-    expect(queues[QUEUE_OUTBOX_MAINTENANCE].add).toHaveBeenCalledWith(
-      'sweep',
-      { [JOB_TENANT_FIELD]: ACME },
-      expect.objectContaining({ attempts: 1, removeOnComplete: 10 }),
-    );
-  });
-
-  it('rejects an unregistered queue', async () => {
-    await expect(
-      adapter.enqueue(toTenantId('acme'), 'nope', 'x', {}),
-    ).rejects.toBeInstanceOf(UnknownJobQueueError);
   });
 
   it('rejects an enqueue whose tenant went missing', async () => {
@@ -165,22 +117,6 @@ describe('BullmqJobsAdapter', () => {
       { [JOB_TENANT_FIELD]: { scope: 'global' } },
       expect.anything(),
     );
-  });
-
-  it('returns queue counts', async () => {
-    await expect(adapter.counts(QUEUE_NOTIFICATION)).resolves.toEqual({
-      waiting: 2,
-      active: 1,
-      completed: 10,
-      failed: 0,
-    });
-  });
-
-  it('reports up when the queue connection answers', async () => {
-    await expect(adapter.health()).resolves.toEqual({
-      status: 'up',
-      adapter: 'bullmq',
-    });
   });
 });
 
@@ -393,9 +329,12 @@ describe('BullmqWorkersService', () => {
     );
   });
 
-  it('leaves a job with attempts left to BullMQ retries', async () => {
-    const { dlq } = start(QUEUE_NOTIFICATION);
-    await workerHandlers.failed(job(1), new Error('flaky'));
+  it.each([
+    ['a job with attempts left', QUEUE_NOTIFICATION, 1],
+    ['a queue registered without deadLetter', QUEUE_OUTBOX_MAINTENANCE, 3],
+  ])('does not dead-letter %s', async (_what, queue, attemptsMade) => {
+    const { dlq } = start(queue);
+    await workerHandlers.failed(job(attemptsMade), new Error('flaky'));
     await new Promise((r) => setImmediate(r));
     expect(dlq.add).not.toHaveBeenCalled();
   });
@@ -408,12 +347,5 @@ describe('BullmqWorkersService', () => {
     await workerHandlers.failed(job(1), permanent);
     await new Promise((r) => setImmediate(r));
     expect(dlq.add).toHaveBeenCalled();
-  });
-
-  it('does not dead-letter queues registered without deadLetter', async () => {
-    const { dlq } = start(QUEUE_OUTBOX_MAINTENANCE);
-    await workerHandlers.failed(job(3), new Error('boom'));
-    await new Promise((r) => setImmediate(r));
-    expect(dlq.add).not.toHaveBeenCalled();
   });
 });

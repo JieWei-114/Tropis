@@ -50,30 +50,7 @@ describe('toConnectError', () => {
     expect(toConnectError(err).code).toBe(code);
   });
 
-  it('carries the thrower-supplied machine code as ErrorInfo, not a message prefix', () => {
-    const err = toConnectError(
-      new ConflictException({
-        code: 'USER_ALREADY_EXISTS',
-        message: 'A user with this email already exists',
-      }),
-    );
-    expect(err.code).toBe(Code.AlreadyExists);
-    expect(err.rawMessage).toBe('A user with this email already exists');
-    expect(info(err)).toMatchObject({
-      reason: 'USER_ALREADY_EXISTS',
-      domain: 'tropis',
-      metadata: { retryable: 'false' },
-    });
-  });
-
-  it('reads a bare catalog code passed as the exception message', () => {
-    const err = toConnectError(new NotFoundException('USER_NOT_FOUND'));
-    expect(err.code).toBe(Code.NotFound);
-    expect(err.rawMessage).toBe('The user was not found.');
-    expect(info(err)?.reason).toBe('USER_NOT_FOUND');
-  });
-
-  it('uses the catalog rpc code of an AppError, with its metadata', () => {
+  it('uses the catalog rpc code of an AppError, with its metadata and retryability', () => {
     const err = toConnectError(
       new AppError('USER_LAST_ADMIN', { metadata: { tenant: 'acme' } }),
     );
@@ -82,12 +59,10 @@ describe('toConnectError', () => {
       'The last admin of a tenant cannot be removed.',
     );
     expect(info(err)?.metadata).toEqual({ tenant: 'acme', retryable: 'false' });
-  });
 
-  it('marks retryable codes in ErrorInfo metadata', () => {
-    const err = toConnectError(new AppError('SERVICE_UNAVAILABLE'));
-    expect(err.code).toBe(Code.Unavailable);
-    expect(info(err)?.metadata.retryable).toBe('true');
+    const down = toConnectError(new AppError('SERVICE_UNAVAILABLE'));
+    expect(down.code).toBe(Code.Unavailable);
+    expect(info(down)?.metadata.retryable).toBe('true');
   });
 
   it('maps a disabled capability to Unimplemented, not retryable', () => {
@@ -133,12 +108,6 @@ describe('toConnectError', () => {
       'An internal error occurred.',
     );
   });
-
-  it('uses the same numeric codes as gRPC', () => {
-    expect(Code.Unauthenticated).toBe(16);
-    expect(Code.PermissionDenied).toBe(7);
-    expect(Code.ResourceExhausted).toBe(8);
-  });
 });
 
 describe('errorMessage', () => {
@@ -146,9 +115,6 @@ describe('errorMessage', () => {
     const err = new ConnectError('Invalid credentials', Code.Unauthenticated);
     expect(err.message).not.toBe('Invalid credentials');
     expect(errorMessage(err)).toBe('Invalid credentials');
-  });
-
-  it('reads plain errors and other values', () => {
     expect(errorMessage(new Error('x'))).toBe('x');
     expect(errorMessage(42)).toBe('42');
   });

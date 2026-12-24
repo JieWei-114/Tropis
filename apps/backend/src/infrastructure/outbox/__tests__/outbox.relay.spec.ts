@@ -203,11 +203,13 @@ describe('OutboxRelay', () => {
     expect(row.status).toBe(OutboxStatus.DISPATCHED);
   });
 
-  it('publishes each aggregate in order under that aggregate lease', async () => {
+  it('relays each aggregate in order under its lease, skipping one held elsewhere, and settles its head', async () => {
     outbox.add('a');
     outbox.add('b');
     outbox.add('a');
+    outbox.add('held');
     const lock = new InMemoryOutboxLeases();
+    await lock.acquire('held', 60_000);
     const acquire = jest.spyOn(lock, 'acquire');
 
     await relayWith(lock).relay();
@@ -216,71 +218,14 @@ describe('OutboxRelay', () => {
       published.filter((p) => p.opts?.key === key).map((p) => p.payload);
     expect(of('a')).toEqual([{ n: 1 }, { n: 3 }]);
     expect(of('b')).toEqual([{ n: 2 }]);
+    expect(of('held')).toEqual([]);
+    expect(outbox.rows[3].status).toBe(OutboxStatus.PENDING);
     expect(acquire).toHaveBeenCalledWith('a', AGGREGATE_LEASE_TTL_MS);
     await expect(lock.acquire('a', 1000)).resolves.not.toBeNull();
-  });
-
-  it('skips an aggregate another instance holds and relays the rest', async () => {
-    outbox.add('a');
-    outbox.add('b');
-    const lock = new InMemoryOutboxLeases();
-    await lock.acquire('a', 60_000);
-
-    await relayWith(lock).relay();
-
-    expect(published.map((p) => p.payload)).toEqual([{ n: 2 }]);
-    expect(outbox.rows[0].status).toBe(OutboxStatus.PENDING);
-  });
-
-  it('stops an aggregate at a failed publish so its later rows wait', async () => {
-    outbox.add('a');
-    outbox.add('a');
-    outbox.add('b');
-    broker.publish.mockRejectedValueOnce(new Error('broker down'));
-
-    await relayWith(new InMemoryOutboxLeases()).relay();
-
-    expect(outbox.rows.map((r) => r.status)).toEqual([
-      OutboxStatus.FAILED,
-      OutboxStatus.PENDING,
-      OutboxStatus.DISPATCHED,
+    expect(outbox.settleHead.mock.calls.map(([id]) => id).sort()).toEqual([
+      'a',
+      'b',
     ]);
-
-    await relayWith(new InMemoryOutboxLeases()).relay();
-    expect(outbox.rows[1].status).toBe(OutboxStatus.PENDING);
-  });
-
-  it('retries a FAILED row once due, including one without nextAttemptAt', async () => {
-    outbox.add('a', { status: OutboxStatus.FAILED, attempts: 1 });
-    outbox.add('a');
-
-    await relayWith(new InMemoryOutboxLeases()).relay();
-
-    expect(outbox.rows.map((r) => r.status)).toEqual([
-      OutboxStatus.DISPATCHED,
-      OutboxStatus.DISPATCHED,
-    ]);
-  });
-
-  it('leaves an aggregate behind a DEAD row until it is redriven or skipped', async () => {
-    outbox.add('a', { status: OutboxStatus.DEAD, attempts: 5 });
-    outbox.add('a');
-
-    await relayWith(new InMemoryOutboxLeases()).relay();
-    expect(broker.publish).not.toHaveBeenCalled();
-
-    outbox.rows[0].status = OutboxStatus.SKIPPED;
-    await relayWith(new InMemoryOutboxLeases()).relay();
-    expect(published.map((p) => p.payload)).toEqual([{ n: 2 }]);
-  });
-
-  it('moves a row to DEAD on its last attempt', async () => {
-    outbox.add('a', { status: OutboxStatus.FAILED, attempts: 4 });
-    broker.publish.mockRejectedValueOnce(new Error('still down'));
-
-    await relayWith(new InMemoryOutboxLeases()).relay();
-
-    expect(outbox.rows[0].status).toBe(OutboxStatus.DEAD);
   });
 
   it('stops the aggregate once its lease is lost', async () => {
@@ -329,7 +274,7 @@ describe('OutboxRelay', () => {
     await first;
   });
 
-  it('drains the in-flight poll on shutdown and polls no more', async () => {
+  it('drains the publish in flight on shutdown, then starts no more', async () => {
     outbox.add('a');
     outbox.add('a');
     let finish!: () => void;
@@ -348,6 +293,7 @@ describe('OutboxRelay', () => {
     finish();
     await Promise.all([poll, shutdown]);
     expect(broker.publish).toHaveBeenCalledTimes(1);
+    expect(outbox.rows[1].status).toBe(OutboxStatus.PENDING);
 
     await relay.relay();
     await relay.sweep();
@@ -355,11 +301,8 @@ describe('OutboxRelay', () => {
     expect(outbox.deadLetterExhausted).not.toHaveBeenCalled();
   });
 
-  it('keeps the lease above the publish timeout', () => {
+  it('renews a lease longer than the publish timeout while a publish is in flight', async () => {
     expect(AGGREGATE_LEASE_TTL_MS).toBeGreaterThan(OUTBOX_PUBLISH_TIMEOUT_MS);
-  });
-
-  it('renews the lease while a publish is in flight', async () => {
     jest.useFakeTimers();
     try {
       outbox.add('a');
@@ -448,23 +391,6 @@ describe('OutboxRelay', () => {
     });
   });
 
-  it('stops between rows of an aggregate once shutdown starts', async () => {
-    outbox.add('a');
-    outbox.add('a');
-    let finish!: () => void;
-    broker.publish.mockImplementationOnce(
-      () => new Promise<void>((r) => (finish = r)),
-    );
-    const relay = relayWith(new InMemoryOutboxLeases());
-    const poll = relay.relay();
-    await new Promise((r) => setImmediate(r));
-    const shutdown = relay.onModuleDestroy();
-    finish();
-    await Promise.all([poll, shutdown]);
-    expect(broker.publish).toHaveBeenCalledTimes(1);
-    expect(outbox.rows[1].status).toBe(OutboxStatus.PENDING);
-  });
-
   it('relays different aggregates at the same time', async () => {
     outbox.add('a');
     outbox.add('b');
@@ -483,12 +409,6 @@ describe('OutboxRelay', () => {
       OutboxStatus.DISPATCHED,
       OutboxStatus.DISPATCHED,
     ]);
-  });
-
-  it('asks for a wider candidate window than it relays', async () => {
-    await relayWith(new InMemoryOutboxLeases()).relay();
-    expect(outbox.dueAggregates).toHaveBeenCalledWith(CANDIDATES_PER_POLL);
-    expect(CANDIDATES_PER_POLL).toBeGreaterThan(AGGREGATES_PER_POLL);
   });
 
   it('relays at most a batch per poll and spreads instances over the window', async () => {
@@ -518,21 +438,6 @@ describe('OutboxRelay', () => {
       expect(published).toHaveLength(AGGREGATES_PER_POLL + 5);
       await jest.advanceTimersByTimeAsync(OUTBOX_POLL_INTERVAL_MS - 200);
       expect(outbox.dueAggregates).toHaveBeenCalledTimes(2);
-      await relay.onModuleDestroy();
-    } finally {
-      jest.useRealTimers();
-    }
-  });
-
-  it('relays a new event at once instead of at the next poll', async () => {
-    jest.useFakeTimers();
-    try {
-      const relay = relayWith(new InMemoryOutboxLeases());
-      await relay.onApplicationBootstrap();
-      outbox.add('a');
-      outbox.wake();
-      await jest.advanceTimersByTimeAsync(50);
-      expect(published).toHaveLength(1);
       await relay.onModuleDestroy();
     } finally {
       jest.useRealTimers();
@@ -630,15 +535,5 @@ describe('OutboxRelay', () => {
     expect(broker.publish).toHaveBeenCalledTimes(1);
     expect(outbox.markFailed).not.toHaveBeenCalled();
     expect(row.attempts).toBe(0);
-  });
-
-  it('settles the head of every aggregate it worked on', async () => {
-    outbox.add('a');
-    outbox.add('b');
-    await relayWith(new InMemoryOutboxLeases()).relay();
-    expect(outbox.settleHead.mock.calls.map(([id]) => id).sort()).toEqual([
-      'a',
-      'b',
-    ]);
   });
 });

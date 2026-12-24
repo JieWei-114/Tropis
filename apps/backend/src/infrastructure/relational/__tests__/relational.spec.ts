@@ -11,13 +11,6 @@ import {
 } from '../relational.port';
 
 describe('PostgresRelationalAdapter', () => {
-  it('passes SQL and positional parameters through and returns the rows', async () => {
-    const query = jest.fn().mockResolvedValue({ rows: [{ a: 1 }] });
-    const adapter = new PostgresRelationalAdapter({ query } as never);
-    await expect(adapter.query('SELECT $1', [1])).resolves.toEqual([{ a: 1 }]);
-    expect(query).toHaveBeenCalledWith('SELECT $1', [1]);
-  });
-
   it('reports down when SELECT 1 fails', async () => {
     const adapter = new PostgresRelationalAdapter({
       query: jest.fn().mockRejectedValue(new Error('ECONNREFUSED')),

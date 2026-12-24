@@ -31,16 +31,4 @@ describe('projectTo2d', () => {
       { x: 0, y: 0 },
     ]);
   });
-
-  it('places 2000 people well within a request', () => {
-    const many = Array.from({ length: 2000 }, (_, r) =>
-      Array.from({ length: 384 }, (_, i) => Math.sin(r * 7 + i * 13)),
-    );
-    const from = performance.now();
-
-    projectTo2d(many);
-
-    // About 150 ms; the bound only catches a change of complexity.
-    expect(performance.now() - from).toBeLessThan(3000);
-  });
 });

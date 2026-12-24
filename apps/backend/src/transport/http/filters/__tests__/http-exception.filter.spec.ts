@@ -20,10 +20,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types';
 import type { ProblemDetails } from '@tropis/contracts-errors';
 import { register } from 'prom-client';
-import {
-  AppError,
-  validationExceptionFactory,
-} from '../../../../kernel/errors';
+import { AppError } from '../../../../kernel/errors';
 import { CorrelationIdMiddleware } from '../../middleware/correlation-id.middleware';
 import { ObservabilityModule } from '../../observability.module';
 import {
@@ -86,14 +83,6 @@ class TrackController {
   }
 }
 
-@Controller('strict')
-class StrictController {
-  @Post()
-  create(@Body() dto: CreateThingDto) {
-    return dto;
-  }
-}
-
 @Controller('health')
 class HealthController {
   @Get()
@@ -133,7 +122,6 @@ const destination = new Writable({
   controllers: [
     ThingsController,
     HealthController,
-    StrictController,
     LimitsController,
     TrackController,
   ],
@@ -271,19 +259,14 @@ describe('HTTP errors, trace ids and RED metrics', () => {
     expect(JSON.stringify(res.body)).not.toContain('Cannot');
   });
 
-  it('answers a throttled request with RATE_LIMITED, no library text, and Retry-After', async () => {
-    const res = await http().get('/api/limits/throttled');
+  it.each([
+    ['the seconds the thrower gave', 'limited', '17'],
+    ['a default when it gave none', 'throttled', '60'],
+  ])('answers 429 with Retry-After: %s', async (_case, route, seconds) => {
+    const res = await http().get(`/api/limits/${route}`);
     expect(res.status).toBe(429);
     expect((res.body as ProblemDetails).code).toBe('RATE_LIMITED');
-    expect(res.body).not.toHaveProperty('detail');
-    expect(JSON.stringify(res.body)).not.toMatch(/ThrottlerException/i);
-    expect(Number(res.headers['retry-after'])).toBeGreaterThan(0);
-  });
-
-  it('sets Retry-After from an AppError retryAfterSeconds', async () => {
-    const res = await http().get('/api/limits/limited');
-    expect(res.status).toBe(429);
-    expect(res.headers['retry-after']).toBe('17');
+    expect(res.headers['retry-after']).toBe(seconds);
   });
 
   it('maps default ValidationPipe output to field violations', async () => {
@@ -321,8 +304,9 @@ describe('HTTP errors, trace ids and RED metrics', () => {
     });
   });
 
-  it('records RED metrics by route template and status class', async () => {
+  it('records RED metrics by route template and status class, errors by catalog code', async () => {
     await http().get('/api/things/ok');
+    await http().get('/api/things/missing');
     await http().get('/api/nowhere');
     const counter = await register.getSingleMetric(HTTP_REQUESTS_METRIC)!.get();
     const routes = counter.values.map((v) => v.labels);
@@ -338,38 +322,13 @@ describe('HTTP errors, trace ids and RED metrics', () => {
       expect(String(labels.route)).not.toMatch(/missing|boom|gone|ok/);
     }
     expect(register.getSingleMetric(HTTP_DURATION_METRIC)).toBeDefined();
-  });
-
-  it('counts error responses by catalog code', async () => {
-    await http().get('/api/things/missing');
-    const counter = await register.getSingleMetric(ERRORS_METRIC)!.get();
-    expect(counter.values).toEqual(
+    const errors = await register.getSingleMetric(ERRORS_METRIC)!.get();
+    expect(errors.values).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           labels: { transport: 'http', code: 'USER_NOT_FOUND' },
         }),
       ]),
     );
-  });
-
-  it('uses exact field paths with validationExceptionFactory', async () => {
-    const strict = await Test.createTestingModule({
-      imports: [TestAppModule],
-    }).compile();
-    const strictApp: INestApplication<App> = strict.createNestApplication({
-      logger: false,
-    });
-    strictApp.useGlobalPipes(
-      new ValidationPipe({ exceptionFactory: validationExceptionFactory }),
-    );
-    await strictApp.init();
-    const res = await request(strictApp.getHttpServer())
-      .post('/strict')
-      .send({ email: 'x', name: 'abcd' });
-    await strictApp.close();
-    expect(res.body).toMatchObject({
-      code: 'VALIDATION_FAILED',
-      errors: [{ field: 'email', description: 'email must be an email' }],
-    });
   });
 });

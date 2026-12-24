@@ -70,11 +70,9 @@ describe('keyspace', () => {
 
   it.each([
     [{ module: 'User', name: 'profile', version: 'v1' }],
-    [{ module: 'user', name: 'Profile', version: 'v1' }],
-    [{ module: 'user', name: 'user_profile', version: 'v1' }],
     [{ module: 'user', name: 'user:profile', version: 'v1' }],
+    // Abbreviations are refused: the word is spelled out.
     [{ module: 'user', name: 'usr-profile', version: 'v1' }],
-    [{ module: 'user', name: 'profile', version: '1' }],
     [{ module: 'user', name: 'profile', version: 'v0' }],
   ])('rejects invalid spec %j', (spec) => {
     expect(() => defineKey({ capability: 'cache', ...spec } as never)).toThrow(

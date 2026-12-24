@@ -1,4 +1,4 @@
-import { defineKey, toTenantId, type KvKey } from '../../../kernel/keyspace';
+import { defineKey, toTenantId } from '../../../kernel/keyspace';
 import { DisabledCacheAdapter } from '../adapters/disabled/disabled-cache.adapter';
 import { CacheClient, jitteredTtl } from '../cache.client';
 import {
@@ -22,19 +22,15 @@ const KEY = defineKey({
 }).forTenant(toTenantId('acme'), '1');
 
 describe('cache codec', () => {
-  it('wraps values in a versioned envelope', () => {
+  it('writes a versioned envelope and takes anything else for a miss', () => {
     expect(JSON.parse(encodeCacheValue({ a: 1 }))).toEqual({
       v: CACHE_CODEC_VERSION,
       d: { a: 1 },
     });
     expect(() => encodeCacheValue(undefined)).toThrow(TypeError);
-  });
-
-  it('treats corrupt or foreign-version values as a miss', () => {
-    expect(decodeCacheValue('not json')).toBeUndefined();
-    expect(decodeCacheValue('{"v":99,"d":1}')).toBeUndefined();
-    expect(decodeCacheValue('"bare"')).toBeUndefined();
-    expect(decodeCacheValue(null)).toBeUndefined();
+    for (const raw of ['not json', '{"v":99,"d":1}', '"bare"', null]) {
+      expect(decodeCacheValue(raw)).toBeUndefined();
+    }
     expect(decodeCacheValue('{"v":1,"d":0}')).toBe(0);
   });
 });
@@ -69,7 +65,7 @@ describe('jitteredTtl', () => {
 describe('DisabledCacheAdapter', () => {
   const cache: CachePort = new DisabledCacheAdapter();
 
-  it('passes through: every read misses and getOrLoad runs the loader', async () => {
+  it('misses every read and passes getOrLoad to the loader, failures included', async () => {
     const loader = jest.fn().mockResolvedValue({ id: 1 });
     await expect(cache.getOrLoad(KEY, 10, loader)).resolves.toEqual({ id: 1 });
     await expect(cache.getOrLoad(KEY, 10, loader)).resolves.toEqual({ id: 1 });
@@ -78,25 +74,8 @@ describe('DisabledCacheAdapter', () => {
     await expect(cache.get(KEY)).resolves.toBeUndefined();
     await expect(cache.del(KEY)).resolves.toBeUndefined();
     expect((await cache.health()).status).toBe('disabled');
-  });
-
-  it('propagates a loader failure', async () => {
     await expect(
       cache.getOrLoad(KEY, 10, () => Promise.reject(new Error('db down'))),
     ).rejects.toThrow('db down');
-  });
-
-  it('accepts only cache keys', () => {
-    const kvKey = defineKey({
-      capability: 'kv',
-      module: 'test',
-      name: 'item',
-      version: 'v1',
-    }).global() as KvKey;
-    // @ts-expect-error a KvKey cannot address the cache
-    void cache.get(kvKey).catch(() => undefined);
-    const raw = 'tropis:test:global:cache:test:item:v1';
-    // @ts-expect-error a raw string cannot address the cache
-    void cache.del(raw).catch(() => undefined);
   });
 });
