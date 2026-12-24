@@ -28,6 +28,7 @@ const PATH: &str = "/api/v1/track/secure";
 const NONCE: &str = "7f9c24e5-1c4b-4c8a-9d3e-2f6a8b1c0d5e";
 const BODY: &str = r#"{"events":[{"eventName":"button_click"}]}"#;
 const TOKEN: &str = "service-token-for-integration-tests-32";
+const ADMIN_TOKEN: &str = "admin-token-for-integration-tests-32-ch";
 
 type Client = KeysServiceClient<
     InterceptedService<
@@ -37,8 +38,11 @@ type Client = KeysServiceClient<
 >;
 
 fn with_token(mut req: tonic::Request<()>) -> Result<tonic::Request<()>, tonic::Status> {
-    req.metadata_mut()
-        .insert(SERVICE_TOKEN_HEADER, TOKEN.parse().unwrap());
+    // A request `as_admin` made keeps its own.
+    if !req.metadata().contains_key(SERVICE_TOKEN_HEADER) {
+        req.metadata_mut()
+            .insert(SERVICE_TOKEN_HEADER, TOKEN.parse().unwrap());
+    }
     Ok(req)
 }
 
@@ -50,6 +54,7 @@ async fn spawn() -> (String, Metrics) {
         auth_hmac_key: Some("hmac-key-for-integration-tests-32-chars"),
         api_key_seal_key: Some("AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"),
         service_token: Some(TOKEN),
+        admin_token: Some(ADMIN_TOKEN),
         ..RawEnv::default()
     })
     .unwrap();
@@ -59,6 +64,7 @@ async fn spawn() -> (String, Metrics) {
     let addr = listener.local_addr().unwrap();
     let options = ServeOptions {
         service_token: TOKEN.into(),
+        admin_token: ADMIN_TOKEN.into(),
         hardening: Hardening::DEFAULT,
         shutdown_delay: Duration::ZERO,
         drain_timeout: Duration::from_secs(5),
@@ -108,13 +114,26 @@ fn token_req() -> SignAccessTokenRequest {
     }
 }
 
+/// `message` as the admin role sends it.
+fn as_admin<T>(message: T) -> tonic::Request<T> {
+    let mut request = tonic::Request::new(message);
+    request
+        .metadata_mut()
+        .insert(SERVICE_TOKEN_HEADER, ADMIN_TOKEN.parse().unwrap());
+    request
+}
+
+fn issue_req() -> IssueApiKeySecretRequest {
+    IssueApiKeySecretRequest {
+        tenant_id: TENANT.into(),
+        key_id: KEY_ID.into(),
+    }
+}
+
 /// A new key of TENANT, as the backend's registry asks for one.
 async fn issue(client: &mut Client) -> IssueApiKeySecretResponse {
     client
-        .issue_api_key_secret(IssueApiKeySecretRequest {
-            tenant_id: TENANT.into(),
-            key_id: KEY_ID.into(),
-        })
+        .issue_api_key_secret(as_admin(issue_req()))
         .await
         .unwrap()
         .into_inner()
@@ -284,6 +303,47 @@ async fn a_call_without_the_service_token_is_permission_denied() {
         .insert(SERVICE_TOKEN_HEADER, "not-the-token".parse().unwrap());
     let status = client.verify_signature(wrong).await.unwrap_err();
     assert_eq!(status.code(), tonic::Code::PermissionDenied);
+}
+
+// Both roles sent one token before, so a leak of the admin role's could open
+// a session as anyone.
+#[tokio::test]
+async fn each_caller_reaches_its_own_methods_only() {
+    let mut client = spawn_server().await;
+    let denied = |status: tonic::Status| {
+        assert_eq!(status.code(), tonic::Code::PermissionDenied, "{status:?}");
+    };
+
+    denied(
+        client
+            .sign_access_token(as_admin(token_req()))
+            .await
+            .unwrap_err(),
+    );
+    denied(
+        client
+            .tag_hmac(as_admin(TagHmacRequest::default()))
+            .await
+            .unwrap_err(),
+    );
+    denied(
+        client
+            .verify_hmac(as_admin(VerifyHmacRequest::default()))
+            .await
+            .unwrap_err(),
+    );
+    denied(client.issue_api_key_secret(issue_req()).await.unwrap_err());
+
+    client.sign_access_token(token_req()).await.unwrap();
+    client
+        .issue_api_key_secret(as_admin(issue_req()))
+        .await
+        .unwrap();
+    // The admin role's health probe.
+    client
+        .verify_signature(as_admin(verify_req("", now_secs(), "00")))
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

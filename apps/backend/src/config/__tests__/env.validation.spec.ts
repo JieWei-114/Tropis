@@ -1,5 +1,6 @@
 import { DEV_SECRETS } from '../dev-secrets.constants';
 import {
+  envKeysOf,
   envSchemaFor,
   envValidationSchema,
   needlessSecrets,
@@ -68,7 +69,11 @@ describe('env validation', () => {
         KEYS_ADAPTER: 'native',
         ...env,
       }).error?.message;
-    const PUBLIC = { JWT_PUBLIC_KEYS: 'x'.repeat(43) };
+    const PUBLIC = {
+      SERVICE_ROLE: 'public',
+      JWT_PUBLIC_KEYS: 'x'.repeat(43),
+    };
+    const ADMIN = { ...PUBLIC, SERVICE_ROLE: 'admin' };
 
     it('native: the sign-in role needs its token and the public keys, no private key', () => {
       expect(
@@ -78,13 +83,21 @@ describe('env validation', () => {
       expect(check({ ...PUBLIC, KEYS_SERVICE_TOKEN: 'short' })).toMatch(
         /at least 32/,
       );
-      expect(check({ KEYS_SERVICE_TOKEN: 't'.repeat(32) })).toMatch(
-        /"JWT_PUBLIC_KEYS" is required/,
-      );
+      expect(
+        check({ SERVICE_ROLE: 'public', KEYS_SERVICE_TOKEN: 't'.repeat(32) }),
+      ).toMatch(/"JWT_PUBLIC_KEYS" is required/);
     });
 
-    // Whoever holds it can open a session as anyone.
-    it('native: asks no other role for the token', () => {
+    it('native: the admin role needs its own token, not the one that signs people in', () => {
+      expect(
+        check({ ...ADMIN, KEYS_ADMIN_TOKEN: 'a'.repeat(32) }),
+      ).toBeUndefined();
+      expect(check({ ...ADMIN })).toMatch(/"KEYS_ADMIN_TOKEN" is required/);
+      expect(envKeysOf('admin')).not.toContain('KEYS_SERVICE_TOKEN');
+      expect(envKeysOf('public')).not.toContain('KEYS_ADMIN_TOKEN');
+    });
+
+    it('native: asks no other role for a token', () => {
       expect(check({ ...PUBLIC, SERVICE_ROLE: 'internal' })).toBeUndefined();
       expect(check({ SERVICE_ROLE: 'worker' })).toBeUndefined();
     });

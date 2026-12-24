@@ -14,6 +14,7 @@ export const DEV_SECRETS = {
   AUTH_HMAC_KEY: ['dev-only-auth-hmac-key-change-me-32chars'],
   SERVICE_TOKEN: ['dev-only-service-token-change-me-32chars'],
   KEYS_SERVICE_TOKEN: ['dev-only-keys-service-token-change-me'],
+  KEYS_ADMIN_TOKEN: ['dev-only-keys-admin-token-change-me'],
   LOG_HASH_KEY: ['dev-only-log-hash-key-change-me-32chars'],
   API_KEY_SEAL_KEY: ['NkfwXy2uB1mQ0Zr8sV5tKc3LhJpDeGiAoTnWqYx4R7E'],
 } as const satisfies Record<string, readonly string[]>;

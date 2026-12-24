@@ -6,7 +6,10 @@ import { ErrorInfoSchema } from '../../../gen/google/rpc/error_details_pb';
 import { KeysService } from '../../../gen/keys/internal/v1/keys_pb';
 import { isAppError } from '../../../kernel/errors';
 import { toTenantId } from '../../../kernel/keyspace';
-import { NativeKeysAdapter } from '../adapters/native/native-keys.adapter';
+import {
+  NativeKeysAdapter,
+  type KeysTokens,
+} from '../adapters/native/native-keys.adapter';
 import { nativeKeys } from '../keys-adapter';
 import { TokenKeysModule } from '../token-keys.module';
 import { describeKeyHolder, localKeyHolder } from './keys.conformance';
@@ -16,6 +19,7 @@ import { describeKeyHolder, localKeyHolder } from './keys.conformance';
 describeKeyHolder('local', localKeyHolder);
 
 const TOKEN = 'keys-service-token-for-unit-tests-32';
+const ADMIN_TOKEN = 'keys-admin-token-for-unit-tests-32ch';
 const REQUEST = {
   method: 'POST',
   path: '/p',
@@ -33,10 +37,13 @@ const CLAIMS = {
   tv: 3,
 };
 
-const adapterAnswering = (impl: Partial<ServiceImpl<typeof KeysService>>) =>
+const adapterAnswering = (
+  impl: Partial<ServiceImpl<typeof KeysService>>,
+  tokens: KeysTokens = { signIn: TOKEN, admin: ADMIN_TOKEN },
+) =>
   new NativeKeysAdapter(
     'http://unused',
-    TOKEN,
+    tokens,
     createRouterTransport(({ service }) => service(KeysService, impl)),
   );
 
@@ -47,7 +54,7 @@ const codeOf = (p: Promise<unknown>) =>
   );
 
 describe('NativeKeysAdapter', () => {
-  it('identifies itself with x-service-token on every call', async () => {
+  it('sends each call with the token of the role it belongs to', async () => {
     const seen: (string | null)[] = [];
     const see = (ctx: { requestHeader: Headers }) =>
       seen.push(ctx.requestHeader.get(HEADERS.SERVICE_TOKEN));
@@ -64,12 +71,29 @@ describe('NativeKeysAdapter', () => {
     await keys.signatures.verify(REQUEST, 'sig', KEY);
     await keys.signatures.issueSecret(KEY.tenantId, 'ak');
     await keys.signatures.health();
-    expect(seen).toEqual(Array(6).fill(TOKEN));
+    expect(seen).toEqual([TOKEN, TOKEN, TOKEN, TOKEN, ADMIN_TOKEN, TOKEN]);
   });
 
-  it('refuses to start without a service token', () => {
-    expect(() => new NativeKeysAdapter('http://unused', '')).toThrow(
-      /KEYS_SERVICE_TOKEN/,
+  it('admin role: probes with its own token, having no other', async () => {
+    const seen: (string | null)[] = [];
+    const keys = adapterAnswering(
+      {
+        verifySignature: (_r, ctx) => (
+          seen.push(ctx.requestHeader.get(HEADERS.SERVICE_TOKEN)),
+          { valid: true, reason: 'OK' }
+        ),
+      },
+      { admin: ADMIN_TOKEN },
+    );
+    await expect(keys.signatures.health()).resolves.toMatchObject({
+      status: 'up',
+    });
+    expect(seen).toEqual([ADMIN_TOKEN]);
+  });
+
+  it('refuses to start without a token', () => {
+    expect(() => new NativeKeysAdapter('http://unused', {})).toThrow(
+      /KEYS_SERVICE_TOKEN.*KEYS_ADMIN_TOKEN/,
     );
   });
 
@@ -125,7 +149,9 @@ describe('NativeKeysAdapter', () => {
   );
 
   it('reports an unreachable service as SERVICE_UNAVAILABLE, and down', async () => {
-    const keys = new NativeKeysAdapter('http://127.0.0.1:1', TOKEN);
+    const keys = new NativeKeysAdapter('http://127.0.0.1:1', {
+      signIn: TOKEN,
+    });
     expect(await codeOf(keys.tokens.sign(CLAIMS, 900))).toBe(
       'SERVICE_UNAVAILABLE',
     );

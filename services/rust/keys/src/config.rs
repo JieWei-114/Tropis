@@ -35,9 +35,12 @@ pub struct Config {
     pub(crate) api_key_seal_key: [u8; 32],
     /// `API_KEY_SEAL_KEY_PREVIOUS`: the one before the last rotation, if any.
     pub(crate) api_key_seal_key_previous: Option<[u8; 32]>,
-    /// `KEYS_SERVICE_TOKEN`: every KeysService call must carry it in
-    /// `x-service-token`.
+    /// `KEYS_SERVICE_TOKEN`: the `x-service-token` of the role people sign in
+    /// through.
     pub service_token: String,
+    /// `KEYS_ADMIN_TOKEN`: that of the role that issues partner API keys
+    /// (`grpc/auth.rs` says what each may call).
+    pub admin_token: String,
     /// Listen port from `GRPC_PORT` (default 50052).
     pub grpc_port: u16,
     /// `/metrics` port from `OPS_PORT` (default 9464), never routed by an
@@ -62,6 +65,7 @@ impl fmt::Debug for Config {
             .field("api_key_seal_key", &"<redacted>")
             .field("seal_rotating", &self.api_key_seal_key_previous.is_some())
             .field("service_token", &"<redacted>")
+            .field("admin_token", &"<redacted>")
             .field("grpc_port", &self.grpc_port)
             .field("ops_port", &self.ops_port)
             .field("shutdown_delay", &self.shutdown_delay)
@@ -79,6 +83,7 @@ pub struct RawEnv<'a> {
     pub api_key_seal_key: Option<&'a str>,
     pub api_key_seal_key_previous: Option<&'a str>,
     pub service_token: Option<&'a str>,
+    pub admin_token: Option<&'a str>,
     pub grpc_port: Option<&'a str>,
     pub ops_port: Option<&'a str>,
     pub shutdown_delay_ms: Option<&'a str>,
@@ -96,6 +101,7 @@ impl Config {
             api_key_seal_key: var("API_KEY_SEAL_KEY").as_deref(),
             api_key_seal_key_previous: var("API_KEY_SEAL_KEY_PREVIOUS").as_deref(),
             service_token: var("KEYS_SERVICE_TOKEN").as_deref(),
+            admin_token: var("KEYS_ADMIN_TOKEN").as_deref(),
             grpc_port: var("GRPC_PORT").as_deref(),
             ops_port: var("OPS_PORT").as_deref(),
             shutdown_delay_ms: var("SHUTDOWN_DELAY_MS").as_deref(),
@@ -122,6 +128,11 @@ impl Config {
             };
 
         let service_token = secret("KEYS_SERVICE_TOKEN", env.service_token)?;
+        let admin_token = secret("KEYS_ADMIN_TOKEN", env.admin_token)?;
+        // One value for both would hand the admin role the right to sign.
+        if admin_token == service_token {
+            return Err("KEYS_ADMIN_TOKEN must differ from KEYS_SERVICE_TOKEN".into());
+        }
 
         let drain_timeout = millis("DRAIN_TIMEOUT_MS", env.drain_timeout_ms, 10_000)?;
         if drain_timeout < REQUEST_TIMEOUT {
@@ -137,6 +148,7 @@ impl Config {
             api_key_seal_key,
             api_key_seal_key_previous,
             service_token,
+            admin_token,
             grpc_port: port("GRPC_PORT", env.grpc_port, 50052)?,
             ops_port: port("OPS_PORT", env.ops_port, 9464)?,
             shutdown_delay: millis("SHUTDOWN_DELAY_MS", env.shutdown_delay_ms, 10_000)?,
@@ -177,6 +189,7 @@ mod tests {
     use super::*;
 
     const TOKEN: &str = "service-token-for-unit-tests-32chars!";
+    const ADMIN_TOKEN: &str = "admin-token-for-unit-tests-of-32-chars";
     const HMAC_KEY: &str = "hmac-key-for-unit-tests-of-32-chars!!";
     const JWT_KEY: &str = "nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A";
     const SEAL_KEY: &str = "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI";
@@ -187,6 +200,7 @@ mod tests {
             auth_hmac_key: Some(HMAC_KEY),
             api_key_seal_key: Some(SEAL_KEY),
             service_token: Some(TOKEN),
+            admin_token: Some(ADMIN_TOKEN),
             ..RawEnv::default()
         }
     }
@@ -203,6 +217,7 @@ mod tests {
         assert_eq!(cfg.shutdown_delay, Duration::from_secs(10));
         assert_eq!(cfg.drain_timeout, Duration::from_secs(10));
         assert_eq!(cfg.service_token, TOKEN);
+        assert_eq!(cfg.admin_token, ADMIN_TOKEN);
         assert!(cfg.auth_hmac_key_previous.is_none());
         assert_eq!(cfg.api_key_seal_key, [2; 32]);
         assert!(cfg.api_key_seal_key_previous.is_none());
@@ -241,6 +256,11 @@ mod tests {
             });
             assert!(err.starts_with("KEYS_SERVICE_TOKEN is required"), "{err}");
             let err = refusal(RawEnv {
+                admin_token: bad,
+                ..env()
+            });
+            assert!(err.starts_with("KEYS_ADMIN_TOKEN is required"), "{err}");
+            let err = refusal(RawEnv {
                 api_key_seal_key: bad,
                 ..env()
             });
@@ -256,6 +276,16 @@ mod tests {
             ..env()
         });
         assert!(err.starts_with("AUTH_HMAC_KEY_PREVIOUS"), "{err}");
+    }
+
+    #[test]
+    fn the_two_callers_cannot_share_a_token() {
+        let err = refusal(RawEnv {
+            admin_token: Some(TOKEN),
+            ..env()
+        });
+        assert!(err.contains("must differ"), "{err}");
+        assert!(!err.contains(TOKEN), "{err}");
     }
 
     #[test]
@@ -282,7 +312,15 @@ mod tests {
     fn debug_never_prints_a_secret() {
         let printed = format!("{:?}", Config::parse(&env()).unwrap());
         // 157 is the private key's first byte; the seal key is all twos.
-        for secret in [SEAL_KEY, "2, 2", TOKEN, HMAC_KEY, JWT_KEY, "157"] {
+        for secret in [
+            SEAL_KEY,
+            "2, 2",
+            TOKEN,
+            ADMIN_TOKEN,
+            HMAC_KEY,
+            JWT_KEY,
+            "157",
+        ] {
             assert!(!printed.contains(secret), "{printed}");
         }
     }

@@ -1,9 +1,11 @@
 //! Caller identity: every KeysService call carries the caller's
-//! `x-service-token`, compared constant-time against `KEYS_SERVICE_TOKEN`.
-//! Whoever holds that token can mint a session for any user, so it is its
-//! own secret, given to the backend role people sign in through and to
-//! nobody else; it is not the `SERVICE_TOKEN` internal callers share. Health
-//! is not guarded, so probes need no token.
+//! `x-service-token`, compared constant-time. Each calling backend role has
+//! its own token, and each method names the callers it answers
+//! (least privilege): the token of the admin role, which only issues partner
+//! API keys, cannot mint a session, and the token that can is given to the
+//! role people sign in through and to nobody else. Neither is the
+//! `SERVICE_TOKEN` internal callers share. Health is not guarded, so probes
+//! need no token.
 
 use std::sync::Arc;
 
@@ -17,24 +19,35 @@ use crate::error::{status, ErrorCode};
 /// `@tropis/shared`).
 pub const SERVICE_TOKEN_HEADER: &str = "x-service-token";
 
-/// Rejects a call whose `x-service-token` is missing or wrong with
+/// Who is calling, as its token proves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Caller {
+    /// `KEYS_SERVICE_TOKEN`: the role people sign in through.
+    SignIn,
+    /// `KEYS_ADMIN_TOKEN`: the role that issues partner API keys.
+    Admin,
+}
+
+/// Rejects a call whose `x-service-token` is missing or unknown with
 /// `PermissionDenied` (catalog `FORBIDDEN`), as the backend's internal tier
-/// does.
+/// does, and records the `Caller` of any other for `require`.
 #[derive(Clone)]
 pub struct ServiceTokenCheck {
-    expected: Arc<[u8]>,
+    sign_in: Arc<[u8]>,
+    admin: Arc<[u8]>,
 }
 
 impl ServiceTokenCheck {
-    pub fn new(expected: &str) -> Self {
+    pub fn new(sign_in: &str, admin: &str) -> Self {
         Self {
-            expected: expected.as_bytes().into(),
+            sign_in: sign_in.as_bytes().into(),
+            admin: admin.as_bytes().into(),
         }
     }
 }
 
 impl Interceptor for ServiceTokenCheck {
-    fn call(&mut self, request: Request<()>) -> Result<Request<()>, Status> {
+    fn call(&mut self, mut request: Request<()>) -> Result<Request<()>, Status> {
         let given = request
             .metadata()
             .get(SERVICE_TOKEN_HEADER)
@@ -42,45 +55,68 @@ impl Interceptor for ServiceTokenCheck {
             .unwrap_or_default();
         // `ct_eq` on slices of different lengths is false in constant time
         // for the content; only the length can differ observably.
-        if bool::from(given.ct_eq(&self.expected)) {
-            return Ok(request);
-        }
-        tracing::warn!(
-            peer = ?request.remote_addr(),
-            token_present = !given.is_empty(),
-            "caller rejected: missing or invalid x-service-token"
-        );
-        Err(status(ErrorCode::Forbidden))
+        let caller = if bool::from(given.ct_eq(&self.sign_in)) {
+            Caller::SignIn
+        } else if bool::from(given.ct_eq(&self.admin)) {
+            Caller::Admin
+        } else {
+            tracing::warn!(
+                peer = ?request.remote_addr(),
+                token_present = !given.is_empty(),
+                "caller rejected: missing or invalid x-service-token"
+            );
+            return Err(status(ErrorCode::Forbidden));
+        };
+        request.extensions_mut().insert(caller);
+        Ok(request)
     }
+}
+
+/// Refuses `method` to a caller not in `allowed`, and to a request no
+/// `ServiceTokenCheck` has seen.
+pub fn require<T>(request: &Request<T>, method: &str, allowed: &[Caller]) -> Result<(), Status> {
+    let caller = request.extensions().get::<Caller>();
+    if caller.is_some_and(|c| allowed.contains(c)) {
+        return Ok(());
+    }
+    tracing::warn!(method, ?caller, "caller rejected: method not allowed");
+    Err(status(ErrorCode::Forbidden))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn call(token: Option<&str>) -> Result<(), tonic::Code> {
+    fn call(token: Option<&str>) -> Result<Option<Caller>, tonic::Code> {
         let mut request = Request::new(());
         if let Some(token) = token {
             request
                 .metadata_mut()
                 .insert(SERVICE_TOKEN_HEADER, token.parse().unwrap());
         }
-        ServiceTokenCheck::new("the-right-token")
+        ServiceTokenCheck::new("the-sign-in-token", "the-admin-token")
             .call(request)
-            .map(|_| ())
+            .map(|r| r.extensions().get::<Caller>().copied())
             .map_err(|s| s.code())
     }
 
     #[test]
-    fn admits_the_configured_token_only() {
-        assert_eq!(call(Some("the-right-token")), Ok(()));
+    fn admits_the_configured_tokens_only_and_tells_them_apart() {
+        assert_eq!(call(Some("the-sign-in-token")), Ok(Some(Caller::SignIn)));
+        assert_eq!(call(Some("the-admin-token")), Ok(Some(Caller::Admin)));
         for token in [
             None,
             Some(""),
             Some("the-wrong-token"),
-            Some("the-right-token!"),
+            Some("the-admin-token!"),
         ] {
             assert_eq!(call(token), Err(tonic::Code::PermissionDenied), "{token:?}");
         }
+    }
+
+    #[test]
+    fn a_request_nobody_identified_is_refused() {
+        let refused = require(&Request::new(()), "M", &[Caller::SignIn, Caller::Admin]);
+        assert_eq!(refused.unwrap_err().code(), tonic::Code::PermissionDenied);
     }
 }

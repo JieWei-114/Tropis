@@ -11,6 +11,7 @@ use crate::domain::keyed_hmac::{KeyedHmac, Purpose};
 use crate::domain::signature::{now_secs, verify, SigningInput, VerifyOutcome};
 use crate::domain::token::{AccessTokenClaims, TokenSigner};
 use crate::error::DomainError;
+use crate::grpc::auth::{require, Caller};
 use crate::observability::Metrics;
 use crate::pb::keys_service_server::KeysService;
 use crate::pb::{
@@ -72,6 +73,7 @@ impl KeysService for KeysServiceImpl {
         &self,
         request: Request<SignAccessTokenRequest>,
     ) -> Result<Response<SignAccessTokenResponse>, Status> {
+        require(&request, "SignAccessToken", &[Caller::SignIn])?;
         let req = request.into_inner();
         let claims = AccessTokenClaims {
             user_id: &req.user_id,
@@ -100,6 +102,7 @@ impl KeysService for KeysServiceImpl {
         &self,
         request: Request<TagHmacRequest>,
     ) -> Result<Response<TagHmacResponse>, Status> {
+        require(&request, "TagHmac", &[Caller::SignIn])?;
         let req = request.into_inner();
         let purpose = purpose(req.purpose).map_err(|e| refused("TagHmac", e))?;
         let tag = self.hmac.tag(purpose, &req.data);
@@ -110,6 +113,7 @@ impl KeysService for KeysServiceImpl {
         &self,
         request: Request<VerifyHmacRequest>,
     ) -> Result<Response<VerifyHmacResponse>, Status> {
+        require(&request, "VerifyHmac", &[Caller::SignIn])?;
         let req = request.into_inner();
         let purpose = purpose(req.purpose).map_err(|e| refused("VerifyHmac", e))?;
         let valid = self.hmac.verify(purpose, &req.data, &req.tag);
@@ -123,6 +127,7 @@ impl KeysService for KeysServiceImpl {
         &self,
         request: Request<IssueApiKeySecretRequest>,
     ) -> Result<Response<IssueApiKeySecretResponse>, Status> {
+        require(&request, "IssueApiKeySecret", &[Caller::Admin])?;
         let req = request.into_inner();
         let issued = self
             .api_keys
@@ -139,6 +144,12 @@ impl KeysService for KeysServiceImpl {
         &self,
         request: Request<VerifySignatureRequest>,
     ) -> Result<Response<VerifySignatureResponse>, Status> {
+        // Both: it signs nothing, and the admin role probes with it.
+        require(
+            &request,
+            "VerifySignature",
+            &[Caller::SignIn, Caller::Admin],
+        )?;
         let req = request.into_inner();
         let input = SigningInput {
             method: &req.method,

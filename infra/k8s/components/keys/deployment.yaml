@@ -86,6 +86,11 @@ spec:
                 secretKeyRef:
                   name: backend-public-secret
                   key: KEYS_SERVICE_TOKEN
+            - name: KEYS_ADMIN_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: backend-admin-secret
+                  key: KEYS_ADMIN_TOKEN
           # The image has no shell or `sleep` binary: the kubelet sleeps.
           lifecycle:
             preStop:

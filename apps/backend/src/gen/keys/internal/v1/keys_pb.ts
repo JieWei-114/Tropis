@@ -347,7 +347,9 @@ export const HmacPurposeSchema: GenEnum<HmacPurpose> = /*@__PURE__*/
  * compromised but cannot take them away.
  *
  * Each call carries the caller's `x-service-token`; anything else answers
- * PERMISSION_DENIED. Every operation is narrow on purpose: the service builds
+ * PERMISSION_DENIED. Each calling role has its own token: IssueApiKeySecret
+ * answers the admin role only, VerifySignature both, the rest only the role
+ * people sign in through. Every operation is narrow on purpose: the service builds
  * the token from typed fields and never signs bytes the caller chose, and no
  * method signs a partner request, since either would be a signing oracle.
  *

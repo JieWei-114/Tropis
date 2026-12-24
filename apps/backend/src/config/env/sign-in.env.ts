@@ -8,6 +8,7 @@ import { DURATION_PATTERN, durationSeconds } from '../duration';
 import {
   connection,
   KEY_32_BYTES,
+  keysToken,
   TENANT_ID_PATTERN,
   whereHeld,
 } from './rules';
@@ -36,6 +37,9 @@ export const signInEnv = {
   AUTH_HMAC_KEY: whereHeld(Joi.string().min(32), 'AUTH_HMAC_KEY'),
   // The key before the last rotation; set it for REFRESH_TOKEN_TTL_SECONDS.
   AUTH_HMAC_KEY_PREVIOUS: Joi.string().min(32).allow('').optional(),
+  // Sent to the keys service. Whoever holds it can open a session as anyone,
+  // so only the role people sign in through has it.
+  KEYS_SERVICE_TOKEN: keysToken('KEYS_SERVICE_TOKEN'),
 
   OAUTH_TENANT_ID: Joi.string().pattern(TENANT_ID_PATTERN).allow('').optional(),
   // Custom-scheme URLs an OAuth sign-in may return a native shell to
