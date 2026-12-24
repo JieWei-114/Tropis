@@ -34,23 +34,10 @@ RUN pnpm install --frozen-lockfile --filter @tropis/harbor...
 COPY apps/frontend/harbor/ ./apps/frontend/harbor/
 COPY packages/design-tokens/ ./packages/design-tokens/
 
-# Next.js inlines NEXT_PUBLIC_* at build time and prerenders pages with them
-# (lib/site.ts: canonical/OG URLs and the console link), so each image is bound
-# to the URLs it was built with. Build args reach RUN as environment variables.
-# Both are required: lib/site.ts falls back to the local dev stack when one is
-# missing, which is right for `next dev` and the CI test build but would ship
-# canonical, Open Graph and sitemap URLs pointing at localhost.
-ARG NEXT_PUBLIC_SITE_URL
-ARG NEXT_PUBLIC_CONSOLE_URL
-
-RUN for key in NEXT_PUBLIC_SITE_URL NEXT_PUBLIC_CONSOLE_URL; do \
-      eval "value=\${$key}"; \
-      if [ -z "$value" ]; then \
-        echo "build arg $key is empty: pass --build-arg $key=... (CI: the PROD_* repository variable, see ci.yml)" >&2; \
-        exit 1; \
-      fi; \
-    done; \
-    pnpm --filter @tropis/harbor build
+# No URL is baked in: lib/site.ts reads SITE_URL and CONSOLE_URL when a request
+# is served, so one image runs in every environment. The server does not start
+# without them (instrumentation.ts).
+RUN pnpm --filter @tropis/harbor build
 
 # ── Stage 2: production image ──────────────────────────────────────────────────
 FROM node:22-alpine AS runner

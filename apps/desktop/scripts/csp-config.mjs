@@ -7,7 +7,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { connectSources } from '../../frontend/helm/scripts/render-nginx-conf.mjs';
+import { connectSources } from '../../frontend/helm/scripts/csp.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const HELM = join(HERE, '..', '..', 'frontend', 'helm');

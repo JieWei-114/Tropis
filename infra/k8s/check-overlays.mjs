@@ -39,6 +39,31 @@ function check(env, objects) {
   ).data;
   configs[env] = config;
 
+  // The sites are the same image everywhere; only these values say which
+  // environment it calls. Each must be a host this environment's Gateway serves.
+  const hosts = new Set(
+    of('Gateway').flatMap((g) => g.spec.listeners.map((l) => l.hostname)),
+  );
+  for (const name of ['helm-config', 'harbor-config']) {
+    const { data } = of('ConfigMap').find((c) =>
+      c.metadata.name.startsWith(name),
+    );
+    for (const [key, value] of Object.entries(data)) {
+      if (!key.endsWith('_URL') || !value) continue;
+      const { hostname } = new URL(value);
+      if (!hosts.has(hostname)) {
+        problems.push(
+          `${env}: ${name} ${key} is ${value}, which its Gateway does not serve`,
+        );
+      }
+    }
+    if (data.VITE_SITE_URL && data.VITE_SITE_URL !== config.CORS_ORIGIN) {
+      problems.push(
+        `${env}: the console runs on ${data.VITE_SITE_URL}, but CORS_ORIGIN is ${config.CORS_ORIGIN}`,
+      );
+    }
+  }
+
   // Pods of a Deployment at its HPA's maximum, plus those a rolling update
   // adds (maxSurge, 25 % rounded up unless it is recreated).
   const maximum = new Map(

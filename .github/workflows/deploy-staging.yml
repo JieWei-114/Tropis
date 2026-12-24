@@ -1,0 +1,125 @@
+name: Deploy — Staging
+
+# Every commit on master, once CI passed on it: the images that run scanned and
+# pushed go to staging by digest, the end-to-end suite runs against them there,
+# and only then they are tagged `staging-<commit>`. deploy-prod.yml ships no
+# others, so production gets the exact images that were tested on a cluster.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  # One commit by hand: a release whose staging run a newer commit replaced.
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: A commit of master that CI passed on (full SHA)
+        required: true
+
+permissions:
+  contents: read
+
+# One at a time. Of the commits that wait, GitHub keeps the newest.
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy ${{ inputs.commit || github.event.workflow_run.head_sha }}
+    # Only once the project is live (docs/deployment.md#going-live).
+    if: >-
+      vars.DEPLOY_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'master'))
+    # The suite signs in as an admin, and admin-rpc.<domain> admits only the
+    # office or VPN: a self-hosted runner there (docs/deployment.md#staging).
+    runs-on: ${{ vars.STAGING_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    environment: staging
+    permissions:
+      contents: read
+      actions: read # did CI pass on this commit
+      packages: write # resolve the digests, and tag them once they passed
+      attestations: read # verify the provenance CI attached
+    env:
+      COMMIT: ${{ inputs.commit || github.event.workflow_run.head_sha }}
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      # A published image only says its own build and scan passed.
+      - name: Check that CI passed on this commit of master
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "not a full commit SHA: $COMMIT"; exit 1; }
+          passed=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow CI --branch master --event push \
+            --commit "$COMMIT" --status success --json databaseId --jq length)
+          [[ "$passed" -gt 0 ]] || { echo "::error::CI has not passed on $COMMIT on master"; exit 1; }
+
+      # The pipeline's scripts from master, the release's tree next to them.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ env.COMMIT }}
+          path: release
+
+      - name: Log in to GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install kubectl
+        uses: azure/setup-kubectl@776406bce94f63e41d621b960d78ee25c8b76ede # v4.0.1
+
+      - name: Set up kubeconfig
+        env:
+          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
+        run: |
+          [ -n "$KUBE_CONFIG" ] || { echo "KUBE_CONFIG is not set on the staging environment"; exit 1; }
+          mkdir -p ~/.kube
+          printf '%s' "$KUBE_CONFIG" | base64 -d > ~/.kube/config
+          chmod 600 ~/.kube/config
+
+      # Read once: what is deployed, tested and tagged is this list.
+      - name: Resolve the images CI pushed
+        run: .github/scripts/resolve-images.sh release "sha-$COMMIT" > images.txt && cat images.txt
+
+      - name: Roll out, role by role
+        run: .github/scripts/deploy-release.sh release staging images.txt "sha-$COMMIT"
+
+      - name: Ask it from outside
+        run: .github/scripts/smoke.sh release/infra/k8s/overlays/staging
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          package_json_file: release/package.json
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - name: Run the end-to-end suite against staging
+        working-directory: release
+        env:
+          E2E_BASE_URL: ${{ vars.E2E_BASE_URL }} # the console on staging
+          E2E_ADMIN_EMAIL: ${{ secrets.E2E_ADMIN_EMAIL }}
+          E2E_ADMIN_PASSWORD: ${{ secrets.E2E_ADMIN_PASSWORD }}
+        run: |
+          [[ -n "$E2E_BASE_URL" && -n "$E2E_ADMIN_EMAIL" && -n "$E2E_ADMIN_PASSWORD" ]] ||
+            { echo "E2E_BASE_URL, E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD must be set on the staging environment"; exit 1; }
+          pnpm install --frozen-lockfile --filter @tropis/e2e
+          pnpm --filter @tropis/e2e exec playwright install --with-deps chromium
+          pnpm --filter @tropis/e2e exec playwright test
+
+      - name: Upload Playwright report
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: playwright-staging
+          path: release/e2e/report/
+
+      # What deploy-prod.yml looks for.
+      - name: These images passed
+        run: .github/scripts/tag-images.sh images.txt "staging-$COMMIT"

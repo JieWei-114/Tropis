@@ -54,6 +54,8 @@
         if (meta) meta.setAttribute('content', dark ? '#201c16' : '#f2ecdf');
       })();
     </script>
+    <!-- Before the bundle, which reads it as it loads (src/lib/env.ts). -->
+    <script vite-ignore src="/config.js"></script>
   </head>
   <body>
     <div id="root"></div>

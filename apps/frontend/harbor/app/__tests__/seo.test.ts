@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { SITE_URL } from '@/lib/site';
+import { siteUrl } from '@/lib/site';
 import robots from '../robots';
 import sitemap from '../sitemap';
 
 describe('robots.txt', () => {
+  const SITE_URL = siteUrl();
   const result = robots();
 
   it('lets crawlers index the whole site', () => {
@@ -19,6 +20,7 @@ describe('robots.txt', () => {
 });
 
 describe('sitemap.xml', () => {
+  const SITE_URL = siteUrl();
   const entries = sitemap();
 
   it('is not empty', () => {
@@ -31,7 +33,7 @@ describe('sitemap.xml', () => {
     for (const url of urls) {
       expect(() => new URL(url)).not.toThrow();
       expect(new URL(url).origin).toBe(new URL(SITE_URL).origin);
-      // No accidental double slashes from concatenating SITE_URL.
+      // No accidental double slashes from concatenating the origin.
       expect(new URL(url).pathname).not.toMatch(/\/\//);
     }
 

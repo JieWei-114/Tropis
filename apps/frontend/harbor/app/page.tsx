@@ -1,12 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { SITE_URL, CONSOLE_URL } from '@/lib/site';
+import { consoleUrl } from '@/lib/site';
 
 export const metadata: Metadata = {
   title: 'Self-hosted product analytics',
   description:
     'Tropis is an open, self-hostable product-analytics platform: capture events, stream-process them through a real pipeline, and watch live dashboards. Also a working reference for a modern backend.',
-  alternates: { canonical: SITE_URL + '/' },
+  alternates: { canonical: '/' },
 };
 
 const FEATURES = [
@@ -64,7 +64,7 @@ export default function HomePage() {
           working reference for how a modern backend fits together.
         </p>
         <div className="cta">
-          <a className="btn btn-primary" href={CONSOLE_URL}>
+          <a className="btn btn-primary" href={consoleUrl()}>
             Open the console
           </a>
           <Link className="btn" href="/pricing">

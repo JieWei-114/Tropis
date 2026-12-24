@@ -19,7 +19,7 @@ const ENDPOINT_KEYS = [
  * A release must name its endpoints. src/lib/env.ts falls back to the local
  * dev stack, which serves `vite dev` and the builds that only run tests, but
  * a shipped app built that way talks to localhost and signs in to `dev`. The
- * web image checks this in its Dockerfile; the shells build here: a Tauri
+ * web image gets them when it starts; the shells build here: a Tauri
  * release (Tauri sets TAURI_ENV_DEBUG=false) and a mobile build
  * (`build:release`, TROPIS_RELEASE=1). Values come from the environment or
  * a `.env` file, the way Vite reads them.
@@ -79,6 +79,8 @@ export default defineConfig({
       workbox: {
         // Offline app shell: precache all built assets…
         globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
+        // …except the endpoints, which belong to the environment, not the build.
+        globIgnores: ['config.js'],
         // …but never cache API responses: they are per-user and carry
         // credentials, so a cached copy could be served to the next user of
         // the device. The RPC and REST calls always go to the network.
@@ -86,6 +88,14 @@ export default defineConfig({
           {
             urlPattern: ({ url }) => url.pathname.startsWith('/api/'),
             handler: 'NetworkOnly',
+          },
+          {
+            urlPattern: ({ url }) => url.pathname === '/config.js',
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'runtime-config', // kept by src/lib/caches.ts
+              networkTimeoutSeconds: 3,
+            },
           },
         ],
         // Drop precaches of older builds. Runtime caches (the former

@@ -47,3 +47,12 @@ configMapGenerator:
     namespace: tropis
     envs:
       - backend/config.env
+  # The endpoints of the two sites, so one image serves every environment.
+  - name: helm-config
+    namespace: tropis
+    envs:
+      - helm/config.env
+  - name: harbor-config
+    namespace: tropis
+    envs:
+      - harbor/config.env
