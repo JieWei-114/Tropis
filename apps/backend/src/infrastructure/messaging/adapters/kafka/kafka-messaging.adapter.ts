@@ -69,13 +69,14 @@ export function toKafkaTopic(topic: string): string {
   return mapped;
 }
 
-const COORDINATOR_RETRIES = 20;
-const COORDINATOR_RETRY_DELAY_MS = 500;
+const ADMIN_RETRIES = 20;
+const ADMIN_RETRY_DELAY_MS = 500;
 
 /**
  * Retries errors Kafka marks retriable. The group coordinator answers
  * "not available" / "not the correct coordinator" while __consumer_offsets
- * is still being created, and the admin client does not retry those itself.
+ * is still being created, and a broker does not know a topic made a moment
+ * ago; the admin client does not retry those itself.
  */
 async function retryRetriable<T>(fn: () => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt += 1) {
@@ -83,8 +84,8 @@ async function retryRetriable<T>(fn: () => Promise<T>): Promise<T> {
       return await fn();
     } catch (err) {
       const retriable = (err as { retriable?: boolean }).retriable === true;
-      if (!retriable || attempt >= COORDINATOR_RETRIES) throw err;
-      await new Promise((r) => setTimeout(r, COORDINATOR_RETRY_DELAY_MS));
+      if (!retriable || attempt >= ADMIN_RETRIES) throw err;
+      await new Promise((r) => setTimeout(r, ADMIN_RETRY_DELAY_MS));
     }
   }
 }
@@ -485,10 +486,18 @@ export class KafkaMessagingAdapter
         const known = this.knownTopics.get(topic);
         if (known) return known;
         const created = this.getAdmin()
-          .then((admin) =>
-            admin.createTopics({ topics: [{ topic }], waitForLeaders: true }),
-          )
-          .then(() => undefined)
+          .then(async (admin) => {
+            // Not `waitForLeaders`: it gives up when the broker does not know
+            // the new topic yet, which happens for a moment under load, and
+            // does not wait at all for one another process just created.
+            await admin.createTopics({
+              topics: [{ topic }],
+              waitForLeaders: false,
+            });
+            await retryRetriable(() =>
+              admin.fetchTopicMetadata({ topics: [topic] }),
+            );
+          })
           .catch((err) => {
             this.knownTopics.delete(topic);
             throw err;
