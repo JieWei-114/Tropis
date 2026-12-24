@@ -71,6 +71,9 @@ spec:
               app: airflow
         - podSelector:
             matchLabels:
+              app: lake-metrics
+        - podSelector:
+            matchLabels:
               app: lake-tables
       ports:
         - protocol: TCP
@@ -132,9 +135,48 @@ spec:
         - podSelector:
             matchLabels:
               app: debezium-init
+        - podSelector:
+            matchLabels:
+              app: lake-metrics
       ports:
         - protocol: TCP
           port: 8083
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: airflow
+spec:
+  podSelector:
+    matchLabels:
+      app: airflow
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: lake-metrics
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: lake-metrics
+spec:
+  podSelector:
+    matchLabels:
+      app: lake-metrics
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - protocol: TCP
+          port: 9465
 ---
 # A job's pods talk to each other; the operator asks the JobManager how it does.
 apiVersion: networking.k8s.io/v1
@@ -259,7 +301,7 @@ spec:
         - protocol: TCP
           port: 9094
 ---
-# The outbox, read by Debezium alone.
+# The outbox, read by Debezium, and by what asks how far behind that is.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -269,7 +311,7 @@ spec:
     matchExpressions:
       - key: app
         operator: In
-        values: [debezium]
+        values: [debezium, lake-metrics]
   policyTypes: [Egress]
   egress:
     - ports:

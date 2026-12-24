@@ -5,6 +5,7 @@ global:
 rule_files:
   - alerts.yml # resolved relative to this file (/etc/prometheus in the container)
   - slo.yml # resolved relative to this file (/etc/prometheus in the container)
+  - alerts-data.yml
 
 alerting:
   alertmanagers:
@@ -38,3 +39,16 @@ scrape_configs:
   - job_name: pulsar
     static_configs:
       - targets: ['pulsar:8080'] # compose service, admin/metrics port
+
+  # The data platform. By DNS and not as fixed targets: while its profiles are
+  # off the names do not resolve, and what is not there is not reported as down.
+  - job_name: lake
+    dns_sd_configs:
+      - names: [lake-metrics]
+        type: A
+        port: 9465
+  - job_name: flink
+    dns_sd_configs:
+      - names: [flink-jobmanager, flink-taskmanager]
+        type: A
+        port: 9249

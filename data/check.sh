@@ -25,5 +25,8 @@ echo '── the dbt project parses, without a warning'
 echo '── the quality checks load'
 (cd quality && /home/airflow/quality/bin/python -c 'import bronze_checks')
 
+echo '── the metrics'
+/home/airflow/quality/bin/python -m unittest discover watch/tests
+
 echo '── the Spark scripts'
 /home/airflow/spark/bin/python -m unittest discover spark/tests

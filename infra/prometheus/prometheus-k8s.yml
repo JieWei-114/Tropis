@@ -18,6 +18,7 @@ rule_files:
   - alerts.yml
   - slo.yml
   - alerts-k8s.yml
+  - alerts-data.yml
 
 alerting:
   alertmanagers:
@@ -200,6 +201,41 @@ scrape_configs:
         target_label: __address__
       - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_component]
         target_label: component
+
+  # The data platform (data/k8s): what measures the lake, and the Flink jobs.
+  - job_name: lake
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names: [tropis-data]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_label_app]
+        regex: lake-metrics
+        action: keep
+      - source_labels: [__meta_kubernetes_pod_container_port_name]
+        regex: metrics
+        action: keep
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+
+  - job_name: flink
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names: [tropis-data]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_label_tropis_io_lake_job]
+        regex: 'true'
+        action: keep
+      - source_labels: [__meta_kubernetes_pod_container_port_name]
+        regex: metrics
+        action: keep
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
 
   # External Secrets Operator: whether every ExternalSecret synced.
   - job_name: external-secrets

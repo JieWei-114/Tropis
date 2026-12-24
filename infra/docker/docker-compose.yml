@@ -272,6 +272,9 @@ services:
       # SDK). Rows reach the lake with each checkpoint.
       FLINK_PROPERTIES: |
         rest.server.max-content-length: 314572800
+        metrics.reporters: prom
+        metrics.reporter.prom.factory.class: org.apache.flink.metrics.prometheus.PrometheusReporterFactory
+        metrics.reporter.prom.port: 9249
       # What the jobs that write to the lake read (TrackingToLakeJob).
       PULSAR_URL: pulsar://pulsar:6650
       PULSAR_ADMIN_URL: http://pulsar:8080
@@ -308,6 +311,10 @@ services:
     environment:
       JOB_MANAGER_RPC_ADDRESS: flink-jobmanager
       TASK_MANAGER_NUMBER_OF_TASK_SLOTS: 4
+      FLINK_PROPERTIES: |
+        metrics.reporters: prom
+        metrics.reporter.prom.factory.class: org.apache.flink.metrics.prometheus.PrometheusReporterFactory
+        metrics.reporter.prom.port: 9249
     volumes:
       - flink_data:/opt/flink/data
 
@@ -711,6 +718,32 @@ services:
     mem_limit: 2560m
     restart: unless-stopped
 
+  # How fresh the lake is, for Prometheus (alerts-data.yml).
+  lake-metrics:
+    profiles: ['orchestration']
+    image: tropis-airflow
+    container_name: tropis_lake_metrics
+    depends_on:
+      airflow:
+        condition: service_healthy
+    environment:
+      TRINO_HOST: trino
+      TRINO_PORT: 8080
+      CONNECT_URL: http://debezium:8083
+      WATCH_MONGODB_URI: mongodb://mongodb:27017/?replicaSet=rs0
+      AIRFLOW_URL: http://airflow:8080
+    volumes:
+      - ../../data/watch:/opt/tropis/watch:ro
+    entrypoint:
+      ['/home/airflow/quality/bin/python', '/opt/tropis/watch/lake_metrics.py']
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -sf http://localhost:9465/']
+      interval: 15s
+      timeout: 5s
+      retries: 8
+    mem_limit: 256m
+    restart: unless-stopped
+
   # ── Marquez (lineage: which table was made from which) ─────────────
   # Airflow, dbt, Spark and Flink report to it when OPENLINEAGE_URL is set, as
   # `make up-lineage` does. Its images are amd64 only (the last release is of
@@ -973,6 +1006,7 @@ services:
       - ../prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ../prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       - ../prometheus/slo.yml:/etc/prometheus/slo.yml:ro
+      - ../prometheus/alerts-data.yml:/etc/prometheus/alerts-data.yml:ro
       - prometheus_data:/prometheus
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'

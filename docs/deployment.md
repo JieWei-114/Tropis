@@ -64,7 +64,7 @@ To go back, delete the variable: what runs keeps running, nothing new ships.
 
 ## Images
 
-Every image builds from the **repo root** as context, because each Dockerfile
+Every image but the first three `lake-` ones (context `data`) builds from the **repo root**, because its Dockerfile
 needs the pnpm workspace or the shared `proto/` directory.
 
 | Image                                   | Dockerfile                                                           | Runtime                                                   | Port(s)           | User                                 | Published by CI                              |
@@ -978,7 +978,10 @@ about 12 GB for both).
 | Airflow                           | history of runs (PostgreSQL)             | its database; the DAGs are in Git                                | 0.8 / 2.25Gi | MWAA, Astronomer                        |
 | Superset                          | charts made in the UI (PostgreSQL)       | its database; the shipped dashboards are in Git                  | 0.2 / 512Mi  | Preset                                  |
 
-That is 3.5 CPU and 13 GB of memory all day, several times the application's
+`lake-metrics` (0.05 / 64Mi) tells Prometheus how fresh the lake is; the alerts
+and what to do: [runbooks.md](runbooks.md#data-platform).
+
+Together 3.6 CPU and 13 GB of memory all day, several times the application's
 own. For a small product the managed query engine and catalog are cheaper than
 the people who run these; the tables are Iceberg either way, so moving is a
 change of settings and not of data. Marquez (lineage) is for development only
@@ -1870,7 +1873,7 @@ result written in the on-call log (the time taken is the real RTO):
 - [ ] Kubernetes ≥ 1.30 when the overlay includes `components/keys` (its `preStop` uses the kubelet `sleep` action)
 - [ ] Nodes keep time with NTP (chrony or the provider's time sync): signed requests are accepted within ±300 s of the server clock and tokens expire by it; `ClockSkewHigh` and `ClockNotSynchronised` watch it
 - [ ] Secrets in Vault at `secret/tropis` (staging `secret/tropis-staging`), synced by ESO serving `external-secrets.io/v1` with the Kubernetes-auth role bound to `vault-eso`; Stakater Reloader installed; every needed key mapped in the `ExternalSecret`; no value from `overlays/dev` or `.env.example` reused (the backend refuses them in production)
-- [ ] Prometheus in the `monitoring` namespace scraping with `infra/prometheus/prometheus-k8s.yml` (or its `nestjs` job), loading `slo.yml`, `alerts.yml` and `alerts-k8s.yml`; kube-state-metrics installed ([Production configuration](#production-configuration))
+- [ ] Prometheus in the `monitoring` namespace scraping with `infra/prometheus/prometheus-k8s.yml` (or its `nestjs` job), loading `slo.yml`, `alerts.yml` and `alerts-k8s.yml` (and `alerts-data.yml` with the data platform); kube-state-metrics installed ([Production configuration](#production-configuration))
 - [ ] Envoy Gateway and the `envoy` GatewayClass installed, cert-manager with Gateway API support, and DNS pointed at the Envoy Service's address ([Gateway](#gateway))
 - [ ] cert-manager and the `letsencrypt-prod` ClusterIssuer in place
 - [ ] metrics-server installed (HPAs)

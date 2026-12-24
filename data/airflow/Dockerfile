@@ -16,4 +16,5 @@ RUN python -m venv /home/airflow/dbt && /home/airflow/dbt/bin/pip install --no-c
 COPY dbt /opt/tropis/dbt
 COPY quality /opt/tropis/quality
 COPY spark /opt/tropis/spark
+COPY watch /opt/tropis/watch
 COPY airflow/dags /opt/airflow/dags

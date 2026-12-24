@@ -49,6 +49,7 @@ if [[ -z "$TEMPLATE" ]]; then
     --from-file=alerts.yml="$PROMETHEUS_DIR/alerts.yml" \
     --from-file=slo.yml="$PROMETHEUS_DIR/slo.yml" \
     --from-file=alerts-k8s.yml="$PROMETHEUS_DIR/alerts-k8s.yml" \
+    --from-file=alerts-data.yml="$PROMETHEUS_DIR/alerts-data.yml" \
     --dry-run=client -o yaml | kubectl apply -f -
 fi
 

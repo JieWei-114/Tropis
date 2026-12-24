@@ -11,7 +11,8 @@ groups:
   - name: availability
     rules:
       - alert: InstanceDown
-        expr: up == 0
+        # The data platform's have a rule that wakes nobody (alerts-data.yml).
+        expr: up{job!~"lake|flink"} == 0
         for: 2m
         labels:
           severity: critical

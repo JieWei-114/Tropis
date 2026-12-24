@@ -1,0 +1,114 @@
+# The data platform's rules, in Compose and in a cluster. They read what
+# data/watch/lake_metrics.py measures (job `lake`) and what the Flink jobs
+# say of themselves (job `flink`).
+#
+# What it promises: bronze within 5 minutes of its source, gold within 75.
+# Nothing here pages: the application does not need the lake to serve anyone.
+# The rules for something missing ask first whether the platform runs at all,
+# so an installation without it stays quiet.
+groups:
+  - name: data-platform
+    rules:
+      - alert: LakeBehind
+        expr: lake_behind_seconds{job="lake"} > 300
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#lakebehind'
+          summary: 'The lake is behind on {{ $labels.table }}'
+          description: 'The source has rows {{ $value | humanizeDuration }} newer than the newest in lake.bronze.{{ $labels.table }}. Nothing is lost while the topic keeps the events (Kafka: 7 days).'
+
+      - alert: GoldStale
+        expr: time() - lake_table_built_timestamp_seconds{job="lake"} > 75 * 60
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#goldstale'
+          summary: 'lake.gold.{{ $labels.table }} was not rebuilt'
+          description: 'It was last built {{ $value | humanizeDuration }} ago, and should be every hour: the dashboards show old numbers.'
+
+      - alert: LakeRunFailed
+        expr: lake_run_failed{job="lake"} == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#lakerunfailed'
+          summary: 'The last run of {{ $labels.dag }} failed'
+          description: 'After every retry. lake_maintain is the one that erases people who asked for it: do not leave it.'
+
+      - alert: LakeSmallFiles
+        expr: lake_table_small_files{job="lake"} > 6000
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#lakesmallfiles'
+          summary: 'lake.bronze.{{ $labels.table }} is made of {{ $value }} small files'
+          description: 'More than two days of checkpoints: the nightly run does not merge them, and every query opens each one.'
+
+      # Half the way from the newest to the oldest entry MongoDB keeps. Past
+      # the end there is no place to go on from, and events are lost to the lake.
+      - alert: CdcNearOplogEnd
+        expr: |
+          (lake_oplog_newest_timestamp_seconds{job="lake"} - lake_cdc_position_timestamp_seconds{job="lake"})
+            > 0.5 * (lake_oplog_newest_timestamp_seconds{job="lake"} - lake_oplog_oldest_timestamp_seconds{job="lake"})
+            and (lake_oplog_newest_timestamp_seconds{job="lake"} - lake_cdc_position_timestamp_seconds{job="lake"}) > 600
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#cdcnearoplogend'
+          summary: 'Debezium is halfway to losing its place'
+          description: "It has read up to {{ $value | humanizeDuration }} ago, more than half of what MongoDB's oplog still holds."
+
+      - alert: CdcNotRunning
+        expr: lake_cdc_running{job="lake"} == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#cdcnotrunning'
+          summary: "Debezium's outbox connector does not run"
+          description: 'No domain event reaches Kafka or the lake. The time to act is what the oplog holds.'
+
+      - alert: LakeSourceUnanswered
+        expr: lake_source_up{job="lake"} == 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#lakesourceunanswered'
+          summary: '{{ $labels.source }} does not answer'
+          description: 'The rules that read its numbers are silent meanwhile.'
+
+      # A job that restarts, or whose checkpoints fail, completes none, and its
+      # rows reach the lake only with one. Second part: a job that is gone.
+      - alert: LakeJobStalled
+        expr: |
+          max by (namespace, job_name) (increase(flink_jobmanager_job_numberOfCompletedCheckpoints{job="flink"}[15m])) == 0
+            or ((count(count by (job_name) (flink_jobmanager_job_numberOfCompletedCheckpoints{job="flink", job_name=~".*ToLakeJob.*"})) or vector(0)) < 2
+              and on () lake_source_up{job="lake", source="trino"} == 1)
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#lakejobstalled'
+          summary: 'A Flink job of the lake makes no progress'
+          description: '{{ if $labels.job_name }}{{ $labels.job_name }} completed no checkpoint in 15 minutes: it restarts over and over, or its checkpoints fail.{{ else }}Only {{ $value }} of the two jobs run.{{ end }}'
+
+      # What measures all this. In a cluster a pod that is gone is not a target
+      # that is down, hence the second part.
+      - alert: LakeNotWatched
+        expr: |
+          up{job=~"lake|flink"} == 0
+            or (absent(up{job="lake"}) and on () count(up{job="flink"}) > 0)
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#lakenotwatched'
+          summary: 'Nobody measures the lake ({{ $labels.job }})'
+          description: 'The other rules of the data platform are silent while this fires.'

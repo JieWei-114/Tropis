@@ -82,6 +82,21 @@ groups:
         labels: { slo: console-live }
         expr: sum by (namespace) (rate(otel_console_live_minutes_total[5m]))
 
+      # Minutes the lake was more than 5 minutes behind its sources, and minutes
+      # a gold table was older than 75 (alerts-data.yml). One event a minute.
+      - record: slo:events_bad:rate5m
+        labels: { slo: lake-bronze }
+        expr: max by (namespace) (lake_behind_seconds{job="lake"} > bool 300) / 60
+      - record: slo:events_total:rate5m
+        labels: { slo: lake-bronze }
+        expr: count by (namespace) (count by (namespace, job) (lake_behind_seconds{job="lake"})) / 60
+      - record: slo:events_bad:rate5m
+        labels: { slo: lake-gold }
+        expr: max by (namespace) (time() - lake_table_built_timestamp_seconds{job="lake"} > bool 4500) / 60
+      - record: slo:events_total:rate5m
+        labels: { slo: lake-gold }
+        expr: count by (namespace) (count by (namespace, job) (lake_table_built_timestamp_seconds{job="lake"})) / 60
+
       # The error budgets: the share of events that may be bad.
       - record: slo:error_budget:ratio
         labels: { slo: api-availability }
@@ -105,6 +120,12 @@ groups:
         expr: vector(0.01) # 99 %
       - record: slo:error_budget:ratio
         labels: { slo: console-live }
+        expr: vector(0.01) # 99 %
+      - record: slo:error_budget:ratio
+        labels: { slo: lake-bronze }
+        expr: vector(0.01) # 99 %
+      - record: slo:error_budget:ratio
+        labels: { slo: lake-gold }
         expr: vector(0.01) # 99 %
 
   # Share of bad events over a window, in units of the budget. Averaging the
@@ -149,7 +170,8 @@ groups:
           description: 'At {{ $value | humanize }} times the rate the objective allows, the budget of 30 days is gone within days. Users notice this now.'
 
       # 10 % of the budget in a day, or 10 % in three. The console has far
-      # fewer events than the API: from 0.005 a second (430 a day) they count.
+      # fewer events than the API: from 0.005 a second (430 a day) they count,
+      # and so do the lake's, one a minute. Neither ever wakes anybody.
       - alert: ErrorBudgetBurnSlow
         expr: |
           (
@@ -160,7 +182,7 @@ groups:
           and (
             avg_over_time(slo:events_total:rate5m[1d]) > 0.05
               or
-            avg_over_time(slo:events_total:rate5m{slo=~"console-.+"}[1d]) > 0.005
+            avg_over_time(slo:events_total:rate5m{slo=~"(console|lake)-.+"}[1d]) > 0.005
           )
         for: 15m
         labels:

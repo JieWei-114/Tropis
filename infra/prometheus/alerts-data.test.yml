@@ -1,0 +1,76 @@
+# promtool test rules alerts-data.test.yml (CI, Infra job).
+rule_files:
+  - alerts-data.yml
+evaluation_interval: 1m
+
+tests:
+  # The oplog holds two hours. Debezium stops at minute 60 and MongoDB goes on.
+  - interval: 1m
+    input_series:
+      - series: 'lake_oplog_newest_timestamp_seconds{job="lake"}'
+        values: '7200+60x180'
+      - series: 'lake_oplog_oldest_timestamp_seconds{job="lake"}'
+        values: '0+60x180'
+      - series: 'lake_cdc_position_timestamp_seconds{job="lake"}'
+        values: '7200+60x60 10800x120'
+    alert_rule_test:
+      - eval_time: 1h50m
+        alertname: CdcNearOplogEnd
+        exp_alerts: []
+      - eval_time: 2h10m
+        alertname: CdcNearOplogEnd
+        exp_alerts:
+          - exp_labels: { severity: warning, job: lake }
+            exp_annotations:
+              runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#cdcnearoplogend'
+              summary: 'Debezium is halfway to losing its place'
+              description: "It has read up to 1h 10m 0s ago, more than half of what MongoDB's oplog still holds."
+
+  # A database started a moment ago has an oplog of a minute: nothing is near.
+  - interval: 1m
+    input_series:
+      - series: 'lake_oplog_newest_timestamp_seconds{job="lake"}'
+        values: '100x30'
+      - series: 'lake_oplog_oldest_timestamp_seconds{job="lake"}'
+        values: '0x30'
+      - series: 'lake_cdc_position_timestamp_seconds{job="lake"}'
+        values: '10x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: CdcNearOplogEnd
+        exp_alerts: []
+
+  # Of two jobs one is gone at minute 30; the other's checkpoints go on.
+  - interval: 1m
+    input_series:
+      - series: 'lake_source_up{job="lake", source="trino"}'
+        values: '1x90'
+      - series: 'flink_jobmanager_job_numberOfCompletedCheckpoints{job="flink", job_name="TrackingToLakeJob"}'
+        values: '0+1x90'
+      - series: 'flink_jobmanager_job_numberOfCompletedCheckpoints{job="flink", job_name="OutboxToLakeJob"}'
+        values: '0+1x30 stale'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: LakeJobStalled
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: LakeJobStalled
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#lakejobstalled'
+              summary: 'A Flink job of the lake makes no progress'
+              description: 'Only 1 of the two jobs run.'
+
+  # An installation without the data platform.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="nestjs"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 1h
+        alertname: LakeJobStalled
+        exp_alerts: []
+      - eval_time: 1h
+        alertname: LakeNotWatched
+        exp_alerts: []
