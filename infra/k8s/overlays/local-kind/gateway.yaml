@@ -1,0 +1,150 @@
+# The production Gateway (overlays/prod/gateway.yaml) for one machine: a port of
+# localhost per host name, no TLS, and no list of admin networks. The paths and
+# timeouts are the same, and the check that reads both keeps them so
+# (infra/k8s/check-overlays.mjs).
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: public
+  namespace: tropis
+spec:
+  gatewayClassName: envoy
+  infrastructure:
+    parametersRef:
+      group: gateway.envoyproxy.io
+      kind: EnvoyProxy
+      name: local
+  listeners:
+    - name: site
+      protocol: HTTP
+      port: 8089
+    - name: app
+      protocol: HTTP
+      port: 8088
+    - name: api
+      protocol: HTTP
+      port: 3100
+    - name: rpc
+      protocol: HTTP
+      port: 50051
+    - name: admin-rpc
+      protocol: HTTP
+      port: 50071
+---
+# No cloud, so no load balancer to wait for: `kind.sh forward` reaches it.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: local
+  namespace: tropis
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyService:
+        type: ClusterIP
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: site
+  namespace: tropis
+  annotations:
+    argocd.argoproj.io/sync-wave: '6'
+spec:
+  parentRefs:
+    - name: public
+      sectionName: site
+  rules:
+    - matches:
+        - path:
+            type: Exact
+            value: /api/live
+      backendRefs:
+        - name: harbor-svc
+          port: 80
+      timeouts:
+        request: 3600s
+    - backendRefs:
+        - name: harbor-svc
+          port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: app
+  namespace: tropis
+  annotations:
+    argocd.argoproj.io/sync-wave: '6'
+spec:
+  parentRefs:
+    - name: public
+      sectionName: app
+  rules:
+    - backendRefs:
+        - name: helm-svc
+          port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: api
+  namespace: tropis
+  annotations:
+    argocd.argoproj.io/sync-wave: '6'
+spec:
+  parentRefs:
+    - name: public
+      sectionName: api
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api/realtime
+        - path:
+            type: PathPrefix
+            value: /socket.io
+      backendRefs:
+        - name: backend-realtime-svc
+          port: 3100
+      timeouts:
+        request: 3600s
+    - backendRefs:
+        - name: backend-svc
+          port: 3100
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: rpc
+  namespace: tropis
+  annotations:
+    argocd.argoproj.io/sync-wave: '6'
+spec:
+  parentRefs:
+    - name: public
+      sectionName: rpc
+  rules:
+    - backendRefs:
+        - name: backend-svc
+          port: 50051
+      timeouts:
+        request: 960s
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: admin-rpc
+  namespace: tropis
+  annotations:
+    argocd.argoproj.io/sync-wave: '6'
+spec:
+  parentRefs:
+    - name: public
+      sectionName: admin-rpc
+  rules:
+    - backendRefs:
+        - name: backend-admin-svc
+          port: 50071
+      timeouts:
+        request: 960s

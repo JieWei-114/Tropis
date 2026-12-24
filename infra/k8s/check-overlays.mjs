@@ -1,9 +1,11 @@
 // Checks what no single manifest shows, on the rendered prod and staging
-// overlays: does it all fit at full scale, and do the two share nothing?
+// overlays: does it all fit at full scale, do the two share nothing, and does
+// a local cluster route like them?
 //
 //   kubectl kustomize infra/k8s/overlays/prod    | yq ea -o=json '[.]' > prod.json
 //   kubectl kustomize infra/k8s/overlays/staging | yq ea -o=json '[.]' > staging.json
-//   node infra/k8s/check-overlays.mjs prod.json staging.json
+//   kubectl kustomize infra/k8s/overlays/local-kind | yq ea -o=json '[.]' > local.json
+//   node infra/k8s/check-overlays.mjs prod.json staging.json local.json
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,8 +45,18 @@ const TOOLS = [
 
 const problems = [];
 const configs = {};
+const routes = {};
+
+/** Each route's paths, Services and timeouts, whatever host it is on. */
+const routesOf = (objects) =>
+  Object.fromEntries(
+    objects
+      .filter((o) => o.kind === 'HTTPRoute')
+      .map((r) => [r.metadata.name, JSON.stringify(r.spec.rules)]),
+  );
 
 function check(env, objects) {
+  routes[env] = routesOf(objects);
   const of = (kind) => objects.filter((o) => o.kind === kind);
   const config = of('ConfigMap').find((c) =>
     c.metadata.name.startsWith('backend-config'),
@@ -170,12 +182,22 @@ function check(env, objects) {
   }
 }
 
-const [prodFile, stagingFile] = process.argv.slice(2);
+const [prodFile, stagingFile, localFile] = process.argv.slice(2);
 for (const [env, file] of [
   ['prod', prodFile],
   ['staging', stagingFile],
 ]) {
   check(env, JSON.parse(readFileSync(file, 'utf8')));
+}
+
+// The routes CI tests in a local cluster are the ones that ship.
+routes.local = routesOf(JSON.parse(readFileSync(localFile, 'utf8')));
+for (const [name, rules] of Object.entries(routes.local)) {
+  for (const env of ['prod', 'staging']) {
+    if (routes[env][name] !== rules) {
+      problems.push(`HTTPRoute ${name} of local-kind is not the one of ${env}`);
+    }
+  }
 }
 
 // Production's data plane is its own (D-12). A name without a dot is a

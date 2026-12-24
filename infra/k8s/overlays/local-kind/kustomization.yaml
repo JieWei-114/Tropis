@@ -5,9 +5,10 @@ kind: Kustomization
 #
 # The dev overlay, pointed at the datastores `make up` runs on the host and at
 # images built and `kind load`ed locally (docs/deployment.md#local-kubernetes-kind).
-#   kubectl apply -k infra/k8s/overlays/local-kind
+#   make kind
 resources:
   - ../dev
+  - gateway.yaml
 
 configMapGenerator:
   - name: backend-config

@@ -32,7 +32,7 @@ COMPOSE_ONESHOTS := mongo-rs-reconfig|vault-init
 COMPOSE_WAIT_TIMEOUT ?= 300
 
 .DEFAULT_GOAL := help
-.PHONY: help install dev up up-core up-all up-graph up-kafka up-stream up-keys up-obs up-tools down logs test test-int test-e2e test-visual load-test lint build seed promote-admin promote-operator policy tenant-create api-key-create migrate proto backup restore rust-build rust-test android desktop pulsar-tail pulsar-send auth-keys realtime-listen outbox-status outbox-dead outbox-redrive outbox-skip jobs-dlq jobs-dlq-replay messaging-dlq messaging-dlq-redrive projection-rebuild sdk-repl symbolicate wf-demo k8s k8s-ui
+.PHONY: help install dev up up-core up-all up-graph up-kafka up-stream up-keys up-obs up-tools down logs test test-int test-e2e test-visual load-test lint build seed promote-admin promote-operator policy tenant-create api-key-create migrate proto backup restore rust-build rust-test android desktop pulsar-tail pulsar-send auth-keys realtime-listen outbox-status outbox-dead outbox-redrive outbox-skip jobs-dlq jobs-dlq-replay messaging-dlq messaging-dlq-redrive projection-rebuild sdk-repl symbolicate wf-demo kind kind-open kind-down k8s k8s-ui
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -215,13 +215,26 @@ symbolicate: ## Source lines of a console error's stack, read from stdin: pbpast
 K8S_CTX ?= kind-tropis
 K8S_NS  ?= tropis
 
+kind: ## Build every image and run the whole of Tropis in a local kind cluster (needs `make up`; then: make kind-open)
+	set -e; for role in $$(jq -r '.roles | keys[]' apps/backend/roles.json); do \
+	  docker build -f apps/backend/Dockerfile --target role --build-arg ROLE=$$role -t tropis/backend-$$role:local .; \
+	done
+	set -e; for app in helm harbor; do docker build -f apps/frontend/$$app/Dockerfile -t tropis/$$app:local .; done
+	./infra/kind/kind.sh up
+
+kind-open: ## The kind cluster's console on http://localhost:8088 and site on :8089, until Ctrl-C
+	./infra/kind/kind.sh forward
+
+kind-down: ## Delete the kind cluster
+	./infra/kind/kind.sh down
+
 k8s: ## k9s — terminal UI for the local kind cluster (auto-installs via brew)
-	@kubectl config get-contexts $(K8S_CTX) >/dev/null 2>&1 || { echo "No '$(K8S_CTX)' context — create it first: kind create cluster --name tropis"; exit 1; }
+	@kubectl config get-contexts $(K8S_CTX) >/dev/null 2>&1 || { echo "No '$(K8S_CTX)' context — create it first: make kind && kind export kubeconfig --name tropis"; exit 1; }
 	@command -v k9s >/dev/null 2>&1 || { echo "Installing k9s…"; brew install k9s; }
 	k9s --context $(K8S_CTX) -n $(K8S_NS)
 
 k8s-ui: ## Headlamp — browser/desktop UI for the kind cluster (auto-installs via brew cask)
-	@kubectl config get-contexts $(K8S_CTX) >/dev/null 2>&1 || { echo "No '$(K8S_CTX)' context — create it first: kind create cluster --name tropis"; exit 1; }
+	@kubectl config get-contexts $(K8S_CTX) >/dev/null 2>&1 || { echo "No '$(K8S_CTX)' context — create it first: make kind && kind export kubeconfig --name tropis"; exit 1; }
 	@ls -d /Applications/Headlamp.app >/dev/null 2>&1 || { echo "Installing Headlamp…"; brew install --cask headlamp; }
 	@echo "Opening Headlamp — pick the '$(K8S_CTX)' context in the app (namespace: $(K8S_NS))."
 	@open -a Headlamp

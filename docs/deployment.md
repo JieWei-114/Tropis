@@ -83,7 +83,7 @@ The backend's roles and their ports are listed once, in `apps/backend/roles.json
 
 ```bash
 for r in public admin internal realtime worker scheduler migrate; do
-  docker build -f apps/backend/Dockerfile --target role --build-arg ROLE=$r -t tropis/backend-$r:local .
+  docker build -f apps/backend/Dockerfile --target role --build-arg ROLE=$r -t tropis/backend-${r}:local .
 done
 docker build -f apps/frontend/helm/Dockerfile    -t tropis/helm:local .
 docker build -f apps/frontend/harbor/Dockerfile  -t tropis/harbor:local .
@@ -255,46 +255,37 @@ secrets.
 
 ## Local Kubernetes (kind)
 
-`kind` runs a real cluster inside Docker: the same manifests, the same
-`kubectl`, the same failure modes. The `infra/k8s/overlays/local-kind`
-overlay is the dev overlay pointed at the Compose datastores on the host
-(`host.docker.internal`), which mirrors production (a stateless app in the
-cluster, datastores outside it), and at the locally built images with
-`imagePullPolicy: IfNotPresent`. It is for local `kind` only.
+`kind` runs a real cluster inside Docker: the same images, manifests, rollout
+script, migration Job and Gateway as production, on the Compose datastores.
 
 ```bash
-kind create cluster --name tropis
-kubectl get nodes                                  # wait for Ready
-make up                                            # host datastores (Mongo replica set initiated)
-
-# kind has its own image store: build on the host, then load explicitly
-ROLES="public admin internal realtime worker scheduler migrate"
-for r in $ROLES; do docker build -f apps/backend/Dockerfile --target role --build-arg ROLE=$r -t tropis/backend-$r:local .; done
-docker build -f apps/frontend/helm/Dockerfile   -t tropis/helm:local .
-docker build -f apps/frontend/harbor/Dockerfile -t tropis/harbor:local .
-kind load docker-image $(for r in $ROLES; do echo tropis/backend-$r:local; done) tropis/helm:local tropis/harbor:local --name tropis
-
-kubectl apply -k infra/k8s/overlays/local-kind     # backend, helm, harbor on the :local images
-kubectl -n tropis rollout status deployment/backend-public
+make up          # the datastores
+make kind        # builds every image, creates the cluster, deploys
+make kind-open   # console on http://localhost:8088, site on http://localhost:8089
+make kind-down
 ```
 
-A pod stuck in `ImagePullBackOff` names an image that was not `kind load`ed;
-`kubectl -n tropis describe pod <pod>` shows which in its Events.
+CI does the same to every pull request with the images it has just built and
+scanned (`kind` job): deploy, the smoke test production gets, then the browser
+suite. What only breaks once the roles run apart breaks there: a missing Secret
+key, a route to the wrong role, a network policy that is too strict.
 
-Reach the apps (the console calls the localhost addresses of
-`infra/k8s/base/helm/config.env`, so forward the backend's HTTP and RPC ports
-too):
+How the pieces meet (`infra/kind/kind.sh`):
 
-```bash
-kubectl -n tropis port-forward svc/helm-svc 8088:80     # helm   → http://localhost:8088
-kubectl -n tropis port-forward svc/harbor-svc   8089:80     # harbor → http://localhost:8089
-kubectl -n tropis port-forward svc/backend-svc  3100:3100   # REST + WebSocket
-kubectl -n tropis port-forward svc/backend-svc  50051:50051 # RPC (Connect)
-kubectl -n tropis port-forward svc/backend-admin-svc 50071:50071 # admin RPC (Connect)
-```
+- **Datastores**: pods call `host.docker.internal`, as they would call managed
+  databases outside the cluster. A small HAProxy on kind's Docker network
+  answers to that name and passes each port to its Compose service, so it works
+  the same on Linux, where the name does not exist.
+- **Way in**: Envoy Gateway with the routes of production
+  (`overlays/local-kind/gateway.yaml`), a localhost port per host name.
+  `check-overlays.mjs` fails when they differ.
+- **Images**: kind has its own store. After changing one role, build its
+  `tropis/<name>:local` and run `infra/kind/kind.sh up` again.
+- **Your kubeconfig** is left alone. To use `kubectl` or `make k8s`:
+  `kind export kubeconfig --name tropis`.
 
-The overlay's `config.env` sets `CORS_ORIGIN=http://localhost:8088`, the forwarded
-helm origin. The backend applies that one allow-list to REST, realtime and the
+The overlay's `config.env` sets `CORS_ORIGIN=http://localhost:8088`, the
+console's origin. The backend applies that one allow-list to REST, realtime and the
 public and admin RPC listeners, so the forwarded console's calls pass CORS.
 
 A pod turns Ready once boot has finished (`/readyz` answers 503
@@ -544,13 +535,13 @@ The way in is Gateway API on Envoy Gateway (D-06):
 `ClientTrafficPolicy`. It replaced the ingress-nginx Ingress: ingress-nginx
 was retired upstream in March 2026 and gets no security fixes.
 
-| Host                                   | Route       | Service                          | Port  | Request timeout                  |
-| -------------------------------------- | ----------- | -------------------------------- | ----- | -------------------------------- |
-| `yourdomain.com`, `www.yourdomain.com` | `site`      | `harbor-svc`                     | 80    | Envoy's 15 s; `/api/live` 3600 s |
-| `app.yourdomain.com`                   | `app`       | `helm-svc`                       | 80    | Envoy's 15 s                     |
-| `api.yourdomain.com`                   | `api`       | `backend-svc` (public role)      | 3100  | 3600 s                           |
-| `rpc.yourdomain.com`                   | `rpc`       | `backend-svc` (public role)      | 50051 | 960 s                            |
-| `admin-rpc.yourdomain.com`             | `admin-rpc` | `backend-admin-svc` (admin role) | 50071 | Envoy's 15 s                     |
+| Host                                   | Route       | Service                                                                               | Port  | Request timeout                  |
+| -------------------------------------- | ----------- | ------------------------------------------------------------------------------------- | ----- | -------------------------------- |
+| `yourdomain.com`, `www.yourdomain.com` | `site`      | `harbor-svc`                                                                          | 80    | Envoy's 15 s; `/api/live` 3600 s |
+| `app.yourdomain.com`                   | `app`       | `helm-svc`                                                                            | 80    | Envoy's 15 s                     |
+| `api.yourdomain.com`                   | `api`       | `backend-svc` (public role); `/api/realtime` and `/socket.io`: `backend-realtime-svc` | 3100  | Envoy's 15 s; realtime 3600 s    |
+| `rpc.yourdomain.com`                   | `rpc`       | `backend-svc` (public role)                                                           | 50051 | 960 s                            |
+| `admin-rpc.yourdomain.com`             | `admin-rpc` | `backend-admin-svc` (admin role)                                                      | 50071 | 960 s                            |
 
 - **Install, once per cluster**: Envoy Gateway (it brings the Gateway API
   CRDs) and the `envoy` GatewayClass:
