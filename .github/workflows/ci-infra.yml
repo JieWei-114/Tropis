@@ -1,0 +1,124 @@
+# Manifests, policies, alert rules, collectors, scripts.
+# Called by ci.yml, which decides when it runs.
+name: CI — Infra
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  # ── Infrastructure manifests ───────────────────────────────────────
+  # Renders every Kustomize entry point, validates the Prometheus rules and
+  # both scrape configs, and resolves the compose file, so a manifest that
+  # no longer builds fails here instead of during a deploy.
+  infra:
+    name: Infra — kustomize, promtool, compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Same Prometheus version as the compose stack (prom/prometheus:v2.51.2),
+      # pinned by digest.
+      PROMETHEUS_IMAGE: prom/prometheus@sha256:4f6c47e39a9064028766e8c95890ed15690c30f00c4ba14e7ce6ae1ded0295b1
+      # The tools below, by digest: alertmanager v0.27.0 (Compose's), kubeconform v0.7.0, conftest v0.63.0.
+      ALERTMANAGER_IMAGE: prom/alertmanager@sha256:e13b6ed5cb929eeaee733479dce55e10eb3bc2e9c4586c705a4e8da41e5eacf5
+      KUBECONFORM_IMAGE: ghcr.io/yannh/kubeconform@sha256:85dbef6b4b312b99133decc9c6fc9495e9fc5f92293d4ff3b7e1b30f5611823c
+      CONFTEST_IMAGE: openpolicyagent/conftest@sha256:76c8968828cd7752d7c0b2a9347917791e2eced8dcdd0ca7309ff423e23d4836
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install kubectl
+        uses: azure/setup-kubectl@776406bce94f63e41d621b960d78ee25c8b76ede # v4.0.1
+
+      - name: Render every Kustomize entry point
+        run: |
+          mkdir -p "$RUNNER_TEMP/rendered"
+          for name in dev local-kind staging prod; do
+            kubectl kustomize "infra/k8s/overlays/$name" > "$RUNNER_TEMP/rendered/$name.yaml"
+          done
+          kubectl kustomize infra/k8s > /dev/null
+
+      # Rendering only proves the YAML merges. This reads every object against
+      # the API server's own schemas, and the custom resources (Gateway API,
+      # Envoy Gateway, External Secrets, Argo CD) against their CRDs', so a
+      # misspelt field fails here and not on the cluster.
+      - name: Check the manifests against their schemas
+        run: |
+          crds='https://raw.githubusercontent.com/datreeio/CRDs-catalog/949aa8790a8382b195262b7b0655f7c91989fb62/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+          docker run --rm -v "$RUNNER_TEMP/rendered:/rendered:ro" -v "$PWD/infra:/infra:ro" \
+            "$KUBECONFORM_IMAGE" -strict -summary -kubernetes-version 1.30.0 \
+            -schema-location default -schema-location "$crds" \
+            /rendered /infra/argocd /infra/k8s/cluster
+
+      - name: Check staging and prod against the workload policy
+        run: |
+          conftest() { docker run --rm -v "$PWD/infra/policy:/policy:ro" -v "$RUNNER_TEMP/rendered:/rendered:ro" "$CONFTEST_IMAGE" "$@"; }
+          conftest verify --policy /policy
+          conftest test --policy /policy /rendered/staging.yaml /rendered/prod.yaml
+
+      - name: Everything fits at full scale, staging shares nothing with prod, local routes are theirs
+        run: |
+          cd "$RUNNER_TEMP/rendered"
+          for name in staging prod local-kind; do yq ea -o=json '[.]' < "$name.yaml" > "$name.json"; done
+          node "$GITHUB_WORKSPACE/infra/k8s/check-overlays.mjs" prod.json staging.json local-kind.json
+
+      - name: Test the rollout order and what a deploy sets
+        run: .github/scripts/rollout.test.sh
+
+      - name: Check the alert rules
+        run: |
+          docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/etc/prometheus:ro" \
+            "$PROMETHEUS_IMAGE" check rules /etc/prometheus/alerts.yml /etc/prometheus/alerts-k8s.yml /etc/prometheus/slo.yml
+          docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/etc/prometheus:ro" \
+            "$PROMETHEUS_IMAGE" test rules /etc/prometheus/slo.test.yml
+
+      # Who gets woken: production's critical alerts page, staging's never do.
+      - name: Check where alerts go
+        run: |
+          route() { docker run --rm --entrypoint amtool -v "$PWD/infra/prometheus/alertmanager.yml:/alertmanager.yml:ro" \
+            "$ALERTMANAGER_IMAGE" config routes test --config.file=/alertmanager.yml "$@"; }
+          [[ "$(route severity=critical namespace=tropis)" == page ]]
+          [[ "$(route severity=critical namespace=tropis-staging)" == slack ]]
+          [[ "$(route severity=warning namespace=tropis)" == slack ]]
+
+      - name: Every alert has its runbook
+        run: node infra/prometheus/check-runbooks.mjs
+
+      # The observability stack's Helm releases, rendered at their pinned
+      # versions with the repository's values (a chart with a values schema
+      # rejects an unknown key here).
+      - name: Render the monitoring stack
+        run: |
+          mkdir -p "$RUNNER_TEMP/monitoring"
+          docker run --rm --entrypoint bash -e TEMPLATE=/out -v "$PWD/infra:/infra:ro" \
+            -v "$RUNNER_TEMP/monitoring:/out" \
+            alpine/helm:3.16.4 /infra/k8s/monitoring/install.sh
+
+      # What the charts cannot know: a processor or an exporter the collector
+      # does not have, or a pipeline that names one nobody defined.
+      - name: Check the collectors' configs
+        run: |
+          cd "$RUNNER_TEMP/monitoring"
+          image="otel/opentelemetry-collector-contrib:$(grep -oP 'collector-contrib:\K[0-9.]+' otel-gateway.yaml | head -1)"
+          for name in otel-agent otel-gateway otel-sampler; do
+            yq 'select(.kind == "ConfigMap") | .data.relay | select(. != null)' "$name.yaml" > "$name.config.yaml"
+            docker run --rm -e MY_POD_IP=127.0.0.1 -e K8S_NODE_NAME=ci -v "$PWD:/configs:ro" "$image" validate --config "/configs/$name.config.yaml"
+          done
+
+      # prometheus-k8s.yml reads the in-cluster service account token and CA,
+      # and promtool checks that those files exist, so empty stand-ins are
+      # mounted where Kubernetes would put them.
+      - name: Check the Prometheus configs (compose and Kubernetes)
+        run: |
+          sa="$RUNNER_TEMP/serviceaccount"
+          mkdir -p "$sa" && touch "$sa/token" "$sa/ca.crt"
+          docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/etc/prometheus:ro" \
+            "$PROMETHEUS_IMAGE" check config /etc/prometheus/prometheus.yml
+          docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/etc/prometheus:ro" \
+            -v "$sa:/var/run/secrets/kubernetes.io/serviceaccount:ro" \
+            "$PROMETHEUS_IMAGE" check config /etc/prometheus/prometheus-k8s.yml
+
+      - name: Resolve the compose file
+        run: docker compose -f infra/docker/docker-compose.yml config --quiet

@@ -1,0 +1,137 @@
+# The console (helm): checks, tests, pictures, Lighthouse.
+# Called by ci.yml, which decides when it runs.
+name: CI — Console
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  # ── Frontend: helm (admin console) ─────────────────────────────────
+  frontend:
+    name: Frontend helm — lint, type check, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/frontend/helm
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+        working-directory: .
+
+      # Frontend imports constants from @tropis/shared (and the SDK the error
+      # catalog), whose types resolve from dist/
+      - name: Build workspace packages
+        run: pnpm -w build:packages
+        working-directory: .
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Architecture check (dependency-cruiser)
+        run: pnpm lint:arch
+
+      - name: Type check
+        run: pnpm exec tsc --noEmit
+
+      - name: Unit tests with coverage
+        run: pnpm test:coverage
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: frontend-coverage
+          path: apps/frontend/helm/coverage/
+
+      - name: Dependency audit
+        run: pnpm audit --prod --audit-level=critical
+
+      - name: Build
+        run: pnpm build
+
+      # What a first visit downloads, gzipped.
+      - name: Bundle size budget
+        run: node scripts/check-bundle-size.mjs
+
+  # ── Frontend: every helm screen against its committed picture ──────
+  # The backend is the one in the page (dev:mock), the browser the one in
+  # Playwright's image, so a picture taken on a laptop matches.
+  visual:
+    name: Frontend helm — screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace packages
+        run: pnpm -w build:packages
+
+      - name: Compare the screens
+        run: ./e2e/visual/run.sh
+
+      # Shows the expected, the actual and the difference of each picture.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: visual-report
+          path: e2e/report-visual/
+
+  # ── Lighthouse CI ──────────────────────────────────────────────────
+  # Scores Performance, Accessibility, Best Practices and SEO on the built
+  # helm frontend. Assertions are non-blocking ('warn'); thresholds live in
+  # apps/frontend/helm/.lighthouserc.json.
+  lighthouse:
+    name: Lighthouse CI — perf, a11y, best-practices, SEO
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/frontend/helm
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+        working-directory: .
+
+      - name: Build workspace packages
+        run: pnpm -w build:packages
+        working-directory: .
+
+      - name: Build frontend
+        run: pnpm build
+
+      - name: Run Lighthouse CI
+        run: pnpm dlx @lhci/cli@0.14.0 autorun --config=.lighthouserc.json

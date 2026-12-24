@@ -1,0 +1,156 @@
+# What the apps share: the proto contracts, the SDK, the shared packages.
+# Called by ci.yml, which decides when it runs.
+name: CI — Contracts
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  # ── Proto contracts ────────────────────────────────────────────────
+  proto:
+    name: Proto — buf lint & breaking
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # buf is the SDK's pinned devDependency, the same binary `make proto` runs.
+    env:
+      BUF: packages/sdk/node_modules/.bin/buf
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0 # needed for buf breaking --against the base branch
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint protos
+        run: $BUF lint
+
+      - name: RPC names follow the AIP standard verbs
+        run: node .github/scripts/check-rpc-names.mjs
+
+      # The partner API's OpenAPI (docs/api/) is generated from the
+      # google.api.http annotations and committed; a proto change that moves
+      # it without regenerating fails here.
+      - name: Partner OpenAPI is in sync with the protos
+        run: |
+          $BUF generate --template buf.gen.openapi.yaml
+          git diff --exit-code -- docs/api
+
+      # Against the branch the pull request targets. The checkout is detached
+      # at the merge commit, so the base branch is fetched as a local branch
+      # for buf's git input to resolve.
+      - name: Breaking change check
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/heads/${BASE_REF}"
+          $BUF breaking --against ".git#branch=${BASE_REF}"
+
+      # A push straight to master or develop (no pull request, so the check
+      # above never ran) is checked against the commit the branch pointed at
+      # before the push. A new branch (no previous commit) and a release tag
+      # (its commit was already checked on master) have nothing to compare.
+      - name: Breaking change check (push)
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/') && github.event.before != '0000000000000000000000000000000000000000'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: $BUF breaking --against ".git#ref=${BEFORE}"
+
+      # Codegen drift. `buf lint` says the protos are well formed; it says
+      # nothing about whether packages/sdk/src/gen was regenerated after they
+      # changed. A stale gen is invisible until something reads the new field
+      # at runtime and silently gets nothing, so prove it is in sync.
+      - name: Regenerate the SDK and backend types from the protos
+        run: $BUF generate
+
+      # git status (not git diff) also catches generated files that exist
+      # but were never committed, e.g. for a newly added proto.
+      - name: Fail if the committed generated code differs
+        run: |
+          changes=$(git status --porcelain -- packages/sdk/src/gen apps/backend/src/gen packages/contracts-events/src/gen)
+          if [ -n "$changes" ]; then echo "$changes"; exit 1; fi
+
+  # ── SDK ────────────────────────────────────────────────────────────
+  # Type-checks, builds and tests the SDK, so stale generated code or a
+  # broken client fails here rather than in an app build.
+  sdk:
+    name: SDK — type check, build, test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: packages/sdk
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+        working-directory: .
+
+      # The SDK's types come from @tropis/shared and the error catalog, which
+      # resolve from their gitignored dist/.
+      - name: Build workspace packages
+        run: pnpm -w build:packages
+        working-directory: .
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      - name: Build
+        run: pnpm build
+
+      - name: Test
+        run: pnpm test
+
+  # ── Shared package ─────────────────────────────────────────────────
+  shared:
+    name: Shared — type check, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: packages/shared
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+        working-directory: .
+
+      - name: Build
+        run: pnpm build
+
+      # The contract packages' own tests: the event golden vectors
+      # (proto/events/v1/testdata) encode to themselves, so the wire did not
+      # move; the error catalog is complete and consistent; the palette is
+      # readable in both themes.
+      - name: Test shared and contract packages
+        run: pnpm --filter @tropis/shared --filter @tropis/contracts-errors --filter @tropis/contracts-events --filter @tropis/design-tokens test
+        working-directory: .
