@@ -181,10 +181,6 @@ describe('normalizeError (other errors)', () => {
       httpStatus: 501,
       unexpected: false,
     });
-    const open = Object.assign(new Error('open'), {
-      name: 'CircuitBreakerOpenError',
-    });
-    expect(normalizeError(open).code).toBe('SERVICE_UNAVAILABLE');
   });
 
   it('maps body-parser client errors by status', () => {

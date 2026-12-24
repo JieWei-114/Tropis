@@ -24,7 +24,6 @@ describe('classifyFailure', () => {
     ['a MongoDB server selection timeout', named('MongoServerSelectionError')],
     ['an ioredis retry exhaustion', named('MaxRetriesPerRequestError')],
     ['an ioredis closed connection', new Error('Connection is closed.')],
-    ['an open circuit breaker', named('CircuitBreakerOpenError')],
     ['SERVICE_UNAVAILABLE', new AppError('SERVICE_UNAVAILABLE')],
     ['GATEWAY_TIMEOUT', new AppError('GATEWAY_TIMEOUT')],
   ])('classifies %s as infra', (_what, err) => {

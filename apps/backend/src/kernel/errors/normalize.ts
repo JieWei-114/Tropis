@@ -51,7 +51,6 @@ export interface NormalizedError {
 /** Errors from shared infrastructure recognised by name (no import cycle). */
 const KNOWN_ERROR_NAMES: Readonly<Record<string, ErrorCode>> = {
   CapabilityDisabledError: 'CAPABILITY_DISABLED',
-  CircuitBreakerOpenError: 'SERVICE_UNAVAILABLE',
 };
 
 function resolved(
