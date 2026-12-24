@@ -1,0 +1,34 @@
+name: First run (weekly)
+
+# Follows the README on a machine that has nothing, once a week: does one
+# command still take a new contributor to a signed-in console, and how long
+# does it take? The times are in the run's summary; docs/development.md quotes
+# them.
+on:
+  schedule:
+    - cron: '23 4 * * 1' # Mondays, 04:23 UTC
+  workflow_dispatch:
+  pull_request:
+    paths: [devtools/start.sh, .github/workflows/first-run.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  start:
+    name: From a clone to a signed-in console
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22 # no cache: a new contributor has none
+      - run: |
+          devtools/start.sh --check | tee start.log
+          {
+            echo '```'
+            tail -9 start.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

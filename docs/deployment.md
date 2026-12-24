@@ -949,7 +949,7 @@ The rest is the operator's, against the target environment.
 
 ```bash
 kubectl -n tropis get pods
-curl -sf https://api.yourdomain.com/api/health  # {"status":"ok"}; the admin role's dependencies are on the console's Stack page, every role's on its /readyz
+curl -sf https://api.yourdomain.com/api/health  # {"status":"ok"}; the admin role's dependencies are on the console's System page, every role's on its /readyz
 kubectl -n tropis port-forward deploy/backend-worker 9464:9464 & curl -sf localhost:9464/readyz | jq .
 ```
 
