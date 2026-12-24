@@ -45,11 +45,16 @@ export function pulsarLog(
     {
       provide: PULSAR_CLIENT,
       inject: [ConfigService],
-      useFactory: (config: ConfigService) =>
-        new Pulsar.Client({
+      useFactory: (config: ConfigService) => {
+        const token = config.get<string>('PULSAR_TOKEN');
+        return new Pulsar.Client({
           serviceUrl: config.getOrThrow<string>('PULSAR_SERVICE_URL'),
+          ...(token
+            ? { authentication: new Pulsar.AuthenticationToken({ token }) }
+            : {}),
           log: pulsarLog,
-        }),
+        });
+      },
     },
   ],
   exports: [PULSAR_CLIENT],

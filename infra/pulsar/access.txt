@@ -1,0 +1,38 @@
+# Who may do what on the bus, by the token it signs in with. setup.sh grants
+# this and takes back what is no longer here; broker-access.spec.ts compares it
+# with the events and roles in the code. Anything else is refused by the broker:
+# the public API, the part strangers reach, can add tracking batches and
+# can neither read an event nor make one up.
+#
+# Topic                  Role    Actions
+
+tracking-events          public  produce
+tracking-events          worker  consume
+tracking-events          admin   produce
+
+# From the outbox, which the worker relays.
+user-events              worker  produce,consume
+user-events              admin   produce
+analytics-events         worker  produce,consume
+analytics-events         admin   produce
+audit-events             worker  produce,consume
+audit-events             admin   produce
+
+# STREAM_ENGINE=flink (services/flink).
+analytics-events         flink   consume
+
+# Dead letters: the worker sets them aside, an operator lists them and sends
+# them again through the admin API (hence `produce` for admin above).
+tracking-events-DLQ      worker  produce,consume
+tracking-events-DLQ      admin   consume
+user-events-DLQ          worker  produce,consume
+user-events-DLQ          admin   consume
+analytics-events-DLQ     worker  produce,consume
+analytics-events-DLQ     admin   consume
+audit-events-DLQ         worker  produce,consume
+audit-events-DLQ         admin   consume
+
+# The readiness probe (connections/pulsar/pulsar.probe.ts).
+__health_probe__         public  produce
+__health_probe__         admin   produce
+__health_probe__         worker  produce

@@ -22,6 +22,7 @@ const PRODUCTION_CONNECTIONS = {
   REDIS_HOST: 'redis',
   PULSAR_SERVICE_URL: 'pulsar://pulsar:6650',
   PULSAR_NAMESPACE: 'tropis/prod',
+  PULSAR_TOKEN: 'token',
   CLICKHOUSE_HOST: 'http://clickhouse:8123',
   CLICKHOUSE_USER: 'app',
   POSTGRES_HOST: 'postgres',
@@ -225,8 +226,10 @@ describe('env validation', () => {
 
       // Assert
       for (const key of Object.keys(PRODUCTION_CONNECTIONS)) {
-        expect(error?.message).toContain(
-          `"${key}" is required outside development and test:`,
+        expect(error?.message).toMatch(
+          new RegExp(
+            `"?${key}"? is required (outside development and test|in production):`,
+          ),
         );
       }
     });

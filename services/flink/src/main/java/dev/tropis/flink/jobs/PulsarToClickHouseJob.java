@@ -8,10 +8,12 @@ import org.apache.flink.connector.jdbc.JdbcConnectionOptions;
 import org.apache.flink.connector.jdbc.JdbcExecutionOptions;
 import org.apache.flink.connector.jdbc.JdbcSink;
 import org.apache.flink.connector.pulsar.source.PulsarSource;
+import org.apache.flink.connector.pulsar.source.PulsarSourceBuilder;
 import org.apache.flink.connector.pulsar.source.enumerator.cursor.StartCursor;
 import org.apache.flink.streaming.api.datastream.DataStream;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
 import org.apache.flink.streaming.api.functions.sink.SinkFunction;
+import org.apache.pulsar.client.impl.auth.AuthenticationToken;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -55,24 +57,29 @@ public class PulsarToClickHouseJob {
         StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
         env.enableCheckpointing(10_000);
 
-        PulsarSource<AppEvent> pulsarSource = PulsarSource.<AppEvent>builder()
-                .setServiceUrl(config.pulsarUrl)
-                .setAdminUrl(config.pulsarAdmin)
-                .setTopics(config.pulsarTopic)
-                // Used only when the subscription is created.
-                .setStartCursor(StartCursor.earliest())
-                .setDeserializationSchema(new AppEventDeserializer())
-                .setSubscriptionName(config.subscriptionName())
-                .build();
-
         DataStream<AppEvent> events =
-                env.fromSource(pulsarSource, WatermarkStrategy.noWatermarks(), "Pulsar: app-events");
+                env.fromSource(source(config), WatermarkStrategy.noWatermarks(), "Pulsar: app-events");
 
         validEvents(events).addSink(clickHouseSink(config)).name("ClickHouse: " + config.chTable);
 
         LOG.info("event=flink.analytics.job-submitted env={} topic={} subscription={} table={}",
                 config.env, config.pulsarTopic, config.subscriptionName(), config.chTable);
         env.execute("PulsarToClickHouseJob-" + config.env);
+    }
+
+    static PulsarSource<AppEvent> source(JobConfig config) {
+        PulsarSourceBuilder<AppEvent> source = PulsarSource.<AppEvent>builder()
+                .setServiceUrl(config.pulsarUrl)
+                .setAdminUrl(config.pulsarAdmin)
+                .setTopics(config.pulsarTopic)
+                // Used only when the subscription is created.
+                .setStartCursor(StartCursor.earliest())
+                .setDeserializationSchema(new AppEventDeserializer())
+                .setSubscriptionName(config.subscriptionName());
+        if (!config.pulsarToken.isEmpty()) {
+            source.setAuthentication(AuthenticationToken.class.getName(), "token:" + config.pulsarToken);
+        }
+        return source.build();
     }
 
     /** The events the job writes; the rest are counted and dropped. */

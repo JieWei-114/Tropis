@@ -845,17 +845,11 @@ The rest is the operator's, against the target environment.
 
 3. **Pulsar namespace.** Topics live in `PULSAR_NAMESPACE`, one per
    environment (`tropis/staging`, `tropis/prod`), so environments that share a
-   cluster never read each other's events. Create it once, with the tenant:
+   cluster never read each other's events. Create it, with its topics and who
+   may use them ([Pulsar access](#pulsar-access)):
 
    ```bash
-   pulsar-admin tenants create tropis --allowed-clusters <cluster>
-   pulsar-admin namespaces create tropis/prod
-   # Retention (Data retention below): acknowledged messages kept 3 days for
-   # a replay or a new consumer; an unacknowledged backlog is capped, and at
-   # the cap producers wait (the outbox holds the events) instead of the
-   # broker dropping them. Starting values: size them to the traffic.
-   pulsar-admin namespaces set-retention tropis/prod --time 3d --size 10G
-   pulsar-admin namespaces set-backlog-quota tropis/prod --limit 20G --policy producer_request_hold
+   infra/pulsar/setup.sh tropis/prod
    ```
 
 4. **Register every tenant.** Sign-up, login and every token of a tenant that
@@ -1071,6 +1065,7 @@ The keys are listed one by one, so only these reach the pods' environment:
 | `JWT_PUBLIC_KEYS`                                                                       | never empty in the admin and internal roles: what they verify tokens with; the public role adds its own key's                                                                                                                                                                |
 | `AUTH_HMAC_KEY`                                                                         | never empty in the public role: protects refresh tokens and the OAuth state (at least 32 characters)                                                                                                                                                                         |
 | `AUTH_HMAC_KEY_PREVIOUS`                                                                | no rotation in progress                                                                                                                                                                                                                                                      |
+| `PULSAR_PUBLIC_TOKEN`, `PULSAR_ADMIN_TOKEN`, `PULSAR_WORKER_TOKEN`                      | never empty in production: each role's `PULSAR_TOKEN` ([Pulsar access](#pulsar-access))                                                                                                                                                                                      |
 | `KEYS_SERVICE_TOKEN`                                                                    | the keys service is not used; with `KEYS_ADAPTER=native`, what the public role sends it, at least 32 characters. Whoever holds it can open a session as anyone                                                                                                               |
 | `KEYS_ADMIN_TOKEN`                                                                      | the same for the admin role, a different value: it issues partner API keys and cannot sign a token                                                                                                                                                                           |
 | `MONGODB_URI`                                                                           | never empty: production refuses a URI without credentials                                                                                                                                                                                                                    |
@@ -1143,6 +1138,46 @@ Enabling Elasticsearch or MinIO adds their credentials (`ELASTICSEARCH_PASSWORD`
 `S3_ACCESS_KEY`, `S3_SECRET_KEY`) to the Secrets of the roles that use them, in
 both `overlays/dev/secret.yaml` and `components/external-secrets` (search:
 admin and worker; objects: public and worker).
+
+### Pulsar access
+
+Consumers believe the tenant an event names, so whoever may publish one can act
+in any tenant's name. The broker therefore lets in only who has a token, and
+each role may do only what `infra/pulsar/access.txt` says: the public API can
+add tracking batches, and can neither read an event nor publish another. With
+`NODE_ENV=production` the backend refuses to start without a `PULSAR_TOKEN`
+(only `ALLOW_DEV_SECRETS=true` accepts a broker that asks for none, as the local
+one does).
+
+1. Create the key pair that signs the tokens. The private key stays with
+   whoever issues tokens; brokers need only the public one:
+   `pulsar tokens create-key-pair --output-private-key private.key --output-public-key public.key`.
+2. Set the broker as in `infra/pulsar/broker-auth.env`, with `tokenPublicKey`
+   and a superuser token for the brokers themselves. On a cluster that is in
+   use, issue every client its token first: a broker without authentication
+   ignores them.
+3. Create the namespace and the rights, as the superuser:
+   `infra/pulsar/setup.sh tropis/prod`. Run it again after each change of
+   `access.txt`; it also takes back what is no longer there.
+4. Issue one token per role, named `<tenant>-<namespace>-<role>`, and put it in
+   Vault as `PULSAR_PUBLIC_TOKEN`, `PULSAR_ADMIN_TOKEN` and `PULSAR_WORKER_TOKEN`.
+   The Flink job reads `tropis-prod-flink`'s from the JobManager's
+   `PULSAR_TOKEN`:
+
+   ```bash
+   pulsar tokens create --private-key file:///keys/private.key \
+     --subject tropis-prod-worker --expiry-time 120d | infra/vault/rotate.sh PULSAR_WORKER_TOKEN
+   ```
+
+   Old and new tokens work side by side until they expire, so a rotation is
+   this one command. A leaked token works until then: to stop it at once,
+   replace the key pair and every token.
+
+5. Use `pulsar+ssl://` in `PULSAR_SERVICE_URL` wherever the traffic leaves the
+   cluster: a token on a plain connection can be read on the way.
+
+An expired token or a missing right is an outage, not a bad message: the outbox
+keeps its events and sends them once the role may again, and `/readyz` fails.
 
 ### Vault from the backend itself
 
@@ -1749,7 +1784,7 @@ result written in the on-call log (the time taken is the real RTO):
 - [ ] An operator account promoted, and an admin in each tenant that needs one ([Before a rollout](#before-a-rollout))
 - [ ] `admin-rpc.` open only to the office or VPN: `clientCIDRs` of the `admin-rpc` SecurityPolicy set, and a call from outside them refused ([Gateway](#gateway))
 - [ ] The `MIGRATE_*` accounts are in Vault ([Before a rollout](#before-a-rollout))
-- [ ] The environment's Pulsar namespace created (`PULSAR_NAMESPACE`)
+- [ ] The environment's Pulsar namespace and rights created (`infra/pulsar/setup.sh`), and the broker asks for tokens
 - [ ] `SERVICE_CALLER_TOKENS` set, each caller with its tenants and methods: in production backend-internal does not start on the shared `SERVICE_TOKEN` alone
 - [ ] `API_KEY_SEAL_KEY` in Vault (`make auth-keys` prints one); partner keys issued per tenant ([API keys](api-conventions.md#api-keys))
 - [ ] Release tags start CI, and so `deploy-prod.yml`: `RELEASE_PLEASE_TOKEN` set to a PAT or App token, or tags pushed by hand ([Pipeline](#pipeline))

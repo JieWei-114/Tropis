@@ -15,6 +15,9 @@ public final class JobConfig {
     /** Environment variable holding the ClickHouse password (may be empty, must be set). */
     public static final String CH_PASSWORD_ENV = "CLICKHOUSE_PASSWORD";
 
+    /** Environment variable holding the token the broker asks for (unset or empty: it asks for none). */
+    public static final String PULSAR_TOKEN_ENV = "PULSAR_TOKEN";
+
     private static final Pattern ENV = Pattern.compile("[a-z][a-z0-9-]{0,31}");
     private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
     // ParameterTool's value for a flag given without one (`--env --x y`).
@@ -23,6 +26,7 @@ public final class JobConfig {
     public final String pulsarUrl;
     public final String pulsarAdmin;
     public final String pulsarTopic;
+    public final String pulsarToken;
     public final String env;
     public final String chUrl;
     public final String chUser;
@@ -52,6 +56,7 @@ public final class JobConfig {
                     + " (ClickHouse password; set it empty for a user without one)");
         }
         chPassword = password;
+        pulsarToken = environment.getOrDefault(PULSAR_TOKEN_ENV, "");
     }
 
     public static JobConfig from(String[] args, Map<String, String> environment) {

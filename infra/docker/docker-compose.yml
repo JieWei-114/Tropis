@@ -266,6 +266,8 @@ services:
       # Read by PulsarToClickHouseJob when it is submitted (the JobManager runs
       # its main); must be set, empty for the passwordless dev user.
       CLICKHOUSE_PASSWORD: '${CLICKHOUSE_PASSWORD:-}'
+      # Only for a broker that asks for one (docs/deployment.md#pulsar-access).
+      PULSAR_TOKEN: '${PULSAR_TOKEN:-}'
     volumes:
       - flink_data:/opt/flink/data
     healthcheck:
