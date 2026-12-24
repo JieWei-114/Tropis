@@ -1,7 +1,7 @@
 # One Dockerfile, one image per role: build a role with `--target <role>`
-# (roles.json). Every role image carries only its own
-# bundle (dist/<role>/, see esbuild.config.mjs) on the same production
-# node_modules. The default target is `public`.
+# (roles.json). An image carries the role's own bundle (dist/<role>/, see
+# esbuild.config.mjs) and the packages that bundle loads, nothing else: less to
+# pull, and an advisory concerns only the roles that run the code.
 #
 # Debian (glibc), not Alpine: @temporalio/core-bridge ships glibc binaries only,
 # and the aerospike and pulsar-client prebuilds target glibc as well.
@@ -58,8 +58,16 @@ COPY e2e/package.json ./e2e/
 RUN npm pkg delete scripts.prepare \
     && pnpm install --frozen-lockfile --prod --filter @tropis/backend...
 
+# ── The role's part of them ───────────────────────────────────────────────────
+FROM deps AS role-deps
+ARG ROLE
+RUN test -n "$ROLE" || (echo "build with --build-arg ROLE=<a role in roles.json>" >&2; exit 1)
+COPY apps/backend/scripts/prune-modules.mjs /tmp/
+COPY --from=builder /app/apps/backend/dist/${ROLE}/packages.json /tmp/
+RUN node /tmp/prune-modules.mjs /app apps/backend /tmp/packages.json
+
 # ── Runtime base shared by every role ─────────────────────────────────────────
-# No package manager or store: only the installed tree and the built output.
+# No package manager or store.
 FROM node:22-bookworm-slim AS runtime
 
 # libyaml: the aerospike client's native addon links against it.
@@ -77,7 +85,6 @@ RUN rm -rf /usr/local/lib/node_modules /opt/yarn-* \
 RUN groupadd --gid 1001 appgroup \
     && useradd --uid 1001 --gid appgroup --no-create-home --shell /usr/sbin/nologin appuser
 
-COPY --from=deps /app /app
 COPY --from=builder /app/packages/shared/dist /app/packages/shared/dist
 COPY --from=builder /app/packages/contracts-errors/dist /app/packages/contracts-errors/dist
 COPY --from=builder /app/packages/contracts-events/dist /app/packages/contracts-events/dist
@@ -91,6 +98,6 @@ USER 1001
 # its ports are listed in roles.json.
 FROM runtime AS role
 ARG ROLE
-RUN test -n "$ROLE" || (echo "build with --build-arg ROLE=<a role in roles.json>" >&2; exit 1)
+COPY --from=role-deps /app /app
 COPY --from=builder /app/apps/backend/dist/${ROLE} ./dist/role
 CMD ["node", "dist/role/main.js"]

@@ -97,11 +97,14 @@ One Dockerfile, one image per role ([architecture.md](architecture.md#backend-ro
 `@tropis/shared`, then the backend: `nest build` (tsc, which emits the
 decorator metadata Nest DI needs) and `esbuild.config.mjs`, which bundles each
 role's entry into `dist/<role>/main.js` with only the code that role's root
-module reaches (packages stay external). `deps` installs the production
-dependencies, and `runtime` is a fresh `node:22-bookworm-slim` holding only
-that tree, the `@tropis/shared` build and `libyaml` (the aerospike addon links
-it), with no package manager; the `role` target adds the bundle of the role its
-`ROLE` build argument names. The
+module reaches, and lists in `packages.json` the packages it loads, which stay
+external. `deps` installs the production dependencies, and `role-deps` removes
+those that list does not lead to (`apps/backend/scripts/prune-modules.mjs`), so
+the scheduler carries no database clients. `runtime` is a fresh
+`node:22-bookworm-slim` with the `@tropis/*` builds and `libyaml` (the aerospike
+addon links it) and no package manager; the `role` target adds the packages and
+the bundle of the role its `ROLE` build argument names. A package loaded by a
+name computed at run time is not in the list: import it by name. The
 runtime is Debian (glibc), not Alpine, because `@temporalio/core-bridge` ships
 glibc binaries only and the worker would crash at boot on musl. The user is
 pinned to the numeric uid 1001 so Kubernetes `runAsNonRoot` can verify it.

@@ -1,13 +1,16 @@
 import { build } from 'esbuild';
-import { readdir, rm } from 'node:fs/promises';
+import { readdir, rm, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
+import { isBuiltin } from 'node:module';
 import { basename, join } from 'node:path';
 
 /**
  * One bundle per role: dist/<role>/main.js, built from the tsc output in
  * dist/ (tsc emits the decorator metadata Nest DI needs, which esbuild
  * cannot). Each bundle holds only the source its root module reaches;
- * packages stay external and come from node_modules.
+ * packages stay external and come from node_modules; dist/<role>/packages.json
+ * names those the role loads, and its image has no others
+ * (scripts/prune-modules.mjs).
  */
 const ROLES = Object.keys(
   JSON.parse(readFileSync(new URL('./roles.json', import.meta.url), 'utf8'))
@@ -47,7 +50,7 @@ const EXTRA_ENTRIES = {
 for (const role of ROLES) {
   const outdir = `dist/${role}`;
   await rm(outdir, { recursive: true, force: true });
-  await build({
+  const { metafile } = await build({
     entryPoints: {
       main: `dist/roles/${role}/main.js`,
       ...(EXTRA_ENTRIES[role] ?? {}),
@@ -63,5 +66,15 @@ for (const role of ROLES) {
     keepNames: true,
     sourcemap: true,
     logLevel: 'warning',
+    metafile: true,
   });
+  const packages = Object.values(metafile.outputs)
+    .flatMap((output) => output.imports)
+    .filter(({ external, path }) => external && !/^\.|^node:/.test(path))
+    .map(({ path }) => /^(@[^/]+\/)?[^/]+/.exec(path)[0])
+    .filter((name) => !isBuiltin(name));
+  await writeFile(
+    `${outdir}/packages.json`,
+    JSON.stringify([...new Set(packages)].sort(), null, 2),
+  );
 }

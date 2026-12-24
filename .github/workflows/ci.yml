@@ -458,6 +458,13 @@ jobs:
           load: true
           tags: ${{ env.LOCAL_IMAGE }}
 
+      # The image holds only what its role loads (scripts/prune-modules.mjs);
+      # one too few would show at the first start.
+      - name: Load every package of the image
+        run: |
+          docker run --rm "$LOCAL_IMAGE" node -e \
+            'for (const name of require("./dist/role/packages.json")) require(name); process.exit(0)'
+
       - name: Scan backend-${{ matrix.role }} image (Trivy)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
