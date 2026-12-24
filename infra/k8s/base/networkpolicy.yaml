@@ -60,9 +60,8 @@ spec:
 # 3. The public backend role: the gateway reaches its HTTP (3100)
 #    and public RPC (50051) ports (api.<domain> -> 3100, rpc.<domain> ->
 #    50051; the browser calls the RPC listener directly over the Connect
-#    protocol). helm and harbor pods get no path here: helm is a static SPA
-#    and harbor renders without calling the backend, so their browsers go
-#    through the gateway. Of the other backend roles only admin and
+#    protocol). harbor's server calls both too: the checks and the poll of the
+#    public site. helm is static, so its pods get no path here. Of the other backend roles only admin and
 #    realtime accept traffic from outside the namespace (3b2, 3b3).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -80,6 +79,9 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: envoy-gateway-system
+        - podSelector:
+            matchLabels:
+              app: harbor
       ports:
         - protocol: TCP
           port: 3100
@@ -183,10 +185,9 @@ spec:
 # 4. Allow DNS egress for all pods (kube-dns / CoreDNS on UDP+TCP 53).
 #    Selecting every pod with policyTypes: [Egress] makes every pod in the
 #    namespace egress-isolated: a pod may only send traffic that some egress
-#    policy allows. This policy allows DNS for all of them; policies 5 to 6
-#    add the backend's, internal RPC callers' and the backup jobs' outbound
-#    paths. helm and harbor can resolve names but open no other
-#    connection.
+#    policy allows. This policy allows DNS for all of them; policies 5 to 7
+#    add the backend's, internal RPC callers', the backup jobs' and harbor's
+#    outbound paths. helm can resolve names but opens no other connection.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -333,3 +334,40 @@ spec:
           port: 8123 # ClickHouse HTTP
         - protocol: TCP
           port: 443 # the off-site backup bucket (S3 API over HTTPS)
+---
+# 7. harbor egress: the public backend role, and HTTPS outside the cluster for
+#    the list of releases (api.github.com, which has no fixed addresses).
+#    Private ranges are left out, so a hole in the public site opens no way to
+#    anything else inside.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-harbor-egress
+  namespace: tropis
+spec:
+  podSelector:
+    matchLabels:
+      app: harbor
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: backend-public
+      ports:
+        - protocol: TCP
+          port: 3100
+        - protocol: TCP
+          port: 50051
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.0.0/16 # the cloud's metadata service
+      ports:
+        - protocol: TCP
+          port: 443

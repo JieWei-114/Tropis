@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { consoleUrl, SITE_DESCRIPTION, SITE_NAME, siteUrl } from '../site';
+import { consoleUrl, siteUrl } from '../site';
 
 const URLS = [
   ['SITE_URL', siteUrl],
@@ -8,11 +8,6 @@ const URLS = [
 
 describe('lib/site', () => {
   afterEach(() => vi.unstubAllEnvs());
-
-  it('exposes a non-empty name and description', () => {
-    expect(SITE_NAME.trim()).not.toBe('');
-    expect(SITE_DESCRIPTION.trim().length).toBeGreaterThan(20);
-  });
 
   // One image serves staging and production: the value of the moment, not the
   // one of the build.

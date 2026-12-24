@@ -94,6 +94,17 @@ spec:
     - name: public
       sectionName: site
   rules:
+    # The live answer times of /status: an open stream, which Envoy would cut
+    # at its 15 s. The browser comes back after the hour.
+    - matches:
+        - path:
+            type: Exact
+            value: /api/live
+      backendRefs:
+        - name: harbor-svc
+          port: 80
+      timeouts:
+        request: 3600s
     - backendRefs:
         - name: harbor-svc
           port: 80

@@ -7,6 +7,8 @@ metadata:
     app: harbor
   annotations:
     argocd.argoproj.io/sync-wave: '4'
+    # Restarts the pods when the Secret below changes.
+    reloader.stakater.com/auto: 'true'
 spec:
   replicas: 2
   selector:
@@ -40,6 +42,11 @@ spec:
           envFrom:
             - configMapRef:
                 name: harbor-config
+            # The API key the poll's answers are signed with. Without it the
+            # poll says that it is closed.
+            - secretRef:
+                name: harbor-secret
+                optional: true
           # Lets the endpoint removal reach the ingress before Next stops
           # (the gateway's Envoy can take more than 5s to drop an endpoint); the
           # default 30s grace covers it.
@@ -47,14 +54,12 @@ spec:
             preStop:
               exec:
                 command: ['sleep', '10']
-          # Next writes ISR/fetch cache and temp files at runtime — mount
-          # writable emptyDirs so the root filesystem can stay read-only.
+          # The root filesystem is read-only; pages are kept in memory
+          # (cache-handler.mjs).
           volumeMounts:
-            - name: next-cache
-              mountPath: /app/apps/frontend/harbor/.next/cache
             - name: tmp
               mountPath: /tmp
-          # Readiness renders the home page, so a pod that cannot render
+          # Readiness opens the home page, so a pod that cannot render
           # leaves rotation. Liveness hits /api/livez, which renders nothing:
           # a liveness probe through SSR would restart every pod at once when
           # renders slow down under load.
@@ -83,7 +88,5 @@ spec:
             limits:
               memory: '256Mi'
       volumes:
-        - name: next-cache
-          emptyDir: {}
         - name: tmp
           emptyDir: {}

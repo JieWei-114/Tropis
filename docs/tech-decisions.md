@@ -407,7 +407,7 @@ Two frontends with different jobs: `helm` is the logged-in console
 `Disallow: /`, with `<Seo … noindex />` set only on `AnalyticsPage`; also
 wrapped by the mobile and desktop shells)
 and `harbor` is the public marketing and content site (Next.js 15 App Router,
-SSR/SSG with `robots.ts` and `sitemap.ts`). Why they are split and the quality
+ISR/SSR with `robots.ts` and `sitemap.ts`). Why they are split and the quality
 bars: [web-quality.md](web-quality.md). Paths below are relative to
 `apps/frontend/helm/`.
 
