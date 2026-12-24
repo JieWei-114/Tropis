@@ -176,10 +176,15 @@ The helm Dockerfile sets no `USER`, so the image starts as root; Kubernetes
 runs it as the `nginx` user through `runAsUser: 101` in
 `infra/k8s/base/helm/deployment.yaml`.
 
-harbor reads `SITE_URL` (its own origin) and `CONSOLE_URL` (the console it links
-to) when it serves a request (`apps/frontend/harbor/lib/site.ts`, local-dev
-defaults `http://localhost:4000` and `http://localhost:8088`), so its pages
-render per request. The server exits at start without them.
+harbor reads its own when it renders a page (`apps/frontend/harbor/lib/site.ts`):
+
+| Name                                   | What for                                                                                                        | Without it                                         |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `SITE_URL`                             | its own origin                                                                                                  | the server exits at start (dev: localhost:4000)    |
+| `CONSOLE_URL`                          | the console it links to                                                                                         | the server exits at start (dev: localhost:8088)    |
+| `BACKEND_URL`, `BACKEND_RPC_URL`       | the public role inside the cluster, for `/status` and the poll                                                  | `/status` says "not connected", the poll is closed |
+| `TRACK_API_KEY_ID`, `TRACK_API_SECRET` | a partner API key with the scope `tracking:write` (Vault: `HARBOR_TRACK_API_KEY_ID`, `HARBOR_TRACK_API_SECRET`) | the poll is closed                                 |
+| `RELEASES_URL`                         | another list of releases than this repository's                                                                 | GitHub's API                                       |
 
 ### Tags and registry
 
@@ -534,13 +539,13 @@ The way in is Gateway API on Envoy Gateway (D-06):
 `ClientTrafficPolicy`. It replaced the ingress-nginx Ingress: ingress-nginx
 was retired upstream in March 2026 and gets no security fixes.
 
-| Host                                   | Route       | Service                          | Port  | Request timeout |
-| -------------------------------------- | ----------- | -------------------------------- | ----- | --------------- |
-| `yourdomain.com`, `www.yourdomain.com` | `site`      | `harbor-svc`                     | 80    | Envoy's 15 s    |
-| `app.yourdomain.com`                   | `app`       | `helm-svc`                       | 80    | Envoy's 15 s    |
-| `api.yourdomain.com`                   | `api`       | `backend-svc` (public role)      | 3100  | 3600 s          |
-| `rpc.yourdomain.com`                   | `rpc`       | `backend-svc` (public role)      | 50051 | 960 s           |
-| `admin-rpc.yourdomain.com`             | `admin-rpc` | `backend-admin-svc` (admin role) | 50071 | Envoy's 15 s    |
+| Host                                   | Route       | Service                          | Port  | Request timeout                  |
+| -------------------------------------- | ----------- | -------------------------------- | ----- | -------------------------------- |
+| `yourdomain.com`, `www.yourdomain.com` | `site`      | `harbor-svc`                     | 80    | Envoy's 15 s; `/api/live` 3600 s |
+| `app.yourdomain.com`                   | `app`       | `helm-svc`                       | 80    | Envoy's 15 s                     |
+| `api.yourdomain.com`                   | `api`       | `backend-svc` (public role)      | 3100  | 3600 s                           |
+| `rpc.yourdomain.com`                   | `rpc`       | `backend-svc` (public role)      | 50051 | 960 s                            |
+| `admin-rpc.yourdomain.com`             | `admin-rpc` | `backend-admin-svc` (admin role) | 50071 | Envoy's 15 s                     |
 
 - **Install, once per cluster**: Envoy Gateway (it brings the Gateway API
   CRDs) and the `envoy` GatewayClass:
@@ -612,7 +617,7 @@ namespace, then allows:
 | ---------------------------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
 | `allow-helm-from-ingress`          | `app: helm`                             | ingress from namespace `envoy-gateway-system`                                                                                                                                                        | 8080                   |
 | `allow-harbor-from-ingress`        | `app: harbor`                           | ingress from namespace `envoy-gateway-system`                                                                                                                                                        | 4000                   |
-| `allow-backend`                    | `app: backend-public`                   | ingress from namespace `envoy-gateway-system` (the `api.` and `rpc.` hosts)                                                                                                                          | 3100, 50051            |
+| `allow-backend`                    | `app: backend-public`                   | ingress from namespace `envoy-gateway-system` (the `api.` and `rpc.` hosts) and from `app: harbor`                                                                                                   | 3100, 50051            |
 | `allow-backend-admin`              | `app: backend-admin`                    | ingress from namespace `envoy-gateway-system` (the `admin-rpc.` host)                                                                                                                                | 50071                  |
 | `allow-backend-internal-grpc`      | `app: backend-internal`                 | ingress only from pods labelled `tropis.io/internal-rpc-client: "true"` (no pod carries it: no backend role calls the internal tier)                                                                 | 50061                  |
 | `allow-backend-ops`                | `component: backend`                    | ingress from namespace `monitoring` (Prometheus); kubelet probes are not subject to policies                                                                                                         | 9464                   |
@@ -620,6 +625,7 @@ namespace, then allows:
 | `allow-backend-egress`             | `component: backend`                    | egress to any destination on the datastore, broker, signing (50052), Vault, OTel, SMTP and HTTPS ports it uses, including the TLS ports of managed Redis (6380), ClickHouse (8443) and Pulsar (6651) | per port               |
 | `allow-internal-rpc-client-egress` | `tropis.io/internal-rpc-client: "true"` | egress to `app: backend-internal`                                                                                                                                                                    | 50061                  |
 | `allow-backup-egress`              | `app: backup`                           | egress to MongoDB, PostgreSQL, ClickHouse HTTP and the off-site bucket (HTTPS)                                                                                                                       | 27017, 5432, 8123, 443 |
+| `allow-harbor-egress`              | `app: harbor`                           | egress to `app: backend-public`; HTTPS to public addresses only (GitHub's releases)                                                                                                                  | 3100, 50051, 443       |
 
 The internal RPC tier also has its own ClusterIP Service
 (`backend-internal-svc`) so the public Service can never route to it, and
@@ -632,9 +638,8 @@ assume the gateway's Envoy proxies run in a namespace labelled
 
 `allow-dns-egress` selects every pod with `policyTypes: [Egress]`, so under a
 CNI that enforces NetworkPolicy every pod is egress-isolated and may send only
-what an egress policy allows. helm and harbor get DNS only, which is
-enough because neither opens an outbound connection: helm is static and harbor
-renders without calling the backend. `allow-backend-egress` restricts
+what an egress policy allows. helm gets DNS only, which is
+enough because it is static and opens no outbound connection. `allow-backend-egress` restricts
 the backend by port, not by destination, because its datastores run outside
 the namespace at addresses the base cannot know; tighten its `to:` with
 `ipBlock` CIDRs once a cluster's datastore addresses are fixed. Datastores
@@ -969,6 +974,7 @@ compromised pod gives away one role's credentials, not all of them:
 | `backend-realtime-secret`  | backend-realtime                                                     |
 | `backend-worker-secret`    | backend-worker                                                       |
 | `backend-scheduler-secret` | backend-scheduler                                                    |
+| `harbor-secret`            | harbor (optional: without it the poll is closed)                     |
 | `backup-stores-secret`     | the backup CronJob, with `backup-s3`                                 |
 
 `ROLE_ENV` (`apps/backend/src/config/env.validation.ts`) says which keys a role

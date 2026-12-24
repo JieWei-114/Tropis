@@ -1,13 +1,24 @@
 import type { MetadataRoute } from 'next';
+import { LANGUAGE_TAG, LOCALES, localePath } from '@/lib/locale';
+import { PAGES } from '@/lib/pages';
 import { siteUrl } from '@/lib/site';
 
 export const dynamic = 'force-dynamic'; // SITE_URL of the environment
 
-// Native Next sitemap — served at /sitemap.xml. List every public URL here as
-// you add pages (or generate from a route table / CMS).
+/** Served at /sitemap.xml: each page in each language, with its translations. */
 export default function sitemap(): MetadataRoute.Sitemap {
-  return [
-    { url: `${siteUrl()}/`, changeFrequency: 'weekly', priority: 1 },
-    { url: `${siteUrl()}/pricing`, changeFrequency: 'monthly', priority: 0.8 },
-  ];
+  const urlOf = (locale: (typeof LOCALES)[number], path: string) =>
+    new URL(localePath(locale, path), siteUrl()).href;
+  return PAGES.flatMap(({ path, changeFrequency, priority }) =>
+    LOCALES.map((locale) => ({
+      url: urlOf(locale, path),
+      changeFrequency,
+      priority,
+      alternates: {
+        languages: Object.fromEntries(
+          LOCALES.map((l) => [LANGUAGE_TAG[l], urlOf(l, path)]),
+        ),
+      },
+    })),
+  );
 }

@@ -7,6 +7,7 @@
     "dev": "next dev -p 4000",
     "build": "next build",
     "start": "next start -p 4000",
+    "check:served": "node scripts/check-served.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "lint:arch": "depcruise app features components lib --config .dependency-cruiser.cjs",
@@ -16,9 +17,12 @@
   },
   "dependencies": {
     "@tropis/design-tokens": "workspace:*",
+    "@tropis/sdk": "workspace:*",
+    "@tropis/shared": "workspace:*",
     "next": "^15.5.31",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "server-only": "^0.0.1"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.2.0",

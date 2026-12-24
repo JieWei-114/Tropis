@@ -16,7 +16,7 @@ see [development.md](development.md).
 │   ├── frontend/
 │   │   ├── helm/          helm (the console) — React + Vite SPA (CSR, not indexed),
 │   │   │                  also packaged by the Capacitor mobile shells
-│   │   └── harbor/        Public site — Next.js App Router (SSR/SSG, full SEO)
+│   │   └── harbor/        Public site — Next.js App Router (ISR/SSR, two languages, SEO)
 │   └── desktop/           Tauri desktop shell (zero business logic)
 ├── packages/              Importable libraries shared across apps
 │   ├── shared/            @tropis/shared — cross-app types, error codes, event contracts
@@ -1099,19 +1099,26 @@ Config: `apps/frontend/harbor/.dependency-cruiser.cjs`; `pnpm lint:arch` in CI.
 
 ```
 app/           # ROUTES ONLY — pages, layouts, route handlers, metadata.
-  layout.tsx   #   site-wide <html>/<body> + default SEO metadata
-  page.tsx     #   a route (React Server Component); exports its own `metadata`
-  pricing/     #   nested route (pricing/page.tsx)
+  [locale]/    #   layout.tsx and every page: /, pricing, changelog, status;
+               #   [...rest] is the 404 page
+  api/         #   livez (the probe), live (the stream of /status)
   robots.ts, sitemap.ts
 features/      # one folder per domain feature, public surface via index.ts
-               #   (holds only its README; no feature yet)
+  status/      #   the checks and the live answer times
+  changelog/   #   GitHub's releases
+  poll/        #   the question on /changelog, a Server Action
+    server/    #   (in each) what runs on the server only
 components/    # shared presentational components (props only); primitives go in
                #   components/ui/
-lib/           # leaf: site.ts (site config)
+lib/           # leaf: site.ts (environment), pages.ts (every page), locale.ts,
+               #   messages/ (the texts), csp.mjs
+middleware.ts  # language, 404, the policy of a page made per visit
+cache-handler.mjs  # the pages kept in memory, each with its policy
 ```
 
-harbor does not depend on `@tropis/sdk`; a feature that needs backend data adds
-it and wires the calls in `lib/`.
+Only `features/*/server/` may use the server side of `@tropis/sdk`, which signs
+with a secret; those files import `server-only`, so a build with one of them in
+a browser bundle fails.
 
 **One-way dependency rules** (`error` severity):
 
@@ -1127,8 +1134,7 @@ it and wires the calls in `lib/`.
 - `lib-is-a-leaf` — `lib/` imports nothing from `app/`/`features/`/`components/`.
 
 **SEO is server-native** (Next Metadata API, `app/robots.ts`, `app/sitemap.ts`);
-see [web-quality.md](web-quality.md). Rendering: SSG by default per route,
-SSR/`dynamic` only where a page must be personalised.
+and which page is rendered when: [web-quality.md](web-quality.md).
 
 ## Desktop and mobile shells
 

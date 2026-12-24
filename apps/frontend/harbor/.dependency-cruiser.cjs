@@ -13,8 +13,7 @@
  *                 access goes through the feature's index.ts barrel only.
  *   - components/ shared *presentational* components — pure: props only, no
  *                 feature/app imports. Sole exception: lib/utils.
- *   - lib/        leaf layer: site config + utils today. When harbor needs
- *                 backend data, add @tropis/sdk here (it is not a dependency yet).
+ *   - lib/        leaf layer: site config, languages and texts.
  *                 Imports only packages/ — never app/features/components.
  */
 
@@ -27,8 +26,8 @@ module.exports = {
       severity: 'error',
       comment:
         '@tropis/sdk/server signs requests with an API secret; in a browser ' +
-        'bundle that secret is public.',
-      from: {},
+        'bundle that secret is public. Only a feature’s server/ folder may.',
+      from: { pathNot: '^features/[^/]+/server/|packages/sdk/src/' },
       to: { path: '(^@tropis/sdk/server|packages/sdk/src/(server|signing)/)' },
     },
     {

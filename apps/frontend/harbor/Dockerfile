@@ -1,7 +1,8 @@
 # Build from the repo root (pnpm workspace):
 #   docker build -f apps/frontend/harbor/Dockerfile .
 #
-# Harbor is the PUBLIC site (Next.js App Router, SSR/SSG). Unlike helm — which
+# Harbor is the PUBLIC site (Next.js App Router; which page is rendered when:
+# docs/web-quality.md). Unlike helm — which
 # ships as static files behind nginx — harbor is a long-running Node server, so
 # the runtime image carries a self-contained Next.js "standalone" server.
 
@@ -33,9 +34,12 @@ RUN pnpm install --frozen-lockfile --filter @tropis/harbor...
 # self-contained server under .next/standalone that traces only the deps it needs.
 COPY apps/frontend/harbor/ ./apps/frontend/harbor/
 COPY packages/design-tokens/ ./packages/design-tokens/
+COPY packages/sdk/ ./packages/sdk/
+COPY packages/shared/ ./packages/shared/
+COPY packages/contracts-errors/ ./packages/contracts-errors/
 
-# No URL is baked in: lib/site.ts reads SITE_URL and CONSOLE_URL when a request
-# is served, so one image runs in every environment. The server does not start
+# No URL is baked in: lib/site.ts reads them when a page is rendered, and none
+# rendered here is served, so one image runs in every environment. The server does not start
 # without them (instrumentation.ts).
 RUN pnpm --filter @tropis/harbor build
 

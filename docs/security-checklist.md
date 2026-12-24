@@ -172,7 +172,8 @@ closes them.
   - **Implemented — strict CSP**: helm's nginx sends a Content-Security-Policy whose
     only inline script is allowed by its hash and whose `connect-src` is filled
     in when the container starts (`apps/frontend/helm/nginx.conf`, `docker/render-config.sh`);
-    harbor sends its own from `apps/frontend/harbor/next.config.mjs`.
+    harbor allows its inline scripts by hash or nonce
+    ([web-quality.md](web-quality.md)).
     The desktop shell sets its own CSP in `tauri.conf.json`, with `connect-src`
     rendered per build by `apps/desktop/scripts/csp-config.mjs`.
 - [ ] **HMAC request signing verified end-to-end**: SDK signer

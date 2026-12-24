@@ -51,7 +51,8 @@ function check(env, objects) {
     for (const [key, value] of Object.entries(data)) {
       if (!key.endsWith('_URL') || !value) continue;
       const { hostname } = new URL(value);
-      if (!hosts.has(hostname)) {
+      // No dot: a Service of the cluster, which has no route.
+      if (hostname.includes('.') && !hosts.has(hostname)) {
         problems.push(
           `${env}: ${name} ${key} is ${value}, which its Gateway does not serve`,
         );

@@ -78,6 +78,16 @@ export const TRACKING_EVENTS = {
   },
 
   /**
+   * Sent by harbor's server when a visitor answers the poll on /changelog.
+   * Nobody is in it: its ids are made up for the one answer.
+   * Props: `{ poll: string; choice: string }`.
+   */
+  POLL_ANSWER: {
+    name: 'poll.answer',
+    description: 'A poll on the public site was answered.',
+  },
+
+  /**
    * Fired the first time a user is bucketed into a feature-flag experiment
    * variant (see docs/tracking-plan.md → Experiments). Emit via
    * `tracker.exposeExperiment(experiment, variant)`.

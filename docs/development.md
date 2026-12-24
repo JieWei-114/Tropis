@@ -691,7 +691,9 @@ vault token lookup <app-token>                               # a token's policie
 
 `make install` copies `apps/backend/.env.example` to `apps/backend/.env` and
 `apps/frontend/helm/.env.example` to `apps/frontend/helm/.env`. The example
-files hold the full list with inline comments. harbor has no `.env` file.
+files hold the full list with inline comments. harbor has no `.env`
+file: it runs by itself, and `BACKEND_URL=http://localhost:3100
+BACKEND_RPC_URL=http://localhost:50051` in front of its command connects it.
 
 The backend validates variables with Joi (`apps/backend/src/config/env/`, composed per role in `env.validation.ts`: a role requires only what it uses)
 at startup and exits with every validation error listed; unknown variables are

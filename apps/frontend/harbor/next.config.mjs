@@ -1,27 +1,7 @@
-const isDev = process.env.NODE_ENV === 'development';
+import { fileURLToPath } from 'node:url';
 
-/**
- * Content-Security-Policy for the public site. Next.js inlines its bootstrap
- * and flight-data scripts, so script-src needs 'unsafe-inline' (a nonce would
- * need middleware and make every page dynamic, losing SSG); everything else
- * is locked to this origin. The dev server additionally needs 'unsafe-eval'
- * for fast refresh. Harbor calls no API, so connect-src is 'self'.
- */
-const contentSecurityPolicy = [
-  "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: https:",
-  "font-src 'self' data:",
-  `connect-src 'self'${isDev ? ' ws: wss:' : ''}`,
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-].join('; ');
-
+// The Content-Security-Policy is the page's own: lib/csp.mjs.
 const securityHeaders = [
-  { key: 'Content-Security-Policy', value: contentSecurityPolicy },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'X-Frame-Options', value: 'DENY' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
@@ -39,10 +19,18 @@ const securityHeaders = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  // Standalone output → a self-contained Node server for a small Docker image
-  // (the public site is SSR, unlike helm which ships as static nginx).
+  // A self-contained Node server for a small image: some pages are rendered
+  // per request, so there is a server (docs/web-quality.md).
   output: 'standalone',
   poweredByHeader: false,
+  cacheHandler: fileURLToPath(new URL('./cache-handler.mjs', import.meta.url)),
+  // The handler above is the cache; Next's own in front of it would keep the
+  // pages twice.
+  cacheMaxMemorySize: 0,
+  // Workspace packages come as TypeScript source (tsconfig `paths` for shared).
+  transpilePackages: ['@tropis/sdk', '@tropis/shared'],
+  // Pictures are made at the size they are shown, so no optimiser runs here.
+  images: { unoptimized: true },
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },

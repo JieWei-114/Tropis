@@ -254,6 +254,10 @@ jobs:
       - name: Build
         run: pnpm build
 
+      # What the built server answers: policies, addresses, a clean stop.
+      - name: Check the served pages
+        run: pnpm check:served
+
   # ── Desktop shell (Tauri v2) ───────────────────────────────────────
   # Compiles the Tauri shell at apps/desktop/src-tauri against the built
   # frontend. `--no-bundle` skips installer packaging (dmg/deb/AppImage) —

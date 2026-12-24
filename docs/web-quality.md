@@ -13,30 +13,31 @@ How the frontend gets discovered, ranks, and passes an audit — organised by th
 >
 > This split is how the project gets full SEO without server-rendering the
 > dashboard: SEO-critical pages are server-rendered in harbor; the admin stays
-> a static SPA. helm talks to the backend through `@tropis/sdk`; harbor has no
-> API dependency.
+> a static SPA. helm calls the backend from the browser through `@tropis/sdk`;
+> harbor's server asks it, so a visitor's browser talks to harbor only.
 
 ## SEO — harbor (public site)
 
 harbor gets SEO the Next-native way — **server-rendered into the HTML**, so
 crawlers and non-JS social scrapers see real tags without executing JS:
 
-- **Per-page metadata** via the Next **Metadata API** — a `metadata` export (or
-  `generateMetadata()`) per route sets `<title>`, description, canonical, Open
-  Graph and Twitter Card tags. `apps/frontend/harbor/app/layout.tsx` holds the
-  site-wide defaults, `metadataBase` and the `%s · Tropis` title template;
-  `app/page.tsx` and `app/pricing/page.tsx` each export their own `metadata`
-  with `alternates.canonical`.
+- **Per-page metadata** via the Next **Metadata API** — `generateMetadata()` of
+  each route calls `pageMetadata` (`lib/page.ts`) for its title, description,
+  canonical address and the addresses of its other languages.
+  `apps/frontend/harbor/app/[locale]/layout.tsx` holds the site-wide defaults,
+  `metadataBase` and the `%s · Tropis` title template.
+- **Two languages** — English at `/pricing`, Chinese at `/zh/pricing`
+  (`/en/pricing` redirects, so a page has one address). The texts are in
+  `lib/messages/`; TypeScript refuses a text missing in one language.
 - **`app/robots.ts`** and **`app/sitemap.ts`** — native, code-generated
-  `robots.txt` (allow all, points at the sitemap) and `sitemap.xml`. List every
-  public URL in the sitemap.
+  `robots.txt` (allow all, points at the sitemap) and `sitemap.xml`, which lists
+  every page of `lib/pages.ts` in every language.
 - Absolute canonical/OG URLs come from `SITE_URL` (per environment, read per
   request in `apps/frontend/harbor/lib/site.ts`; `http://localhost:4000` in dev).
   A page gives its canonical as a path and `metadataBase` completes it.
 - Default social-preview image `og-default.png` (1200×630) lives in `apps/frontend/harbor/public/`.
 
-Adding a public page = a folder under `apps/frontend/harbor/app/` with its own
-`metadata` export, then add the URL to `app/sitemap.ts`.
+Adding a page: [the checklist](#adding-a-public-page--checklist-harbor).
 
 ## SEO — helm (the console)
 
@@ -75,11 +76,19 @@ at once. Pick one **per page type**.
 
 - **helm → CSR.** The console sits behind auth and carries no SEO value
   (not indexed). Ships as a static nginx image. Don't SSR it.
-- **harbor → SSG/SSR (Next.js).** Public pages are server-rendered so their tags
-  are in the raw HTML. Next picks SSG per route automatically (static pages like
-  the landing and pricing pages prerender at build; use SSR/`dynamic` only for
-  pages that must be personalised per request). It ships as a Next.js
-  `standalone` Node server (`next.config.mjs`).
+- **harbor → ISR and SSR (Next.js).** Every page arrives with its tags and its
+  text in the raw HTML. A Next.js `standalone` Node server renders them:
+
+  | Page            | Rendered                                    | Why                                             |
+  | --------------- | ------------------------------------------- | ----------------------------------------------- |
+  | `/`, `/pricing` | on the first visit, then kept in memory     | the same for everybody                          |
+  | `/changelog`    | the same, again when older than ten minutes | GitHub's releases; its limit is 60 asks an hour |
+  | `/status`       | for each visit, streamed as answers arrive  | a check is only worth something now             |
+
+  Nothing rendered at build time is served: the image does not know its
+  addresses yet. The cache is `cache-handler.mjs`, 200 entries per pod.
+  `/status` also keeps a stream open (`/api/live`, Server-Sent Events): one
+  measurement every five seconds is shared by everybody watching a pod.
 
 Rule of thumb: **needs SEO or must render without JS → harbor. Behind login → helm.**
 
@@ -141,9 +150,12 @@ Chrome and Edge 111, Firefox 128, Safari 16.4 (`build.target` in helm's
   ([deployment.md](deployment.md#frontends-endpoints-are-set-when-the-container-starts));
   `scripts/csp.mjs` fails the image build when the inline script's hash is stale.
 - harbor's `next.config.mjs` sends the same headers plus
-  `Strict-Transport-Security` and a CSP whose `script-src` allows
-  `'unsafe-inline'`, because Next.js inlines its bootstrap scripts and a nonce
-  would make every page dynamic.
+  `Strict-Transport-Security`. Its CSP (`lib/csp.mjs`) has no
+  `'unsafe-inline'` for scripts: a kept page allows its own inline scripts by
+  their hashes, worked out once when it is stored (`cache-handler.mjs`); a page
+  made per visit carries a nonce (`middleware.ts`), which a kept page cannot,
+  since everybody would get the same one. `pnpm check:served` checks both
+  against the built server in CI, because they lean on how Next stores pages.
 - No mixed content, HTTPS in production (cert-manager/ingress — see
   [deployment.md](deployment.md)).
 
@@ -177,11 +189,12 @@ discoverable it must be served from harbor with links that resolve there.
 
 ## Adding a public page — checklist (harbor)
 
-1. Create `apps/frontend/harbor/app/<route>/page.tsx` (a React Server Component).
-2. Export `metadata` (or `generateMetadata()`) with title + description (+
-   `alternates.canonical`). Site-wide defaults come from `app/layout.tsx`.
-3. Add the URL to `app/sitemap.ts`.
-4. It's SSR/SSG by default — tags land in the raw HTML, no extra step.
+1. Create `apps/frontend/harbor/app/[locale]/<route>/page.tsx` (a React Server
+   Component), with its texts in both files of `lib/messages/`.
+2. Export `generateMetadata`, which calls `pageMetadata` (`lib/page.ts`).
+3. Add it to `lib/pages.ts`: the sitemap lists it from there, and
+   `middleware.ts` answers 404 to an address that is not in it.
+4. `cached: true` there unless it must be rendered for each visit.
 
 For an admin (helm) route instead: add the page under `apps/frontend/helm/src/pages/`,
 register its `<Route>` in `src/app/App.tsx`, mark it `<Seo … noindex />`, and keep it

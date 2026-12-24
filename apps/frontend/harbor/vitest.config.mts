@@ -9,7 +9,14 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
+      '@tropis/shared': fileURLToPath(
+        new URL('../../../packages/shared/src/index.ts', import.meta.url),
+      ),
       '@': fileURLToPath(new URL('./', import.meta.url)),
+      // Next's own check that a server file is in no browser bundle.
+      'server-only': fileURLToPath(
+        new URL('./node_modules/server-only/empty.js', import.meta.url),
+      ),
     },
   },
   test: {
