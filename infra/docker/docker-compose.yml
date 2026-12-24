@@ -108,7 +108,7 @@ services:
 
   # ── ClickHouse ─────────────────────────────────────────────────────
   clickhouse:
-    profiles: ['olap']
+    profiles: ['olap', 'lakehouse']
     image: clickhouse/clickhouse-server:24
     container_name: tropis_clickhouse
     ports:
@@ -447,7 +447,7 @@ services:
   # one process, meant for development; only the S3 API and the admin page are
   # published.
   seaweedfs:
-    profiles: ['objects']
+    profiles: ['objects', 'lakehouse']
     image: chrislusf/seaweedfs:4.59
     container_name: tropis_seaweedfs
     ports:
@@ -464,6 +464,115 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+
+  # ── Polaris (catalog of the lake) ─────────────────────────────────
+  # Knows which files make up each Iceberg table now, so that Flink, Trino and
+  # Spark see one table and commit to it one at a time. Its own state is in
+  # PostgreSQL: in memory, its default, a restart would forget every table.
+  polaris-db:
+    profiles: ['lakehouse']
+    image: postgres:16-alpine
+    container_name: tropis_polaris_db
+    environment:
+      POSTGRES_USER: polaris
+      POSTGRES_PASSWORD: polaris_dev_password
+      POSTGRES_DB: polaris
+    volumes:
+      - polaris_data:/var/lib/postgresql/data
+      - ../../data/polaris/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U polaris']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  polaris-bootstrap:
+    profiles: ['lakehouse']
+    image: apache/polaris-admin-tool:1.9.1
+    container_name: tropis_polaris_bootstrap
+    depends_on:
+      polaris-db:
+        condition: service_healthy
+    environment: &polaris-store
+      POLARIS_PERSISTENCE_TYPE: relational-jdbc
+      QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://polaris-db:5432/polaris
+      QUARKUS_DATASOURCE_USERNAME: polaris
+      QUARKUS_DATASOURCE_PASSWORD: polaris_dev_password
+    command:
+      ['bootstrap', '-r', 'POLARIS', '-c', 'POLARIS,root,polaris_dev_secret']
+
+  polaris:
+    profiles: ['lakehouse']
+    image: apache/polaris:1.9.1
+    container_name: tropis_polaris
+    ports:
+      - '127.0.0.1:8182:8181' # Iceberg REST catalog
+    depends_on:
+      polaris-bootstrap:
+        condition: service_completed_successfully
+      seaweedfs:
+        condition: service_healthy
+    environment:
+      <<: *polaris-store
+      POLARIS_REALM_CONTEXT_REALMS: POLARIS
+      QUARKUS_OTEL_SDK_DISABLED: 'true'
+      # Without it the AWS SDK inside Polaris may go to the real AWS.
+      AWS_ENDPOINT_URL_S3: http://seaweedfs:8333
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: tropis
+      AWS_SECRET_ACCESS_KEY: tropis_dev_password
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -sf http://localhost:8182/q/health || exit 1']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  polaris-init:
+    profiles: ['lakehouse']
+    image: curlimages/curl:8.17.0
+    container_name: tropis_polaris_init
+    depends_on:
+      polaris:
+        condition: service_healthy
+    environment:
+      POLARIS_URL: http://polaris:8181
+      POLARIS_ROOT_ID: root
+      POLARIS_ROOT_SECRET: polaris_dev_secret
+      S3_URL: http://seaweedfs:8333
+      LAKE_BUCKET: lake
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: tropis
+      AWS_SECRET_ACCESS_KEY: tropis_dev_password
+      LAKE_FLINK_SECRET: flink_dev_secret
+      LAKE_TRINO_SECRET: trino_dev_secret
+    volumes:
+      - ../../data/polaris/init.sh:/init.sh:ro
+    entrypoint: ['sh', '/init.sh']
+
+  # ── Trino (SQL over the lake) ─────────────────────────────────────
+  # Compute only: it keeps nothing, so it can be off whenever nobody asks.
+  trino:
+    profiles: ['lakehouse']
+    image: trinodb/trino:484
+    container_name: tropis_trino
+    ports:
+      - '127.0.0.1:8090:8080' # SQL and web UI → http://localhost:8090
+    depends_on:
+      polaris-init:
+        condition: service_completed_successfully
+    environment:
+      POLARIS_URL: http://polaris:8181
+      S3_URL: http://seaweedfs:8333
+      LAKE_TRINO_SECRET: trino_dev_secret
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: tropis
+      AWS_SECRET_ACCESS_KEY: tropis_dev_password
+      CLICKHOUSE_JDBC_URL: jdbc:clickhouse://clickhouse:8123/
+      CLICKHOUSE_USER: default
+      CLICKHOUSE_PASSWORD: '${CLICKHOUSE_PASSWORD:-}'
+    volumes:
+      - ../../data/trino/catalog:/etc/trino/catalog:ro
+    mem_limit: 2g
 
   # ── Mailpit (dev SMTP trap) ────────────────────────────────────────
   # Catches all outbound email in dev — no real emails are sent.
@@ -743,6 +852,7 @@ volumes:
   pgadmin_data:
   es_data:
   seaweedfs_data:
+  polaris_data:
   prometheus_data:
   grafana_data:
   temporal_postgres_data:
