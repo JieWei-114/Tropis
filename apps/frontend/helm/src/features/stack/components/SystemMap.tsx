@@ -90,10 +90,10 @@ const TECHS: Tech[] = [
     health: 'pgvector',
   },
   {
-    name: 'MinIO',
+    name: 'SeaweedFS',
     category: 'data',
     kind: 'S3 object storage',
-    health: 'minio',
+    health: 'seaweedfs',
     url: 'http://localhost:9902',
   },
   {

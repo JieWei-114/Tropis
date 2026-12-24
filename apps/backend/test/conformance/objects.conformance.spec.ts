@@ -10,34 +10,35 @@ import {
 
 jest.setTimeout(240_000);
 
-describeWithDocker('Objects conformance (minio)')(
-  'Objects conformance (minio)',
+describeWithDocker('Objects conformance (seaweedfs)')(
+  'Objects conformance (seaweedfs)',
   () => {
     let container: StartedContainer;
     let objects: S3ObjectsAdapter;
 
     beforeAll(async () => {
       container = startContainer({
-        image: 'pgsty/minio:RELEASE.2026-08-04T00-00-00Z',
-        label: 'minio',
-        ports: [9000],
+        image: 'chrislusf/seaweedfs:4.59',
+        label: 'seaweedfs',
+        ports: [8333],
         env: {
-          MINIO_ROOT_USER: 'conformance',
-          MINIO_ROOT_PASSWORD: 'conformance-secret',
+          AWS_ACCESS_KEY_ID: 'conformance',
+          AWS_SECRET_ACCESS_KEY: 'conformance-secret',
         },
-        command: ['server', '/data'],
+        command: ['mini', '-dir=/data'],
       });
       objects = new S3ObjectsAdapter({
         endPoint: container.host,
-        port: container.port(9000),
+        port: container.port(8333),
         useSSL: false,
         accessKey: 'conformance',
         secretKey: 'conformance-secret',
+        region: 'us-east-1',
         bucket: 'conformance',
       });
       await readyOrStop(container, () =>
         waitUntil(
-          'minio',
+          'seaweedfs',
           async () => (await objects.health()).status === 'up',
           120_000,
           container,
@@ -49,6 +50,6 @@ describeWithDocker('Objects conformance (minio)')(
       await container?.stop();
     });
 
-    describeObjectsPort('minio', { make: () => objects });
+    describeObjectsPort('seaweedfs', { make: () => objects });
   },
 );

@@ -246,10 +246,8 @@ spec:
           port: 3000 # Aerospike
         - protocol: TCP
           port: 7687 # Neo4j Bolt
-    # Object storage: MinIO API (9000 in-cluster, 9900 host-mapped) and S3 over HTTPS.
+    # Object storage: S3 over HTTPS, and the local kind cluster's store on 9900.
     - ports:
-        - protocol: TCP
-          port: 9000
         - protocol: TCP
           port: 9900
         - protocol: TCP

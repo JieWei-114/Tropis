@@ -37,7 +37,7 @@ const DRIVER_PACKAGES =
     '@nestjs/elasticsearch',
     'aerospike',
     'pg',
-    'minio',
+    '@aws-sdk/[^/]+',
     '@temporalio/[^/]+',
     'neo4j-driver',
     'nodemailer',

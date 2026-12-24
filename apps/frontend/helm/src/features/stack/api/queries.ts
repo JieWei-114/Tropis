@@ -43,7 +43,7 @@ const SERVICE_PROBES: Record<string, { probe: string; adapter?: string }> = {
   elasticsearch: { probe: 'search', adapter: 'elasticsearch' },
   clickhouse: { probe: 'olap', adapter: 'clickhouse' },
   pulsar: { probe: 'messaging', adapter: 'pulsar' },
-  minio: { probe: 'objects', adapter: 's3' },
+  seaweedfs: { probe: 'objects', adapter: 's3' },
   opa: { probe: 'policy' },
   temporal: { probe: 'workflow', adapter: 'temporal' },
   aerospike: { probe: 'kv', adapter: 'aerospike' },

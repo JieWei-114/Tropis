@@ -1091,7 +1091,7 @@ accessible-error pattern:
 Every `<img>` gets `loading="lazy"`, explicit `width`/`height` (prevents layout
 shift), and meaningful `alt` text (translated via i18n where user-facing). The
 only images are user avatars in `features/users/components/UserTable.tsx`
-(32×32), served from MinIO presigned URLs at original size; image choices are
+(32×32), served from presigned object-storage URLs at original size; image choices are
 in [tech-decisions.md](tech-decisions.md).
 
 ### Placement rules (frontend mirror of the backend three-tier rule)

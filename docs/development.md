@@ -72,7 +72,7 @@ What runs where:
   when running several).
 - **harbor**, the public Next.js site, is not part of `pnpm dev`:
   `pnpm --filter @tropis/harbor dev` → http://localhost:4000.
-- The MongoDB replica set, Vault secrets and the MinIO bucket are created
+- The MongoDB replica set, Vault secrets and the object-store bucket are created
   automatically (init scripts, one-shot containers and backend startup).
 
 Next: [architecture.md](architecture.md) (what you just started),
@@ -146,7 +146,7 @@ the backend does not boot on core alone.
 | `relational`    | `make up`        | `postgres`                                                                                                                                        |
 | `search`        | `make up`        | `elasticsearch`                                                                                                                                   |
 | `olap`          | `make up`        | `clickhouse`                                                                                                                                      |
-| `objects`       | `make up`        | `minio`                                                                                                                                           |
+| `objects`       | `make up`        | `seaweedfs`                                                                                                                                       |
 | `workflow`      | `make up`        | `temporal`, `postgresql-temporal`                                                                                                                 |
 | `secrets`       | `make up`        | `vault`, `vault-init` (one-shot)                                                                                                                  |
 | `kv-scale`      | `make up`        | `aerospike`                                                                                                                                       |
@@ -159,10 +159,9 @@ the backend does not boot on core alone.
 
 - `make up-all` enables every profile.
 - Images are pinned to explicit versions (only the `tools` UIs follow
-  `latest`), so a fresh clone runs what the repo was tested with. MinIO uses
-  `pgsty/minio`, a source rebuild, because official MinIO images are not
-  published; it is a local and test stand-in only, production object storage is
-  managed S3 ([deployment.md](deployment.md)).
+  `latest`), so a fresh clone runs what the repo was tested with. SeaweedFS is a
+  local and test stand-in only: production object storage is managed S3
+  ([deployment.md](deployment.md)).
 - Datastores and engines carry healthchecks, and services that need another
   one wait for it (`depends_on` with `condition: service_healthy`).
   `docker compose ... up -d --wait <services>` blocks until they are healthy;
@@ -205,7 +204,7 @@ reachable from the network.
 | Aerospike                   | 3000, 3001, 3003 | `kv-scale`      | client / fabric / info                                                                                                                                             |
 | Pulsar binary / HTTP admin  | 6650 / 8080      |                 | admin port also serves broker metrics                                                                                                                              |
 | Elasticsearch               | 9200             | `search`        | security disabled                                                                                                                                                  |
-| MinIO S3 API / Console      | 9900 / 9902      | `objects`       | http://localhost:9902 — `minioadmin` / `minioadmin123`                                                                                                             |
+| SeaweedFS S3 API / Admin    | 9900 / 9902      | `objects`       | http://localhost:9902 — `tropis` / `tropis_dev_password`                                                                                                           |
 | Mailpit SMTP / Web UI       | 1025 / 8025      |                 | http://localhost:8025                                                                                                                                              |
 | Vault                       | 8200             | `secrets`       | http://localhost:8200 — dev root token `dev-root-token`                                                                                                            |
 | Temporal gRPC               | 7233             | `workflow`      | the backend's client and in-process worker connect here                                                                                                            |
@@ -261,7 +260,7 @@ for how to add one.
 | ClickHouse               | CH-UI / Metabase              | `make up-tools` → http://localhost:8124 (CH-UI) · http://localhost:3200 (Metabase)                                                                                                                                                                                                                                                                                                                                                               |
 | Elasticsearch            | Kibana                        | `make up-tools` → http://localhost:5601                                                                                                                                                                                                                                                                                                                                                                                                          |
 | PostgreSQL               | pgAdmin                       | `make up-tools` → http://localhost:5050                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Object storage           | MinIO Console                 | `make up` → http://localhost:9902 (`minioadmin` / `minioadmin123`)                                                                                                                                                                                                                                                                                                                                                                               |
+| Object storage           | SeaweedFS admin page          | `make up` → http://localhost:9902 (`tropis` / `tropis_dev_password`)                                                                                                                                                                                                                                                                                                                                                                             |
 | Secrets                  | Vault UI                      | `make up` → http://localhost:8200 (token `dev-root-token`)                                                                                                                                                                                                                                                                                                                                                                                       |
 | Policy (authz)           | `make policy`                 | tests the rules and compiles them — see [Authorization policy](#authorization-policy)                                                                                                                                                                                                                                                                                                                                                            |
 | Tracing                  | Jaeger                        | `make up-obs` → http://localhost:16686                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -426,18 +425,23 @@ curl -X GET 'http://localhost:9200/users/_search?pretty' \
 
 **Kibana** (http://localhost:5601, `tools`) has security disabled.
 
-### MinIO
+### Object storage (SeaweedFS)
 
-Console: http://localhost:9902 (`minioadmin` / `minioadmin123`). The backend
-creates the `app-uploads` bucket on startup if it is missing.
+Admin page: http://localhost:9902 (`tropis` / `tropis_dev_password`), with a file
+browser for the buckets. The backend creates the `app-uploads` bucket on startup
+if it is missing. Any S3 client works against port 9900:
 
 ```bash
-brew install minio/stable/mc
-mc alias set local http://localhost:9900 minioadmin minioadmin123
-mc ls local                            # buckets
-mc cp ./myfile.pdf local/app-uploads/  # upload
-mc ls local/app-uploads                # objects
+export AWS_ACCESS_KEY_ID=tropis AWS_SECRET_ACCESS_KEY=tropis_dev_password AWS_REGION=us-east-1
+aws --endpoint-url http://localhost:9900 s3 ls                                 # buckets
+aws --endpoint-url http://localhost:9900 s3 cp ./myfile.pdf s3://app-uploads/  # upload
+aws --endpoint-url http://localhost:9900 s3 ls s3://app-uploads --recursive    # objects
 ```
+
+It replaced MinIO. In a checkout from before that, set `S3_ACCESS_KEY` and
+`S3_SECRET_KEY` in `apps/backend/.env` to the values above, and remove the old
+container, which holds the same port: `docker rm -f tropis_minio`. Files
+uploaded before stay in the volume `tropis_minio_data`, which nothing reads.
 
 ### Mailpit
 
@@ -741,7 +745,7 @@ no default; `.env.example` has dev values, `make auth-keys` prints a new set). V
 | `KEYSPACE_APP` / `KEYSPACE_ENV`                                                                      | `tropis` / `NODE_ENV`                                                                                        | `{app}:{env}` prefix of every cache, kv, lock, ratelimit and dedup key                                                                                                                                                                                                                                                                |
 | `CACHE_ADAPTER` / `LOCK_ADAPTER` / `RATE_LIMIT_ADAPTER` / `DEDUP_ADAPTER`                            | `redis`                                                                                                      | `redis` or `disabled`                                                                                                                                                                                                                                                                                                                 |
 | `KV_ADAPTER`                                                                                         | `redis`                                                                                                      | `redis`, `aerospike` or `disabled`                                                                                                                                                                                                                                                                                                    |
-| `VECTOR_ADAPTER` / `SEARCH_ADAPTER` / `OLAP_ADAPTER` / `OBJECTS_ADAPTER` / `WORKFLOW_ADAPTER`        | `pgvector` / `elasticsearch` / `clickhouse` / `minio` / `temporal`                                           | that adapter or `disabled`                                                                                                                                                                                                                                                                                                            |
+| `VECTOR_ADAPTER` / `SEARCH_ADAPTER` / `OLAP_ADAPTER` / `OBJECTS_ADAPTER` / `WORKFLOW_ADAPTER`        | `pgvector` / `elasticsearch` / `clickhouse` / `s3` / `temporal`                                              | that adapter or `disabled`                                                                                                                                                                                                                                                                                                            |
 | `GRAPH_ADAPTER`                                                                                      | `disabled`                                                                                                   | `neo4j` or `disabled`; `neo4j` needs the `graph` profile                                                                                                                                                                                                                                                                              |
 | `REALTIME_ADAPTER`                                                                                   | `redis`                                                                                                      | `redis` (pushes reach clients of every process) or `local` (only the publishing process)                                                                                                                                                                                                                                              |
 | `REALTIME_MAX_CONNECTIONS` / `REALTIME_MAX_CONNECTIONS_PER_USER`                                     | `10000` / `20`                                                                                               | open event streams and sockets a realtime process holds, in all and per user; past them it answers `SERVICE_UNAVAILABLE` / `RATE_LIMITED`                                                                                                                                                                                             |
@@ -772,7 +776,7 @@ no default; `.env.example` has dev values, `make auth-keys` prints a new set). V
 | `POSTGRES_POOL_MAX` / `POSTGRES_CONNECTION_TIMEOUT_MS`                                               | `20` / `1000`                                                                                                | pool size, and how long a query waits for a pooled connection before it fails                                                                                                                                                                                                                                                         |
 | `POSTGRES_STATEMENT_TIMEOUT_MS` / `POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT_MS`                          | `10000` / `10000`                                                                                            | server-side `statement_timeout` and `idle_in_transaction_session_timeout` of every pool connection                                                                                                                                                                                                                                    |
 | `ELASTICSEARCH_NODE` / `_USERNAME` / `_PASSWORD`                                                     | `http://localhost:9200` / empty / empty                                                                      |                                                                                                                                                                                                                                                                                                                                       |
-| `S3_ENDPOINT` / `_PORT` / `_USE_SSL` / `_ACCESS_KEY` / `_SECRET_KEY` / `_BUCKET`                     | `localhost` / `9900` / `false` / `minioadmin` / `minioadmin123` / `app-uploads`                              |                                                                                                                                                                                                                                                                                                                                       |
+| `S3_ENDPOINT` / `_PORT` / `_USE_SSL` / `_ACCESS_KEY` / `_SECRET_KEY` / `_REGION` / `_BUCKET`         | `localhost` / `9900` / `false` / `tropis` / `tropis_dev_password` / `us-east-1` / `app-uploads`              |                                                                                                                                                                                                                                                                                                                                       |
 | `SMTP_HOST` / `_PORT` / `_FROM` / `_USER` / `_PASS`                                                  | `localhost` / `1025` / `noreply@tropis.local` / empty / empty                                                | Mailpit in dev                                                                                                                                                                                                                                                                                                                        |
 | `OTEL_SERVICE_NAME` / `OTEL_EXPORTER_OTLP_ENDPOINT`                                                  | `tropis-backend` / `http://localhost:4318`                                                                   | traces go to the OTel Collector (`observability` profile). The endpoint is a base URL (the exporter appends `/v1/traces`; validation rejects one that already ends in it); `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` takes a full URL, and `OTEL_TRACES_SAMPLER` / `OTEL_TRACES_SAMPLER_ARG` set sampling (default: every trace)           |
 | `SERVICE_VERSION` / `SERVICE_ROLE`                                                                   | package version / set by the entry                                                                           | `service.version` / `service.role` on every span and log record; the role is set by the entry point (`src/roles/<role>/role.ts`: `all`, `public`, `admin`, `internal`, `worker` or `scheduler`), not by configuration                                                                                                                 |

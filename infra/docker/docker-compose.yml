@@ -6,7 +6,7 @@ name: tropis
 # responsibility, so a stack starts only what it uses:
 #   relational  PostgreSQL            graph     Neo4j
 #   search      Elasticsearch         olap      ClickHouse
-#   objects     MinIO                 workflow  Temporal + its PostgreSQL
+#   objects     SeaweedFS             workflow  Temporal + its PostgreSQL
 #   secrets     Vault + vault-init    kv-scale  Aerospike
 #   kafka       Kafka (KRaft)         stream    Flink jobmanager/taskmanager
 #   keys        Rust keys service
@@ -441,30 +441,26 @@ services:
       XPACK_SECURITY_ENABLED: 'false'
       TELEMETRY_ENABLED: 'false'
 
-  # ── MinIO (S3-compatible object storage) ──────────────────────────
-  # Store file uploads, images, exports. API is 100% compatible with AWS S3
-  # SDK, so swapping to real S3 in production requires zero code changes.
-  # MinIO no longer publishes community images (minio/minio is gone from
-  # Docker Hub); pgsty/minio rebuilds the same server from source.
-  minio:
+  # ── SeaweedFS (S3-compatible object storage) ──────────────────────
+  # Uploads, images, exports. Stands in for the managed S3 of production; the
+  # backend speaks the S3 API to either. `mini` is every part of SeaweedFS in
+  # one process, meant for development; only the S3 API and the admin page are
+  # published.
+  seaweedfs:
     profiles: ['objects']
-    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
-    container_name: tropis_minio
+    image: chrislusf/seaweedfs:4.59
+    container_name: tropis_seaweedfs
     ports:
-      - '127.0.0.1:9900:9000' # S3 API (avoid conflict with Pulsar's 9000)
-      - '127.0.0.1:9902:9902' # MinIO Console UI → http://localhost:9902
+      - '127.0.0.1:9900:8333' # S3 API
+      - '127.0.0.1:9902:9902' # Admin page → http://localhost:9902
     volumes:
-      - minio_data:/data
+      - seaweedfs_data:/data
     environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin123
-    command: server /data --console-address ":9902"
+      AWS_ACCESS_KEY_ID: tropis
+      AWS_SECRET_ACCESS_KEY: tropis_dev_password
+    command: mini -dir=/data -admin.port=9902 -admin.user=tropis -admin.password=tropis_dev_password
     healthcheck:
-      test:
-        [
-          'CMD-SHELL',
-          'curl -sf http://localhost:9000/minio/health/live || exit 1',
-        ]
+      test: ['CMD-SHELL', 'curl -sf http://localhost:8333/healthz || exit 1']
       interval: 10s
       timeout: 5s
       retries: 10
@@ -746,7 +742,7 @@ volumes:
   postgres_data:
   pgadmin_data:
   es_data:
-  minio_data:
+  seaweedfs_data:
   prometheus_data:
   grafana_data:
   temporal_postgres_data:

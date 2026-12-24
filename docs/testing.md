@@ -61,7 +61,7 @@ const module = await Test.createTestingModule({
 
 ## Integration tests
 
-Real infrastructure, isolated per suite. MongoDB and Redis start through Testcontainers modules; every other image (Kafka, Pulsar, Neo4j, Aerospike, PostgreSQL with pgvector, Elasticsearch, ClickHouse, MinIO, Mailpit) through the small docker-CLI runner in `test/support/containers.ts`, which publishes random `127.0.0.1` ports and removes each container on stop and on process exit. Images whose `latest` tag moves under the suite are pinned to an exact version in their spec: `pgsty/minio:RELEASE.2026-08-04T00-00-00Z` (official MinIO images are not published; MinIO is a local and test stand-in only, see [deployment.md](deployment.md)), `aerospike/aerospike-server:8.1.2.4` and `axllent/mailpit:v1.31.3`.
+Real infrastructure, isolated per suite. MongoDB and Redis start through Testcontainers modules; every other image (Kafka, Pulsar, Neo4j, Aerospike, PostgreSQL with pgvector, Elasticsearch, ClickHouse, SeaweedFS, Mailpit) through the small docker-CLI runner in `test/support/containers.ts`, which publishes random `127.0.0.1` ports and removes each container on stop and on process exit. Images whose `latest` tag moves under the suite are pinned to an exact version in their spec: `chrislusf/seaweedfs:4.59`, `aerospike/aerospike-server:8.1.2.4` and `axllent/mailpit:v1.31.3`.
 
 ```ts
 import { MongoDBContainer } from '@testcontainers/mongodb';

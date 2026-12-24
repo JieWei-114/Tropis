@@ -49,8 +49,8 @@ describe('useStackHealth', () => {
         ['messaging', 'kafka', 'up'],
         ['vector', 'disabled', 'disabled'],
         ['search', 'elasticsearch', 'down'],
-        // The card says MinIO; the adapter is the S3 API it speaks. It asked
-        // for `minio`, so the card was down whatever the server said.
+        // The card says SeaweedFS; the adapter is the S3 API it speaks. It asked
+        // for the store's own name, so the card was down whatever the server said.
         ['objects', 's3', 'up'],
       ),
     );
@@ -60,7 +60,7 @@ describe('useStackHealth', () => {
     expect(statusOf(s, 'backend')).toBe('up');
     expect(statusOf(s, 'mongo')).toBe('up');
     expect(statusOf(s, 'redis')).toBe('up');
-    expect(statusOf(s, 'minio')).toBe('up');
+    expect(statusOf(s, 'seaweedfs')).toBe('up');
     expect(statusOf(s, 'pulsar')).toBe('down');
     expect(statusOf(s, 'pgvector')).toBe('down');
     expect(statusOf(s, 'elasticsearch')).toBe('down');
@@ -70,7 +70,7 @@ describe('useStackHealth', () => {
     getStack.mockResolvedValue(stack(['documents', 'mongodb', 'up']));
     const { result } = renderHook(() => useStackHealth(), { wrapper });
     await waitFor(() =>
-      expect(statusOf(result.current.services, 'minio')).toBe('unknown'),
+      expect(statusOf(result.current.services, 'seaweedfs')).toBe('unknown'),
     );
   });
 

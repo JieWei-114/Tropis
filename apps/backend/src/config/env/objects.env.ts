@@ -13,7 +13,7 @@ export const objectsEnv = {
     .default('s3'),
 
   // S3-compatible object storage (OBJECTS_ADAPTER=s3): AWS S3, R2, GCS
-  // interop, or MinIO locally. Formerly S3_*, still read for one release
+  // interop, or SeaweedFS locally. Formerly S3_*, still read for one release
   // (config/renamed-keys.ts).
   S3_ENDPOINT: connection(Joi.string(), 'localhost', 'the S3 endpoint host', {
     key: 'OBJECTS_ADAPTER',
@@ -21,15 +21,17 @@ export const objectsEnv = {
   }),
   S3_PORT: Joi.number().default(9900),
   S3_USE_SSL: Joi.string().valid('true', 'false').default('false'),
-  S3_ACCESS_KEY: connection(Joi.string(), 'minioadmin', 'the S3 access key', {
+  S3_ACCESS_KEY: connection(Joi.string(), 'tropis', 'the S3 access key', {
     key: 'OBJECTS_ADAPTER',
     is: Joi.valid('s3', 'minio'),
   }),
   S3_SECRET_KEY: connection(
     Joi.string(),
-    'minioadmin123',
+    'tropis_dev_password',
     'the S3 secret key',
     { key: 'OBJECTS_ADAPTER', is: Joi.valid('s3', 'minio') },
   ),
+  // AWS S3 signs for the bucket's own region; most other stores take any name.
+  S3_REGION: Joi.string().default('us-east-1'),
   S3_BUCKET: Joi.string().default('app-uploads'),
 } satisfies Joi.SchemaMap;

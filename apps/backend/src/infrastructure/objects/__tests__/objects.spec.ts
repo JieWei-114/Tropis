@@ -1,4 +1,4 @@
-import { Readable } from 'stream';
+import { S3Client } from '@aws-sdk/client-s3';
 import { CapabilityDisabledError } from '../../capability';
 import { DisabledObjectsAdapter } from '../adapters/disabled/disabled-objects.adapter';
 import { S3ObjectsAdapter } from '../adapters/s3/s3-objects.adapter';
@@ -6,81 +6,74 @@ import { toTenantId } from '../../../kernel/keyspace';
 
 const T = toTenantId('acme');
 
+const refusal = (httpStatusCode: number) =>
+  Object.assign(new Error('refused'), { $metadata: { httpStatusCode } });
+
+// What a real store does with these calls is the conformance suite's
+// (test/conformance); here is what the adapter makes of the answers.
 describe('S3ObjectsAdapter', () => {
-  const client = {
-    bucketExists: jest.fn(),
-    makeBucket: jest.fn().mockResolvedValue(undefined),
-    putObject: jest.fn().mockResolvedValue({ etag: 'abc' }),
-    presignedGetObject: jest.fn().mockResolvedValue('http://signed'),
-    removeObject: jest.fn().mockResolvedValue(undefined),
-    listObjectsV2: jest.fn(),
-    removeObjects: jest.fn(),
-  };
-  const adapter = new S3ObjectsAdapter(
-    {
+  const send = jest.spyOn(S3Client.prototype, 'send') as unknown as jest.Mock<
+    Promise<unknown>,
+    [{ input: Record<string, unknown> }]
+  >;
+  const sent = () =>
+    send.mock.calls.map(([c]) => [c.constructor.name, c.input] as const);
+  const adapterIn = (region: string) =>
+    new S3ObjectsAdapter({
       endPoint: 'localhost',
       port: 9000,
       useSSL: false,
       accessKey: 'a',
       secretKey: 's',
+      region,
       bucket: 'app-uploads',
-    },
-    client as never,
-  );
-
-  beforeEach(() => jest.clearAllMocks());
-
-  it('creates the bucket on init only if it does not exist', async () => {
-    client.bucketExists.mockResolvedValueOnce(true);
-    await adapter.onModuleInit();
-    expect(client.makeBucket).not.toHaveBeenCalled();
-    client.bucketExists.mockResolvedValueOnce(false);
-    await adapter.onModuleInit();
-    expect(client.makeBucket).toHaveBeenCalledWith('app-uploads', 'us-east-1');
-  });
-
-  it('neither fails boot nor reports up when the server is unreachable', async () => {
-    client.bucketExists.mockRejectedValue(new Error('ECONNREFUSED'));
-    await expect(adapter.onModuleInit()).resolves.toBeUndefined();
-    await expect(adapter.health()).resolves.toMatchObject({
-      status: 'down',
-      adapter: 's3',
     });
+  const adapter = adapterIn('us-east-1');
+
+  beforeEach(() => send.mockReset());
+  afterAll(() => send.mockRestore());
+
+  it('creates the bucket on init only when the store has none', async () => {
+    send.mockResolvedValueOnce({});
+    await adapter.onModuleInit();
+    expect(sent().map(([name]) => name)).toEqual(['HeadBucketCommand']);
+
+    send.mockRejectedValueOnce(refusal(404)).mockResolvedValueOnce({});
+    await adapterIn('eu-west-1').onModuleInit();
+    expect(sent().at(-1)).toEqual([
+      'CreateBucketCommand',
+      {
+        Bucket: 'app-uploads',
+        CreateBucketConfiguration: { LocationConstraint: 'eu-west-1' },
+      },
+    ]);
   });
+
+  it.each([refusal(403), new Error('ECONNREFUSED')])(
+    'neither fails boot nor reports up nor makes a bucket on: %s',
+    async (err) => {
+      send.mockRejectedValue(err);
+      await expect(adapter.onModuleInit()).resolves.toBeUndefined();
+      await expect(adapter.health()).resolves.toMatchObject({
+        status: 'down',
+        adapter: 's3',
+      });
+      expect(sent().map(([name]) => name)).not.toContain('CreateBucketCommand');
+    },
+  );
 
   // Reproduces the gap: keys were bucket-global, so nothing but a path
   // convention kept one tenant's avatars from another's.
   it("puts an object under the tenant's prefix with its content type", async () => {
+    send.mockResolvedValue({});
     await expect(
       adapter.put(T, 'avatars/u/1.png', Buffer.from('data'), 4, 'image/png'),
     ).resolves.toEqual({ bucket: 'app-uploads', key: 'avatars/u/1.png' });
-    expect(client.putObject).toHaveBeenCalledWith(
-      'app-uploads',
-      't.acme/avatars/u/1.png',
-      expect.any(Buffer),
-      4,
-      { 'Content-Type': 'image/png' },
-    );
-  });
-
-  it('presigns a GET for the tenant key, passing on the disposition', async () => {
-    await expect(adapter.presignedGet(T, 'k', 60)).resolves.toBe(
-      'http://signed',
-    );
-    expect(client.presignedGetObject).toHaveBeenLastCalledWith(
-      'app-uploads',
-      't.acme/k',
-      60,
-    );
-    await adapter.presignedGet(T, 'k', 60, {
-      contentDisposition: 'attachment; filename="a.png"',
+    expect(sent()[0][1]).toMatchObject({
+      Key: 't.acme/avatars/u/1.png',
+      ContentLength: 4,
+      ContentType: 'image/png',
     });
-    expect(client.presignedGetObject).toHaveBeenLastCalledWith(
-      'app-uploads',
-      't.acme/k',
-      60,
-      { 'response-content-disposition': 'attachment; filename="a.png"' },
-    );
   });
 
   it.each(['../x', '/abs', 'a//b', ''])('rejects the key %p', async (key) => {
@@ -91,22 +84,27 @@ describe('S3ObjectsAdapter', () => {
 
   // S3 answers 200 and names the keys it kept: taken as success, a person's
   // pictures would stay behind an erasure reported as done.
-  it('fails when the store kept some of the objects under a prefix', async () => {
-    client.listObjectsV2.mockReturnValue(
-      Readable.from([{ name: 't.acme/a/1' }, { name: 't.acme/a/2' }]),
-    );
-    client.removeObjects.mockResolvedValue([
-      null,
-      { Error: { Code: 'AccessDenied' } },
-    ]);
+  it('deletes a long prefix in batches, and fails when some were kept', async () => {
+    const keys = Array.from({ length: 1001 }, (_, i) => `t.acme/a/${i}`);
+    const list = (from: number, to: number, next?: string) => ({
+      Contents: keys.slice(from, to).map((Key) => ({ Key })),
+      IsTruncated: next !== undefined,
+      NextContinuationToken: next,
+    });
+    send
+      .mockResolvedValueOnce(list(0, 1000, 'more'))
+      .mockResolvedValueOnce(list(1000, 1001))
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({ Errors: [{ Code: 'AccessDenied' }] });
+
     await expect(adapter.deletePrefix(T, 'a/')).rejects.toThrow(
-      '1 of 2 objects could not be deleted (AccessDenied)',
+      '1 of 1001 objects could not be deleted (AccessDenied)',
     );
-    expect(client.listObjectsV2).toHaveBeenCalledWith(
-      'app-uploads',
-      't.acme/a/',
-      true,
-    );
+    expect(sent()[0][1]).toMatchObject({ Prefix: 't.acme/a/' });
+    const batches = sent()
+      .filter(([name]) => name === 'DeleteObjectsCommand')
+      .map(([, i]) => (i.Delete as { Objects: unknown[] }).Objects.length);
+    expect(batches).toEqual([1000, 1]);
   });
 });
 
