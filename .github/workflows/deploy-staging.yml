@@ -18,11 +18,6 @@ on:
 permissions:
   contents: read
 
-# One at a time. Of the commits that wait, GitHub keeps the newest.
-concurrency:
-  group: deploy-staging
-  cancel-in-progress: false
-
 jobs:
   deploy:
     name: Deploy ${{ inputs.commit || github.event.workflow_run.head_sha }}
@@ -33,6 +28,12 @@ jobs:
       (github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'master'))
+    # One at a time. Of the commits that wait, GitHub keeps the newest. On the
+    # job: this workflow starts after every CI run, pull requests too, and an
+    # empty run in the group would cancel the commit that waits in it.
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
     # The suite signs in as an admin, and admin-rpc.<domain> admits only the
     # office or VPN: a self-hosted runner there (docs/deployment.md#staging).
     runs-on: ${{ vars.STAGING_RUNNER || 'ubuntu-latest' }}
@@ -86,6 +87,29 @@ jobs:
       - name: Resolve the images CI pushed
         run: .github/scripts/resolve-images.sh release "sha-$COMMIT" > images.txt && cat images.txt
 
+      # ── GitOps alternative (Argo CD) ───────────────────────────────────
+      # As in deploy-prod.yml: Argo CD (infra/argocd/app-staging.yaml) syncs the
+      # branch `deploy/staging`, which only this workflow writes. To switch:
+      # create the branch once, put this step in place of the next one and
+      # change `contents: read` to `contents: write` in the job permissions.
+      # The kubeconfig stays, to wait for Argo CD before the tests: it needs to
+      # read Applications in the namespace `argocd`.
+      # - name: Put the commit on deploy/staging and wait until Argo CD synced it
+      #   working-directory: release
+      #   run: |
+      #     .github/scripts/pin-images.sh infra/k8s/overlays/staging ../images.txt
+      #     (cd infra/k8s/overlays/staging && kustomize edit set configmap backend-config \
+      #       --namespace tropis --from-literal="SERVICE_VERSION=sha-$COMMIT")
+      #     git config user.name  "github-actions[bot]"
+      #     git config user.email "github-actions[bot]@users.noreply.github.com"
+      #     git add infra/k8s/overlays/staging/kustomization.yaml
+      #     git fetch origin deploy/staging
+      #     commit=$(git commit-tree "$(git write-tree)" -p FETCH_HEAD -m "deploy: sha-$COMMIT")
+      #     git push origin "$commit:refs/heads/deploy/staging"
+      #     app="kubectl -n argocd wait application/tropis-staging --timeout=30m"
+      #     $app --for=jsonpath='{.status.operationState.syncResult.revision}'="$commit"
+      #     $app --for=jsonpath='{.status.operationState.phase}'=Succeeded
+      #     $app --for=jsonpath='{.status.health.status}'=Healthy
       - name: Roll out, role by role
         run: .github/scripts/deploy-release.sh release staging images.txt "sha-$COMMIT"
 

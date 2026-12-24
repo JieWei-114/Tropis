@@ -26,7 +26,7 @@ import { activeSpanIds } from './trace-context';
  *   production).
  *
  * `event` is `<module>.<what-happened>` in kebab-case, e.g.
- * `outbox.relay-lock-unavailable`. Levels: `error` needs a human, `warn` is
+ * `outbox.relay-lease-failed`. Levels: `error` needs a human, `warn` is
  * degraded but handled, `info` is a lifecycle or business milestone, `debug`
  * is diagnostics. Application code logs only through createLogger()
  * (enforced by lint); the remaining records written through Nest's Logger
@@ -242,8 +242,8 @@ export function configureRootLogger(
 
 /**
  * Structured logger for one module. `event` may be given in full
- * (`outbox.relay-lock-unavailable`) or without the module prefix
- * (`relay-lock-unavailable`); it is normalised to kebab-case either way.
+ * (`outbox.relay-lease-failed`) or without the module prefix
+ * (`relay-lease-failed`); it is normalised to kebab-case either way.
  */
 export class AppLogger {
   constructor(

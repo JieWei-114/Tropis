@@ -246,7 +246,7 @@ kind-data: ## The data platform in the kind cluster, on the stores of `make up-l
 	docker build -f services/flink/Dockerfile -t tropis/lake-flink:local .
 	./infra/kind/kind.sh data
 
-kind-open: ## The kind cluster's console on http://localhost:8088 and site on :8089, until Ctrl-C
+kind-open: ## The kind cluster's console on http://localhost:8087 and site on :8089, until Ctrl-C
 	./infra/kind/kind.sh forward
 
 kind-down: ## Delete the kind cluster

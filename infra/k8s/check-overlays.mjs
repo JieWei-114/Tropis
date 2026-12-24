@@ -43,6 +43,14 @@ const TOOLS = [
     .matchAll(/'([^']+)'/g),
 ].map(([, name]) => name);
 
+const ISSUER = 'cert-manager.io/cluster-issuer';
+// The pod that answers an HTTP-01 challenge, as cert-manager makes it.
+const ACME_SOLVER = {
+  image: 'quay.io/jetstack/cert-manager-acmesolver',
+  label: 'acme.cert-manager.io/http01-solver',
+  port: 8089,
+};
+
 // The keys that have an owner and an age limit, or a reason to have neither.
 const ROTATION = new Set(
   readFileSync(join(here, 'components/external-secrets/rotation.txt'), 'utf8')
@@ -159,17 +167,37 @@ function check(env, objects) {
     }
   }
 
-  const total = (kind, resource) =>
-    workloads.reduce(
-      (sum, w) =>
-        sum +
-        w.pods *
-          w.spec.containers.reduce(
-            (s, c) => s + quantity(c.resources?.[kind]?.[resource]),
-            0,
-          ),
-      0,
+  // cert-manager proves each host name with a pod beside the Gateway, which the
+  // cluster has to let run and Envoy has to reach.
+  if (of('Gateway').some((g) => g.metadata.annotations?.[ISSUER])) {
+    if (!TOOLS.includes(ACME_SOLVER.image)) {
+      problems.push(
+        `${env}: cluster/known-images.yaml does not allow ${ACME_SOLVER.image}, so no certificate is issued`,
+      );
+    }
+    const admitted = of('NetworkPolicy').some(
+      (p) =>
+        p.spec.podSelector.matchLabels?.[ACME_SOLVER.label] === 'true' &&
+        p.spec.ingress?.some((i) =>
+          i.ports.some((port) => port.port === ACME_SOLVER.port),
+        ),
     );
+    if (!admitted) {
+      problems.push(
+        `${env}: no network policy lets the gateway reach cert-manager's solver, so no certificate is issued`,
+      );
+    }
+  }
+
+  // Init containers run one after the other before the rest, so a pod counts
+  // for its largest one or for all its containers, whichever is more.
+  const total = (kind, resource) =>
+    workloads.reduce((sum, w) => {
+      const of = (c) => quantity(c.resources?.[kind]?.[resource]);
+      const running = w.spec.containers.reduce((s, c) => s + of(c), 0);
+      const starting = (w.spec.initContainers ?? []).map(of);
+      return sum + w.pods * Math.max(running, ...starting);
+    }, 0);
   const needed = {
     pods: workloads.reduce((sum, w) => sum + w.pods, 0),
     'requests.cpu': total('requests', 'cpu'),

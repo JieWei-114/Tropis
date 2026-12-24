@@ -1,6 +1,8 @@
-# OPTIONAL — Argo CD Application for staging. Tracks infra/k8s/overlays/staging
-# into the tropis-staging namespace, mirroring app-prod.yaml. Uncomment and apply
-# once you want Argo to manage staging (deploy flow: dev → staging → prod).
+# OPTIONAL — Argo CD Application for staging. Syncs infra/k8s/overlays/staging
+# on the branch `deploy/staging` into the tropis-staging namespace, mirroring
+# app-prod.yaml. Not `master`: its images have no tag until a deploy pins them.
+# To let Argo manage staging (deploy flow: dev → staging → prod), switch
+# deploy-staging.yml to its GitOps step, then uncomment and apply this.
 # ⚠️ Replace the placeholder repo URL first.
 #
 # apiVersion: argoproj.io/v1alpha1
@@ -15,7 +17,7 @@
 #   #             add `tropis-staging` to its destinations before syncing.
 #   source:
 #     repoURL: https://github.com/tropis/tropis.git # ← placeholder — replace
-#     targetRevision: master
+#     targetRevision: deploy/staging
 #     path: infra/k8s/overlays/staging
 #   destination:
 #     server: https://kubernetes.default.svc

@@ -49,7 +49,7 @@ RUN mkdir /sourcemaps && find apps/frontend/helm/dist -name '*.map' -exec mv {} 
 
 # ── Source maps only ───────────────────────────────────────────────────────────
 # docker build --target sourcemaps --output <dir> …: what `make symbolicate`
-# reads. CI keeps them for each released image.
+# reads. Nothing keeps them: build them from the commit that VITE_RELEASE names.
 FROM scratch AS sourcemaps
 COPY --from=builder /sourcemaps /
 

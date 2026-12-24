@@ -67,19 +67,20 @@ To go back, delete the variable: what runs keeps running, nothing new ships.
 Every image but the first three `lake-` ones (context `data`) builds from the **repo root**, because its Dockerfile
 needs the pnpm workspace or the shared `proto/` directory.
 
-| Image                                   | Dockerfile                                                           | Runtime                                                   | Port(s)           | User                                 | Published by CI                              |
-| --------------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------- | ----------------- | ------------------------------------ | -------------------------------------------- |
-| backend-public                          | `apps/backend/Dockerfile` `--target role --build-arg ROLE=public`    | `node:22-bookworm-slim`, `node dist/role/main.js`         | 3100, 50051, 9464 | uid 1001 (`appuser`)                 | yes                                          |
-| backend-admin                           | `apps/backend/Dockerfile` `--target role --build-arg ROLE=admin`     | `node:22-bookworm-slim`, `node dist/role/main.js`         | 50071, 9464       | uid 1001 (`appuser`)                 | yes                                          |
-| backend-internal                        | `apps/backend/Dockerfile` `--target role --build-arg ROLE=internal`  | `node:22-bookworm-slim`, `node dist/role/main.js`         | 50061, 9464       | uid 1001 (`appuser`)                 | yes                                          |
-| backend-realtime                        | `apps/backend/Dockerfile` `--target role --build-arg ROLE=realtime`  | `node:22-bookworm-slim`, `node dist/role/main.js`         | 3100, 9464        | uid 1001 (`appuser`)                 | yes                                          |
-| backend-worker                          | `apps/backend/Dockerfile` `--target role --build-arg ROLE=worker`    | `node:22-bookworm-slim`, `node dist/role/main.js`         | 9464              | uid 1001 (`appuser`)                 | yes                                          |
-| backend-scheduler                       | `apps/backend/Dockerfile` `--target role --build-arg ROLE=scheduler` | `node:22-bookworm-slim`, `node dist/role/main.js`         | 9464              | uid 1001 (`appuser`)                 | yes                                          |
-| helm                                    | `apps/frontend/helm/Dockerfile`                                      | `nginx:alpine` serving helm (the console)                 | 8080              | uid 101 (`nginx`), set by Kubernetes | yes                                          |
-| harbor                                  | `apps/frontend/harbor/Dockerfile`                                    | `node:22-alpine`, Next.js standalone server               | 4000              | uid 1001 (`nextjs`)                  | yes                                          |
-| keys                                    | `services/rust/keys/Dockerfile`                                      | `gcr.io/distroless/cc-debian12:nonroot`, Rust gRPC binary | 50052, 9464       | uid 65532 (`nonroot`)                | yes                                          |
-| lake-airflow, lake-spark, lake-superset | `data/<name>/Dockerfile` (context `data`)                            | the projects' own images, with what our DAGs need         | 8080, 15002, 8088 | uid 50000, 185, 1000                 | yes, apart ([Data platform](#data-platform)) |
-| lake-flink                              | `services/flink/Dockerfile`                                          | `flink:1.20.6-java17`                                     | 8081, 9249        | uid 9999                             | yes, apart                                   |
+| Image                                   | Dockerfile                                                           | Runtime                                                            | Port(s)           | User                                 | Published by CI                              |
+| --------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------ | ----------------- | ------------------------------------ | -------------------------------------------- |
+| backend-public                          | `apps/backend/Dockerfile` `--target role --build-arg ROLE=public`    | `node:22-bookworm-slim`, `node dist/role/main.js`                  | 3100, 50051, 9464 | uid 1001 (`appuser`)                 | yes                                          |
+| backend-admin                           | `apps/backend/Dockerfile` `--target role --build-arg ROLE=admin`     | `node:22-bookworm-slim`, `node dist/role/main.js`                  | 50071, 9464       | uid 1001 (`appuser`)                 | yes                                          |
+| backend-internal                        | `apps/backend/Dockerfile` `--target role --build-arg ROLE=internal`  | `node:22-bookworm-slim`, `node dist/role/main.js`                  | 50061, 9464       | uid 1001 (`appuser`)                 | yes                                          |
+| backend-realtime                        | `apps/backend/Dockerfile` `--target role --build-arg ROLE=realtime`  | `node:22-bookworm-slim`, `node dist/role/main.js`                  | 3100, 9464        | uid 1001 (`appuser`)                 | yes                                          |
+| backend-worker                          | `apps/backend/Dockerfile` `--target role --build-arg ROLE=worker`    | `node:22-bookworm-slim`, `node dist/role/main.js`                  | 9464              | uid 1001 (`appuser`)                 | yes                                          |
+| backend-scheduler                       | `apps/backend/Dockerfile` `--target role --build-arg ROLE=scheduler` | `node:22-bookworm-slim`, `node dist/role/main.js`                  | 9464              | uid 1001 (`appuser`)                 | yes                                          |
+| backend-migrate                         | `apps/backend/Dockerfile` `--target role --build-arg ROLE=migrate`   | `node:22-bookworm-slim`, `node dist/role/main.js`, a Job that ends | none              | uid 1001 (`appuser`)                 | yes                                          |
+| helm                                    | `apps/frontend/helm/Dockerfile`                                      | `nginx:alpine` serving helm (the console)                          | 8080              | uid 101 (`nginx`), set by Kubernetes | yes                                          |
+| harbor                                  | `apps/frontend/harbor/Dockerfile`                                    | `node:22-alpine`, Next.js standalone server                        | 4000              | uid 1001 (`nextjs`)                  | yes                                          |
+| keys                                    | `services/rust/keys/Dockerfile`                                      | `gcr.io/distroless/cc-debian12:nonroot`, Rust gRPC binary          | 50052, 9464       | uid 65532 (`nonroot`)                | yes                                          |
+| lake-airflow, lake-spark, lake-superset | `data/<name>/Dockerfile` (context `data`)                            | the projects' own images, with what our DAGs need                  | 8080, 15002, 8088 | uid 50000, 185, 1000                 | yes, apart ([Data platform](#data-platform)) |
+| lake-flink                              | `services/flink/Dockerfile`                                          | `flink:1.20.6-java17`                                              | 8081, 9249        | uid 9999                             | yes, apart                                   |
 
 The backend's roles and their ports are listed once, in `apps/backend/roles.json`: the bundler, the architecture rules, the CI image matrix, the deploy's rollout and rollback and the image pins all read it, so adding or renaming a role is that file plus its `src/roles/<name>/` directory.
 
@@ -263,7 +264,7 @@ script, migration Job and Gateway as production, on the Compose datastores.
 ```bash
 make up          # the datastores
 make kind        # builds every image, creates the cluster, deploys
-make kind-open   # console on http://localhost:8088, site on http://localhost:8089
+make kind-open   # console on http://localhost:8087, site on http://localhost:8089
 make kind-down
 ```
 
@@ -286,7 +287,7 @@ How the pieces meet (`infra/kind/kind.sh`):
 - **Your kubeconfig** is left alone. To use `kubectl` or `make k8s`:
   `kind export kubeconfig --name tropis`.
 
-The overlay's `config.env` sets `CORS_ORIGIN=http://localhost:8088`, the
+The overlay's `config.env` sets `CORS_ORIGIN=http://localhost:8087`, the
 console's origin. The backend applies that one allow-list to REST, realtime and the
 public and admin RPC listeners, so the forwarded console's calls pass CORS.
 
@@ -440,8 +441,10 @@ started and scanned (`ci-data.yml`), and run together only by `make kind-data`.
 Both set `NODE_ENV=production` and keep `LOG_LEVEL=info`: handler entries,
 state changes and decision branches log at info and on-call triage reads
 them, so a noisy line is cut at its call site rather than by raising the
-level. Production samples one trace in ten, by trace id; an unsampled request keeps its trace id, so its logs still
-join up. `KEYSPACE_ENV` differs per environment (the
+level. Every trace leaves the pods (`OTEL_TRACES_SAMPLER=always_on`); the
+collector keeps the failed and the slow ones and 5 % of the rest
+(`otel-sampler`, [Observability](#observability-in-kubernetes)). A request whose
+trace was not kept has its trace id all the same, so its logs still join up. `KEYSPACE_ENV` differs per environment (the
 base sets `dev`) because it prefixes every cache, kv, lock, ratelimit and dedup
 key; two environments that share a Redis would otherwise read each other's
 keys. The base `CORS_ORIGIN` is the console origin `https://app.yourdomain.com`.
@@ -500,7 +503,7 @@ Environments). Configure it before the first release:
 | Setting              | Value                                                                                                                                                                                                   |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Required reviewers   | The people who approve a production deploy; the job waits for one of them after CI passes                                                                                                               |
-| Deployment branches  | Selected tags: `v*`, so nothing but a release tag can use the environment                                                                                                                               |
+| Deployment branches  | `master` only: the workflow deploys a tag, but runs from the default branch, and GitHub checks the branch it runs from                                                                                  |
 | `KUBE_CONFIG` secret | Environment secret (not a repository secret, so no other job can read it): the kubeconfig base64-encoded, `kubectl config view --raw \| base64`, for a service account scoped to the `tropis` namespace |
 
 The workflow reads `KUBE_CONFIG` through `env:`, never inline in a script. A
@@ -612,19 +615,21 @@ Rolling back before step 4's deletion is pointing DNS back.
 `infra/k8s/base/networkpolicy.yaml` default-denies all ingress in the
 namespace, then allows:
 
-| Policy                             | Target                                  | Allows                                                                                                                                                                                               | Ports                  |
-| ---------------------------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| `allow-helm-from-ingress`          | `app: helm`                             | ingress from namespace `envoy-gateway-system`                                                                                                                                                        | 8080                   |
-| `allow-harbor-from-ingress`        | `app: harbor`                           | ingress from namespace `envoy-gateway-system`                                                                                                                                                        | 4000                   |
-| `allow-backend`                    | `app: backend-public`                   | ingress from namespace `envoy-gateway-system` (the `api.` and `rpc.` hosts) and from `app: harbor`                                                                                                   | 3100, 50051            |
-| `allow-backend-admin`              | `app: backend-admin`                    | ingress from namespace `envoy-gateway-system` (the `admin-rpc.` host)                                                                                                                                | 50071                  |
-| `allow-backend-internal-grpc`      | `app: backend-internal`                 | ingress only from pods labelled `tropis.io/internal-rpc-client: "true"` (no pod carries it: no backend role calls the internal tier)                                                                 | 50061                  |
-| `allow-backend-ops`                | `component: backend`                    | ingress from namespace `monitoring` (Prometheus); kubelet probes are not subject to policies                                                                                                         | 9464                   |
-| `allow-dns-egress`                 | all pods                                | egress to DNS in any namespace                                                                                                                                                                       | 53 UDP/TCP             |
-| `allow-backend-egress`             | `component: backend`                    | egress to any destination on the datastore, broker, signing (50052), Vault, OTel, SMTP and HTTPS ports it uses, including the TLS ports of managed Redis (6380), ClickHouse (8443) and Pulsar (6651) | per port               |
-| `allow-internal-rpc-client-egress` | `tropis.io/internal-rpc-client: "true"` | egress to `app: backend-internal`                                                                                                                                                                    | 50061                  |
-| `allow-backup-egress`              | `app: backup`                           | egress to MongoDB, PostgreSQL, ClickHouse HTTP and the off-site bucket (HTTPS)                                                                                                                       | 27017, 5432, 8123, 443 |
-| `allow-harbor-egress`              | `app: harbor`                           | egress to `app: backend-public`; HTTPS to public addresses only (GitHub's releases)                                                                                                                  | 3100, 50051, 443       |
+| Policy                             | Target                                       | Allows                                                                                                                                                                                               | Ports                        |
+| ---------------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| `allow-helm-from-ingress`          | `app: helm`                                  | ingress from namespace `envoy-gateway-system`                                                                                                                                                        | 8080                         |
+| `allow-harbor-from-ingress`        | `app: harbor`                                | ingress from namespace `envoy-gateway-system`                                                                                                                                                        | 4000                         |
+| `allow-backend`                    | `app: backend-public`                        | ingress from namespace `envoy-gateway-system` (the `api.` and `rpc.` hosts) and from `app: harbor`                                                                                                   | 3100, 50051                  |
+| `allow-backend-admin`              | `app: backend-admin`                         | ingress from namespace `envoy-gateway-system` (the `admin-rpc.` host)                                                                                                                                | 50071                        |
+| `allow-backend-realtime`           | `app: backend-realtime`                      | ingress from namespace `envoy-gateway-system` (`/api/realtime` and `/socket.io` of the `api.` host)                                                                                                  | 3100                         |
+| `allow-acme-solver`                | `acme.cert-manager.io/http01-solver: "true"` | ingress from namespace `envoy-gateway-system`: cert-manager's short-lived pods that answer Let's Encrypt                                                                                             | 8089                         |
+| `allow-backend-internal-grpc`      | `app: backend-internal`                      | ingress only from pods labelled `tropis.io/internal-rpc-client: "true"` (no pod carries it: no backend role calls the internal tier)                                                                 | 50061                        |
+| `allow-backend-ops`                | `component: backend`                         | ingress from namespace `monitoring` (Prometheus); kubelet probes are not subject to policies                                                                                                         | 9464                         |
+| `allow-dns-egress`                 | all pods                                     | egress to DNS in any namespace                                                                                                                                                                       | 53 UDP/TCP                   |
+| `allow-backend-egress`             | `component: backend`                         | egress to any destination on the datastore, broker, signing (50052), Vault, OTel, SMTP and HTTPS ports it uses, including the TLS ports of managed Redis (6380), ClickHouse (8443) and Pulsar (6651) | per port                     |
+| `allow-internal-rpc-client-egress` | `tropis.io/internal-rpc-client: "true"`      | egress to `app: backend-internal`                                                                                                                                                                    | 50061                        |
+| `allow-backup-egress`              | `app: backup`                                | egress to MongoDB, PostgreSQL, ClickHouse HTTP(S) and the off-site bucket (HTTPS)                                                                                                                    | 27017, 5432, 8123, 8443, 443 |
+| `allow-harbor-egress`              | `app: harbor`                                | egress to `app: backend-public`; HTTPS to public addresses only (GitHub's releases)                                                                                                                  | 3100, 50051, 443             |
 
 The internal RPC tier also has its own ClusterIP Service
 (`backend-internal-svc`) so the public Service can never route to it, and
@@ -655,7 +660,7 @@ apply something else. So the cluster checks too, as each pod is created in
 
 | Policy (`infra/k8s/cluster/`) | Refuses                                                                                                                                | Checked by                    |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| `known-images.yaml`           | an image that is neither ours nor one of the five tools the backup and init steps use                                                  | Kubernetes                    |
+| `known-images.yaml`           | an image that is neither ours nor one of the tools the backup, the init steps and cert-manager use                                     | Kubernetes                    |
 | `signed-images.yaml`          | one of ours named by tag, or without the provenance `ci.yml` signs on `master`: built elsewhere, from a branch, or by another workflow | [Kyverno](https://kyverno.io) |
 
 Once per cluster, with the placeholders replaced:
@@ -719,9 +724,9 @@ adds up every workload at its HPA maximum during a rollout and compares:
 
 | At full scale        | prod                                 | staging                            |
 | -------------------- | ------------------------------------ | ---------------------------------- |
-| Pods                 | 58 of 70                             | 21 of 30                           |
-| MongoDB connections  | 46 pods × 256 = 11,776, limit 16,000 | 14 pods × 256 = 3,584, limit 4,000 |
-| Postgres connections | 46 pods × 20 = 920, limit 1,000      | 14 pods × 20 = 280, limit 400      |
+| Pods                 | 60 of 70                             | 23 of 30                           |
+| MongoDB connections  | 47 pods × 256 = 12,032, limit 16,000 | 15 pods × 256 = 3,840, limit 4,000 |
+| Postgres connections | 47 pods × 20 = 940, limit 1,000      | 15 pods × 20 = 300, limit 400      |
 
 The pools are ceilings, opened on demand. The limits are placeholders: put
 your databases' own numbers in `DATABASE_CONNECTIONS`. Raising an HPA maximum
@@ -759,7 +764,7 @@ looked at; the next one replaces it. Commits that arrive during a run wait, and
 only the newest is kept.
 
 **Production** (`deploy-prod.yml`) starts when CI succeeded on a tag
-`vX.Y.Z`. One runs at a time; a second tag waits.
+`vX.Y.Z`. One deploys at a time; of those that wait, GitHub keeps the newest.
 
 1. The job `images` checks the tag and waits up to 90 minutes for
    `staging-<commit>`. A release whose staging run was replaced by a newer commit
@@ -776,15 +781,12 @@ only the newest is kept.
    internal, admin and realtime; public; helm and harbor; routes. Consumers go
    first because an older one would acknowledge and drop an event type it does not
    know. The order is the `argocd.argoproj.io/sync-wave` in the manifests, so
-   Argo CD follows it too.
+   Argo CD follows it too. At the end it deletes the generated ConfigMaps that no
+   kept ReplicaSet names. It deletes nothing else: an object that a release no
+   longer has stays until someone removes it (Argo CD prunes those itself).
 5. It runs `smoke.sh` against production: pods can be ready behind a
    broken route or certificate.
-6. It deletes the objects the overlay no longer names, because `kubectl apply`
-   does not (Argo CD prunes them itself): the `frontend` Deployment, Service, PDB,
-   HPA and NetworkPolicy, the `backend-private` Deployment, PDB and ExternalSecret,
-   and the `opa` Deployment, Service, PDB, NetworkPolicy and ExternalSecret. The
-   step serves one release; drop it in the one after.
-7. If a role does not come up, or the smoke test fails, it deploys the release
+6. If a role does not come up, or the smoke test fails, it deploys the release
    noted in step 2 again in the opposite order and fails the job
    ([Rollback](#rollback)).
 
@@ -831,11 +833,28 @@ Job after the configuration and before the first new pod, and a failed one ends
 the deploy there, with the old release still serving ([Migrations](#2-database-forward-compatible-migrations-only)).
 The rest is the operator's, against the target environment.
 
-1. **The migration accounts.** Vault holds `MIGRATE_MONGODB_URI`,
-   `MIGRATE_POSTGRES_PASSWORD` and `MIGRATE_CLICKHOUSE_PASSWORD`: accounts that
-   may create and alter, which no serving role is given. Their user names come
-   from the ConfigMap (`POSTGRES_USER`, `CLICKHOUSE_USER`), unless
-   the environment's Secret sets others.
+1. **The accounts.** The migrations sign in with accounts of their own, which
+   may create and alter; no serving role is given them. They go to Vault as
+   `MIGRATE_MONGODB_URI`, `MIGRATE_POSTGRES_USER` / `_PASSWORD` and
+   `MIGRATE_CLICKHOUSE_USER` / `_PASSWORD` (empty for a store that is off). On
+   PostgreSQL, as its administrator, in the database, with the backend's and the
+   [backup's](#nightly-off-site-backup) users next to it:
+
+   ```sql
+   CREATE EXTENSION IF NOT EXISTS vector;
+   CREATE ROLE tropis_tenant_scope NOLOGIN;
+   CREATE ROLE tropis_migrate LOGIN PASSWORD '…' IN ROLE tropis_tenant_scope;
+   GRANT CREATE ON SCHEMA public TO tropis_migrate;
+   CREATE ROLE tropis_app LOGIN PASSWORD '…' IN ROLE tropis_tenant_scope;      -- POSTGRES_USER
+   CREATE ROLE tropis_backup LOGIN BYPASSRLS PASSWORD '…' IN ROLE pg_read_all_data;
+   ```
+
+   On ClickHouse:
+
+   ```sql
+   CREATE USER tropis_migrate IDENTIFIED BY '…';
+   GRANT ALL ON logs.* TO tropis_migrate;
+   ```
 
 2. **Steps by hand.** `backend-migrate`'s log names a migration it left to an
    operator, and why (today `0004-tracking-retention`, which deletes old rows).
@@ -909,12 +928,14 @@ The rest is the operator's, against the target environment.
    `membership-graph-sub` on `user-events` are `key_shared`, and Pulsar refuses
    a consumer whose type differs from the subscription's while other consumers
    are connected. Where those subscriptions exist as `Shared`, either scale
-   `backend-worker` to 0 and then roll out (no backlog is lost), or, once the
+   `backend-worker` to 0 and then roll out (no backlog is lost; through KEDA,
+   which would undo a `kubectl scale`), or, once the
    workers holding them have stopped, drop the subscription, which discards
    its unacknowledged backlog:
 
    ```bash
-   kubectl -n tropis scale deploy/backend-worker --replicas=0      # option 1, then roll out
+   kubectl -n tropis annotate scaledobject/backend-worker autoscaling.keda.sh/paused-replicas=0   # option 1, then roll out
+   kubectl -n tropis annotate scaledobject/backend-worker autoscaling.keda.sh/paused-replicas-    # once it is out
    pulsar-admin topics unsubscribe persistent://public/default/user-events -s user-processor-sub     # option 2
    pulsar-admin topics unsubscribe persistent://public/default/user-events -s membership-graph-sub
    ```
@@ -1022,13 +1043,13 @@ Argo CD watches the repo and syncs the cluster to git instead of CI running
 `kubectl apply`. Manifests are in `infra/argocd/`; install and UI access are in
 `infra/argocd/README.md`.
 
-| File                 | What                                                                                                                                                                                    |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `project.yaml`       | AppProject `tropis`: this repo only, destination namespace `tropis` only, cluster-scoped kind `Namespace` allowed                                                                       |
-| `app-prod.yaml`      | Application `tropis-prod`: tracks `infra/k8s/overlays/prod` on the branch `deploy/prod`, automated sync with `prune` and `selfHeal`, `CreateNamespace=true`, `revisionHistoryLimit: 10` |
-| `app-dev.yaml`       | Optional Application `tropis-dev` for a dev cluster, tracks the base (`infra/k8s`)                                                                                                      |
-| `data-platform.yaml` | The [data platform](#data-platform): projects `tropis-data` and `cluster-addons`, Applications `tropis-data` and `flink-operator`                                                       |
-| `app-staging.yaml`   | Fully commented Application `tropis-staging` for `infra/k8s/overlays/staging`. Uncomment it and add `tropis-staging` to the `project.yaml` destinations before applying                 |
+| File                 | What                                                                                                                                                                                                                                                                                             |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `project.yaml`       | AppProject `tropis`: this repo only, destination namespace `tropis` only, cluster-scoped kind `Namespace` allowed                                                                                                                                                                                |
+| `app-prod.yaml`      | Application `tropis-prod`: tracks `infra/k8s/overlays/prod` on the branch `deploy/prod`, automated sync with `prune` and `selfHeal`, `CreateNamespace=true`, `revisionHistoryLimit: 10`                                                                                                          |
+| `app-dev.yaml`       | Optional Application `tropis-dev` for a dev cluster, tracks the base (`infra/k8s`)                                                                                                                                                                                                               |
+| `data-platform.yaml` | The [data platform](#data-platform): projects `tropis-data` and `cluster-addons`, Applications `tropis-data` and `flink-operator`                                                                                                                                                                |
+| `app-staging.yaml`   | Fully commented Application `tropis-staging`: tracks `infra/k8s/overlays/staging` on the branch `deploy/staging`. Before applying: uncomment it, add `tropis-staging` to the `project.yaml` destinations, and switch `deploy-staging.yml` to its commented GitOps step, which writes that branch |
 
 Replace the placeholder repo URL in every file first; a private repo also
 needs a repo credential (`argocd repo add ...` or a repo Secret). Then:
@@ -1086,6 +1107,7 @@ compromised pod gives away one role's credentials, not all of them:
 | `backend-realtime-secret`  | backend-realtime                                                     |
 | `backend-worker-secret`    | backend-worker                                                       |
 | `backend-scheduler-secret` | backend-scheduler                                                    |
+| `backend-migrate-secret`   | the backend-migrate Job: accounts that may change a schema           |
 | `harbor-secret`            | harbor (optional: without it the poll is closed)                     |
 | `backup-stores-secret`     | the backup CronJob, with `backup-s3`                                 |
 
@@ -1126,26 +1148,28 @@ anywhere else.
 
 The keys are listed one by one, so only these reach the pods' environment:
 
-| Key                                                                                     | Empty value means                                                                                                                                                                                                                                                            |
-| --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `JWT_PRIVATE_KEY`                                                                       | never empty in the public role: signs access tokens (`make auth-keys` prints a set)                                                                                                                                                                                          |
-| `JWT_PUBLIC_KEYS`                                                                       | never empty in the admin and internal roles: what they verify tokens with; the public role adds its own key's                                                                                                                                                                |
-| `AUTH_HMAC_KEY`                                                                         | never empty in the public role: protects refresh tokens and the OAuth state (at least 32 characters)                                                                                                                                                                         |
-| `AUTH_HMAC_KEY_PREVIOUS`                                                                | no rotation in progress                                                                                                                                                                                                                                                      |
-| `PULSAR_PUBLIC_TOKEN`, `PULSAR_ADMIN_TOKEN`, `PULSAR_WORKER_TOKEN`                      | never empty in production: each role's `PULSAR_TOKEN` ([Pulsar access](#pulsar-access))                                                                                                                                                                                      |
-| `KEYS_SERVICE_TOKEN`                                                                    | the keys service is not used; with `KEYS_ADAPTER=native`, what the public role sends it, at least 32 characters. Whoever holds it can open a session as anyone                                                                                                               |
-| `KEYS_ADMIN_TOKEN`                                                                      | the same for the admin role, a different value: it issues partner API keys and cannot sign a token                                                                                                                                                                           |
-| `MONGODB_URI`                                                                           | never empty: production refuses a URI without credentials                                                                                                                                                                                                                    |
-| `REDIS_PASSWORD`, `REDIS_STATE_PASSWORD`, `REDIS_CACHE_PASSWORD`, `CLICKHOUSE_PASSWORD` | no password (an empty per-role Redis password means `REDIS_PASSWORD`)                                                                                                                                                                                                        |
-| `POSTGRES_PASSWORD`                                                                     | no password; the backup CronJob reads it too                                                                                                                                                                                                                                 |
-| `API_KEY_SEAL_KEY`                                                                      | never empty in the public and admin roles: encrypts partner API key secrets in the registry (32 bytes, base64url)                                                                                                                                                            |
-| `API_KEY_SEAL_KEY_PREVIOUS`                                                             | no rotation in progress                                                                                                                                                                                                                                                      |
-| `SERVICE_TOKEN`                                                                         | backend-internal refuses to start unless `SERVICE_CALLER_TOKENS` names callers; in production it needs them anyway                                                                                                                                                           |
-| `SERVICE_CALLER_TOKENS`                                                                 | one token, tenant list and method list per internal caller (`{"<caller>": {"token": "...", "tenants": ["<tenant>"], "methods": ["<service>/*"]}}`, [api-conventions.md](api-conventions.md)); empty: `SERVICE_TOKEN` is the single caller `shared`, which production refuses |
-| `LOG_HASH_KEY`                                                                          | never empty in production: the key of the email hashes in logs (at least 32 characters). A new key changes every hash from then on, so a search spans one key                                                                                                                |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`  | that OAuth provider stays unconfigured                                                                                                                                                                                                                                       |
-| `TURNSTILE_SECRET_KEY`                                                                  | only with `HUMAN_CHECK_ADAPTER=turnstile`: the public role does not start without it                                                                                                                                                                                         |
-| `SMTP_USER`, `SMTP_PASS`                                                                | unauthenticated SMTP                                                                                                                                                                                                                                                         |
+| Key                                                                                                                                   | Empty value means                                                                                                                                                                                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `JWT_PRIVATE_KEY`                                                                                                                     | never empty in the public role: signs access tokens (`make auth-keys` prints a set)                                                                                                                                                                                          |
+| `JWT_PUBLIC_KEYS`                                                                                                                     | never empty in the admin and internal roles: what they verify tokens with; the public role adds its own key's                                                                                                                                                                |
+| `AUTH_HMAC_KEY`                                                                                                                       | never empty in the public role: protects refresh tokens and the OAuth state (at least 32 characters)                                                                                                                                                                         |
+| `AUTH_HMAC_KEY_PREVIOUS`                                                                                                              | no rotation in progress                                                                                                                                                                                                                                                      |
+| `PULSAR_PUBLIC_TOKEN`, `PULSAR_ADMIN_TOKEN`, `PULSAR_WORKER_TOKEN`                                                                    | never empty in production: each role's `PULSAR_TOKEN` ([Pulsar access](#pulsar-access))                                                                                                                                                                                      |
+| `KEYS_SERVICE_TOKEN`                                                                                                                  | the keys service is not used; with `KEYS_ADAPTER=native`, what the public role sends it, at least 32 characters. Whoever holds it can open a session as anyone                                                                                                               |
+| `KEYS_ADMIN_TOKEN`                                                                                                                    | the same for the admin role, a different value: it issues partner API keys and cannot sign a token                                                                                                                                                                           |
+| `MONGODB_URI`                                                                                                                         | never empty: production refuses a URI without credentials                                                                                                                                                                                                                    |
+| `REDIS_PASSWORD`, `REDIS_STATE_PASSWORD`, `REDIS_CACHE_PASSWORD`, `CLICKHOUSE_PASSWORD`                                               | no password (an empty per-role Redis password means `REDIS_PASSWORD`)                                                                                                                                                                                                        |
+| `POSTGRES_PASSWORD`                                                                                                                   | no password                                                                                                                                                                                                                                                                  |
+| `MIGRATE_MONGODB_URI`, `MIGRATE_POSTGRES_USER`, `MIGRATE_POSTGRES_PASSWORD`, `MIGRATE_CLICKHOUSE_USER`, `MIGRATE_CLICKHOUSE_PASSWORD` | that store is off; never empty for one that is on: the accounts of the migrations ([Before a rollout](#before-a-rollout))                                                                                                                                                    |
+| `BACKUP_POSTGRES_USER`, `BACKUP_POSTGRES_PASSWORD`                                                                                    | PostgreSQL is off; otherwise the account of the nightly dump ([Backups](#nightly-off-site-backup))                                                                                                                                                                           |
+| `API_KEY_SEAL_KEY`                                                                                                                    | never empty in the public and admin roles: encrypts partner API key secrets in the registry (32 bytes, base64url)                                                                                                                                                            |
+| `API_KEY_SEAL_KEY_PREVIOUS`                                                                                                           | no rotation in progress                                                                                                                                                                                                                                                      |
+| `SERVICE_TOKEN`                                                                                                                       | backend-internal refuses to start unless `SERVICE_CALLER_TOKENS` names callers; in production it needs them anyway                                                                                                                                                           |
+| `SERVICE_CALLER_TOKENS`                                                                                                               | one token, tenant list and method list per internal caller (`{"<caller>": {"token": "...", "tenants": ["<tenant>"], "methods": ["<service>/*"]}}`, [api-conventions.md](api-conventions.md)); empty: `SERVICE_TOKEN` is the single caller `shared`, which production refuses |
+| `LOG_HASH_KEY`                                                                                                                        | never empty in production: the key of the email hashes in logs (at least 32 characters). A new key changes every hash from then on, so a search spans one key                                                                                                                |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`                                                | that OAuth provider stays unconfigured                                                                                                                                                                                                                                       |
+| `TURNSTILE_SECRET_KEY`                                                                                                                | only with `HUMAN_CHECK_ADAPTER=turnstile`: the public role does not start without it                                                                                                                                                                                         |
+| `SMTP_USER`, `SMTP_PASS`                                                                                                              | unauthenticated SMTP                                                                                                                                                                                                                                                         |
 
 Every mapped property must exist at the Vault path, empty or not: one missing
 property fails the whole sync and leaves the previous Secret in place (on the
@@ -1183,8 +1207,8 @@ Turning authentication on for a Mongo that runs without it, with no downtime:
 1. Create the application user while authentication is still off (it is
    enforced only from step 3): `db.getSiblingDB('admin').createUser({user:
 'tropis-app', pwd: '<generated>', roles: [{role: 'readWrite', db: 'tropis'}]})`.
-   The migration runner and the nightly backup use the same URI
-   (`readWrite` on the database covers `mongodump` of it).
+   The nightly backup uses the same URI (`readWrite` on the database covers
+   `mongodump` of it); the migrations have theirs, `MIGRATE_MONGODB_URI`.
 2. Write the URI with the credentials to Vault (`MONGODB_URI` at the
    environment's path) and let ESO sync it; Reloader restarts the backend
    Deployments on the new Secret, which keep working against the open Mongo.
@@ -1356,23 +1380,23 @@ Rotating one partner's key needs no rollout
 
 Local defaults are for development only. Before production:
 
-| Item                                                  | Local                                                 | Production                                                                                                                                                                                                                                                                                                                         |
-| ----------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NODE_ENV`                                            | `development`                                         | `production`: disables Swagger (`/api/docs`) and switches Pino from pretty to JSON logs; Bull Board is never served by a deployed role                                                                                                                                                                                             |
-| `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEYS`, `AUTH_HMAC_KEY` | dev values in `.env.example`                          | A set per environment from `make auth-keys`, in Vault                                                                                                                                                                                                                                                                              |
-| `CORS_ORIGIN`                                         | `http://localhost:5173`                               | Comma-separated web origins; the first is used for OAuth redirects. Native origins are always appended ([Native origins and CORS](#native-origins-and-cors))                                                                                                                                                                       |
-| MongoDB                                               | Single-node replica set                               | 3-node replica set or Atlas ([Production MongoDB](#production-mongodb))                                                                                                                                                                                                                                                            |
-| Redis                                                 | No password                                           | `REDIS_TLS=true` with `REDIS_USERNAME` (an ACL user) and `REDIS_PASSWORD`; the certificate is always verified, against `REDIS_TLS_CA` (PEM) when set. The job queues use the same settings                                                                                                                                         |
-| PostgreSQL                                            | `POSTGRES_SSL=false`                                  | `POSTGRES_SSL=true`. The driver then uses TLS and always verifies the server certificate, against `POSTGRES_SSL_CA` (PEM) when set or the system roots otherwise. Migrations own the schema                                                                                                                                        |
-| Temporal                                              | `TEMPORAL_TLS=false`                                  | `TEMPORAL_TLS=true`, verified against `TEMPORAL_TLS_CA` (PEM) when set; `TEMPORAL_API_KEY` for Temporal Cloud (refused without TLS)                                                                                                                                                                                                |
-| ClickHouse tenant fence                               | Migration `0006-tenant-row-policies` (`make migrate`) | The same, by the `backend-migrate` Job, whose account needs `CREATE ROW POLICY`; the backend's own user needs no such grant                                                                                                                                                                                                        |
-| Object storage                                        | SeaweedFS (`S3_USE_SSL=false`)                        | A managed S3 service (AWS S3, Cloudflare R2, GCS in S3 mode) through the same S3-protocol adapter (`OBJECTS_ADAPTER=s3`, `S3_ENDPOINT` set to the provider, `S3_USE_SSL=true`). No SeaweedFS server runs in production: SeaweedFS publishes no official images, so the `pgsty/minio` build serves local development and tests only |
-| SMTP                                                  | Mailpit                                               | A real provider via `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`                                                                                                                                                                                                                                                    |
-| Vault                                                 | Dev mode                                              | Production mode, HA, auto-unseal                                                                                                                                                                                                                                                                                                   |
-| gRPC reflection                                       | Auto-enabled outside production                       | Off unless `GRPC_REFLECTION=true`; leave it unset (reflection exposes the full schema)                                                                                                                                                                                                                                             |
-| Logs                                                  | Pino pretty-print                                     | JSON to stdout; the OTel collector agents (a DaemonSet) ship them to Loki ([Observability in Kubernetes](#observability-in-kubernetes))                                                                                                                                                                                            |
-| Traces                                                | Jaeger via the OTel collector                         | OTLP to the collector gateway (`otel-gateway.monitoring`), which hands them to the sampler (`otel-sampler`) and that to Tempo                                                                                                                                                                                                      |
-| Metrics, alerts                                       | Prometheus on `infra/prometheus/prometheus.yml`       | Prometheus and Alertmanager in `monitoring`, on `infra/prometheus/prometheus-k8s.yml` and both rule files (installed by `infra/k8s/monitoring/install.sh`)                                                                                                                                                                         |
+| Item                                                  | Local                                                 | Production                                                                                                                                                                                                             |
+| ----------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                                            | `development`                                         | `production`: disables Swagger (`/api/docs`) and switches Pino from pretty to JSON logs; Bull Board is never served by a deployed role                                                                                 |
+| `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEYS`, `AUTH_HMAC_KEY` | dev values in `.env.example`                          | A set per environment from `make auth-keys`, in Vault                                                                                                                                                                  |
+| `CORS_ORIGIN`                                         | `http://localhost:5173`                               | Comma-separated web origins; the first is used for OAuth redirects. Native origins are always appended ([Native origins and CORS](#native-origins-and-cors))                                                           |
+| MongoDB                                               | Single-node replica set                               | 3-node replica set or Atlas ([Production MongoDB](#production-mongodb))                                                                                                                                                |
+| Redis                                                 | No password                                           | `REDIS_TLS=true` with `REDIS_USERNAME` (an ACL user) and `REDIS_PASSWORD`; the certificate is always verified, against `REDIS_TLS_CA` (PEM) when set. The job queues use the same settings                             |
+| PostgreSQL                                            | `POSTGRES_SSL=false`                                  | `POSTGRES_SSL=true`. The driver then uses TLS and always verifies the server certificate, against `POSTGRES_SSL_CA` (PEM) when set or the system roots otherwise. Migrations own the schema                            |
+| Temporal                                              | `TEMPORAL_TLS=false`                                  | `TEMPORAL_TLS=true`, verified against `TEMPORAL_TLS_CA` (PEM) when set; `TEMPORAL_API_KEY` for Temporal Cloud (refused without TLS)                                                                                    |
+| ClickHouse tenant fence                               | Migration `0006-tenant-row-policies` (`make migrate`) | The same, by the `backend-migrate` Job, whose account needs `CREATE ROW POLICY`; the backend's own user needs no such grant                                                                                            |
+| Object storage                                        | SeaweedFS (`S3_USE_SSL=false`)                        | A managed S3 service (AWS S3, Cloudflare R2, GCS in S3 mode) through the same S3-protocol adapter (`OBJECTS_ADAPTER=s3`, `S3_ENDPOINT` set to the provider, `S3_USE_SSL=true`). No SeaweedFS server runs in production |
+| SMTP                                                  | Mailpit                                               | A real provider via `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`                                                                                                                                        |
+| Vault                                                 | Dev mode                                              | Production mode, HA, auto-unseal                                                                                                                                                                                       |
+| gRPC reflection                                       | Auto-enabled outside production                       | Off unless `GRPC_REFLECTION=true`; leave it unset (reflection exposes the full schema)                                                                                                                                 |
+| Logs                                                  | Pino pretty-print                                     | JSON to stdout; the OTel collector agents (a DaemonSet) ship them to Loki ([Observability in Kubernetes](#observability-in-kubernetes))                                                                                |
+| Traces                                                | Jaeger via the OTel collector                         | OTLP to the collector gateway (`otel-gateway.monitoring`), which hands them to the sampler (`otel-sampler`) and that to Tempo                                                                                          |
+| Metrics, alerts                                       | Prometheus on `infra/prometheus/prometheus.yml`       | Prometheus and Alertmanager in `monitoring`, on `infra/prometheus/prometheus-k8s.yml` and both rule files (installed by `infra/k8s/monitoring/install.sh`)                                                             |
 
 The base ConfigMap (`backend-config`, generated from `infra/k8s/base/backend/config.env` with a content-hash name, so `kubectl rollout undo` also returns the previous config) sets `PORT`,
 `RPC_PUBLIC_PORT`, `RPC_ADMIN_PORT`, `RPC_INTERNAL_PORT`, `OPS_PORT`, `NODE_ENV`, `LOG_LEVEL`,
@@ -1503,16 +1527,16 @@ versions it lists, with `values/<release>.yaml`. CI renders every release
 (`TEMPLATE=<dir> install.sh`), so a values change that a chart rejects fails
 there.
 
-| Release                                                                 | Chart                                  | Role                                                                                                                                                        | Kept           |
-| ----------------------------------------------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| `prometheus`                                                            | prometheus-community/prometheus        | Prometheus (config and rules from `infra/prometheus/`), Alertmanager (Slack), kube-state-metrics                                                            | 15 days, 40 GB |
-| `loki`                                                                  | grafana-community/loki (single binary) | logs, from the agents over OTLP, stored in an S3 bucket                                                                                                     | 30 days        |
-| `tempo`                                                                 | grafana-community/tempo                | traces, from the gateway                                                                                                                                    | 7 days         |
-| `grafana`                                                               | grafana-community/grafana              | Prometheus, Loki and Tempo provisioned and linked (a log's `trace_id` opens its trace and back)                                                             | n/a            |
-| `otel-agent`                                                            | open-telemetry/opentelemetry-collector | DaemonSet: the containers' stdout in the `tropis*` namespaces → Loki; JSON fields become attributes, `trace_id` and `level` the record's trace and severity | n/a            |
-| `otel-gateway`                                                          | open-telemetry/opentelemetry-collector | Deployment (2 replicas): the backend's and the browsers' OTLP traces → `otel-sampler` and the browsers' errors → Loki, tagged with pod and Deployment       | n/a            |
-| `otel-sampler`                                                          | open-telemetry/opentelemetry-collector | StatefulSet (2 replicas): keeps the failed and the slow traces and 5 % of the rest → Tempo; all spans of a trace reach the same replica                     | n/a            |
-| `mongodb-exporter`, `redis-{state,cache}-exporter`, `blackbox-exporter` | prometheus-community                   | datastore metrics and the outside view of the public endpoints, for `alerts-k8s.yml`                                                                        | n/a            |
+| Release                                                                 | Chart                                  | Role                                                                                                                                                           | Kept           |
+| ----------------------------------------------------------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| `prometheus`                                                            | prometheus-community/prometheus        | Prometheus (config and rules from `infra/prometheus/`), Alertmanager (Slack), kube-state-metrics                                                               | 15 days, 40 GB |
+| `loki`                                                                  | grafana-community/loki (single binary) | logs, from the agents over OTLP, stored in an S3 bucket                                                                                                        | 30 days        |
+| `tempo`                                                                 | grafana-community/tempo                | traces, from the gateway                                                                                                                                       | 7 days         |
+| `grafana`                                                               | grafana-community/grafana              | Prometheus, Loki and Tempo provisioned and linked (a log's `trace_id` opens its trace and back), and the dashboards **Backend overview** and **Data Platform** | n/a            |
+| `otel-agent`                                                            | open-telemetry/opentelemetry-collector | DaemonSet: the containers' stdout in the `tropis*` namespaces → Loki; JSON fields become attributes, `trace_id` and `level` the record's trace and severity    | n/a            |
+| `otel-gateway`                                                          | open-telemetry/opentelemetry-collector | Deployment (2 replicas): the backend's and the browsers' OTLP traces → `otel-sampler` and the browsers' errors → Loki, tagged with pod and Deployment          | n/a            |
+| `otel-sampler`                                                          | open-telemetry/opentelemetry-collector | StatefulSet (2 replicas): keeps the failed and the slow traces and 5 % of the rest → Tempo; all spans of a trace reach the same replica                        | n/a            |
+| `mongodb-exporter`, `redis-{state,cache}-exporter`, `blackbox-exporter` | prometheus-community                   | datastore metrics and the outside view of the public endpoints, for `alerts-k8s.yml`                                                                           | n/a            |
 
 Loki, Tempo and Grafana come from the community charts: `grafana/loki` is
 maintained for Grafana Enterprise Logs only since March 2026, and
@@ -1660,7 +1684,16 @@ Password hashes and provider identities moved from `users` to `credentials`.
 Migration 0006 copies them and removes nothing, so the release before it still
 finds its own. The two releases must not serve sign-ups or password changes at
 the same time: each would write where the other does not look. For that one
-release, scale `backend-public` to 0, run the migration, then roll out.
+release, stop the public pods, which belong to the Rollout (the Deployment is at
+0 already), and then deploy:
+
+```bash
+kubectl -n tropis scale rollouts.argoproj.io/backend-public --replicas=0   # the HPA leaves a 0 alone
+kubectl -n tropis scale rollouts.argoproj.io/backend-public --replicas=3   # once the deploy's log says that all its pods are the new release
+```
+
+The second one is due before the deploy's smoke test, a few minutes later, which
+fails without the API.
 
 Once no older pod is left, and a rollback past that release is no longer
 wanted, remove the old copies: until then a dump of `users` still holds hashes.
@@ -1683,7 +1716,7 @@ a change here and in the setting named, nothing else.
 | Object storage                         | uploaded avatars                                    | until the user is erased                                                                                                                                                                                               | [Personal data](#personal-data)                                                       |
 | MongoDB `outbox`                       | events to publish                                   | open rows until dispatched; dispatched and skipped rows 7 days                                                                                                                                                         | TTL index on `expireAt`, `OUTBOX_RETENTION_DAYS`                                      |
 | MongoDB `notification_ledger`          | which notification was sent under which key         | 90 days                                                                                                                                                                                                                | TTL index on `expireAt`, `NOTIFICATION_LEDGER_RETENTION_DAYS`                         |
-| ClickHouse `analytics`, `audit`        | events, audit trail                                 | 2 years                                                                                                                                                                                                                | table `TTL` (`infra/clickhouse/init-*.sql`, `0003-retention`)                         |
+| ClickHouse `analytics`, `audit`        | events, audit trail                                 | 2 years                                                                                                                                                                                                                | table `TTL` (the `0000-*` migrations, `0003-retention`)                               |
 | ClickHouse `tracking`                  | product behaviour                                   | 13 months                                                                                                                                                                                                              | table `TTL` (`0004-tracking-retention`)                                               |
 | Kafka `cdc.tropis.outbox`              | outbox rows, without names and emails               | 7 days                                                                                                                                                                                                                 | topic retention (`cdc-topics`)                                                        |
 | Lake, behaviour events                 | bronze and silver                                   | 13 months, and 7 days of earlier versions of a table                                                                                                                                                                   | `lake_maintain`, nightly (`data/spark/lake.py`)                                       |
@@ -1786,10 +1819,11 @@ capability, so it runs where Vault runs.
 `components/backup` (in the staging and prod overlays) runs CronJob
 `db-backup` at 03:00 UTC. In one pod: `mongodump` of `MONGODB_URI`, `pg_dump`
 when `POSTGRES_HOST` is set (skipped otherwise), and ClickHouse's own
-`BACKUP DATABASE logs TO S3(tropis_backups, 'clickhouse/<stamp>')`; then the
-dumps are copied to `s3://<BACKUP_S3_BUCKET>/dumps/<stamp>/`. It reads its
-connections from the backend's ConfigMap and Secret, so it always backs up
-the stores the backend uses. Nothing is kept in the cluster: a copy next to
+`BACKUP DATABASE logs TO S3(tropis_backups, 'clickhouse/<stamp>')` with
+`OLAP_ADAPTER=clickhouse`; then the
+dumps are copied to `s3://<BACKUP_S3_BUCKET>/dumps/<stamp>/`. It reads the
+addresses from the backend's ConfigMap, so it always backs up
+the stores the backend uses, and the accounts from `backup-stores-secret`. Nothing is kept in the cluster: a copy next to
 the data it protects is lost with it.
 
 Before the first run:
@@ -1798,6 +1832,10 @@ Before the first run:
   `BACKUP_S3_ENDPOINT` empty for AWS, `BACKUP_S3_ACCESS_KEY_ID`,
   `BACKUP_S3_SECRET_ACCESS_KEY`, `BACKUP_S3_REGION`); ESO syncs them into the
   `backup-s3` Secret.
+- With PostgreSQL, write `BACKUP_POSTGRES_USER` and `BACKUP_POSTGRES_PASSWORD`: a
+  user that may read everything and change nothing
+  ([its SQL](#before-a-rollout)). Not the backend's: row-level security holds
+  that one to a tenant's rows, and `pg_dump` refuses to dump part of a table.
 - Give ClickHouse a named collection `tropis_backups` with the bucket URL and
   credentials (server config, `named_collections`), so no credential is part
   of the `BACKUP` query or `system.query_log`.
@@ -1817,8 +1855,9 @@ compromised account cannot delete both:
 
 #### Alerts
 
-`BackupMissing` (critical): no successful run for 26 hours, including a
-CronJob that never succeeded. `BackupFailed` (warning): a run failed. Both
+`BackupMissing` (critical): no successful run for 26 hours, counted from its
+creation for a CronJob that never succeeded. `BackupFailed` (warning): a run
+failed and none has succeeded since. Both, for each environment,
 read kube-state-metrics (`infra/prometheus/alerts-k8s.yml`).
 
 **Local (Compose):**
@@ -1834,8 +1873,9 @@ MC_ALIAS=backup MC_BUCKET=backups ./infra/backup/backup.sh
 The scripts in `infra/backup/` run with `set -euo pipefail` and refuse to run
 unless the three containers are up. `BACKUP_DIR` and the `*_CONTAINER`,
 `PG_USER`, `PG_DB`, `CH_DB` variables override the defaults. Restore uses
-`mongorestore --drop`, `pg_restore --clean` and truncates ClickHouse tables
-before inserting.
+`mongorestore --drop`, `pg_restore --clean`, and drops each ClickHouse table and
+view before it creates it again. Run `make migrate` after it: the ClickHouse row
+policies are in no backup.
 
 ### Restore drill, quarterly
 
@@ -1847,8 +1887,15 @@ result written in the on-call log (the time taken is the real RTO):
      PBM: `pbm restore --time=<ts>`), and separately from last night's
      `mongodb.archive.gz` (`mongorestore --archive --gzip --drop`);
    - PostgreSQL from WAL to a chosen time, and from `postgres.dump`
-     (`pg_restore --clean`);
+     (`pg_restore --clean --if-exists`). A dump names roles and does not hold
+     them, so create [the accounts](#before-a-rollout) first;
    - ClickHouse: `RESTORE DATABASE logs FROM S3(tropis_backups, 'clickhouse/<stamp>')`.
+     The backup has no row policies, which are the tenant fence, but does have
+     the record that they were made. Remove that and run the migrations, before
+     anything queries it:
+     `DELETE FROM logs.schema_migrations WHERE id = '0006-tenant-row-policies'`,
+     then the backend-migrate image. `SELECT count() FROM system.row_policies`
+     answers 4.
 2. Point a backend at it and check: `/readyz` green, an admin signs in, the
    user count matches the source at the chosen time, a tracking query
    returns data.
@@ -1860,7 +1907,7 @@ result written in the on-call log (the time taken is the real RTO):
 - [ ] Placeholders replaced ([list](#placeholders-to-replace-before-the-first-deploy)), including the `rpc.` and `admin-rpc.` hosts
 - [ ] GHCR pull secret attached to the namespace's `default` ServiceAccount if the packages are private ([Tags and registry](#tags-and-registry))
 - [ ] Last, once everything below is done: repository variable `DEPLOY_ENABLED` = `true` ([Going live](#going-live))
-- [ ] GitHub environment `production` with required reviewers, deployment tags `v*` and the `KUBE_CONFIG` environment secret ([Placeholders](#placeholders-to-replace-before-the-first-deploy)); the `staging` one with its secrets and runner ([Staging](#staging))
+- [ ] GitHub environment `production` with required reviewers, deployment branch `master` and the `KUBE_CONFIG` environment secret ([Placeholders](#placeholders-to-replace-before-the-first-deploy)); the `staging` one with its secrets and runner ([Staging](#staging))
 - [ ] Every tenant registered and active in the tenant directory, including the console's (`VITE_TENANT_ID`) and `OAUTH_TENANT_ID` ([Before a rollout](#before-a-rollout))
 - [ ] An operator account promoted, and an admin in each tenant that needs one ([Before a rollout](#before-a-rollout))
 - [ ] `admin-rpc.` open only to the office or VPN: `clientCIDRs` of the `admin-rpc` SecurityPolicy set, and a call from outside them refused ([Gateway](#gateway))

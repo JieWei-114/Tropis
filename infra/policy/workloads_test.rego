@@ -43,6 +43,12 @@ test_a_missing_probe_is_named if {
 	deny == {"Deployment/app: container app has no livenessProbe"} with input as object
 }
 
+test_an_init_container_is_held_to_the_same if {
+	init := {"name": "dump", "image": "mongo:7", "securityContext": {"readOnlyRootFilesystem": true, "capabilities": {"drop": ["ALL"]}}}
+	object := json.patch(good, [{"op": "add", "path": "/spec/template/spec/initContainers", "value": [init]}])
+	"Deployment/app: container dump sets no memory limit" in deny with input as object
+}
+
 test_secrets_and_the_development_switch_are_refused if {
 	count(deny) == 1 with input as {"kind": "Secret", "metadata": {"name": "s"}}
 	count(deny) == 1 with input as {"kind": "ConfigMap", "metadata": {"name": "c"}, "data": {"ALLOW_DEV_SECRETS": "true"}}

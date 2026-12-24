@@ -199,19 +199,19 @@ groups:
         annotations:
           runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#outboxpendingbackloggrowing'
           summary: 'Outbox PENDING backlog above 100 and not draining'
-          description: 'Each relay poll publishes up to 50 aggregates and polls again at once after a full batch (otherwise every 5 seconds), so a floor of {{ $value }} PENDING rows over 10 minutes means the relays are not keeping up or not running. Check OutboxRelayStalled, the per-aggregate leases in Redis, and whether writes are outpacing the relays.'
+          description: 'Each relay poll publishes up to 50 aggregates and polls again at once after a full batch (otherwise every 5 seconds), so a floor of {{ $value }} PENDING rows over 10 minutes means the relays are not keeping up or not running. Check OutboxRelayStalled, the per-aggregate leases (outbox_leases in MongoDB), and whether writes are outpacing the relays.'
 
       - alert: OutboxRelayStalled
-        # The `or absent(...)` keeps it firing when no relay reports at all
-        # (every worker gone): then max() has no series to compare.
-        expr: (time() - max by (namespace) (tropis_outbox_relay_last_poll_timestamp_seconds{job="nestjs"}) > 60) or absent(tropis_outbox_relay_last_poll_timestamp_seconds{job="nestjs"})
+        # When every worker of an environment is gone its series are too, so the
+        # last poll of the past day counts; absent() is for one never seen.
+        expr: (time() - max by (namespace) (last_over_time(tropis_outbox_relay_last_poll_timestamp_seconds{job="nestjs"}[1d])) > 60) or absent(last_over_time(tropis_outbox_relay_last_poll_timestamp_seconds{job="nestjs"}[1d]))
         for: 2m
         labels:
           severity: critical
         annotations:
           runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#outboxrelaystalled'
           summary: 'Outbox relay has not polled for over a minute'
-          description: 'No relay instance has polled for more than 60 seconds (each polls at least every 5s), or none reports at all. Nothing is being published: every domain event is piling up as PENDING. Check that the backend is running and the relay logs for outbox.relay-poll-failed and outbox.relay-lock-unavailable (Redis unreachable, so no aggregate lease can be taken).'
+          description: 'No relay instance has polled for more than 60 seconds (each polls at least every 5s), or none reports at all. Nothing is being published: every domain event is piling up as PENDING. Check that the backend is running and the relay logs for outbox.relay-poll-failed and outbox.relay-lease-failed (the leases, outbox_leases, are in MongoDB like the rows).'
 
   - name: messaging
     rules:

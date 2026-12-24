@@ -234,9 +234,10 @@ topic's permissions.
 ### OutboxRelayStalled
 
 **Means**: nothing publishes at all.
-**Check**: are worker pods running; their logs for the relay lock
-(`outbox.relay-lock-unavailable`, a Redis state problem).
-**Fix**: restore the worker role or the state Redis; events wait as PENDING
+**Check**: are worker pods running; their logs for `outbox.relay-poll-failed` and
+`outbox.relay-lease-failed` (both mean MongoDB: the rows and the leases,
+`outbox_leases`, are there).
+**Fix**: restore the worker role or MongoDB; events wait as PENDING
 and nothing is lost.
 
 ### ConsumerDeadLettering
@@ -277,14 +278,16 @@ worker pods, ConsumerFailureRateHigh.
 
 ### BackendRoleNotScraped
 
-**Means**: one backend role has no scraped pod.
+**Means**: in one environment, a backend role has no scraped pod.
 **Check**: `kubectl -n tropis get deploy backend-<role>` and its pods' Events.
 **Fix**: as DeploymentUnavailable.
 
 ### DeploymentUnavailable
 
-**Means**: a Deployment has no available replica.
-**Check**: `kubectl -n <ns> describe deploy/<name>` and the pods' Events:
+**Means**: a Deployment that should have replicas has none available, or no pod
+of backend-public is ready.
+**Check**: `kubectl -n <ns> describe deploy/<name>` (backend-public with the
+canary: `rollouts.argoproj.io/backend-public`) and the pods' Events:
 image pull errors, a failing readiness probe, a missing Secret key.
 **Fix**: roll back the change that caused it (`kubectl rollout undo`), or
 supply what is missing.
@@ -407,18 +410,20 @@ last checkpoint; on this machine `JOB=<name> services/flink/submit-job.sh` does.
 
 ### BackupMissing
 
-**Means**: no successful off-site backup for more than 26 hours.
+**Means**: an environment has had no successful off-site backup for more than 26
+hours, or never had one since its CronJob was created.
 **Check**: `kubectl -n tropis get jobs -l app=backup`; the logs of the step
 that failed (`kubectl -n tropis logs job/<job> --all-containers`); a Job that
 never started (`kubectl -n tropis describe cronjob db-backup`).
-**Fix**: by step: `mongodump` (the URI, network), `pg-dump`, ClickHouse (its
+**Fix**: by step: `mongodump` (the URI, network), `pg-dump` (its account needs
+`BYPASSRLS`, [deployment.md](deployment.md#before-a-rollout)), ClickHouse (its
 named collection `tropis_backups`), `upload` (the `backup-s3` keys, the
 bucket policy). Then run one by hand:
 `kubectl -n tropis create job --from=cronjob/db-backup db-backup-manual`.
 
 ### BackupFailed
 
-**Means**: one night's backup failed.
+**Means**: the last backup failed. The alert ends with the next one that succeeds.
 **Check / Fix**: as BackupMissing, before the next night.
 
 ## Secrets

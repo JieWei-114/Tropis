@@ -159,6 +159,28 @@ spec:
         - protocol: TCP
           port: 3100
 ---
+# 3b4. cert-manager's answer to Let's Encrypt (HTTP-01), at the first issue and at
+#      every renewal: a pod it starts beside the Gateway for some seconds.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-acme-solver
+  namespace: tropis
+spec:
+  podSelector:
+    matchLabels:
+      acme.cert-manager.io/http01-solver: 'true'
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: envoy-gateway-system
+      ports:
+        - protocol: TCP
+          port: 8089
+---
 # 3c. Ops port (9464: /livez, /readyz, /metrics) on every backend role —
 #     reachable only from the monitoring namespace (Prometheus). Kubelet
 #     probes come from the node and are not subject to this policy.
@@ -330,6 +352,8 @@ spec:
           port: 5432 # PostgreSQL
         - protocol: TCP
           port: 8123 # ClickHouse HTTP
+        - protocol: TCP
+          port: 8443 # ClickHouse HTTPS (managed ClickHouse)
         - protocol: TCP
           port: 443 # the off-site backup bucket (S3 API over HTTPS)
 ---

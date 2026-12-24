@@ -39,7 +39,7 @@ config:
           cors:
             allowed_origins:
               - https://app.yourdomain.com # ← replace (the console)
-              - https://staging-app.yourdomain.com # ← replace
+              - https://staging.yourdomain.com # ← replace
               - tauri://localhost
               - http://tauri.localhost
               - capacitor://localhost

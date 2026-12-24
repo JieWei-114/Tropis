@@ -31,6 +31,17 @@ case "$*" in
     jq -n --arg type "$type" '{status: {conditions: [{type: $type, status: "True"}]}}'
     ;;
   *"get deployment/"*) printf 7 ;;
+  *"get replicasets,"*)
+    echo '{"items": [{"spec": {"template": {"spec": {
+      "containers": [{"envFrom": [{"configMapRef": {"name": "backend-config-kept000000"}}]}],
+      "volumes": [{"configMap": {"name": "secret-rotation-kept000000"}}]}}}}]}'
+    ;;
+  *"get configmaps"*)
+    jq -n '{items: ["backend-config-kept000000", "backend-config-old0000000", "secret-rotation-kept000000",
+      "helm-config-old0000000", "feature-flags", "kube-root-ca.crt", "somebody-elses-old0000000"]
+      | map({metadata: {name: .}})}'
+    ;;
+  *"delete configmap "*) echo "prune ${*:5}" >>"$work/log" ;;
   *"get rollouts.argoproj.io/"*)
     name="${4#rollouts.argoproj.io/}"
     # The first answer is still about the release before.
@@ -68,6 +79,10 @@ before "wait backend-worker" "apply Deployment/backend-public"
 before "canary backend-public Healthy" "apply Deployment/helm"
 before "wait helm" "apply HTTPRoute/app"
 echo "ok: a release goes schema, consumers, API, clients, routes"
+
+grep -qx 'prune backend-config-old0000000 helm-config-old0000000' "$work/log" ||
+  { echo "FAIL: wrong ConfigMaps deleted: $(grep '^prune' "$work/log")" >&2; exit 1; }
+echo "ok: a generated ConfigMap goes once nothing names it"
 
 # Every object the overlay renders is applied, once.
 diff <(kubectl kustomize "$root/infra/k8s/overlays/prod" | yq ea -o=json '[.]' |

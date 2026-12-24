@@ -1,0 +1,121 @@
+# promtool test rules alerts-k8s.test.yml (CI, Infra job).
+rule_files:
+  - alerts.yml
+  - alerts-k8s.yml
+evaluation_interval: 1m
+
+tests:
+  # A healthy staging in the same Prometheus must not hide what production
+  # lacks. Production runs all but its worker, whose relay stopped with it.
+  - interval: 1m
+    input_series:
+      - series: 'kube_namespace_created{namespace="tropis"}'
+        values: '0x60'
+      - series: 'kube_namespace_created{namespace="tropis-staging"}'
+        values: '0x60'
+      - series: 'up{job="nestjs", namespace="tropis", role="public"}'
+        values: '1x60'
+      - series: 'up{job="nestjs", namespace="tropis", role="admin"}'
+        values: '1x60'
+      - series: 'up{job="nestjs", namespace="tropis", role="internal"}'
+        values: '1x60'
+      - series: 'up{job="nestjs", namespace="tropis", role="realtime"}'
+        values: '1x60'
+      - series: 'up{job="nestjs", namespace="tropis", role="scheduler"}'
+        values: '1x60'
+      - series: 'up{job="nestjs", namespace="tropis", role="worker"}'
+        values: '1x20 stale'
+      - series: 'tropis_outbox_relay_last_poll_timestamp_seconds{job="nestjs", namespace="tropis", role="worker"}'
+        values: '0+60x20 stale'
+      - series: 'up{job="nestjs", namespace="tropis-staging", role="public"}'
+        values: '1x60'
+      - series: 'up{job="nestjs", namespace="tropis-staging", role="admin"}'
+        values: '1x60'
+      - series: 'up{job="nestjs", namespace="tropis-staging", role="internal"}'
+        values: '1x60'
+      - series: 'up{job="nestjs", namespace="tropis-staging", role="realtime"}'
+        values: '1x60'
+      - series: 'up{job="nestjs", namespace="tropis-staging", role="scheduler"}'
+        values: '1x60'
+      - series: 'up{job="nestjs", namespace="tropis-staging", role="worker"}'
+        values: '1x60'
+      - series: 'tropis_outbox_relay_last_poll_timestamp_seconds{job="nestjs", namespace="tropis-staging", role="worker"}'
+        values: '0+60x60'
+    promql_expr_test:
+      - expr: ALERTS{alertname=~"BackendRoleNotScraped|OutboxRelayStalled"}
+        eval_time: 15m
+        exp_samples: []
+      - expr: ALERTS{alertname=~"BackendRoleNotScraped|OutboxRelayStalled"}
+        eval_time: 40m
+        exp_samples:
+          - labels: 'ALERTS{alertname="BackendRoleNotScraped", alertstate="firing", severity="critical", namespace="tropis", role="worker"}'
+            value: 1
+          - labels: 'ALERTS{alertname="OutboxRelayStalled", alertstate="firing", severity="critical", namespace="tropis"}'
+            value: 1
+
+  # With the canary the public Deployment stays at 0: its pods are the
+  # Rollout's. They are all gone in production, and up in staging.
+  - interval: 1m
+    input_series:
+      - series: 'kube_deployment_spec_replicas{namespace="tropis", deployment="backend-public"}'
+        values: '0x30'
+      - series: 'kube_deployment_status_replicas_available{namespace="tropis", deployment="backend-public"}'
+        values: '0x30'
+      - series: 'kube_deployment_spec_replicas{namespace="tropis-staging", deployment="backend-public"}'
+        values: '0x30'
+      - series: 'kube_deployment_status_replicas_available{namespace="tropis-staging", deployment="backend-public"}'
+        values: '0x30'
+      - series: 'kube_pod_status_ready{namespace="tropis", pod="backend-public-5d9-a", condition="true"}'
+        values: '1x10 0x20'
+      - series: 'kube_pod_status_ready{namespace="tropis-staging", pod="backend-public-5d9-b", condition="true"}'
+        values: '1x30'
+      - series: 'kube_deployment_spec_replicas{namespace="tropis", deployment="helm"}'
+        values: '2x30'
+      - series: 'kube_deployment_status_replicas_available{namespace="tropis", deployment="helm"}'
+        values: '2x10 0x20'
+    promql_expr_test:
+      - expr: ALERTS{alertname="DeploymentUnavailable"}
+        eval_time: 9m
+        exp_samples: []
+      - expr: ALERTS{alertname="DeploymentUnavailable"}
+        eval_time: 20m
+        exp_samples:
+          - labels: 'ALERTS{alertname="DeploymentUnavailable", alertstate="firing", severity="critical", namespace="tropis", deployment="backend-public"}'
+            value: 1
+          - labels: 'ALERTS{alertname="DeploymentUnavailable", alertstate="firing", severity="critical", namespace="tropis", deployment="helm"}'
+            value: 1
+
+  # Backups, over three days. Production's CronJob never succeeds; staging's
+  # does at 03:00 every night but the second, whose failed Job is kept.
+  - interval: 4m
+    input_series:
+      - series: 'kube_namespace_created{namespace="tropis"}'
+        values: '0x1080'
+      - series: 'kube_cronjob_created{namespace="tropis", cronjob="db-backup"}'
+        values: '0x1080'
+      - series: 'kube_namespace_created{namespace="tropis-staging"}'
+        values: '0x1080'
+      - series: 'kube_cronjob_created{namespace="tropis-staging", cronjob="db-backup"}'
+        values: '0x1080'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="tropis-staging", cronjob="db-backup"}'
+        values: '_x45 10800x719 183600x314'
+      - series: 'kube_job_created{namespace="tropis-staging", job_name="db-backup-2"}'
+        values: '_x405 97200x674'
+      - series: 'kube_job_status_failed{namespace="tropis-staging", job_name="db-backup-2"}'
+        values: '_x405 1x674'
+    promql_expr_test:
+      # A new environment has its first night, and a bit.
+      - expr: ALERTS{alertname=~"BackupMissing|BackupFailed"}
+        eval_time: 26h
+        exp_samples: []
+      - expr: ALERTS{alertname=~"BackupMissing|BackupFailed", alertstate="firing"}
+        eval_time: 29h
+        exp_samples:
+          - labels: 'ALERTS{alertname="BackupMissing", alertstate="firing", severity="critical", namespace="tropis", cronjob="db-backup"}'
+            value: 1
+          - labels: 'ALERTS{alertname="BackupFailed", alertstate="firing", severity="warning", namespace="tropis-staging", job_name="db-backup-2"}'
+            value: 1
+      # A night that succeeded ends staging's alerts, the kept Job or not.
+      - expr: ALERTS{alertname=~"BackupMissing|BackupFailed", namespace="tropis-staging"}
+        eval_time: 55h
+        exp_samples: []

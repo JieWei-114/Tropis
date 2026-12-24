@@ -7,7 +7,8 @@
 #        (timestamp = directory name under ./backups/, e.g. 20260812-030000)
 #
 # DESTRUCTIVE: mongorestore --drop replaces collections, pg_restore --clean
-# drops and recreates objects, ClickHouse tables are truncated before insert.
+# drops and recreates objects, ClickHouse tables and views are dropped and
+# created again.
 
 set -euo pipefail
 
@@ -60,6 +61,14 @@ fi
 # ── PostgreSQL ───────────────────────────────────────────────────────
 if [ -f "$SRC/postgres-${PG_DB}.dump" ]; then
   echo "==> PostgreSQL (pg_restore --clean)"
+  # A dump holds the grants to a role and not the role.
+  docker exec "$PG_CONTAINER" psql -q -v ON_ERROR_STOP=1 -U "$PG_USER" -d "$PG_DB" -c "
+    DO \$\$ BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'tropis_tenant_scope') THEN
+        CREATE ROLE tropis_tenant_scope NOLOGIN;
+        GRANT tropis_tenant_scope TO CURRENT_USER;
+      END IF;
+    END \$\$;"
   docker exec -i "$PG_CONTAINER" pg_restore -U "$PG_USER" -d "$PG_DB" \
     --clean --if-exists --no-owner \
     < "$SRC/postgres-${PG_DB}.dump"
@@ -72,21 +81,42 @@ if [ -d "$SRC/clickhouse" ]; then
   echo "==> ClickHouse (recreate + native insert)"
   docker exec "$CH_CONTAINER" clickhouse-client --query \
     "CREATE DATABASE IF NOT EXISTS ${CH_DB}"
+  drop() {
+    docker exec "$CH_CONTAINER" clickhouse-client --query \
+      "DROP TABLE IF EXISTS ${CH_DB}.$1 SYNC"
+  }
+  # The views last: one that is there already would fill its table a second
+  # time from the rows inserted here.
+  for view in "$SRC/clickhouse/"*.view.sql; do
+    [ -e "$view" ] || continue
+    drop "$(basename "$view" .view.sql)"
+  done
   for schema in "$SRC/clickhouse/"*.schema.sql; do
     [ -e "$schema" ] || continue
     t="$(basename "$schema" .schema.sql)"
     echo "    - ${CH_DB}.${t}"
-    docker exec -i "$CH_CONTAINER" clickhouse-client --multiquery < "$schema" \
-      2>/dev/null || true   # table may already exist
-    docker exec "$CH_CONTAINER" clickhouse-client --query \
-      "TRUNCATE TABLE ${CH_DB}.${t}"
+    drop "$t"
+    docker exec -i "$CH_CONTAINER" clickhouse-client --multiquery < "$schema"
+    # An empty table is an empty file, which INSERT refuses.
+    [ -s "$SRC/clickhouse/${t}.native" ] || continue
     docker exec -i "$CH_CONTAINER" clickhouse-client --query \
       "INSERT INTO ${CH_DB}.${t} FORMAT Native" \
       < "$SRC/clickhouse/${t}.native"
   done
+  for view in "$SRC/clickhouse/"*.view.sql; do
+    [ -e "$view" ] || continue
+    echo "    - ${CH_DB}.$(basename "$view" .view.sql) (view)"
+    docker exec -i "$CH_CONTAINER" clickhouse-client --multiquery < "$view"
+  done
+  # The row policies (the tenant fence) belong to the server, not to a table.
+  # Without its record, the next `make migrate` creates them again.
+  if [ -e "$SRC/clickhouse/schema_migrations.schema.sql" ]; then
+    docker exec "$CH_CONTAINER" clickhouse-client --query \
+      "DELETE FROM ${CH_DB}.schema_migrations WHERE id = '0006-tenant-row-policies'"
+  fi
 else
   echo "==> Skipping ClickHouse (no clickhouse/ dir in backup)"
 fi
 
-echo "==> Restore complete from $1"
+echo "==> Restore complete from $1. Now run: make migrate"
 echo "    Verify: curl -s http://localhost:3100/api/health | jq ."

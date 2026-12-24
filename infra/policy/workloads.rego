@@ -12,6 +12,9 @@ pod := input.spec.template.spec if input.kind == "Job"
 
 pod := input.spec.jobTemplate.spec.template.spec if input.kind == "CronJob"
 
+# Init containers too: they run in the same pod, and a backup's dumps are some.
+containers := array.concat(object.get(pod, "containers", []), object.get(pod, "initContainers", []))
+
 name := sprintf("%s/%s", [input.kind, input.metadata.name])
 
 deny contains sprintf("%s: runs as root", [name]) if not pod_non_root
@@ -26,17 +29,17 @@ deny contains sprintf("%s: mounts a Kubernetes API token nothing uses", [name]) 
 }
 
 deny contains sprintf("%s: container %s has a writable root filesystem", [name, c.name]) if {
-	some c in pod.containers
+	some c in containers
 	not c.securityContext.readOnlyRootFilesystem == true
 }
 
 deny contains sprintf("%s: container %s keeps Linux capabilities", [name, c.name]) if {
-	some c in pod.containers
+	some c in containers
 	not "ALL" in c.securityContext.capabilities.drop
 }
 
 deny contains sprintf("%s: container %s sets no %s", [name, c.name, what]) if {
-	some c in pod.containers
+	some c in containers
 	some path, what in {
 		"requests/cpu": "CPU request",
 		"requests/memory": "memory request",
@@ -55,7 +58,7 @@ deny contains sprintf("%s: container %s has no %s", [name, c.name, probe]) if {
 
 # A tag that moves: what runs then depends on when the node pulled it.
 deny contains sprintf("%s: container %s runs %s; name a version", [name, c.name, c.image]) if {
-	some c in pod.containers
+	some c in containers
 	moving(c.image)
 }
 

@@ -30,7 +30,7 @@ export const options = {
     { duration: '10s', target: 0 }, // ramp down
   ],
   thresholds: {
-    http_req_duration: ['p(95)<500'], // bcrypt makes login slower than reads
+    http_req_duration: ['p(95)<500'], // argon2id makes login slower than reads
     http_req_failed: ['rate<0.01'],
   },
 };

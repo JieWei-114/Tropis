@@ -1,36 +1,55 @@
 # Cluster rules, loaded with alerts.yml by prometheus-k8s.yml. They read
 # kube-state-metrics (kube_*) and cAdvisor (container_*), which the Compose
 # stack does not have.
+#
+# Staging and prod may share a cluster, and so this Prometheus: absent() over
+# both is quiet as long as one of them has the series. So a rule about something
+# missing starts from what each environment has (its namespace, its Deployment).
 groups:
   - name: kubernetes-availability
     rules:
-      # Per role: alerts.yml's BackendNotScraped fires only when no backend
-      # pod at all is scraped; this one names the role that is missing.
+      # Per environment and role: alerts.yml's BackendNotScraped fires only when
+      # no backend pod at all is scraped; this one names what is missing.
       - alert: BackendRoleNotScraped
         expr: |
-          absent(up{job="nestjs", role="public"})
-            or absent(up{job="nestjs", role="admin"})
-            or absent(up{job="nestjs", role="internal"})
-            or absent(up{job="nestjs", role="realtime"})
-            or absent(up{job="nestjs", role="worker"})
-            or absent(up{job="nestjs", role="scheduler"})
+          (
+            label_replace(kube_namespace_created{namespace=~"tropis|tropis-staging"}, "role", "public", "", "")
+              or label_replace(kube_namespace_created{namespace=~"tropis|tropis-staging"}, "role", "admin", "", "")
+              or label_replace(kube_namespace_created{namespace=~"tropis|tropis-staging"}, "role", "internal", "", "")
+              or label_replace(kube_namespace_created{namespace=~"tropis|tropis-staging"}, "role", "realtime", "", "")
+              or label_replace(kube_namespace_created{namespace=~"tropis|tropis-staging"}, "role", "worker", "", "")
+              or label_replace(kube_namespace_created{namespace=~"tropis|tropis-staging"}, "role", "scheduler", "", "")
+          )
+            unless on (namespace, role) up{job="nestjs"}
         for: 5m
         labels:
           severity: critical
         annotations:
           runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#backendrolenotscraped'
-          summary: 'Backend role {{ $labels.role }} is not being scraped'
+          summary: '{{ $labels.namespace }}: backend role {{ $labels.role }} is not being scraped'
           description: 'No pod of backend-{{ $labels.role }} has been scraped for 5 minutes: the Deployment has no running pod, or its pods lost the prometheus.io annotations. Its own alerts are silent meanwhile.'
 
+      # backend-public by its pods: with the canary they belong to a Rollout, which
+      # kube-state-metrics does not know, and the Deployment stays at 0 replicas.
       - alert: DeploymentUnavailable
-        expr: kube_deployment_status_replicas_available{namespace=~"tropis.*", deployment=~"backend-.*|helm|harbor|keys"} == 0
+        expr: |
+          (
+            kube_deployment_status_replicas_available{namespace=~"tropis.*", deployment=~"backend-.*|helm|harbor|keys", deployment!="backend-public"} == 0
+              and kube_deployment_spec_replicas > 0
+          )
+            or
+          (
+            kube_deployment_spec_replicas{namespace=~"tropis.*", deployment="backend-public"}
+              unless on (namespace)
+            (kube_pod_status_ready{namespace=~"tropis.*", pod=~"backend-public-.*", condition="true"} == 1)
+          )
         for: 2m
         labels:
           severity: critical
         annotations:
           runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#deploymentunavailable'
           summary: '{{ $labels.namespace }}/{{ $labels.deployment }} has no available replica'
-          description: 'Every pod of the Deployment is down or not Ready. Check `kubectl -n {{ $labels.namespace }} describe deploy/{{ $labels.deployment }}` and the pods Events.'
+          description: 'Every pod of the Deployment is down or not Ready. Check `kubectl -n {{ $labels.namespace }} describe deploy/{{ $labels.deployment }}` and the pods Events (backend-public: `rollout/backend-public`).'
 
       - alert: PodReadinessFlapping
         expr: changes(kube_pod_status_ready{namespace=~"tropis.*", condition="true"}[15m]) > 4
@@ -99,31 +118,41 @@ groups:
   - name: backups
     rules:
       # No successful run for more than a day and a bit: the job fails, does
-      # not start (a missed schedule, a quota) or was never deployed. absent()
-      # covers a CronJob that has not succeeded once: it fires after the
-      # same 26 h on a new environment, not at once.
+      # not start (a missed schedule, a quota) or was never deployed. One that
+      # never succeeded counts from its creation, and one that does not exist
+      # from the namespace's, so a new environment has its 26 h.
       - alert: BackupMissing
         expr: |
-          (time() - kube_cronjob_status_last_successful_time{namespace=~"tropis.*", cronjob="db-backup"}) > 26 * 3600
-            or
-          absent(kube_cronjob_status_last_successful_time{namespace=~"tropis.*", cronjob="db-backup"})
+          time() - (
+            kube_cronjob_status_last_successful_time{namespace=~"tropis|tropis-staging", cronjob="db-backup"}
+              or on (namespace) kube_cronjob_created{namespace=~"tropis|tropis-staging", cronjob="db-backup"}
+              or on (namespace) kube_namespace_created{namespace=~"tropis|tropis-staging"}
+          ) > 26 * 3600
         for: 1h
         labels:
           severity: critical
         annotations:
           runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#backupmissing'
-          summary: 'No successful database backup for more than 26 hours'
-          description: "The off-site copy is now older than a day. Check `kubectl -n tropis get jobs -l app=backup` and the last Job's logs (the failing step is the init container that did not finish). Point-in-time recovery is unaffected; the second line of defence is."
+          summary: '{{ $labels.namespace }}: no successful database backup for more than 26 hours'
+          description: "The off-site copy is now older than a day. Check `kubectl -n {{ $labels.namespace }} get jobs -l app=backup` and the last Job's logs (the failing step is the init container that did not finish). Point-in-time recovery is unaffected; the second line of defence is."
 
+      # Until a later run succeeds: failed Jobs are kept, some for weeks.
       - alert: BackupFailed
-        expr: kube_job_status_failed{namespace=~"tropis.*", job_name=~"db-backup-.*"} > 0
+        expr: |
+          kube_job_status_failed{namespace=~"tropis.*", job_name=~"db-backup-.*"} > 0
+            unless on (namespace, job_name)
+          (
+            kube_job_created{namespace=~"tropis.*", job_name=~"db-backup-.*"}
+              < on (namespace) group_left ()
+            kube_cronjob_status_last_successful_time{namespace=~"tropis.*", cronjob="db-backup"}
+          )
         for: 5m
         labels:
           severity: warning
         annotations:
           runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#backupfailed'
-          summary: 'Backup job {{ $labels.job_name }} failed'
-          description: "One night's backup failed. `kubectl -n tropis logs job/{{ $labels.job_name }} --all-containers` names the store; fix it before the next night or BackupMissing follows."
+          summary: '{{ $labels.namespace }}: backup job {{ $labels.job_name }} failed'
+          description: "One night's backup failed. `kubectl -n {{ $labels.namespace }} logs job/{{ $labels.job_name }} --all-containers` names the store; fix it before the next night or BackupMissing follows."
 
   # The daily look at the age of every secret
   # (infra/k8s/components/external-secrets/secret-age.yaml). By the last run
@@ -132,16 +161,18 @@ groups:
     rules:
       - alert: SecretsTooOld
         expr: |
-          (time() - kube_cronjob_status_last_successful_time{namespace=~"tropis.*", cronjob="secret-age"}) > 26 * 3600
-            or
-          absent(kube_cronjob_status_last_successful_time{namespace=~"tropis.*", cronjob="secret-age"})
+          time() - (
+            kube_cronjob_status_last_successful_time{namespace=~"tropis|tropis-staging", cronjob="secret-age"}
+              or on (namespace) kube_cronjob_created{namespace=~"tropis|tropis-staging", cronjob="secret-age"}
+              or on (namespace) kube_namespace_created{namespace=~"tropis|tropis-staging"}
+          ) > 26 * 3600
         for: 1h
         labels:
           severity: warning
         annotations:
           runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#secretstooold'
-          summary: 'A secret is due for rotation'
-          description: 'The daily check did not pass for more than a day. `kubectl -n tropis logs -l app=secret-age` names the keys that are too old and who replaces them.'
+          summary: '{{ $labels.namespace }}: a secret is due for rotation'
+          description: 'The daily check did not pass for more than a day. `kubectl -n {{ $labels.namespace }} logs -l app=secret-age` names the keys that are too old and who replaces them.'
 
   # Datastores and platform (A-125), from the jobs of prometheus-k8s.yml. Each
   # store also has an absent() rule: a job with no target means it is not
@@ -152,6 +183,7 @@ groups:
         expr: |
           absent(up{job="pulsar"}) or absent(up{job="mongodb"}) or absent(up{job="redis", redis_role="state"})
             or absent(up{job="clickhouse"}) or absent(up{job="temporal"}) or absent(up{job="external-secrets"})
+            or absent(up{job="kube-state-metrics"})
         for: 15m
         labels:
           severity: warning
