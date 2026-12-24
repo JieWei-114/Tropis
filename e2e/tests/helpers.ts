@@ -1,8 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import { expect, type Page } from '@playwright/test';
 
 /** Unique-ish suffix for test data so runs never collide. */
 export function uniqueId(): string {
-  return `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
+  return `${Date.now().toString(36)}${randomUUID().slice(0, 4)}`;
 }
 
 export interface TestUser {
