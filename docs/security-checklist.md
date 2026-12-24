@@ -100,7 +100,7 @@ closes them.
 - [ ] Containers run as **non-root** with a read-only root FS where possible
   - **Implemented**: `USER 1001` in `apps/backend/Dockerfile`, `USER nextjs` in `apps/frontend/harbor/Dockerfile`. The image for helm (the console) sets no `USER`; its nginx listens on 8080, and Kubernetes runs it as uid 101 (`runAsUser: 101` in `infra/k8s/base/helm/deployment.yaml`); `runAsNonRoot: true`, `readOnlyRootFilesystem: true`, `seccompProfile: RuntimeDefault`, all capabilities dropped and `automountServiceAccountToken: false` in the backend, frontend and harbor deployments under `infra/k8s/base/`.
 - [ ] Image scanning (**Trivy**) in CI green, and HIGH findings reviewed locally with `trivy image --severity HIGH <image>`
-  - **Implemented**: the `ci.yml` Docker jobs build one backend image per role (matrix `public`, `admin`, `internal`, `realtime`, `worker`, `scheduler`) and the helm, harbor and keys images, and fail only on fixable CRITICAL vulnerabilities (`severity: CRITICAL`, `ignore-unfixed: true`); HIGH findings do not fail CI. The image that is scanned is the image that ships: CI pushes it unchanged (`sha-<commit>`) and `deploy-prod.yml` deploys it by digest, never a rebuild.
+  - **Implemented**: the `ci.yml` Docker jobs build one backend image per role (matrix `public`, `admin`, `internal`, `realtime`, `worker`, `scheduler`) and the helm, harbor and keys images, and fail only on fixable CRITICAL vulnerabilities (`severity: CRITICAL`, `ignore-unfixed: true`); HIGH findings do not fail CI. The image that is scanned is the image that ships: CI pushes it unchanged (`sha-<commit>`), `deploy-staging.yml` tests that digest on staging and `deploy-prod.yml` deploys it, never a rebuild.
 - [ ] Dependency audit green for every ecosystem; Dependabot PRs (`.github/dependabot.yml`) triaged
   - **Implemented**: npm: `pnpm audit --prod --audit-level=critical` in the `ci.yml` `backend` and `frontend` jobs. Rust: `cargo deny check advisories bans licenses sources` for both Cargo workspaces (`rust-deny` job; policy in `deny.toml` and `apps/desktop/src-tauri/deny.toml`). Maven: osv-scanner over the runtime-scope SBOM of the Flink job (`flink-audit` job, `.github/scripts/audit-maven.sh`).
   - **Implemented**: `audit.yml` reruns all three every night against the current advisory databases and opens a `dependency-audit` issue on failure (closed by the next clean run), so an advisory published between pushes still alerts.
@@ -109,10 +109,10 @@ closes them.
     - `decode-uri-component` 0.2.x via `minio` → `query-string@7`: the fixed 0.5 line is ESM-only and `query-string@7` loads it with `require`, so overriding it breaks the MinIO client. Removed when the `objects` adapter stops using the `minio` package.
     - `tar` 7.x via `aerospike` → `@mapbox/node-pre-gyp` (2.0.3, the latest, still asks for `^7.4.0`): the advisories are denial of service while extracting a crafted archive, and `tar` runs only when the Aerospike client installs its prebuilt binary, never on a request. Removed when `node-pre-gyp` moves to `tar` 8.
   - `pnpm.overrides` in the root `package.json` raise vulnerable transitive versions; each entry stays inside the major its dependents ask for (`"pkg@>=N <N.x.y": "^N.x.y"`), because an unbounded `>=` floor resolves to the next major and silently gives a dependency an API it was never built against.
-- [x] **SBOM generation automated**: SPDX SBOMs for each backend role image and the helm, harbor and keys images (Syft via `anchore/sbom-action`) uploaded as CI artifacts (`ci.yml` Docker jobs); for every published image the SBOM and the SLSA build provenance are also signed attestations on its digest (`actions/attest-sbom`, `actions/attest-build-provenance`), which `deploy-prod.yml` verifies before deploying
+- [x] **SBOM generation automated**: SPDX SBOMs for each backend role image and the helm, harbor and keys images (Syft via `anchore/sbom-action`) uploaded as CI artifacts (`ci.yml` Docker jobs); for every published image the SBOM and the SLSA build provenance are also signed attestations on its digest (`actions/attest-sbom`, `actions/attest-build-provenance`), which both deploy workflows verify before deploying
 - [x] **Dependency license check automated**: CI fails on GPL-3.0/AGPL-3.0 dependencies (`ci.yml` `licenses` job, `license-checker-rseidelsohn`)
 - [ ] Images deployed by digest, pulled from GHCR only, released images never deleted — rollback re-pulls the previous digest
-  - **Implemented**: `deploy-prod.yml` pins every image as `name@sha256:...` (the digest CI pushed and attested), so no tag move can change what runs; nothing pushes `latest`. Staging is pinned with the same script, `.github/scripts/pin-images.sh`, by hand; an unpinned overlay names the tag `set-by-deploy`, which no registry has ([deployment.md](deployment.md#overlays)).
+  - **Implemented**: `deploy-staging.yml` and `deploy-prod.yml` pin every image as `name@sha256:...` (the digest CI pushed and attested), so no tag move can change what runs; nothing pushes `latest`. An unpinned overlay names the tag `set-by-deploy`, which no registry has ([deployment.md](deployment.md#overlays)).
 - [x] **CI supply chain**: every workflow action pinned to a commit SHA (a tag can be moved to other code), workflow tokens read-only by default (`permissions: contents: read`, write scopes only on the jobs that need them), the Rust toolchain pinned in `rust-toolchain.toml`, every cargo command run with `--locked` and pnpm with `--frozen-lockfile`, tools fetched at run time pinned exactly (`@lhci/cli`; cargo-deny and osv-scanner checksum-verified), and the production deploy gated by the `production` environment (required reviewers, `KUBE_CONFIG` as an environment secret)
 
 ## Code & policy
@@ -169,8 +169,8 @@ closes them.
     `NATIVE_OAUTH_REDIRECTS` to schemes your shells register, and never add a
     native session origin to `CORS_ORIGIN`.
   - **Implemented — strict CSP**: helm's nginx sends a Content-Security-Policy whose
-    only inline script is allowed by its hash and whose `connect-src` is rendered
-    per build (`apps/frontend/helm/nginx.conf`, `scripts/render-nginx-conf.mjs`);
+    only inline script is allowed by its hash and whose `connect-src` is filled
+    in when the container starts (`apps/frontend/helm/nginx.conf`, `docker/render-config.sh`);
     harbor sends its own from `apps/frontend/harbor/next.config.mjs`.
     The desktop shell sets its own CSP in `tauri.conf.json`, with `connect-src`
     rendered per build by `apps/desktop/scripts/csp-config.mjs`.

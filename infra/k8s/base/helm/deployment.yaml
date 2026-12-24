@@ -37,6 +37,9 @@ spec:
           image: ghcr.io/tropis/helm:latest # replace with your image
           ports:
             - containerPort: 8080 # non-root nginx listens on 8080
+          envFrom:
+            - configMapRef:
+                name: helm-config
           # Lets the endpoint removal reach the ingress before nginx stops
           # (the gateway's Envoy can take more than 5s to drop an endpoint); the
           # default 30s grace covers it.
@@ -44,7 +47,7 @@ spec:
             preStop:
               exec:
                 command: ['sleep', '10']
-          # nginx needs these paths writable even with a read-only root fs
+          # nginx and docker/render-config.sh need these paths writable even with a read-only root fs
           volumeMounts:
             - name: nginx-cache
               mountPath: /var/cache/nginx

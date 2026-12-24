@@ -37,6 +37,9 @@ spec:
           image: ghcr.io/tropis/harbor:latest # replace with your image
           ports:
             - containerPort: 4000 # Next.js standalone server (PORT=4000)
+          envFrom:
+            - configMapRef:
+                name: harbor-config
           # Lets the endpoint removal reach the ingress before Next stops
           # (the gateway's Envoy can take more than 5s to drop an endpoint); the
           # default 30s grace covers it.

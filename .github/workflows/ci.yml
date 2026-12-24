@@ -3,8 +3,9 @@ name: CI
 on:
   push:
     branches: [master, develop]
-    # A release tag runs the full pipeline too: deploy-prod.yml deploys a tag
-    # only after this workflow succeeded on it, using the images it scanned.
+    # A release tag runs the checks too: deploy-prod.yml deploys a tag only
+    # after this workflow succeeded on it. Its images are the ones the push to
+    # master built, tested on staging, so a tag builds none.
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
   pull_request:
     branches: [master, develop]
@@ -359,11 +360,11 @@ jobs:
   # ── Docker images — build, scan, publish ──────────────────────────
   # Builds one backend image per role and scans each with Trivy (fails on
   # CRITICAL vulnerabilities that have a fix) and generates its SBOM. On a
-  # push to master or a release tag, the image that was scanned is pushed to
-  # GHCR as `sha-<commit>` (plus the version tag on a release) and gets a
-  # build-provenance and an SBOM attestation. deploy-prod.yml deploys those
-  # images by digest after this workflow succeeds on the tag, so the image
-  # that ships is the one scanned here, never a rebuild.
+  # push to master, the image that was scanned is pushed to GHCR as
+  # `sha-<commit>` and gets a build-provenance and an SBOM attestation.
+  # deploy-staging.yml deploys those images by digest, and deploy-prod.yml the
+  # same digests once they passed there: what ships is the image scanned here,
+  # never a rebuild.
   # The backend's roles, from apps/backend/roles.json: the image matrix below
   # builds one image per role, so a new role needs no change here.
   backend-roles:
@@ -382,6 +383,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: [backend, backend-roles]
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     permissions:
       contents: read
       packages: write # push to GHCR
@@ -390,7 +392,7 @@ jobs:
     env:
       # Nothing is published until the project goes live (DEPLOY_ENABLED,
       # docs/deployment.md#going-live); the image is still built and scanned.
-      PUBLISH: ${{ vars.DEPLOY_ENABLED == 'true' && github.event_name == 'push' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v')) }}
+      PUBLISH: ${{ vars.DEPLOY_ENABLED == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/master' }}
       LOCAL_IMAGE: ci-backend-${{ matrix.role }}:${{ github.sha }}
       IMAGE: backend-${{ matrix.role }}
     strategy:
@@ -463,24 +465,23 @@ jobs:
           push-to-registry: true
 
   # Builds the console (helm), harbor and keys images and scans each
-  # with Trivy; publishes them for deploy-prod.yml the same way as the
-  # backend roles above (keys runs only in an overlay that includes
-  # infra/k8s/components/keys, but its image is published either way). The helm and harbor
-  # bundles bake their public URLs in at build time, so they are built with
-  # the production values (repository variables, Settings → Variables →
-  # Actions) and the image deployed is the image scanned.
+  # with Trivy; publishes them the same way as the backend roles above (keys
+  # runs only in an overlay that includes infra/k8s/components/keys, but its
+  # image is published either way). No image holds an address: each
+  # environment's ConfigMaps do.
   docker:
     name: Docker — ${{ matrix.image }} build, scan, publish
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: [frontend, harbor, rust]
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     permissions:
       contents: read
       packages: write # push to GHCR
       id-token: write # sign the attestations (Sigstore)
       attestations: write
     env:
-      PUBLISH: ${{ vars.DEPLOY_ENABLED == 'true' && matrix.deployed && github.event_name == 'push' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v')) }}
+      PUBLISH: ${{ vars.DEPLOY_ENABLED == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/master' }}
       LOCAL_IMAGE: ci-${{ matrix.image }}:${{ github.sha }}
     strategy:
       fail-fast: false
@@ -488,33 +489,11 @@ jobs:
         include:
           - image: helm
             file: apps/frontend/helm/Dockerfile
-            deployed: true
-            # An image that is only built and scanned (before the project goes
-            # live, and on every pull request) uses example.test when the PROD_*
-            # variables are unset. A publishing run has no such default: an
-            # empty value fails the build.
-            # VITE_SITE_URL is the console's own origin (its canonical/OG
-            # URLs), the same URL harbor links to as the console.
-            build-args: |
-              VITE_API_BASE_URL=${{ vars.PROD_API_BASE_URL || ((vars.DEPLOY_ENABLED != 'true' || github.event_name == 'pull_request') && 'https://api.example.test') || '' }}
-              VITE_RPC_URL=${{ vars.PROD_RPC_URL || ((vars.DEPLOY_ENABLED != 'true' || github.event_name == 'pull_request') && 'https://rpc.example.test') || '' }}
-              VITE_ADMIN_RPC_URL=${{ vars.PROD_ADMIN_RPC_URL || ((vars.DEPLOY_ENABLED != 'true' || github.event_name == 'pull_request') && 'https://admin-rpc.example.test') || '' }}
-              VITE_WS_URL=${{ vars.PROD_WS_URL || ((vars.DEPLOY_ENABLED != 'true' || github.event_name == 'pull_request') && 'wss://api.example.test') || '' }}
-              VITE_SITE_URL=${{ vars.PROD_CONSOLE_URL || ((vars.DEPLOY_ENABLED != 'true' || github.event_name == 'pull_request') && 'https://app.example.test') || '' }}
-              VITE_TENANT_ID=${{ vars.PROD_TENANT_ID || ((vars.DEPLOY_ENABLED != 'true' || github.event_name == 'pull_request') && 'example') || '' }}
-              VITE_OTLP_URL=${{ vars.PROD_OTLP_URL }}
-              VITE_TRACES_SAMPLE_RATIO=0.1
-              VITE_RELEASE=${{ github.sha }}
+            build-args: VITE_RELEASE=${{ github.sha }}
           - image: harbor
             file: apps/frontend/harbor/Dockerfile
-            deployed: true
-            # Next.js prerenders pages with these, so they are fixed per image.
-            build-args: |
-              NEXT_PUBLIC_SITE_URL=${{ vars.PROD_SITE_URL || ((vars.DEPLOY_ENABLED != 'true' || github.event_name == 'pull_request') && 'https://example.test') || '' }}
-              NEXT_PUBLIC_CONSOLE_URL=${{ vars.PROD_CONSOLE_URL || ((vars.DEPLOY_ENABLED != 'true' || github.event_name == 'pull_request') && 'https://app.example.test') || '' }}
           - image: keys
             file: services/rust/keys/Dockerfile
-            deployed: true
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -718,7 +697,7 @@ jobs:
           for name in staging prod; do yq ea -o=json '[.]' < "$name.yaml" > "$name.json"; done
           node "$GITHUB_WORKSPACE/infra/k8s/check-overlays.mjs" prod.json staging.json
 
-      - name: Test the rollout order
+      - name: Test the rollout order and what a deploy sets
         run: .github/scripts/rollout.test.sh
 
       - name: Check the alert rules

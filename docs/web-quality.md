@@ -30,8 +30,9 @@ crawlers and non-JS social scrapers see real tags without executing JS:
 - **`app/robots.ts`** and **`app/sitemap.ts`** — native, code-generated
   `robots.txt` (allow all, points at the sitemap) and `sitemap.xml`. List every
   public URL in the sitemap.
-- Absolute canonical/OG URLs come from `NEXT_PUBLIC_SITE_URL` (per environment,
-  read in `apps/frontend/harbor/lib/site.ts`; defaults to `http://localhost:4000`).
+- Absolute canonical/OG URLs come from `SITE_URL` (per environment, read per
+  request in `apps/frontend/harbor/lib/site.ts`; `http://localhost:4000` in dev).
+  A page gives its canonical as a path and `metadataBase` completes it.
 - Default social-preview image `og-default.png` (1200×630) lives in `apps/frontend/harbor/public/`.
 
 Adding a public page = a folder under `apps/frontend/harbor/app/` with its own
@@ -136,9 +137,9 @@ Chrome and Edge 111, Firefox 128, Safari 16.4 (`build.target` in helm's
   `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`,
   `Permissions-Policy` and a strict `Content-Security-Policy`: scripts only
   from the origin plus the theme bootstrap's `sha256-` hash, `connect-src`
-  rendered per build from the `VITE_*` endpoints by
-  `scripts/render-nginx-conf.mjs`, which fails the image build when the inline
-  script's hash is stale ([deployment.md](deployment.md#frontends-endpoints-are-baked-in-at-build-time)).
+  filled in from the environment's endpoints when the container starts
+  ([deployment.md](deployment.md#frontends-endpoints-are-set-when-the-container-starts));
+  `scripts/csp.mjs` fails the image build when the inline script's hash is stale.
 - harbor's `next.config.mjs` sends the same headers plus
   `Strict-Transport-Security` and a CSP whose `script-src` allows
   `'unsafe-inline'`, because Next.js inlines its bootstrap scripts and a nonce

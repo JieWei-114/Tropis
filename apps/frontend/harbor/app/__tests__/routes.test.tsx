@@ -3,9 +3,11 @@ import { join, resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
 import type { Metadata } from 'next';
 import { describe, expect, it } from 'vitest';
-import { metadata as rootMetadata } from '../layout';
+import { generateMetadata } from '../layout';
 import HomePage, { metadata as homeMetadata } from '../page';
 import PricingPage, { metadata as pricingMetadata } from '../pricing/page';
+
+const rootMetadata = generateMetadata();
 
 // vitest runs with the app root as cwd.
 const APP_DIR = resolve(process.cwd(), 'app');
@@ -111,11 +113,9 @@ describe('page metadata', () => {
   );
 
   it.each(PAGES)(
-    '$name declares an absolute canonical for itself',
+    '$name declares a canonical for itself, made absolute by metadataBase',
     ({ metadata, path }) => {
-      const canonical = String(metadata.alternates?.canonical ?? '');
-      expect(() => new URL(canonical)).not.toThrow();
-      expect(new URL(canonical).pathname).toBe(path);
+      expect(metadata.alternates?.canonical).toBe(path);
     },
   );
 

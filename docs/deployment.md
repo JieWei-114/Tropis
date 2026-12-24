@@ -20,7 +20,7 @@ the safe place to break things.
 | ------------------- | --------------------------------------------------------------- | -------------------------------------------------- |
 | 1. Docker Compose   | `make up` + `make dev` ([development.md](development.md))       | The whole pipeline runs end to end                 |
 | 2. Local Kubernetes | `kind` + `kubectl` ([Local Kubernetes](#local-kubernetes-kind)) | The manifests deploy and operate the way prod does |
-| 3. Staging          | `infra/k8s/overlays/staging`                                    | A release behaves on a real cluster                |
+| 3. Staging          | `infra/k8s/overlays/staging`, `deploy-staging.yml`              | A release behaves on a real cluster                |
 | 4. Production       | `infra/k8s/overlays/prod` + Argo CD or `deploy-prod.yml`        | Real users, scale, failure survival                |
 
 Production does not have to start with full GitOps. The same code runs on each
@@ -42,17 +42,16 @@ production is in the repository and checked by CI (the images are built and
 scanned, the manifests rendered, the policies and alerts tested), and one
 switch keeps it from acting: the repository variable `DEPLOY_ENABLED`
 (Settings → Variables → Actions). While it is unset, a push or a release tag
-publishes no image, `deploy-prod.yml` is skipped, and helm and harbor build
-against `example.test`, so no domain, cluster or secret is needed.
+publishes no image and both deploy workflows are skipped, so no domain,
+cluster or secret is needed.
 
 To go live:
 
 1. Work through the [deploy checklist](#deploy-checklist): the real domain in
    place of `yourdomain.com`, the cluster, Vault and its secrets.
-2. Set the seven `PROD_*` repository variables and the `production`
-   environment ([Placeholders](#placeholders-to-replace-before-the-first-deploy)).
-3. Set `DEPLOY_ENABLED` to `true`. From then on a missing `PROD_*` value fails
-   the image build, instead of shipping a console that calls the wrong host.
+2. Set up the `staging` and `production` GitHub environments
+   ([Placeholders](#placeholders-to-replace-before-the-first-deploy)).
+3. Set `DEPLOY_ENABLED` to `true`. The next push to `master` goes to staging.
 
 To go back, delete the variable: what runs keeps running, nothing new ships.
 
@@ -133,58 +132,69 @@ container itself. Override the datastore hosts (for example with
 `host.docker.internal` on Docker Desktop) when running the image against the
 Compose datastores.
 
-### Frontends: endpoints are baked in at build time
+### Frontends: endpoints are set when the container starts
 
-helm (the console) is a static SPA; its image and Deployment are named
-`helm`. Its `VITE_*` values (`apps/frontend/helm/src/lib/env.ts`) are
-inlined by `vite build`, so they are fixed per image:
+One helm image and one harbor image run in every environment, so production
+gets the image staging tested. What differs is two ConfigMaps, `helm-config`
+and `harbor-config`: a default for a local cluster in
+`infra/k8s/base/{helm,harbor}/config.env`, each environment's own in its
+overlay. CI fails when a value names a host that environment's Gateway does not
+serve (`check-overlays.mjs`), and a change to one rolls the pods.
 
-| Variable                                   | Value                                                                                        | Local-dev default        | Dockerfile `ARG` | Passed by CI (`docker` job) |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------- | ------------------------ | ---------------- | --------------------------- |
-| `VITE_API_BASE_URL`                        | Bare API origin, **without** `/api` (the SDK appends it), e.g. `https://api.yourdomain.com`  | `http://localhost:3100`  | yes              | yes (`PROD_API_BASE_URL`)   |
-| `VITE_WS_URL`                              | Origin of the presence socket (Socket.IO), e.g. `https://api.yourdomain.com`                 | `http://localhost:3100`  | yes              | yes (`PROD_WS_URL`)         |
-| `VITE_RPC_URL`                             | Backend public RPC origin (Connect protocol), e.g. `https://rpc.yourdomain.com`              | `http://localhost:50051` | yes              | yes (`PROD_RPC_URL`)        |
-| `VITE_ADMIN_RPC_URL`                       | Backend admin RPC origin (Connect protocol), e.g. `https://admin-rpc.yourdomain.com`         | `http://localhost:50071` | yes              | yes (`PROD_ADMIN_RPC_URL`)  |
-| `VITE_SITE_URL`                            | The console's own origin, used for absolute SEO URLs                                         | `http://localhost:5173`  | yes              | yes (`PROD_CONSOLE_URL`)    |
-| `VITE_TENANT_ID`                           | The tenant the console signs in to, sent as `X-Tenant-ID`                                    | `dev`                    | yes              | yes (`PROD_TENANT_ID`)      |
-| `VITE_OTLP_URL`                            | Browser telemetry endpoint, e.g. `https://api.yourdomain.com/otlp`; optional, off without it | unset                    | yes              | yes (`PROD_OTLP_URL`)       |
-| `VITE_TRACES_SAMPLE_RATIO`, `VITE_RELEASE` | Share of traces kept, and what was built (optional)                                          | `1`, `dev`               | yes              | yes (`0.1`, the commit)     |
+| helm (`helm-config`)       | Value                                                                                        | Local-dev default        | Required |
+| -------------------------- | -------------------------------------------------------------------------------------------- | ------------------------ | -------- |
+| `VITE_API_BASE_URL`        | Bare API origin, **without** `/api` (the SDK appends it), e.g. `https://api.yourdomain.com`  | `http://localhost:3100`  | yes      |
+| `VITE_WS_URL`              | Origin of the presence socket (Socket.IO), e.g. `https://api.yourdomain.com`                 | `http://localhost:3100`  | yes      |
+| `VITE_RPC_URL`             | Backend public RPC origin (Connect protocol), e.g. `https://rpc.yourdomain.com`              | `http://localhost:50051` | yes      |
+| `VITE_ADMIN_RPC_URL`       | Backend admin RPC origin (Connect protocol), e.g. `https://admin-rpc.yourdomain.com`         | `http://localhost:50071` | yes      |
+| `VITE_SITE_URL`            | The console's own origin, used for absolute SEO URLs                                         | `http://localhost:5173`  | yes      |
+| `VITE_TENANT_ID`           | The tenant the console signs in to, sent as `X-Tenant-ID`                                    | `dev`                    | yes      |
+| `VITE_OTLP_URL`            | Browser telemetry endpoint, e.g. `https://api.yourdomain.com/otlp`; optional, off without it | unset                    | no       |
+| `VITE_TRACES_SAMPLE_RATIO` | Share of traces kept                                                                         | `1`                      | no       |
 
-The defaults serve `vite dev` and the builds that only run tests (CI's lint
-and test jobs, the e2e preview, Lighthouse). The image requires the first six: its
-Dockerfile stops the build naming the first empty one, because a console
-built without them talks to localhost and signs in to `dev`. The CI `docker`
-job reads them from GitHub repository variables (Settings → Variables →
-Actions) on every run, so the image CI scans is the one that ships; until
-those variables are set, the helm and harbor image builds fail.
+`apps/frontend/helm/docker/render-config.sh` runs before nginx and writes, from
+these variables,
 
-The image also renders its Content-Security-Policy from the same build args:
-`scripts/render-nginx-conf.mjs` fills the `connect-src` of `nginx.conf` with
-`VITE_API_BASE_URL`, `VITE_RPC_URL`, `VITE_ADMIN_RPC_URL` and `VITE_WS_URL`
-(plus its `ws:`/`wss:` form), so the policy names exactly the endpoints the bundle calls, and it fails
-the build when the hash of the inline theme script in `dist/index.html` is
-missing from the policy.
+- `/config.js`, which the page loads before the bundle and
+  `apps/frontend/helm/src/lib/env.ts` reads. It is never cached by nginx; the
+  service worker asks the network first and keeps the last answer for offline;
+- the `connect-src` of the Content-Security-Policy in `nginx.conf`, so the
+  policy names exactly the endpoints the bundle calls.
+
+A missing or malformed value stops the container with its name in the log. A
+page that does not get `/config.js` says so instead of calling localhost. The
+only build argument is `VITE_RELEASE`, the commit, the same everywhere.
+The image build still fails when the hash of the inline theme script is missing
+from the policy (`scripts/csp.mjs`).
+
+`vite dev`, the builds that only run tests and the native shells have no
+container to do this: they take the same names as Vite env vars when they are
+built ([Build-time endpoints](#build-time-endpoints)).
 
 The helm Dockerfile sets no `USER`, so the image starts as root; Kubernetes
 runs it as the `nginx` user through `runAsUser: 101` in
 `infra/k8s/base/helm/deployment.yaml`.
 
-harbor reads `NEXT_PUBLIC_SITE_URL` and `NEXT_PUBLIC_CONSOLE_URL`
-(`apps/frontend/harbor/lib/site.ts`, local-dev defaults `http://localhost:4000`
-and `http://localhost:8088`). `NEXT_PUBLIC_*` values are inlined by `next build`.
-The harbor Dockerfile requires both as `ARG`s, for the same reason as helm's;
-the CI `docker` job passes them from the repository variables `PROD_SITE_URL`
-and `PROD_CONSOLE_URL`.
+harbor reads `SITE_URL` (its own origin) and `CONSOLE_URL` (the console it links
+to) when it serves a request (`apps/frontend/harbor/lib/site.ts`, local-dev
+defaults `http://localhost:4000` and `http://localhost:8088`), so its pages
+render per request. The server exits at start without them.
 
 ### Tags and registry
 
 CI builds every image, scans it with Trivy and generates its SBOM; on a push
-to `master` or a release tag it pushes that same image (retagged, not rebuilt)
-to GHCR as `ghcr.io/<owner>/<repo>/{backend-<role>,helm,harbor,keys}`,
-tagged `sha-<commit>` and, on a release tag, also with the version (`v1.2.3`).
-`sha-<commit>` is not unique to one run (a push to `master` and a release tag on
-the same commit both write it), so the deploy resolves the version tag, which
-only the release tag's run writes.
+to `master` it pushes that same image (retagged, not rebuilt) to GHCR as
+`ghcr.io/<owner>/<repo>/{backend-<role>,helm,harbor,keys}`. One digest then
+collects a tag at each step, and nothing is ever rebuilt:
+
+| Tag                | Means                                  | Written by           |
+| ------------------ | -------------------------------------- | -------------------- |
+| `sha-<commit>`     | Built and scanned on `master`          | `ci.yml`             |
+| `staging-<commit>` | Passed the end-to-end suite on staging | `deploy-staging.yml` |
+| `v1.2.3`           | Released; what a rollback goes back to | `deploy-prod.yml`    |
+
+The last two are never moved to another digest (`.github/scripts/tag-images.sh`
+refuses).
 Each pushed digest carries two signed attestations stored in the registry and
 the repository: SLSA build provenance and the SPDX SBOM
 (`gh attestation verify oci://<image>@<digest> --repo <owner>/<repo>`).
@@ -195,7 +205,7 @@ must be lowercase and `github.repository` keeps the original case.
 The manifests use the placeholder names
 `ghcr.io/tropis/{backend-public,backend-admin,backend-internal,backend-realtime,backend-worker,backend-scheduler,helm,harbor}`;
 the overlay `images:` block maps them to the real registry path, so
-`infra/k8s/base` does not need editing. `deploy-prod.yml` pins every image by
+`infra/k8s/base` does not need editing. The deploy workflows pin every image by
 digest (`name@sha256:...`) with `.github/scripts/pin-images.sh` on the runner only,
 so what runs in the cluster is exactly the image CI scanned and attested, and
 no tag move can change it. Never delete released images: a rollback to an
@@ -218,8 +228,8 @@ it is the optional `infra/k8s/components/keys` component (two replicas,
 backend-admin and Prometheus); an overlay that lists it in `components:` also sets
 `KEYS_ADAPTER=native` and `KEYS_SERVICE_URL` for the backend. `JWT_PUBLIC_KEYS`
 must list the public half of its `JWT_PRIVATE_KEY`. CI
-builds, scans and publishes its image with the others, and `deploy-prod.yml`
-pins it by digest.
+builds, scans and publishes its image with the others, and the deploys pin it by
+digest.
 
 GHCR packages of a private repository are private, so the cluster needs a pull
 secret. The manifests name none; attach one to the namespace's `default`
@@ -262,8 +272,9 @@ kubectl -n tropis rollout status deployment/backend-public
 A pod stuck in `ImagePullBackOff` names an image that was not `kind load`ed;
 `kubectl -n tropis describe pod <pod>` shows which in its Events.
 
-Reach the apps (the helm image was built with the localhost defaults, so
-forward the backend's HTTP and RPC ports too):
+Reach the apps (the console calls the localhost addresses of
+`infra/k8s/base/helm/config.env`, so forward the backend's HTTP and RPC ports
+too):
 
 ```bash
 kubectl -n tropis port-forward svc/helm-svc 8088:80     # helm   → http://localhost:8088
@@ -397,8 +408,8 @@ The Infra job renders every overlay and refuses a pull request when
   part of the security context, runs `:latest`, or a Secret is in git
   (`infra/policy/`, conftest, with its own tests);
 - the environment does not fit its quota or its databases' connection limits
-  at full scale, or prod and staging name the same datastore
-  (`infra/k8s/check-overlays.mjs`);
+  at full scale, prod and staging name the same datastore, or a site is given
+  a host its Gateway does not serve (`infra/k8s/check-overlays.mjs`);
 - the rollout order is broken (`.github/scripts/rollout.test.sh`).
 
 Not covered: the role images running on a cluster together. e2e runs the
@@ -406,21 +417,21 @@ backend from source as one process.
 
 ### Overlays
 
-| Setting           | prod (`overlays/prod`)                                                                                            | staging (`overlays/staging`)                                                                                             |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Namespace         | `tropis` (from the base)                                                                                          | `tropis-staging` (namespace transformer)                                                                                 |
-| Replicas          | admin 2, internal 2, scheduler 1, harbor 2; public, realtime, worker and helm: HPA                                | admin 1, internal 1, scheduler 1, harbor 2 (base); public, realtime, worker and helm: HPA                                |
-| HPA               | backend public 3–10, realtime 2–10, worker 3–10, helm 2–6                                                         | backend public 1–2, realtime 1–2, worker 1–2, helm 1–2                                                                   |
-| Requests          | base                                                                                                              | backend public and worker 50m/128Mi, helm 25m/32Mi                                                                       |
-| `LOG_LEVEL`       | `info`                                                                                                            | `info`                                                                                                                   |
-| Trace sampling    | `traceidratio`, 0.1                                                                                               | every trace (SDK default)                                                                                                |
-| Secrets           | ESO from Vault `secret/tropis`                                                                                    | ESO from Vault `secret/tropis-staging`                                                                                   |
-| `KEYSPACE_ENV`    | `production`                                                                                                      | `staging`                                                                                                                |
-| `SERVICE_VERSION` | the release tag (set by `deploy-prod.yml`)                                                                        | unset                                                                                                                    |
-| `CORS_ORIGIN`     | `https://app.yourdomain.com`                                                                                      | `https://staging.yourdomain.com`                                                                                         |
-| Quota             | 70 pods, 8 CPU, 16 Gi requested                                                                                   | 30 pods, 3 CPU, 6 Gi requested                                                                                           |
-| Image pins        | every image                                                                                                       | every image                                                                                                              |
-| Gateway hosts     | apex + www (harbor), `app.` (helm), `api.` (backend HTTP), `rpc.` (backend RPC), `admin-rpc.` (backend admin RPC) | `staging.` (helm), `api.staging.` (backend HTTP), `rpc.staging.` (backend RPC), `admin-rpc.staging.` (backend admin RPC) |
+| Setting           | prod (`overlays/prod`)                                                                                            | staging (`overlays/staging`)                                                                                                                       |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Namespace         | `tropis` (from the base)                                                                                          | `tropis-staging` (namespace transformer)                                                                                                           |
+| Replicas          | admin 2, internal 2, scheduler 1, harbor 2; public, realtime, worker and helm: HPA                                | admin 1, internal 1, scheduler 1, harbor 2 (base); public, realtime, worker and helm: HPA                                                          |
+| HPA               | backend public 3–10, realtime 2–10, worker 3–10, helm 2–6                                                         | backend public 1–2, realtime 1–2, worker 1–2, helm 1–2                                                                                             |
+| Requests          | base                                                                                                              | backend public and worker 50m/128Mi, helm 25m/32Mi                                                                                                 |
+| `LOG_LEVEL`       | `info`                                                                                                            | `info`                                                                                                                                             |
+| Trace sampling    | `traceidratio`, 0.1                                                                                               | every trace (SDK default)                                                                                                                          |
+| Secrets           | ESO from Vault `secret/tropis`                                                                                    | ESO from Vault `secret/tropis-staging`                                                                                                             |
+| `KEYSPACE_ENV`    | `production`                                                                                                      | `staging`                                                                                                                                          |
+| `SERVICE_VERSION` | the release tag (set by `deploy-prod.yml`)                                                                        | `sha-<commit>` (set by `deploy-staging.yml`)                                                                                                       |
+| `CORS_ORIGIN`     | `https://app.yourdomain.com`                                                                                      | `https://staging.yourdomain.com`                                                                                                                   |
+| Quota             | 70 pods, 8 CPU, 16 Gi requested                                                                                   | 30 pods, 3 CPU, 6 Gi requested                                                                                                                     |
+| Image pins        | every image                                                                                                       | every image                                                                                                                                        |
+| Gateway hosts     | apex + www (harbor), `app.` (helm), `api.` (backend HTTP), `rpc.` (backend RPC), `admin-rpc.` (backend admin RPC) | `site.staging.` (harbor), `staging.` (helm), `api.staging.` (backend HTTP), `rpc.staging.` (backend RPC), `admin-rpc.staging.` (backend admin RPC) |
 
 Both set `NODE_ENV=production` and keep `LOG_LEVEL=info`: handler entries,
 state changes and decision branches log at info and on-call triage reads
@@ -450,39 +461,30 @@ fills a shared Redis under `noeviction` stops production's writes.
 | Data              | seeded              | seeded, never a copy of prod | real                                |
 | Alerts            | none                | channel                      | page and channel                    |
 
-Promotion runs dev (`overlays/dev`, what `kubectl apply -k infra/k8s` builds)
-→ staging → prod:
-
-```bash
-kubectl kustomize infra/k8s/overlays/prod          # render and review first
-kubectl apply -k infra/k8s/overlays/staging
-kubectl apply -k infra/k8s/overlays/prod
-kubectl -n tropis rollout status deploy/backend-public
-```
+Promotion is the pipeline's ([Pipeline](#pipeline)): `master` → staging → a
+release tag → prod. `overlays/dev` is what `kubectl apply -k infra/k8s` builds.
 
 Both overlays name every image with the tag `set-by-deploy`, which no
 registry has: an overlay applied before its images are pinned fails to pull,
 with that tag in the error, instead of running whatever a moving tag points
-at. `deploy-prod.yml` pins prod. Pin staging with the same script, to a
-commit CI built on `master`, on a copy that is applied and not committed:
+at. By hand, on a copy that is applied and not committed:
 
 ```bash
-GITHUB_REPOSITORY=<owner>/<repo> .github/scripts/pin-images.sh infra/k8s/overlays/staging sha-<commit>
-kubectl apply -k infra/k8s/overlays/staging
+export GITHUB_REPOSITORY=<owner>/<repo>
+.github/scripts/resolve-images.sh . sha-<commit> > images.txt   # digests, provenance verified
+.github/scripts/pin-images.sh infra/k8s/overlays/staging images.txt
+kubectl kustomize infra/k8s/overlays/staging                    # review
+.github/scripts/rollout.sh infra/k8s/overlays/staging
 git checkout infra/k8s/overlays/staging/kustomization.yaml
 ```
-
-It resolves each image's digest, verifies the provenance CI signed for it
-(`gh attestation verify`), pins it, and fails if any image the overlay uses
-is left unpinned.
 
 ### Placeholders to replace before the first deploy
 
 | File                                         | Replace                                                                                                                                                                                                                                                               |
 | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `infra/k8s/overlays/prod/gateway.yaml`       | `yourdomain.com`, `www.`, `app.`, `api.`, `rpc.`, `admin-rpc.` hostnames (each listener's `hostname`), and the `clientCIDRs` of the `admin-rpc` SecurityPolicy: the office or VPN egress addresses in place of `10.0.0.0/8`; staging: `overlays/staging/gateway.yaml` |
-| `infra/k8s/overlays/prod/kustomization.yaml` | `CORS_ORIGIN=https://app.yourdomain.com`                                                                                                                                                                                                                              |
-| `infra/k8s/overlays/staging/*.yaml`          | `staging.yourdomain.com`, `api.staging.yourdomain.com`, `rpc.staging.yourdomain.com`, `admin-rpc.staging.yourdomain.com`, `CORS_ORIGIN`, OAuth callback URLs                                                                                                          |
+| `infra/k8s/overlays/prod/kustomization.yaml` | `CORS_ORIGIN=https://app.yourdomain.com`, `helm-config` (its `VITE_TENANT_ID` too) and `harbor-config`                                                                                                                                                                |
+| `infra/k8s/overlays/staging/*.yaml`          | `staging.yourdomain.com`, `site.staging.yourdomain.com`, `api.staging.yourdomain.com`, `rpc.staging.yourdomain.com`, `admin-rpc.staging.yourdomain.com`, `CORS_ORIGIN`, `helm-config`, `harbor-config`, OAuth callback URLs                                           |
 | `infra/k8s/base/backend/config.env`          | Datastore endpoints, `CORS_ORIGIN`, `OAUTH_TENANT_ID`, `GOOGLE_CALLBACK_URL` / `GITHUB_CALLBACK_URL` ([Production configuration](#production-configuration))                                                                                                          |
 | `infra/k8s/components/external-secrets/`     | Vault address (and `caProvider` for a private CA), Kubernetes-auth role names ([Secrets in production](#secrets-in-production))                                                                                                                                       |
 | `infra/argocd/*.yaml`                        | Repo URL `https://github.com/tropis/tropis.git`                                                                                                                                                                                                                       |
@@ -505,22 +507,22 @@ grant the workflow `id-token: write`, trust GitHub's OIDC issuer for
 `azure/aks-set-context`), and drop the secret. That setup is cloud-specific,
 so the workflow ships with the kubeconfig path.
 
-The frontend build URLs are public, so the CI `docker` job reads them from
-repository variables (Settings → Variables → Actions) and bakes them into the
-helm and harbor images it publishes:
+#### Staging
 
-| Variable             | Value                                                      |
-| -------------------- | ---------------------------------------------------------- |
-| `PROD_API_BASE_URL`  | `https://api.yourdomain.com` (bare origin, no `/api`)      |
-| `PROD_WS_URL`        | `https://api.yourdomain.com`                               |
-| `PROD_RPC_URL`       | `https://rpc.yourdomain.com`                               |
-| `PROD_ADMIN_RPC_URL` | `https://admin-rpc.yourdomain.com`                         |
-| `PROD_CONSOLE_URL`   | `https://app.yourdomain.com` (helm's own origin)           |
-| `PROD_SITE_URL`      | `https://yourdomain.com` (harbor's origin)                 |
-| `PROD_TENANT_ID`     | the tenant the console signs in to (registered and active) |
+`deploy-staging.yml` runs in the environment `staging`:
+
+| Setting                                                | Value                                                                                                                                                                                  |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deployment branches                                    | `master` only                                                                                                                                                                          |
+| `KUBE_CONFIG` secret                                   | As above, for the staging cluster and the namespace `tropis-staging`                                                                                                                   |
+| `E2E_BASE_URL` variable                                | The console on staging, `https://staging.yourdomain.com`                                                                                                                               |
+| `E2E_ADMIN_EMAIL`, `E2E_ADMIN_PASSWORD` secrets        | An admin of the tenant in staging's `VITE_TENANT_ID`, which has self sign-up on: the suite also registers accounts                                                                     |
+| `STAGING_RUNNER` variable, on the repository, not here | The label of a self-hosted runner inside the network `admin-rpc.` admits ([Gateway](#gateway)). GitHub's own runners are outside it, and the specs that sign in as an admin would fail |
+
+The suite leaves its accounts and events behind; staging holds no real data.
 
 `GITHUB_TOKEN` (automatic) pushes to GHCR from CI and reads it from
-`deploy-prod.yml`. CI-only secrets such as
+the deploy workflows. CI-only secrets such as
 `SONAR_TOKEN` are covered in [CONTRIBUTING.md](../CONTRIBUTING.md#sonarcloud).
 
 ### Gateway
@@ -693,23 +695,55 @@ are not.
 
 ### Pipeline
 
-A pushed tag matching `v[0-9]+.[0-9]+.[0-9]+` runs the full CI workflow
-(`ci.yml`) on the tagged commit: unit, integration and e2e tests, Rust and
-Flink, policy, the dependency audits, and the image jobs, which build, scan
-and push each image and attest it ([Tags and registry](#tags-and-registry)).
-When that run completes, `.github/workflows/deploy-prod.yml` starts
-(`workflow_run`) and deploys only if the run was a tag push and succeeded, so
-a tag on code that fails any check never ships. One deploy runs at a time
-(concurrency group `deploy-prod`); a second tag waits rather than racing the
-first rollout. The `deploy` job, in the `production` environment (waits for
-a required reviewer):
+One set of images goes the whole way; each step only adds a tag to it
+([Tags and registry](#tags-and-registry)):
 
-1. check that the run's ref is a release tag and check out its commit;
-2. write the kubeconfig from the environment secret `KUBE_CONFIG` and note the release that runs now (the annotation `tropis.dev/release` on the namespace);
-3. resolve the eight images the release tag's CI run pushed (the seven Deployments plus keys) as the version tag to their digests, verify each one's build provenance with `gh attestation verify` (an image not built by this repository's CI fails the deploy), pin them in `infra/k8s/overlays/prod` and set `SERVICE_VERSION` (on the runner only, not committed);
-4. roll out in waves (`.github/scripts/rollout.sh`), each waiting for its Deployments (180 s each) before the next: config and keys; worker; scheduler, internal, admin and realtime; public; helm and harbor; routes. Consumers go first because an older one would acknowledge and drop an event type it does not know. The order is the `argocd.argoproj.io/sync-wave` in the manifests, so Argo CD follows it too;
-5. after every rollout succeeded, delete the objects the overlay no longer names, because `kubectl apply` does not (Argo CD prunes them itself): the `frontend` Deployment, Service, PDB, HPA and NetworkPolicy, the `backend-private` Deployment, PDB and ExternalSecret, and the `opa` Deployment, Service, PDB, NetworkPolicy and ExternalSecret. The step serves one release; drop it in the one after;
-6. if a role does not come up, stop there (the roles after it still run the old release), deploy the release noted in step 2 again in the opposite order, and fail the job ([Rollback](#rollback)).
+```
+push to master ──► ci.yml            every check; build, scan, push    sha-<commit>
+               ──► deploy-staging.yml   roll out, smoke, end-to-end    staging-<commit>
+tag vX.Y.Z     ──► ci.yml            every check, builds no image
+               ──► deploy-prod.yml   wait for staging-<commit>         vX.Y.Z
+                                     approval, roll out, smoke
+```
+
+**Staging** (`deploy-staging.yml`) starts when CI succeeded on a push to
+`master`. It resolves the images CI pushed to their digests, verifies each
+one's build provenance (`gh attestation verify`), rolls them out like production,
+asks the environment from outside (`.github/scripts/smoke.sh`: API, RPC, console
+and its configuration, public site) and runs the Playwright suite against it.
+Then it tags them `staging-<commit>`. A failure leaves the commit on staging to be
+looked at; the next one replaces it. Commits that arrive during a run wait, and
+only the newest is kept.
+
+**Production** (`deploy-prod.yml`) starts when CI succeeded on a tag
+`vX.Y.Z`. One runs at a time; a second tag waits.
+
+1. The job `images` checks the tag and waits up to 90 minutes for
+   `staging-<commit>`. A release whose staging run was replaced by a newer commit
+   never gets it: run `gh workflow run deploy-staging.yml -f commit=<sha>`, then
+   re-run the job. It tags the same digests with the version.
+2. The job `deploy`, in the `production` environment, waits for a required
+   reviewer. It writes the kubeconfig from the environment secret `KUBE_CONFIG` and
+   notes the release that runs now (the annotation `tropis.dev/release` on the
+   namespace).
+3. It pins the images in `infra/k8s/overlays/prod` and sets `SERVICE_VERSION`
+   (on the runner only, not committed).
+4. It rolls out in waves (`.github/scripts/rollout.sh`), each waiting for its
+   Deployments (180 s each) before the next: config and keys; worker; scheduler,
+   internal, admin and realtime; public; helm and harbor; routes. Consumers go
+   first because an older one would acknowledge and drop an event type it does not
+   know. The order is the `argocd.argoproj.io/sync-wave` in the manifests, so
+   Argo CD follows it too.
+5. It runs `smoke.sh` against production: pods can be ready behind a
+   broken route or certificate.
+6. It deletes the objects the overlay no longer names, because `kubectl apply`
+   does not (Argo CD prunes them itself): the `frontend` Deployment, Service, PDB,
+   HPA and NetworkPolicy, the `backend-private` Deployment, PDB and ExternalSecret,
+   and the `opa` Deployment, Service, PDB, NetworkPolicy and ExternalSecret. The
+   step serves one release; drop it in the one after.
+7. If a role does not come up, or the smoke test fails, it deploys the release
+   noted in step 2 again in the opposite order and fails the job
+   ([Rollback](#rollback)).
 
 Merging the release PR that release-please maintains
 ([CONTRIBUTING.md](../CONTRIBUTING.md#deploy)) creates that tag.
@@ -769,7 +803,7 @@ data. These steps are the operator's, against the target environment, before
 
 4. **Register every tenant.** Sign-up, login and every token of a tenant that
    is not in the tenant directory are refused, so register each tenant,
-   including `PROD_TENANT_ID` and `OAUTH_TENANT_ID`. The first one, before any
+   including the console's (`VITE_TENANT_ID`) and `OAUTH_TENANT_ID`. The first one, before any
    operator exists, is written to the database:
 
    ```bash
@@ -838,8 +872,8 @@ data. These steps are the operator's, against the target environment, before
    oldest event the topic still holds. During the rollout an old worker may
    apply the same event too; every effect is safe to repeat.
 
-7. **`PROD_TENANT_ID`** is set as a repository variable, because the helm
-   image bakes it in at build time ([Frontends](#frontends-endpoints-are-baked-in-at-build-time)).
+7. **The console's tenant** is `VITE_TENANT_ID` in the overlay's `helm-config`
+   ([Frontends](#frontends-endpoints-are-set-when-the-container-starts)).
 
 8. **Renamed event types.** The release emits the user events as
    `identity.user.created` / `updated` / `deleted`. Messages already in
@@ -1179,7 +1213,7 @@ when `SECRETS_ADAPTER=vault`, `VAULT_ADDR`. A required dependency of a role
 reported as `degraded`. `infra/k8s/overlays/local-kind/config.env` shows the
 shape against the Compose datastores. It has no MinIO credentials or bucket,
 no Aerospike; its `SERVICE_TOKEN` is the committed dev value. `SERVICE_VERSION` (the release
-tag, reported in logs, traces and metrics) is set by `deploy-prod.yml`, and
+tag, reported in logs, traces and metrics) is set by the deploy workflows, and
 `KEYSPACE_ENV` per overlay ([Overlays](#overlays)).
 Which managed services can replace each component is in
 [tech-decisions.md](tech-decisions.md#vendor-swap-matrix).
@@ -1297,14 +1331,14 @@ The console sends its errors and call spans to `/otlp` on the API's host
 (HTTPRoute `browser-otlp`), which the gateway forwards to a receiver of its
 own on `otel-gateway` (4319). Nobody signs in to it, so it is held: 100
 requests a second per Envoy replica, 256 KiB each, the console's origins, and
-only data that says it is the console's. To turn it on, set the repository
-variable `PROD_OTLP_URL` (`https://api.yourdomain.com/otlp`) and the origins
+only data that says it is the console's. To turn it on, set
+`VITE_OTLP_URL` in the overlay's `helm-config` (`https://api.yourdomain.com/otlp`) and the origins
 in `values/otel-gateway.yaml`. Logs: `{service_name="tropis-helm"}`. Its
 stacks are minified; the source maps are in no image, and are rebuilt from
 the commit in `service_version`:
 
 ```bash
-docker build -f apps/frontend/helm/Dockerfile --target sourcemaps --output maps <the build args of that release> .
+docker build -f apps/frontend/helm/Dockerfile --target sourcemaps --output maps .
 pbpaste | make symbolicate MAPS=$PWD/maps
 ```
 
@@ -1556,15 +1590,15 @@ result written in the on-call log (the time taken is the real RTO):
 - [ ] Placeholders replaced ([list](#placeholders-to-replace-before-the-first-deploy)), including the `rpc.` and `admin-rpc.` hosts
 - [ ] GHCR pull secret attached to the namespace's `default` ServiceAccount if the packages are private ([Tags and registry](#tags-and-registry))
 - [ ] Last, once everything below is done: repository variable `DEPLOY_ENABLED` = `true` ([Going live](#going-live))
-- [ ] GitHub environment `production` with required reviewers, deployment tags `v*` and the `KUBE_CONFIG` environment secret ([Placeholders](#placeholders-to-replace-before-the-first-deploy)); `PROD_API_BASE_URL`, `PROD_WS_URL`, `PROD_RPC_URL`, `PROD_ADMIN_RPC_URL`, `PROD_CONSOLE_URL`, `PROD_SITE_URL` and `PROD_TENANT_ID` set as repository variables
-- [ ] Every tenant registered and active in the tenant directory, including `PROD_TENANT_ID` and `OAUTH_TENANT_ID` ([Before a rollout](#before-a-rollout))
+- [ ] GitHub environment `production` with required reviewers, deployment tags `v*` and the `KUBE_CONFIG` environment secret ([Placeholders](#placeholders-to-replace-before-the-first-deploy)); the `staging` one with its secrets and runner ([Staging](#staging))
+- [ ] Every tenant registered and active in the tenant directory, including the console's (`VITE_TENANT_ID`) and `OAUTH_TENANT_ID` ([Before a rollout](#before-a-rollout))
 - [ ] An operator account promoted, and an admin in each tenant that needs one ([Before a rollout](#before-a-rollout))
 - [ ] `admin-rpc.` open only to the office or VPN: `clientCIDRs` of the `admin-rpc` SecurityPolicy set, and a call from outside them refused ([Gateway](#gateway))
 - [ ] PostgreSQL and MongoDB migrations applied to the target databases before the rollout ([Before a rollout](#before-a-rollout))
 - [ ] The environment's Pulsar namespace created (`PULSAR_NAMESPACE`)
 - [ ] `SERVICE_CALLER_TOKENS` set, each caller with its tenants and methods: in production backend-internal does not start on the shared `SERVICE_TOKEN` alone
 - [ ] `API_KEY_SEAL_KEY` in Vault (`make auth-keys` prints one); partner keys issued per tenant ([API keys](api-conventions.md#api-keys))
-- [ ] Release tags run CI and then `deploy-prod.yml`: `RELEASE_PLEASE_TOKEN` set to a PAT or App token, or tags pushed by hand ([Pipeline](#pipeline))
+- [ ] Release tags start CI, and so `deploy-prod.yml`: `RELEASE_PLEASE_TOKEN` set to a PAT or App token, or tags pushed by hand ([Pipeline](#pipeline))
 - [ ] Datastores provisioned (managed or self-hosted) and every endpoint set in the ConfigMap
 - [ ] Kubernetes ≥ 1.30 when the overlay includes `components/keys` (its `preStop` uses the kubelet `sleep` action)
 - [ ] Nodes keep time with NTP (chrony or the provider's time sync): signed requests are accepted within ±300 s of the server clock and tokens expire by it; `ClockSkewHigh` and `ClockNotSynchronised` watch it

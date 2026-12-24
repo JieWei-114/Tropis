@@ -10,8 +10,15 @@ interface ImportMetaEnv {
   readonly VITE_OTLP_URL?: string;
   readonly VITE_TRACES_SAMPLE_RATIO?: string;
   readonly VITE_RELEASE?: string;
+  /** 'true' in the image: the endpoints come from /config.js. */
+  readonly VITE_RUNTIME_CONFIG?: string;
 }
 
 interface ImportMeta {
   readonly env: ImportMetaEnv;
+}
+
+interface Window {
+  /** Set by /config.js in the image; undefined everywhere else. */
+  __TROPIS_CONFIG__?: Partial<Record<string, string>>;
 }

@@ -34,8 +34,7 @@ labels:
 
 # Images: `set-by-deploy` is no tag a registry has, so nothing runs until a
 # deploy pins each image to the digest CI pushed and signed
-# (.github/scripts/pin-images.sh: deploy-prod.yml for prod; for staging,
-# docs/deployment.md#overlays).
+# (.github/scripts/pin-images.sh, run by deploy-staging.yml).
 images:
   - name: ghcr.io/tropis/backend-public
     newTag: set-by-deploy
@@ -72,6 +71,37 @@ configMapGenerator:
       - PULSAR_NAMESPACE=tropis/staging
       - GOOGLE_CALLBACK_URL=https://api.staging.yourdomain.com/api/auth/google/callback # ← replace
       - GITHUB_CALLBACK_URL=https://api.staging.yourdomain.com/api/auth/github/callback # ← replace
+      # deploy-staging.yml runs the end-to-end suite from one address, which
+      # signs in, registers and reloads far more often than a person does.
+      - RATE_LIMIT_DEFAULT=1000
+      - RATE_LIMIT_REFRESH=1000
+      - RATE_LIMIT_AUTH=200
+      - SIGNUP_RATE_LIMIT_IP=1000
+      - SIGNUP_RATE_LIMIT_TENANT=1000
+      # Set by deploy-staging.yml to the deployed image tag.
+      - SERVICE_VERSION=unreleased
+  # What the console calls and what the site links to. check-overlays.mjs
+  # refuses a host the Gateway does not serve.
+  - name: helm-config
+    namespace: tropis
+    behavior: merge
+    literals:
+      - VITE_API_BASE_URL=https://api.staging.yourdomain.com # ← replace
+      - VITE_WS_URL=https://api.staging.yourdomain.com # ← replace
+      - VITE_RPC_URL=https://rpc.staging.yourdomain.com # ← replace
+      - VITE_ADMIN_RPC_URL=https://admin-rpc.staging.yourdomain.com # ← replace
+      - VITE_SITE_URL=https://staging.yourdomain.com # ← replace
+      - VITE_TENANT_ID=staging # ← replace with the tenant the console signs in to
+      # https://api.staging.yourdomain.com/otlp once the collector's browser route runs
+      # (docs/deployment.md#browser-telemetry).
+      - VITE_OTLP_URL=
+      - VITE_TRACES_SAMPLE_RATIO=1
+  - name: harbor-config
+    namespace: tropis
+    behavior: merge
+    literals:
+      - SITE_URL=https://site.staging.yourdomain.com # ← replace
+      - CONSOLE_URL=https://staging.yourdomain.com # ← replace
 
 patches:
   # Routes last (the rollout order: base/kustomization.yaml).

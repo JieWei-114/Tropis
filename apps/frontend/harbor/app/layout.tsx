@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { SITE_NAME, SITE_DESCRIPTION, SITE_URL } from '@/lib/site';
+import { SITE_NAME, SITE_DESCRIPTION, siteUrl } from '@/lib/site';
 import '@tropis/design-tokens/tokens.css';
 import '@tropis/design-tokens/system-dark.css';
 import './globals.css';
@@ -8,8 +8,9 @@ import './globals.css';
 // their own `metadata` export or generateMetadata(). Next injects these into
 // server-rendered HTML — so crawlers and social scrapers see real tags (the
 // whole reason the public site is Next.js/SSR and not the helm SPA).
-export const metadata: Metadata = {
-  metadataBase: new URL(SITE_URL),
+export const generateMetadata = (): Metadata => ({
+  // Pages give their canonical as a path; this makes it absolute.
+  metadataBase: new URL(siteUrl()),
   title: {
     default: SITE_NAME,
     template: `%s · ${SITE_NAME}`,
@@ -20,7 +21,7 @@ export const metadata: Metadata = {
     siteName: SITE_NAME,
     title: SITE_NAME,
     description: SITE_DESCRIPTION,
-    url: SITE_URL,
+    url: siteUrl(),
     images: ['/og-default.png'],
   },
   twitter: {
@@ -29,7 +30,10 @@ export const metadata: Metadata = {
     description: SITE_DESCRIPTION,
     images: ['/og-default.png'],
   },
-};
+});
+
+// Per request, for the URLs of the environment (lib/site.ts).
+export const dynamic = 'force-dynamic';
 
 export default function RootLayout({
   children,

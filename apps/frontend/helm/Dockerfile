@@ -31,45 +31,18 @@ COPY packages/shared/ ./packages/shared/
 COPY packages/design-tokens/ ./packages/design-tokens/
 COPY packages/contracts-errors/ ./packages/contracts-errors/
 
-# Vite inlines these at build time, so each image is bound to the endpoints it
-# was built with. Every one is required: src/lib/env.ts falls back to the
-# local dev stack when a value is missing, which is right for `vite dev` and
-# the CI test builds but would ship a console that talks to localhost.
-ARG VITE_API_BASE_URL
-ARG VITE_RPC_URL
-ARG VITE_ADMIN_RPC_URL
-ARG VITE_WS_URL
-ARG VITE_SITE_URL
-ARG VITE_TENANT_ID
-# Optional: browser telemetry (src/lib/telemetry.ts), off without a URL.
-ARG VITE_OTLP_URL=
-ARG VITE_TRACES_SAMPLE_RATIO=
+# One image for every environment: the endpoints come from /config.js, which the
+# container writes when it starts (docker/render-config.sh). VITE_RELEASE says
+# what was built, the same everywhere (the `service.version` of its telemetry).
 ARG VITE_RELEASE=
-ENV VITE_OTLP_URL=$VITE_OTLP_URL \
-    VITE_TRACES_SAMPLE_RATIO=$VITE_TRACES_SAMPLE_RATIO \
-    VITE_RELEASE=$VITE_RELEASE
-ENV VITE_API_BASE_URL=$VITE_API_BASE_URL \
-    VITE_RPC_URL=$VITE_RPC_URL \
-    VITE_ADMIN_RPC_URL=$VITE_ADMIN_RPC_URL \
-    VITE_WS_URL=$VITE_WS_URL \
-    VITE_SITE_URL=$VITE_SITE_URL \
-    VITE_TENANT_ID=$VITE_TENANT_ID
-
-RUN for key in VITE_API_BASE_URL VITE_RPC_URL VITE_ADMIN_RPC_URL VITE_WS_URL VITE_SITE_URL VITE_TENANT_ID; do \
-      eval "value=\${$key}"; \
-      if [ -z "$value" ]; then \
-        echo "build arg $key is empty: pass --build-arg $key=... (CI: the PROD_* repository variable, see ci.yml)" >&2; \
-        exit 1; \
-      fi; \
-    done
+ENV VITE_RELEASE=$VITE_RELEASE \
+    VITE_RUNTIME_CONFIG=true
 
 # Builds the workspace packages it uses first (prebuild).
 RUN pnpm --filter @tropis/helm build
-# The CSP's connect-src names the same endpoints the bundle was built with,
-# and the build fails if the inline-script hash in nginx.conf is stale.
-RUN node apps/frontend/helm/scripts/render-nginx-conf.mjs \
-      apps/frontend/helm/nginx.conf apps/frontend/helm/dist/index.html \
-      > /app/nginx.conf
+# Fails if the inline-script hash in nginx.conf is stale.
+RUN node apps/frontend/helm/scripts/csp.mjs \
+      apps/frontend/helm/nginx.conf apps/frontend/helm/dist/index.html
 
 # The source maps hold the source, so nginx never gets them.
 RUN mkdir /sourcemaps && find apps/frontend/helm/dist -name '*.map' -exec mv {} /sourcemaps/ \;
@@ -83,9 +56,12 @@ COPY --from=builder /sourcemaps /
 # ── Stage 2: production image ──────────────────────────────────────────────────
 FROM nginx:alpine AS runner
 
-# SPA-aware nginx config (fallback to index.html, gzip, security headers),
-# rendered for this build's endpoints in the builder stage
-COPY --from=builder /app/nginx.conf /etc/nginx/conf.d/default.conf
+# SPA-aware nginx config (fallback to index.html, gzip, security headers). The
+# script fills in this environment's endpoints at start, into /var/run: the root
+# filesystem is read-only in Kubernetes.
+COPY apps/frontend/helm/nginx.conf /etc/nginx/tropis.conf.template
+COPY apps/frontend/helm/docker/render-config.sh /docker-entrypoint.d/40-tropis-config.sh
+RUN echo 'include /var/run/tropis/server.conf;' > /etc/nginx/conf.d/default.conf
 
 COPY --from=builder /app/apps/frontend/helm/dist /usr/share/nginx/html
 

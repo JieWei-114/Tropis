@@ -1,13 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { SITE_URL } from '@/lib/site';
 
 // Second public page — demonstrates per-route SEO. Add real public pages the
 // same way: a folder under app/ with its own `metadata`.
 export const metadata: Metadata = {
   title: 'Pricing',
   description: 'Simple, transparent pricing for teams of every size.',
-  alternates: { canonical: SITE_URL + '/pricing' },
+  alternates: { canonical: '/pricing' },
 };
 
 export default function PricingPage() {

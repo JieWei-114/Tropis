@@ -1,10 +1,13 @@
 /**
  * Validated environment config.
  *
- * Reads Vite env vars once at module load. A missing value falls back to the
- * local dev stack, with a warning: that serves `vite dev` and the builds that
- * only run tests. An image never gets here without its values, since the
- * Dockerfile refuses to build without them.
+ * Read once at module load, from /config.js in the image, whose container
+ * writes it per environment, and from the Vite env vars of the build in the
+ * native shells and `vite dev`. A missing value falls back to the local dev
+ * stack, with a warning: that serves `vite dev` and the builds that only run
+ * tests. A container does not start without its values
+ * (docker/render-config.sh), nor does a shell build
+ * (vite.config.ts).
  */
 
 interface Env {
@@ -37,9 +40,23 @@ const DEFAULTS = {
   VITE_TENANT_ID: 'dev',
 };
 
+if (
+  import.meta.env.VITE_RUNTIME_CONFIG === 'true' &&
+  !window.__TROPIS_CONFIG__
+) {
+  // The request for it failed. Going on would call localhost instead.
+  document.body.textContent =
+    'Tropis could not load its configuration. Reload the page to try again.';
+  throw new Error('/config.js did not load');
+}
+
+const raw = (key: string): string | undefined =>
+  window.__TROPIS_CONFIG__?.[key] ??
+  (import.meta.env[key] as string | undefined);
+
 function readVar(key: keyof typeof DEFAULTS): string {
-  const raw = import.meta.env[key];
-  if (typeof raw === 'string' && raw.trim() !== '') return raw.trim();
+  const value = raw(key)?.trim();
+  if (value) return value;
   console.warn(
     `[env] ${key} is not set — falling back to default "${DEFAULTS[key]}"`,
   );
@@ -64,9 +81,9 @@ export const env: Env = {
   VITE_API_BASE_URL: readVar('VITE_API_BASE_URL'),
   VITE_SITE_URL: readVar('VITE_SITE_URL'),
   VITE_TENANT_ID: readVar('VITE_TENANT_ID'),
-  VITE_OTLP_URL: optional(import.meta.env.VITE_OTLP_URL, ''),
+  VITE_OTLP_URL: optional(raw('VITE_OTLP_URL'), ''),
   VITE_TRACES_SAMPLE_RATIO: ratio(
-    optional(import.meta.env.VITE_TRACES_SAMPLE_RATIO, '1'),
+    optional(raw('VITE_TRACES_SAMPLE_RATIO'), '1'),
   ),
   VITE_RELEASE: optional(import.meta.env.VITE_RELEASE, 'dev'),
 };
