@@ -474,6 +474,19 @@ jobs:
           severity: CRITICAL
           ignore-unfixed: true
 
+      # For the `kind` job: the image it deploys is the one scanned here.
+      - name: Hand the image to the cluster test
+        run: |
+          docker tag "$LOCAL_IMAGE" "tropis/$IMAGE:local"
+          docker save "tropis/$IMAGE:local" | zstd -T0 -q > "$RUNNER_TEMP/$IMAGE.tar.zst"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: image-${{ env.IMAGE }}
+          path: ${{ runner.temp }}/${{ env.IMAGE }}.tar.zst
+          compression-level: 0
+          retention-days: 1
+
       - name: Generate backend-${{ matrix.role }} SBOM (SPDX)
         uses: anchore/sbom-action@3ad7283483fc7af8ff2b4ea19663c2d5ca935e26 # v0.24.2
         with:
@@ -568,6 +581,23 @@ jobs:
           severity: CRITICAL
           ignore-unfixed: true
 
+      # For the `kind` job: the image it deploys is the one scanned here.
+      - name: Hand the image to the cluster test
+        if: matrix.image != 'keys' # not in the local overlay
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          docker tag "$LOCAL_IMAGE" "tropis/$IMAGE:local"
+          docker save "tropis/$IMAGE:local" | zstd -T0 -q > "$RUNNER_TEMP/$IMAGE.tar.zst"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: matrix.image != 'keys' # not in the local overlay
+        with:
+          name: image-${{ matrix.image }}
+          path: ${{ runner.temp }}/${{ matrix.image }}.tar.zst
+          compression-level: 0
+          retention-days: 1
+
       # ── SBOM generation (supply-chain transparency) ──────────────────
       # Syft generates an SPDX SBOM for each image; the action uploads
       # them as workflow artifacts automatically.
@@ -611,6 +641,79 @@ jobs:
           subject-digest: ${{ steps.push.outputs.digest }}
           sbom-path: ${{ matrix.image }}-sbom.spdx.json
           push-to-registry: true
+
+  # ── The images, deployed ───────────────────────────────────────────
+  # The e2e job below runs the source as one process. This one deploys the
+  # images themselves, one per role, with the manifests, the migration Job, the
+  # rollout script and the Gateway production uses, then opens the console in a
+  # browser: what only breaks once the roles are apart breaks here.
+  kind:
+    name: Kubernetes — deploy the images, smoke and browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    needs: [docker-backend, docker]
+    env:
+      COMPOSE: docker compose -f infra/docker/docker-compose.yml --profile relational --profile search --profile olap --profile objects --profile workflow
+      IMAGES_DIR: ${{ github.workspace }}/images
+      E2E_BASE_URL: http://localhost:8088
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace packages
+        run: pnpm -w build:packages
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: image-*
+          path: images
+          merge-multiple: true
+
+      - name: Start the datastores
+        run: |
+          $COMPOSE up -d
+          # shellcheck disable=SC2046
+          $COMPOSE up -d --wait --wait-timeout 300 $($COMPOSE config --services | grep -vxE 'mongo-rs-reconfig')
+
+      - name: Deploy
+        run: infra/kind/kind.sh up
+
+      - name: Smoke test
+        run: infra/kind/kind.sh forward .github/scripts/smoke.sh infra/k8s/overlays/local-kind
+
+      - name: Seed (tenant dev and its admin)
+        run: infra/kind/kind.sh forward pnpm --filter @tropis/devtools seed
+
+      - name: Browser tests
+        run: |
+          (cd e2e && npx playwright install --with-deps chromium)
+          infra/kind/kind.sh forward pnpm --filter @tropis/e2e exec playwright test
+
+      - name: What the pods said
+        if: failure()
+        run: |
+          kind export kubeconfig --name tropis
+          kubectl -n tropis get pods -o wide
+          for app in public realtime admin worker; do
+            echo "── $app"; kubectl -n tropis logs -l "app=backend-$app" --tail=80 --prefix || true
+          done
+          kubectl -n envoy-gateway-system logs -l app.kubernetes.io/name=envoy --all-containers --tail=40 || true
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: playwright-report-kind
+          path: e2e/report/
 
   # ── Dependency license compliance ──────────────────────────────────
   # Fails if any (non-private) dependency ships under GPL-3.0/AGPL-3.0 —
@@ -740,11 +843,11 @@ jobs:
           conftest verify --policy /policy
           conftest test --policy /policy /rendered/staging.yaml /rendered/prod.yaml
 
-      - name: Everything fits at full scale, and staging shares nothing with prod
+      - name: Everything fits at full scale, staging shares nothing with prod, local routes are theirs
         run: |
           cd "$RUNNER_TEMP/rendered"
-          for name in staging prod; do yq ea -o=json '[.]' < "$name.yaml" > "$name.json"; done
-          node "$GITHUB_WORKSPACE/infra/k8s/check-overlays.mjs" prod.json staging.json
+          for name in staging prod local-kind; do yq ea -o=json '[.]' < "$name.yaml" > "$name.json"; done
+          node "$GITHUB_WORKSPACE/infra/k8s/check-overlays.mjs" prod.json staging.json local-kind.json
 
       - name: Test the rollout order and what a deploy sets
         run: .github/scripts/rollout.test.sh
