@@ -25,6 +25,11 @@ path "secret/data/tropis/*" {
   capabilities = ["read"]
 }
 
+# When each key was last changed (custom metadata), for the job secret-age.
+path "secret/metadata/tropis" {
+  capabilities = ["read"]
+}
+
 # Transit encryption + dynamic DB credentials — both used by
 # apps/backend/src/infrastructure/secrets/adapters/vault/vault-secrets.adapter.ts.
 path "transit/encrypt/user-data" {

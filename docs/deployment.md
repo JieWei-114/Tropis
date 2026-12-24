@@ -1181,6 +1181,25 @@ loses every secret.
 
 ### Rotation
 
+How old each key may get and who replaces it:
+`infra/k8s/components/external-secrets/rotation.txt`. A job compares that with
+the date of the last change every day, and the alert `SecretsTooOld` fires when
+one is overdue. Vault keeps the dates as metadata beside the values, so replace
+a key with the script, which writes both:
+
+```bash
+openssl rand -base64 32 | infra/vault/rotate.sh SERVICE_TOKEN   # VAULT_PATH=secret/tropis-staging for staging
+infra/vault/rotate.sh --date-only TURNSTILE_SECRET_KEY unused   # a feature that is off
+```
+
+On a new environment, give every key its date once
+(`rotate.sh --date-only <KEY>`): one without a date counts as overdue.
+
+A key with one value at a time (a store's password, a provider's secret) is
+changed where it is checked first. For a store: add a second user, put it in
+Vault, wait for the pods to restart on it, remove the old user. The keys below
+accept two values at once instead.
+
 **`JWT_PRIVATE_KEY`** signs access tokens; everything else verifies them with
 `JWT_PUBLIC_KEYS`. A token names its key (`kid`, the key's fingerprint), so two
 keys can be valid at once and a rotation signs nobody out. Take the new pair
