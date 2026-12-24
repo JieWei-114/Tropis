@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package tropis.ops.admin.v1;
 
+import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 
 // ── Running the platform ─────────────────────────────────────────────────────
@@ -43,7 +44,8 @@ service OpsAdminService {
 }
 
 message ListDeadOutboxRequest {
-  int32 page_size = 1; // maximum returned; 0: the server default
+  // maximum returned; 0: the server default
+  int32 page_size = 1 [(buf.validate.field).int32 = {gte: 0}];
 }
 
 message ListDeadOutboxResponse {
@@ -65,8 +67,9 @@ message DeadOutboxEvent {
 message RedriveOutboxRequest {
   // One event, or every dead one of an aggregate.
   oneof target {
-    string id = 1;
-    string aggregate_id = 2;
+    option (buf.validate.oneof).required = true;
+    string id = 1 [(buf.validate.field).string = {pattern: "^[0-9a-fA-F]{24}$"}];
+    string aggregate_id = 2 [(buf.validate.field).string = {min_len: 1, max_len: 256}];
   }
 }
 
@@ -76,8 +79,9 @@ message RedriveOutboxResponse {
 
 message SkipOutboxRequest {
   oneof target {
-    string id = 1;
-    string aggregate_id = 2;
+    option (buf.validate.oneof).required = true;
+    string id = 1 [(buf.validate.field).string = {pattern: "^[0-9a-fA-F]{24}$"}];
+    string aggregate_id = 2 [(buf.validate.field).string = {min_len: 1, max_len: 256}];
   }
 }
 
@@ -86,7 +90,7 @@ message SkipOutboxResponse {
 }
 
 message ListDeadJobsRequest {
-  int32 page_size = 1;
+  int32 page_size = 1 [(buf.validate.field).int32 = {gte: 0}];
 }
 
 message ListDeadJobsResponse {
@@ -102,7 +106,8 @@ message DeadJob {
 }
 
 message RedriveJobRequest {
-  string id = 1; // DeadJob.id
+  // DeadJob.id
+  string id = 1 [(buf.validate.field).string = {min_len: 1, max_len: 256}];
 }
 
 message RedriveJobResponse {
@@ -111,9 +116,9 @@ message RedriveJobResponse {
 }
 
 message ListDeadMessagesRequest {
-  string topic = 1;
-  string subscription = 2;
-  int32 page_size = 3;
+  string topic = 1 [(buf.validate.field).string = {min_len: 1, max_len: 256}];
+  string subscription = 2 [(buf.validate.field).string = {pattern: "^[a-z0-9][a-z0-9-]{0,127}$"}];
+  int32 page_size = 3 [(buf.validate.field).int32 = {gte: 0}];
 }
 
 message ListDeadMessagesResponse {
@@ -129,9 +134,10 @@ message DeadMessage {
 }
 
 message RedriveMessagesRequest {
-  string topic = 1;
-  string subscription = 2;
-  int32 count = 3; // how many, oldest first; 0: one
+  string topic = 1 [(buf.validate.field).string = {min_len: 1, max_len: 256}];
+  string subscription = 2 [(buf.validate.field).string = {pattern: "^[a-z0-9][a-z0-9-]{0,127}$"}];
+  // how many, oldest first; 0: one
+  int32 count = 3 [(buf.validate.field).int32 = {gte: 0, lte: 100}];
 }
 
 message RedriveMessagesResponse {
@@ -139,8 +145,15 @@ message RedriveMessagesResponse {
 }
 
 message RebuildProjectionRequest {
-  string projection = 1; // user-search | user-similarity
-  string tenant_id = 2;  // empty: every tenant
+  // user-search | user-similarity
+  string projection = 1 [
+    (buf.validate.field).string = {in: ["user-search", "user-similarity"]}
+  ];
+  // empty: every tenant
+  string tenant_id = 2 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string = {pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"}
+  ];
 }
 
 message RebuildProjectionResponse {

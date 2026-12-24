@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package tropis.auth.v1;
 
+import "buf/validate/validate.proto";
+
 // ── Auth ──────────────────────────────────────────────────────────────────────
 service AuthService {
   // Deprecated: sessions are REST (POST /api/auth/login, /api/auth/native/login).
@@ -13,8 +15,8 @@ service AuthService {
 }
 
 message LoginRequest {
-  string email    = 1;
-  string password = 2;
+  string email    = 1 [(buf.validate.field).string = {max_len: 254}];
+  string password = 2 [(buf.validate.field).string = {max_len: 128}];
 }
 
 message LoginResponse {

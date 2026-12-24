@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package tropis.apikey.admin.v1;
 
+import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 
 // ── Partner API keys (docs/api-conventions.md, "Request signing") ────────────
@@ -42,19 +43,41 @@ message ListApiKeysResponse {
 }
 
 message CreateApiKeyRequest {
-  string name = 1;
-  repeated string scopes = 2;
-  int32 expires_in_days = 3;     // 0: never expires
-  int32 requests_per_minute = 4; // 0: the deployment's default
+  string name = 1 [
+    (buf.validate.field).string = {min_len: 1, max_len: 100},
+    (buf.validate.field).cel = {
+      id: "text.plain"
+      message: "must not contain markup or control characters"
+      expression: "this.matches(r'^[^<>\\p{Cc}]+$')"
+    }
+  ];
+  repeated string scopes = 2 [
+    (buf.validate.field).repeated = {
+      min_items: 1
+      unique: true
+      items: {
+        string: {
+          in: ["tracking:write"]
+        }
+      }
+    }
+  ];
+  // 0: never expires
+  int32 expires_in_days = 3 [(buf.validate.field).int32 = {gte: 0, lte: 3650}];
+  // 0: the deployment's default
+  int32 requests_per_minute = 4 [(buf.validate.field).int32 = {gte: 0, lte: 100000}];
 }
 
 message RotateApiKeyRequest {
-  string id = 1;
-  int32 overlap_hours = 2; // how long the old key still works; 0: stops at once
+  string id = 1 [(buf.validate.field).string = {min_len: 1, max_len: 64}];
+  // how long the old key still works; 0: stops at once
+  int32 overlap_hours = 2 [
+    (buf.validate.field).int32 = {gte: 0, lte: 720}
+  ];
 }
 
 message RevokeApiKeyRequest {
-  string id = 1;
+  string id = 1 [(buf.validate.field).string = {min_len: 1, max_len: 64}];
 }
 
 message IssuedApiKey {

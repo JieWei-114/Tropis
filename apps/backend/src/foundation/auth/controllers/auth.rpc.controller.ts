@@ -10,8 +10,6 @@ import { AuthService as AuthDomainService } from '../services/auth.service';
 import { AppError } from '../../../kernel/errors';
 import { LoginLockoutService } from '../services/login-lockout.service';
 import { RpcService } from '../../../transport/rpc/rpc-service.decorator';
-import { RpcValidate } from '../../../transport/rpc/rpc-validate.decorator';
-import { LoginRpcDto } from '../dto/auth-rpc.dto';
 import {
   RpcAuthzService,
   rpcClientAddress,
@@ -44,7 +42,6 @@ export class AuthRpcController implements ServiceImpl<typeof AuthService> {
   @Public()
   @Throttle({ auth: {} }) // RATE_LIMIT_AUTH per RATE_LIMIT_TTL_MS, as REST login
   @Audited('auth.login')
-  @RpcValidate(LoginRpcDto)
   async login(
     req: LoginRequest,
     ctx: HandlerContext,

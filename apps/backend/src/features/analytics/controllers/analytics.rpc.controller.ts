@@ -5,14 +5,11 @@ import { Authorize } from '../../../transport/http/authz/authorize.decorator';
 import { AnalyticsService } from '../services/analytics.service';
 import { RpcService } from '../../../transport/rpc/rpc-service.decorator';
 import { RpcAuthzService } from '../../../transport/rpc/rpc-authz.service';
-import { RpcValidate } from '../../../transport/rpc/rpc-validate.decorator';
 import {
-  CreateEventRpcDto,
+  ANALYTICS_RESOURCE,
   MAX_MINUTES,
-  MinutelyStatsRpcDto,
-  parseJsonObject,
-} from '../dto/analytics-rpc.dto';
-import { ANALYTICS_RESOURCE } from '../constants/analytics.constants';
+} from '../constants/analytics.constants';
+import { AppError } from '../../../kernel/errors';
 import {
   AnalyticsTransformer,
   type EventResponse,
@@ -27,6 +24,23 @@ import {
   type RecentResponseSchema,
   type StatsRequest,
 } from '../../../gen/analytics/v1/analytics_pb';
+
+/** The metadata document; the contract bounds its length, not its shape. */
+function jsonObject(text: string): Record<string, unknown> {
+  if (!text) return {};
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    // Not JSON at all: refused below like any other non-object.
+  }
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  throw AppError.validation([
+    { field: 'metadata', description: 'metadata must be a JSON object' },
+  ]);
+}
 
 /**
  * Implements tropis.analytics.v1.AnalyticsService
@@ -51,7 +65,6 @@ export class AnalyticsRpcController implements ServiceImpl<
   ) {}
 
   @Authorize(ANALYTICS_RESOURCE, 'write')
-  @RpcValidate(CreateEventRpcDto)
   async createEvent(
     req: CreateEventRequest,
     ctx: HandlerContext,
@@ -60,7 +73,7 @@ export class AnalyticsRpcController implements ServiceImpl<
     const event = await this.analyticsService.create(caller.tenantId, {
       eventType: req.eventType as AnalyticsEventType,
       userId: req.userId,
-      metadata: (req.metadata && parseJsonObject(req.metadata)) || {},
+      metadata: jsonObject(req.metadata),
       idempotencyKey: req.idempotencyKey || undefined,
     });
     return AnalyticsTransformer.toRpcEvent(event);
@@ -88,7 +101,6 @@ export class AnalyticsRpcController implements ServiceImpl<
   }
 
   @Authorize(ANALYTICS_RESOURCE, 'read')
-  @RpcValidate(MinutelyStatsRpcDto)
   async getMinutelyStats(
     req: MinutelyStatsRequest,
     ctx: HandlerContext,

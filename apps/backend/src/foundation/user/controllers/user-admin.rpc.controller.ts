@@ -32,7 +32,6 @@ import {
   rpcClientAddress,
 } from '../../../transport/rpc/rpc-authz.service';
 import { RpcService } from '../../../transport/rpc/rpc-service.decorator';
-import { RpcValidate } from '../../../transport/rpc/rpc-validate.decorator';
 import {
   OnboardingService,
   type OnboardingItem,
@@ -40,18 +39,6 @@ import {
 import { UserSearchService } from '../../user-directory/services/user-search.service';
 import { USER_RESOURCE } from '../constants/user.constants';
 import { UserRole } from '../constants/user.enums';
-import {
-  ListSimilarUsersRpcDto,
-  ListUsersRpcDto,
-  SearchUsersRpcDto,
-  SetUserRolesRpcDto,
-  WatchOnboardingRpcDto,
-} from '../dto/user-admin-rpc.dto';
-import {
-  CreateUserRpcDto,
-  FindByIdRpcDto,
-  UpdateUserRpcDto,
-} from '../dto/user-rpc.dto';
 import type { IUserResponse } from '../interfaces/user.interface';
 import { UserService } from '../services/user.service';
 import { patchFromMask } from '../transformers/user-patch';
@@ -101,7 +88,6 @@ export class UserAdminRpcController implements ServiceImpl<
   ) {}
 
   @Authorize(USER_RESOURCE, 'list')
-  @RpcValidate(ListUsersRpcDto)
   async listUsers(
     req: ListUsersRequest,
   ): Promise<MessageInitShape<typeof ListUsersResponseSchema>> {
@@ -126,13 +112,11 @@ export class UserAdminRpcController implements ServiceImpl<
   }
 
   @Authorize(USER_RESOURCE, 'read')
-  @RpcValidate(FindByIdRpcDto)
   async getUser(req: GetUserRequest): Promise<User> {
     return toMessage(await this.users.findById(req.id));
   }
 
   @Authorize(USER_RESOURCE, 'list')
-  @RpcValidate(SearchUsersRpcDto)
   async searchUsers(
     req: SearchUsersRequest,
   ): Promise<MessageInitShape<typeof SearchUsersResponseSchema>> {
@@ -144,7 +128,6 @@ export class UserAdminRpcController implements ServiceImpl<
   }
 
   @Authorize(USER_RESOURCE, 'list')
-  @RpcValidate(ListSimilarUsersRpcDto)
   async listSimilarUsers(
     req: ListSimilarUsersRequest,
   ): Promise<{ users: User[] }> {
@@ -157,7 +140,6 @@ export class UserAdminRpcController implements ServiceImpl<
 
   @Authorize(USER_RESOURCE, 'create')
   @Audited('user.create')
-  @RpcValidate(CreateUserRpcDto)
   async createUser(req: CreateUserRequest, ctx: HandlerContext): Promise<User> {
     const user = await this.users.create(
       {
@@ -174,7 +156,6 @@ export class UserAdminRpcController implements ServiceImpl<
 
   @Authorize(USER_RESOURCE, 'update')
   @Audited('user.update')
-  @RpcValidate(UpdateUserRpcDto)
   async updateUser(req: UpdateUserRequest, ctx: HandlerContext): Promise<User> {
     if (!req.updateMask?.paths.length) {
       throw AppError.validation([
@@ -194,7 +175,6 @@ export class UserAdminRpcController implements ServiceImpl<
 
   @Authorize(USER_RESOURCE, 'delete')
   @Audited('user.delete')
-  @RpcValidate(FindByIdRpcDto)
   async deleteUser(
     req: DeleteUserRequest,
     ctx: HandlerContext,
@@ -206,7 +186,6 @@ export class UserAdminRpcController implements ServiceImpl<
 
   @Authorize(USER_RESOURCE, 'purge')
   @Audited('user.purge')
-  @RpcValidate(FindByIdRpcDto)
   async purgeUser(req: PurgeUserRequest): Promise<Record<string, never>> {
     await this.users.erase(req.id);
     return {};
@@ -214,7 +193,6 @@ export class UserAdminRpcController implements ServiceImpl<
 
   @Authorize(USER_RESOURCE, 'manage_roles')
   @Audited('user.manage_roles')
-  @RpcValidate(SetUserRolesRpcDto)
   async setUserRoles(
     req: SetUserRolesRequest,
     ctx: HandlerContext,
@@ -245,7 +223,6 @@ export class UserAdminRpcController implements ServiceImpl<
    * bounds how many are open and for how long; the client opens it again.
    */
   @Authorize(USER_RESOURCE, 'list')
-  @RpcValidate(WatchOnboardingRpcDto)
   async *watchOnboarding(
     req: WatchOnboardingRequest,
     ctx: HandlerContext,

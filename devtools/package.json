@@ -4,6 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "seed": "tsx src/seed.ts",
+    "promote": "tsx src/promote.ts",
+    "tenant-create": "tsx src/tenant-create.ts",
+    "api-key-create": "tsx src/api-key-create.ts",
+    "create-demo-user": "tsx src/create-demo-user.ts",
     "realtime-listen": "tsx src/realtime-listen.ts",
     "outbox-status": "tsx src/outbox-status.ts",
     "outbox-dead": "tsx src/outbox-dead.ts",

@@ -23,8 +23,8 @@ expect() { # <what> <text the answer must contain> <curl arguments>
 }
 
 expect 'API' '"status":"ok"' "$(url VITE_API_BASE_URL)/api/health"
-expect 'public RPC' '"status":"ok"' -H 'content-type: application/json' -d '{}' \
-  "$(url VITE_RPC_URL)/tropis.health.v1.HealthService/Check"
+expect 'public RPC' '"status":"SERVING"' -H 'content-type: application/json' -d '{}' \
+  "$(url VITE_RPC_URL)/grpc.health.v1.Health/Check"
 expect 'console' '<div id="root">' "$(url VITE_SITE_URL)/"
 expect 'console configuration' "\"$(url VITE_API_BASE_URL)\"" "$(url VITE_SITE_URL)/config.js"
 expect 'site, linking to the console' "\"$(url CONSOLE_URL)\"" "$(url SITE_URL)/"

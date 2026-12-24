@@ -1,0 +1,42 @@
+{
+  "description": "What the REST endpoints answer, byte for byte in meaning: the backend must produce these bodies (apps/backend rest-contract.spec.ts) and the SDK must read them (packages/sdk rest-contract.test.ts). Change a body here first; the side that has not followed then fails its own tests. RPC needs none of this: both ends compile the same proto.",
+  "loginWeb": { "status": 200, "body": { "accessToken": "access-1" } },
+  "loginNative": {
+    "status": 200,
+    "body": { "accessToken": "access-1", "refreshToken": "refresh-1" }
+  },
+  "loginInvalid": {
+    "status": 400,
+    "body": {
+      "type": "https://errors.tropis.dev/validation-failed",
+      "title": "One or more fields are invalid.",
+      "status": 400,
+      "instance": "/api/auth/login",
+      "code": "VALIDATION_FAILED",
+      "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "retryable": false,
+      "errors": [{ "field": "email", "description": "email must be an email" }]
+    }
+  },
+  "refreshWithoutSession": { "status": 204 },
+  "avatarUploaded": {
+    "status": 201,
+    "body": {
+      "url": "https://objects.example.com/avatars/u1/a.png?signature=1",
+      "objectName": "avatars/u1/a.png"
+    }
+  },
+  "healthOk": { "status": 200, "body": { "status": "ok" } },
+  "healthDown": {
+    "status": 503,
+    "body": {
+      "type": "https://errors.tropis.dev/health-check-failed",
+      "title": "One or more dependencies are unavailable.",
+      "status": 503,
+      "instance": "/api/health",
+      "code": "HEALTH_CHECK_FAILED",
+      "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "retryable": true
+    }
+  }
+}

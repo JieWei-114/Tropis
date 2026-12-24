@@ -13,26 +13,29 @@ import { RATE_LIMIT } from '../../../infrastructure/ratelimit/ratelimit.port';
 import { RpcAuthzService } from '../rpc-authz.service';
 import { RpcServer, type RpcServerOptions } from '../rpc-server.service';
 import { RpcService } from '../rpc-service.decorator';
-import { RpcValidate } from '../rpc-validate.decorator';
 import { TrackingService } from '../../../gen/tracking/v1/tracking_pb';
 import { HealthService } from '../../../gen/health/v1/health_pb';
+import { Health as StandardHealthService } from '../../../gen/grpc/health/v1/health_pb';
 import { AnalyticsService } from '../../../gen/analytics/v1/analytics_pb';
 import { UserInternalService } from '../../../gen/user/internal/v1/user_internal_pb';
 import { policyMock } from '../../../infrastructure/policy/__tests__/policy-doubles';
 
-class InsightsDto {}
-
-@RpcService(TrackingService)
-class UncheckedTracking implements ServiceImpl<typeof TrackingService> {
-  @Authorize('tracking', 'read')
-  getInsights() {
+/** Its request, a list of services, has no rules: a contract we do not serve. */
+@RpcService(StandardHealthService, { tiers: ['internal'] })
+class UnruledHealth {
+  check() {
+    return {};
+  }
+  list() {
+    return {};
+  }
+  watch() {
     return {};
   }
 }
 
 @RpcService(TrackingService)
 class UndeclaredTracking implements ServiceImpl<typeof TrackingService> {
-  @RpcValidate(InsightsDto)
   getInsights() {
     return {};
   }
@@ -42,7 +45,6 @@ class UndeclaredTracking implements ServiceImpl<typeof TrackingService> {
 class ContradictoryTracking implements ServiceImpl<typeof TrackingService> {
   @Public()
   @Authorize('tracking', 'read')
-  @RpcValidate(InsightsDto)
   getInsights() {
     return {};
   }
@@ -57,7 +59,6 @@ class UndeclaredHealth implements ServiceImpl<typeof HealthService> {
 
 @RpcService(UserInternalService, { tiers: ['internal'] })
 class InternalUsers {
-  @RpcValidate(InsightsDto)
   getUserByEmail() {
     return {};
   }
@@ -67,7 +68,6 @@ class InternalUsers {
 @RpcService(AnalyticsService)
 class PartialAnalytics {
   @Public()
-  @RpcValidate(InsightsDto)
   createEvent() {
     return {};
   }
@@ -117,13 +117,12 @@ async function startWith(
 }
 
 describe('RpcServer startup checks', () => {
-  // Every RPC must declare its input rules: a handler that takes fields
-  // without @RpcValidate would accept anything a caller sends.
-  it('refuses to start when a handler with request fields declares no @RpcValidate', async () => {
-    expect(await startWith(UncheckedTracking)).toEqual(
+  // A request field without a rule would accept anything a caller sends.
+  it('refuses to start when a request field has no rule in the contract', async () => {
+    expect(await startWith(UnruledHealth)).toEqual(
       expect.objectContaining({
         message: expect.stringMatching(
-          /UncheckedTracking\.getInsights.*@RpcValidate/,
+          /UnruledHealth\.check: grpc\.health\.v1\.HealthCheckRequest has no buf\.validate rule for service/,
         ) as string,
       }),
     );

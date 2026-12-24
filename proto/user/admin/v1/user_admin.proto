@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package tropis.user.admin.v1;
 
+import "buf/validate/validate.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -50,8 +51,10 @@ message User {
 }
 
 message ListUsersRequest {
-  int32 page_size = 1;   // 0: the server default
-  string page_token = 2; // next_page_token of the previous response
+  // 0: the server default
+  int32 page_size = 1 [(buf.validate.field).int32 = {gte: 0}];
+  // next_page_token of the previous response
+  string page_token = 2 [(buf.validate.field).string = {max_len: 512}];
 }
 
 message ListUsersResponse {
@@ -61,12 +64,13 @@ message ListUsersResponse {
 }
 
 message GetUserRequest {
-  string id = 1;
+  string id = 1 [(buf.validate.field).string = {min_len: 1, max_len: 64}];
 }
 
 message SearchUsersRequest {
-  string query = 1;
-  int32 page_size = 2; // maximum returned; 0: the server default
+  string query = 1 [(buf.validate.field).string = {max_len: 200}];
+  // maximum returned; 0: the server default
+  int32 page_size = 2 [(buf.validate.field).int32 = {gte: 0}];
 }
 
 message SearchUsersResponse {
@@ -74,8 +78,9 @@ message SearchUsersResponse {
 }
 
 message ListSimilarUsersRequest {
-  string user_id = 1;
-  int32 page_size = 2; // maximum returned; 0: the server default
+  string user_id = 1 [(buf.validate.field).string = {min_len: 1, max_len: 64}];
+  // maximum returned; 0: the server default
+  int32 page_size = 2 [(buf.validate.field).int32 = {gte: 0}];
 }
 
 message ListSimilarUsersResponse {
@@ -83,41 +88,112 @@ message ListSimilarUsersResponse {
 }
 
 message CreateUserRequest {
-  string name = 1;
-  string email = 2;
-  string password = 3;
-  int32 age = 4;
-  string idempotency_key = 5; // optional: a repeat with the same key gets the user the first made
+  string name = 1 [
+    (buf.validate.field).string = {min_len: 1, max_len: 100},
+    (buf.validate.field).cel = {
+      id: "text.plain"
+      message: "must not contain markup or control characters"
+      expression: "this.matches(r'^[^<>\\p{Cc}]+$')"
+    }
+  ];
+  string email = 2 [
+    (buf.validate.field).string = {max_len: 254},
+    (buf.validate.field).cel = {
+      id: "email.address"
+      message: "must be an email address"
+      expression:
+          "this.matches(r'^.{1,64}@') && "
+          "this.matches(r'^[^\\s\\p{Cc}\\p{Z}@,:;<>()\\[\\]\\x22\\x5c.]+(?:[.][^\\s\\p{Cc}\\p{Z}@,:;<>()\\[\\]\\x22\\x5c.]+)*"
+          "@(?:[\\p{L}\\p{N}](?:[\\p{L}\\p{N}-]*[\\p{L}\\p{N}])?[.])+(?:\\p{L}{2,}|xn--[a-z0-9-]+)$')"
+    }
+  ];
+  string password = 3 [(buf.validate.field).string = {min_len: 8, max_len: 128}];
+  int32 age = 4 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).int32 = {gte: 0, lte: 120}
+  ];
+  // optional: a repeat with the same key gets the user the first made
+  string idempotency_key = 5 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string = {max_len: 128},
+    (buf.validate.field).cel = {
+      id: "idempotency_key.printable"
+      message: "must be printable ASCII without spaces"
+      expression: "this.matches('^[!-~]+$')"
+    }
+  ];
 }
 
 message UpdateUserRequest {
-  string id = 1;
-  string name = 2;
-  string email = 3;
-  string password = 4;
-  int32 age = 5;
-  string status = 6;
-  string current_password = 7; // the caller's own, needed to change their own password or email here
+  string id = 1 [(buf.validate.field).string = {min_len: 1, max_len: 64}];
+  string name = 2 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string = {max_len: 100},
+    (buf.validate.field).cel = {
+      id: "text.plain"
+      message: "must not contain markup or control characters"
+      expression: "this.matches(r'^[^<>\\p{Cc}]+$')"
+    }
+  ];
+  string email = 3 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string = {max_len: 254},
+    (buf.validate.field).cel = {
+      id: "email.address"
+      message: "must be an email address"
+      expression:
+          "this.matches(r'^.{1,64}@') && "
+          "this.matches(r'^[^\\s\\p{Cc}\\p{Z}@,:;<>()\\[\\]\\x22\\x5c.]+(?:[.][^\\s\\p{Cc}\\p{Z}@,:;<>()\\[\\]\\x22\\x5c.]+)*"
+          "@(?:[\\p{L}\\p{N}](?:[\\p{L}\\p{N}-]*[\\p{L}\\p{N}])?[.])+(?:\\p{L}{2,}|xn--[a-z0-9-]+)$')"
+    }
+  ];
+  string password = 4 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string = {min_len: 8, max_len: 128}
+  ];
+  int32 age = 5 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).int32 = {gte: 0, lte: 120}
+  ];
+  string status = 6 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string = {in: ["active", "inactive"]}
+  ];
+  // the caller's own, needed to change their own password or email here
+  string current_password = 7 [
+    (buf.validate.field).string = {max_len: 128}
+  ];
   // Paths among name, email, password, age, status. Required: what is not
   // listed is not touched, so an empty field is never mistaken for a change.
   google.protobuf.FieldMask update_mask = 8;
 }
 
 message DeleteUserRequest {
-  string id = 1;
+  string id = 1 [(buf.validate.field).string = {min_len: 1, max_len: 64}];
 }
 
 message DeleteUserResponse {}
 
 message PurgeUserRequest {
-  string id = 1;
+  string id = 1 [(buf.validate.field).string = {min_len: 1, max_len: 64}];
 }
 
 message PurgeUserResponse {}
 
 message SetUserRolesRequest {
-  string id = 1;
-  repeated string roles = 2; // admin | editor | viewer | member; at least one
+  string id = 1 [(buf.validate.field).string = {min_len: 1, max_len: 64}];
+  // admin | editor | viewer | member; at least one
+  repeated string roles = 2 [
+    (buf.validate.field).repeated = {
+      min_items: 1
+      unique: true
+      items: {
+        string: {
+          in: ["admin", "editor", "viewer", "member"]
+        }
+      }
+    }
+  ];
 }
 
 message ListOnboardingRequest {}
@@ -130,7 +206,7 @@ message ListOnboardingResponse {
 }
 
 message WatchOnboardingRequest {
-  string user_id = 1;
+  string user_id = 1 [(buf.validate.field).string = {min_len: 1, max_len: 64}];
 }
 
 message OnboardingRun {

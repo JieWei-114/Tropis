@@ -5,8 +5,6 @@ import { AppError } from '../../../kernel/errors';
 import { UserService } from '../services/user.service';
 import { TenantContext } from '../../../kernel/tenant/tenant.context';
 import { RpcService } from '../../../transport/rpc/rpc-service.decorator';
-import { RpcValidate } from '../../../transport/rpc/rpc-validate.decorator';
-import { GetUserByEmailRpcDto } from '../dto/user-rpc.dto';
 import {
   UserInternalService,
   type GetUserByEmailRequest,
@@ -34,7 +32,6 @@ export class UserInternalRpcController implements ServiceImpl<
 
   // A person's data leaves for another service: the audit trail says which.
   @Audited('user.internal-lookup')
-  @RpcValidate(GetUserByEmailRpcDto)
   async getUserByEmail(
     req: GetUserByEmailRequest,
   ): Promise<MessageInitShape<typeof InternalUserResponseSchema>> {

@@ -110,7 +110,7 @@ test-e2e: ## Full-stack E2E: compose up + backend + frontend preview + Playwrigh
 	echo "Waiting for backend readiness (http://localhost:9464/readyz)…"; \
 	ok=0; for i in $$(seq 1 90); do curl -sf http://localhost:9464/readyz >/dev/null 2>&1 && { ok=1; break; }; sleep 2; done; \
 	[ "$$ok" -eq 1 ] || { echo "backend never became ready"; exit 1; }; \
-	pnpm --filter @tropis/backend seed; \
+	pnpm --filter @tropis/devtools seed; \
 	(cd apps/frontend/helm && exec node_modules/.bin/vite preview --port 5173 --strictPort) > "$$logs/e2e-frontend.log" 2>&1 & fe_pid=$$!; \
 	ok=0; for i in $$(seq 1 30); do curl -sf http://localhost:5173 >/dev/null 2>&1 && { ok=1; break; }; sleep 1; done; \
 	[ "$$ok" -eq 1 ] || { echo "helm preview never answered"; tail -20 "$$logs/e2e-frontend.log"; exit 1; }; \
@@ -130,19 +130,19 @@ build: ## Build all packages
 	pnpm -r build
 
 seed: ## Seed dev data via the running backend (registers tenant dev with self sign-up, admin@example.com as admin, operator@example.com as operator, 20 demo users, 50 analytics events)
-	pnpm --filter @tropis/backend seed
+	pnpm --filter @tropis/devtools seed
 
 promote-admin: ## Grant the admin role to a user: make promote-admin EMAIL=<email> [TENANT_ID=dev] (runs against the DB)
 	@test -n "$(EMAIL)" || { echo "Usage: make promote-admin EMAIL=<email> [TENANT_ID=dev]"; exit 1; }
-	pnpm --filter @tropis/backend promote admin "$(EMAIL)" "$(or $(TENANT_ID),dev)"
+	pnpm --filter @tropis/devtools promote admin "$(EMAIL)" "$(or $(TENANT_ID),dev)"
 
 promote-operator: ## Grant the platform operator role (every tenant, dead work): make promote-operator EMAIL=<email> [TENANT_ID=dev] (runs against the DB)
 	@test -n "$(EMAIL)" || { echo "Usage: make promote-operator EMAIL=<email> [TENANT_ID=dev]"; exit 1; }
-	pnpm --filter @tropis/backend promote operator "$(EMAIL)" "$(or $(TENANT_ID),dev)"
+	pnpm --filter @tropis/devtools promote operator "$(EMAIL)" "$(or $(TENANT_ID),dev)"
 
 tenant-create: ## Register or update a tenant: make tenant-create ID=<tenant> NAME=<name> [SELF_SIGNUP=true] [STATUS=active|suspended] (admin RPC, as an operator; BOOTSTRAP=true writes the first one to the DB)
 	@test -n "$(ID)" || { echo "Usage: make tenant-create ID=<tenant> NAME=<name> [SELF_SIGNUP=true] [STATUS=active|suspended]"; exit 1; }
-	BOOTSTRAP=$(BOOTSTRAP) pnpm --filter @tropis/backend tenant-create "$(ID)" "$(or $(NAME),$(ID))" "$(or $(SELF_SIGNUP),false)" "$(or $(STATUS),active)"
+	BOOTSTRAP=$(BOOTSTRAP) pnpm --filter @tropis/devtools tenant-create "$(ID)" "$(or $(NAME),$(ID))" "$(or $(SELF_SIGNUP),false)" "$(or $(STATUS),active)"
 
 # ── Dev tools (devtools/ — CLI tools; map in docs/development.md#dev-tools) ──────────────
 
@@ -158,7 +158,7 @@ pulsar-send: ## Publish a message: make pulsar-send TOPIC=<name> MSG='{"hello":"
 
 api-key-create: ## Issue a partner API key: make api-key-create NAME=<partner> [SCOPES=tracking:write] [DAYS=<n>] [PER_MINUTE=<n>] (prints its secret once; needs `make dev` and `make seed`)
 	@test -n "$(NAME)" || { echo "Usage: make api-key-create NAME=<partner> [SCOPES=tracking:write] [DAYS=<n>] [PER_MINUTE=<n>]"; exit 1; }
-	@pnpm --silent --filter @tropis/backend api-key-create "$(NAME)" "$(or $(SCOPES),tracking:write)" "$(or $(DAYS),0)" "$(or $(PER_MINUTE),0)"
+	@pnpm --silent --filter @tropis/devtools api-key-create "$(NAME)" "$(or $(SCOPES),tracking:write)" "$(or $(DAYS),0)" "$(or $(PER_MINUTE),0)"
 
 auth-keys: ## Print a new set of private keys (JWT_PRIVATE_KEY, JWT_PUBLIC_KEYS, AUTH_HMAC_KEY, API_KEY_SEAL_KEY)
 	@pnpm --silent --filter @tropis/devtools auth-keys
