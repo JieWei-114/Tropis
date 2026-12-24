@@ -1,0 +1,58 @@
+# The bronze tables from their contract (data/lake/bronze.sql).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: lake-tables
+  annotations:
+    # A Job cannot change, so each sync makes it anew. Every step may run again.
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: '2'
+spec:
+  # The service it needs may still be starting.
+  backoffLimit: 10
+  template:
+    metadata:
+      labels:
+        app: lake-tables
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: tables
+          image: trinodb/trino:484
+          command:
+            [trino, --server, 'http://trino:8080', --file, /lake/bronze.sql]
+          env:
+            - name: HOME
+              value: /tmp
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: lake
+              mountPath: /lake
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: lake
+          configMap:
+            name: lake-tables

@@ -50,6 +50,7 @@ deny contains sprintf("%s: container %s has no %s", [name, c.name, probe]) if {
 	some c in pod.containers
 	some probe in ["readinessProbe", "livenessProbe"]
 	not c[probe]
+	not sidecar_without_port(c, probe)
 }
 
 # A tag that moves: what runs then depends on when the node pulled it.
@@ -67,4 +68,12 @@ deny contains sprintf("%s: secrets come from Vault, never from git", [name]) if 
 deny contains sprintf("%s: allows the development secrets", [name]) if {
 	input.kind == "ConfigMap"
 	input.data.ALLOW_DEV_SECRETS == "true"
+}
+
+# Readiness says when traffic may come. A process beside another one, with no
+# port of its own, gets none (Airflow's scheduler beside its API).
+sidecar_without_port(c, probe) if {
+	probe == "readinessProbe"
+	count(pod.containers) > 1
+	count(object.get(c, "ports", [])) == 0
 }

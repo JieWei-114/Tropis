@@ -4,6 +4,8 @@
 # `make up` runs. CI does the same to every change, with the images it scanned.
 #
 #   kind.sh up              cluster, images, rollout
+#   kind.sh data            the data platform (data/k8s) into the same cluster,
+#                           on the stores of `make up-lakehouse`
 #   kind.sh forward <cmd>   runs <cmd> with the apps on their localhost ports
 #                           (no command: until Ctrl-C)
 #   kind.sh down            deletes the cluster
@@ -27,7 +29,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-up() {
+cluster() {
   if ! grep -qx "$cluster" <<<"$(kind get clusters 2>/dev/null)"; then
     # KUBECONFIG is this script's own; `kind export kubeconfig` adds the
     # cluster to the user's.
@@ -42,15 +44,12 @@ up() {
   docker cp "$root/infra/kind/haproxy.cfg" "$gate:/usr/local/etc/haproxy/haproxy.cfg"
   docker network connect "$datastores" "$gate"
   docker start "$gate" >/dev/null
+}
 
-  # Envoy Gateway, as docs/deployment.md#gateway installs it.
-  kubectl apply --server-side -f \
-    https://github.com/envoyproxy/gateway/releases/download/v1.10.1/install.yaml >/dev/null
-  kubectl -n envoy-gateway-system rollout status deployment/envoy-gateway --timeout=180s
-  kubectl apply -f "$root/infra/k8s/cluster/gatewayclass.yaml"
-
+# The images an overlay names, from Docker into the cluster.
+load() {
   local images image
-  images=$(kubectl kustomize "$overlay" | yq ea -o=json '[.]' |
+  images=$(kubectl kustomize "$1" | yq ea -o=json '[.]' |
     jq -r '[.. | .image? | strings | select(startswith("tropis/"))] | unique | .[]')
   for image in $images; do
     if [[ -n "${IMAGES_DIR:-}" ]]; then
@@ -64,6 +63,18 @@ up() {
       kind load docker-image "$image" --name "$cluster"
     fi
   done
+}
+
+up() {
+  cluster
+
+  # Envoy Gateway, as docs/deployment.md#gateway installs it.
+  kubectl apply --server-side -f \
+    https://github.com/envoyproxy/gateway/releases/download/v1.10.1/install.yaml >/dev/null
+  kubectl -n envoy-gateway-system rollout status deployment/envoy-gateway --timeout=180s
+  kubectl apply -f "$root/infra/k8s/cluster/gatewayclass.yaml"
+
+  load "$overlay"
 
   if ! "$root/.github/scripts/rollout.sh" "$overlay"; then
     kubectl -n tropis get pods -o wide
@@ -78,6 +89,35 @@ up() {
     return 1
   fi
   kubectl -n tropis wait gateway/public --for=condition=Programmed --timeout=180s
+}
+
+data() {
+  local overlay="$root/data/k8s/overlays/local-kind"
+  cluster
+  load "$overlay"
+  # The operator, without its webhook: that one needs cert-manager.
+  kubectl create namespace flink-operator --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  docker run --rm alpine/helm:3.16.4 template flink-operator flink-kubernetes-operator \
+    --repo https://archive.apache.org/dist/flink/flink-kubernetes-operator-1.16.1/ \
+    -n flink-operator --include-crds --set webhook.create=false --set 'watchNamespaces={tropis-data}' \
+    --set jobServiceAccount.create=false --set rbac.jobRole.create=false >"$KUBECONFIG.operator"
+  # The namespace first: the operator's roles for it live there.
+  kubectl apply -f "$root/data/k8s/base/namespace.yaml" >/dev/null
+  kubectl apply --server-side -f "$KUBECONFIG.operator" >/dev/null
+  rm "$KUBECONFIG.operator"
+  # A Job cannot change: each run makes them anew.
+  kubectl -n tropis-data delete jobs --all --ignore-not-found >/dev/null
+  # The bucket of the jobs' own state; the lake's is made by polaris-init.
+  docker run --rm --network "$datastores" curlimages/curl:8.17.0 -s -o /dev/null -X PUT \
+    http://seaweedfs:8333/flink-kind --aws-sigv4 aws:amz:us-east-1:s3 --user tropis:tropis_dev_password
+  kubectl apply -k "$overlay" >/dev/null
+  if ! { kubectl -n tropis-data wait job --all --for=condition=Complete --timeout=600s &&
+    kubectl -n tropis-data wait deployment --all --for=condition=Available --timeout=600s &&
+    kubectl -n tropis-data wait flinkdeployment --all --for=jsonpath='{.status.jobStatus.state}'=RUNNING --timeout=300s; }; then
+    kubectl -n tropis-data get pods,flinkdeployments -o wide
+    kubectl -n tropis-data get events --sort-by=.lastTimestamp | tail -40
+    return 1
+  fi
 }
 
 forward() {
@@ -108,13 +148,14 @@ forward() {
 
 case "${1:-}" in
   up) up ;;
+  data) data ;;
   forward) forward "${@:2}" ;;
   down)
     docker rm -f "$gate" >/dev/null 2>&1 || true
     kind delete cluster --name "$cluster"
     ;;
   *)
-    sed -n '2,14s/^# \{0,1\}//p' "${BASH_SOURCE[0]}" >&2
+    sed -n '2,16s/^# \{0,1\}//p' "${BASH_SOURCE[0]}" >&2
     exit 2
     ;;
 esac

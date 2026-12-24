@@ -1,0 +1,225 @@
+# The lake's schedule (data/airflow/dags). One pod with its three processes:
+# they share the logs, and an hourly schedule survives the minute a restart
+# takes. Many DAGs or long tasks are when to split it (the official chart).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: airflow
+  labels:
+    app: airflow
+  annotations:
+    # Restarts on a changed secret (docs/deployment.md#secrets-in-production).
+    reloader.stakater.com/auto: 'true'
+spec:
+  replicas: 1
+  # Never two at once.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: airflow
+  template:
+    metadata:
+      labels:
+        app: airflow
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 50000
+        runAsGroup: 50000
+        fsGroup: 50000
+        seccompProfile:
+          type: RuntimeDefault
+      # What a run waits for: a task that is killed runs again from its start.
+      terminationGracePeriodSeconds: 120
+      initContainers:
+        - name: migrate
+          image: ghcr.io/tropis/lake-airflow:latest
+          args: [db, migrate]
+          envFrom: &airflow-from
+            - configMapRef:
+                name: data-config
+            - secretRef:
+                name: airflow-secret
+          env:
+            &airflow-env # It writes its configuration here; the image itself is read-only.
+            - name: AIRFLOW_HOME
+              value: /tmp/airflow
+            - name: AIRFLOW__CORE__DAGS_FOLDER
+              value: /opt/airflow/dags
+            - name: AIRFLOW__LOGGING__BASE_LOG_FOLDER
+              value: /opt/airflow/logs
+            - name: AIRFLOW__CORE__EXECUTOR
+              value: LocalExecutor
+            - name: AIRFLOW__CORE__PARALLELISM
+              value: '4'
+            - name: AIRFLOW__CORE__LOAD_EXAMPLES
+              value: 'false'
+            - name: AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION
+              value: 'false'
+            - name: AIRFLOW__CORE__EXECUTION_API_SERVER_URL
+              value: http://localhost:8080/execution/
+            # No login: no route leads here, only `kubectl port-forward`.
+            - name: AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS
+              value: 'true'
+            - name: AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE
+              value: /tmp/simple_auth_manager_passwords.json
+            - name: AIRFLOW__API__WORKERS
+              value: '1'
+            - name: AIRFLOW__OPENLINEAGE__DISABLED
+              value: 'true'
+            - name: TRINO_HOST
+              value: trino
+            - name: TRINO_PORT
+              value: '8080'
+            - name: DBT_PROFILES_DIR
+              value: /opt/tropis/dbt
+            - name: DBT_TARGET_PATH
+              value: /tmp/dbt
+            - name: DBT_LOG_PATH
+              value: /tmp/dbt/logs
+            - name: DO_NOT_TRACK
+              value: '1'
+            - name: GX_ANALYTICS_ENABLED
+              value: 'false'
+            - name: PYTHONDONTWRITEBYTECODE
+              value: '1'
+            - name: SPARK_REMOTE
+              value: sc://spark:15002
+          resources:
+            requests:
+              cpu: 200m
+              memory: 512Mi
+            limits:
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: logs
+              mountPath: /opt/airflow/logs
+      containers:
+        - name: api
+          image: ghcr.io/tropis/lake-airflow:latest
+          args: [api-server]
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom: *airflow-from
+          env: *airflow-env
+          startupProbe:
+            httpGet:
+              path: /api/v2/monitor/health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /api/v2/monitor/health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /api/v2/monitor/health
+              port: http
+            periodSeconds: 30
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 200m
+              memory: 768Mi
+            limits:
+              memory: 1536Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: logs
+              mountPath: /opt/airflow/logs
+        # Runs the tasks too: dbt and the checks ask Trino, the rest asks Spark, so
+        # no task needs much here.
+        - name: scheduler
+          image: ghcr.io/tropis/lake-airflow:latest
+          args: [scheduler]
+          envFrom: *airflow-from
+          env: *airflow-env
+          livenessProbe:
+            exec:
+              command: [airflow, jobs, check, --job-type, SchedulerJob, --local]
+            initialDelaySeconds: 60
+            periodSeconds: 60
+            timeoutSeconds: 40
+            failureThreshold: 5
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              memory: 2560Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: logs
+              mountPath: /opt/airflow/logs
+        - name: dag-processor
+          image: ghcr.io/tropis/lake-airflow:latest
+          args: [dag-processor]
+          envFrom: *airflow-from
+          env: *airflow-env
+          livenessProbe:
+            exec:
+              command:
+                [airflow, jobs, check, --job-type, DagProcessorJob, --local]
+            initialDelaySeconds: 60
+            periodSeconds: 60
+            timeoutSeconds: 40
+            failureThreshold: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: logs
+              mountPath: /opt/airflow/logs
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: logs
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: airflow
+spec:
+  selector:
+    app: airflow
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

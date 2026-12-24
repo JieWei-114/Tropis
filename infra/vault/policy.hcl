@@ -13,6 +13,9 @@
 #     policies=tropis-app \
 #     ttl=15m
 #
+# The data platform the same: path secret/tropis-data, role tropis-data-eso bound
+# to namespace tropis-data, and a policy that reads that path alone.
+#
 # Staging gets its own path, policy and role (secret/tropis-staging,
 # role tropis-staging-eso bound to namespace tropis-staging), so it can never
 # read production's secrets.

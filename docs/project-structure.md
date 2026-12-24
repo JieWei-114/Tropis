@@ -26,7 +26,8 @@ see [development.md](development.md).
 │                          buf-governed, language-neutral source of truth for every API
 ├── services/              Non-Node code by runtime — services/<runtime>/ (rust/, flink/),
 │                          each hosting many services/jobs; plug in via proto/ only
-├── data/                  The data platform: table contracts, catalog, Debezium and Trino setup
+├── data/                  The data platform by layer: table contracts, catalog, Debezium, Trino, dbt,
+│                          Spark, Airflow, Superset — each with its manifests; k8s/ puts them together
 ├── e2e/                   Playwright browser E2E suite (@tropis/e2e, black-box, full stack)
 ├── load/                  k6 load scenarios (black-box, performance)
 ├── devtools/              Local CLI tools that poke the running stack

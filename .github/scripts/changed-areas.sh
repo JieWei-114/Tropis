@@ -5,7 +5,7 @@
 # tested in full until someone says otherwise.
 set -euo pipefail
 
-areas="backend contracts helm harbor rust flink infra deploy"
+areas="backend contracts helm harbor rust flink infra data deploy"
 needed=" "
 
 while IFS= read -r path; do
@@ -15,8 +15,8 @@ while IFS= read -r path; do
     apps/frontend/harbor/*) add="harbor deploy" ;;
     apps/desktop/*) add="rust" ;;
     services/rust/* | Cargo.toml | Cargo.lock | deny.toml) add="rust deploy" ;;
-    services/flink/*) add="flink" ;;
-    data/*) add="flink infra" ;; # OutboxRowsTest reads data/debezium
+    services/flink/*) add="flink data infra" ;; # its manifests, its image
+    data/*) add="flink infra data" ;; # OutboxRowsTest reads data/debezium
     # Backend tests read the manifests and the monitoring rules.
     infra/*) add="infra backend deploy" ;;
     docs/runbooks.md) add="infra" ;; # check-runbooks.mjs

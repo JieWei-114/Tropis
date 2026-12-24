@@ -1,0 +1,38 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: tropis-data
+
+resources:
+  - ../../base
+  - external-secret.yaml
+
+configMapGenerator:
+  - name: data-config
+    behavior: merge
+    envs:
+      - config.env
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: tropis-data
+      environment: production
+      cost-center: tropis # ← replace
+    includeTemplates: true
+
+# `set-by-deploy` is no tag a registry has: nothing runs until somebody names a
+# build (docs/deployment.md#data-platform).
+images:
+  - name: ghcr.io/tropis/lake-flink
+    newTag: set-by-deploy
+  - name: ghcr.io/tropis/lake-airflow
+    newTag: set-by-deploy
+  - name: ghcr.io/tropis/lake-spark
+    newTag: set-by-deploy
+  - name: ghcr.io/tropis/lake-superset
+    newTag: set-by-deploy
+
+patches:
+  - path: flink.yaml
+    target:
+      kind: FlinkDeployment

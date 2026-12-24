@@ -1,0 +1,11 @@
+apiVersion: flink.apache.org/v1beta1
+kind: FlinkDeployment
+metadata:
+  name: any
+spec:
+  flinkConfiguration:
+    # A job's state, apart from the lake: a bucket whose files expire by
+    # themselves would break it, and it is not data.
+    high-availability.storageDir: s3://tropis-flink-state/ha
+    execution.checkpointing.dir: s3://tropis-flink-state/checkpoints
+    execution.checkpointing.savepoint-dir: s3://tropis-flink-state/savepoints

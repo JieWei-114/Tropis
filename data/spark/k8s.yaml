@@ -1,0 +1,96 @@
+# Spark for what Trino is not made for: nightly upkeep, erasure, backfill
+# (data/spark). One pod that works inside itself (local mode); past what one
+# node holds, SPARK_MASTER is where a cluster goes. No login on its port: only
+# Airflow may reach it (networkpolicy.yaml).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: spark
+  labels:
+    app: spark
+  annotations:
+    # Restarts on a changed secret (docs/deployment.md#secrets-in-production).
+    reloader.stakater.com/auto: 'true'
+spec:
+  replicas: 1
+  # Never two at once.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: spark
+  template:
+    metadata:
+      labels:
+        app: spark
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 185
+        runAsGroup: 185
+        fsGroup: 185
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: spark
+          image: ghcr.io/tropis/lake-spark:latest
+          ports:
+            - name: grpc
+              containerPort: 15002
+          envFrom:
+            - configMapRef:
+                name: data-config
+            - secretRef:
+                name: spark-secret
+          env:
+            - name: SPARK_LOCAL_DIRS
+              value: /tmp
+            - name: SPARK_MEMORY
+              value: 1500m
+          startupProbe:
+            tcpSocket:
+              port: grpc
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            tcpSocket:
+              port: grpc
+          livenessProbe:
+            tcpSocket:
+              port: grpc
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 200m
+              memory: 1536Mi
+            limits:
+              memory: 3Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: work
+              mountPath: /opt/spark/work-dir
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: work
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: spark
+spec:
+  selector:
+    app: spark
+  ports:
+    - name: grpc
+      port: 15002
+      targetPort: grpc

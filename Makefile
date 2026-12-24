@@ -32,7 +32,7 @@ COMPOSE_ONESHOTS := mongo-rs-reconfig|vault-init|polaris-bootstrap|polaris-init|
 COMPOSE_WAIT_TIMEOUT ?= 300
 
 .DEFAULT_GOAL := help
-.PHONY: help start install dev up up-wait up-core up-all up-graph up-kafka up-stream up-lakehouse up-orchestration up-lineage up-keys up-obs up-tools down logs test test-int test-e2e test-visual load-test lint build seed promote-admin promote-operator policy tenant-create api-key-create migrate proto backup restore rust-build rust-test android desktop pulsar-tail pulsar-send auth-keys realtime-listen outbox-status outbox-dead outbox-redrive outbox-skip jobs-dlq jobs-dlq-replay messaging-dlq messaging-dlq-redrive projection-rebuild sdk-repl symbolicate wf-demo kind kind-open kind-down k8s k8s-ui
+.PHONY: help start install dev up up-wait up-core up-all up-graph up-kafka up-stream up-lakehouse up-orchestration up-lineage up-keys up-obs up-tools down logs test test-int test-e2e test-visual load-test lint build seed promote-admin promote-operator policy tenant-create api-key-create migrate proto backup restore rust-build rust-test android desktop pulsar-tail pulsar-send auth-keys realtime-listen outbox-status outbox-dead outbox-redrive outbox-skip jobs-dlq jobs-dlq-replay messaging-dlq messaging-dlq-redrive projection-rebuild sdk-repl symbolicate wf-demo kind kind-data kind-open kind-down k8s k8s-ui
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -235,6 +235,11 @@ kind: ## Build every image and run the whole of Tropis in a local kind cluster (
 	done
 	set -e; for app in helm harbor; do docker build -f apps/frontend/$$app/Dockerfile -t tropis/$$app:local .; done
 	./infra/kind/kind.sh up
+
+kind-data: ## The data platform in the kind cluster, on the stores of `make up-lakehouse` (about 9 GB more)
+	set -e; for app in airflow spark superset; do docker build -f data/$$app/Dockerfile -t tropis/lake-$$app:local data; done
+	docker build -f services/flink/Dockerfile -t tropis/lake-flink:local .
+	./infra/kind/kind.sh data
 
 kind-open: ## The kind cluster's console on http://localhost:8088 and site on :8089, until Ctrl-C
 	./infra/kind/kind.sh forward
