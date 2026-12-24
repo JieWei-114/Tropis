@@ -20,7 +20,7 @@ import { createRefresher } from './auth/refresh';
 import { NetworkError } from './errors/index';
 import { beginPkce, takePkceVerifier } from './auth/pkce';
 import type { SecureTokenStore } from './auth/session-store';
-import { DEFAULT_NATIVE_OAUTH_REDIRECT } from '@tropis/shared';
+import { HEADERS, DEFAULT_NATIVE_OAUTH_REDIRECT } from '@tropis/shared';
 import type { UserResponse } from './gen/user/v1/user_pb';
 import type { EventResponse } from './gen/analytics/v1/analytics_pb';
 import type { TraceparentProvider } from './trace/index';
@@ -116,6 +116,14 @@ export interface ApiOptions {
   pkceStore?: SecureTokenStore;
 }
 
+export interface SignUpOptions {
+  /**
+   * Token of a solved challenge, for a server that asks for a human check
+   * (it answers HUMAN_CHECK_REQUIRED without one). Works once.
+   */
+  humanCheckToken?: string;
+}
+
 export interface Api {
   /** Raw typed connect clients, for callers needing the full proto surface. */
   clients: Sdk;
@@ -156,7 +164,7 @@ export interface Api {
 
   // Own account (other people's accounts: `admin`)
   /** Registers the caller in the configured tenant, where it is open to it. */
-  signUp: (body: CreateUserPayload) => Promise<User>;
+  signUp: (body: CreateUserPayload, options?: SignUpOptions) => Promise<User>;
   fetchMe: (request?: RequestOptions) => Promise<User>;
   /**
    * Who the caller is and their roles in the tenant, as they are now. The
@@ -357,14 +365,19 @@ export function createApi(options: ApiOptions): Api | ApiWithAdmin {
       return { userId, email, roles };
     },
 
-    async signUp(body) {
+    async signUp(body, { humanCheckToken } = {}) {
       return toUser(
-        await clients.users.signUp({
-          name: body.name,
-          email: body.email,
-          password: body.password,
-          age: body.age ?? 0,
-        }),
+        await clients.users.signUp(
+          {
+            name: body.name,
+            email: body.email,
+            password: body.password,
+            age: body.age ?? 0,
+          },
+          humanCheckToken
+            ? { headers: { [HEADERS.HUMAN_CHECK]: humanCheckToken } }
+            : undefined,
+        ),
       );
     },
 

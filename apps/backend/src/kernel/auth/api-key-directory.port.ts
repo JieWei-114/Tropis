@@ -14,6 +14,8 @@ export interface ApiKeyRecord {
   scopes: readonly string[];
   /** Its secret, encrypted by the holder of the keys (REQUEST_SIGNATURES). */
   sealedSecret: string;
+  /** Its own quota; absent: RATE_LIMIT_API_KEY. */
+  requestsPerMinute?: number;
   expiresAt?: Date;
   revokedAt?: Date;
   lastUsedAt?: Date;

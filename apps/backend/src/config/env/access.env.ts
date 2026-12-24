@@ -10,6 +10,9 @@ export const accessEnv = {
   RATE_LIMIT_DEFAULT: Joi.number().integer().min(1).default(100),
   RATE_LIMIT_AUTH: Joi.number().integer().min(1).default(10),
   RATE_LIMIT_REFRESH: Joi.number().integer().min(1).default(60),
+  // What one tenant's signed-in calls and partner calls may add up to per
+  // window, over every transport: its share of a deployment all tenants use.
+  RATE_LIMIT_TENANT: Joi.number().integer().min(1).default(6000),
   KV_ADAPTER: Joi.string()
     .valid('redis', 'aerospike', 'disabled')
     .default('redis'),

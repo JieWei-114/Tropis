@@ -50,9 +50,11 @@ export function realtimeKeys(
       .concat(id === undefined ? [] : escapeKeyId(id))
       .join(':');
   return {
-    /** Pub/sub channel every published event of the deployment goes through. */
-    feedChannel: key('global', 'feed'),
-    /** Stream of one tenant's latest events. */
+    /**
+     * Stream of one tenant's latest events, and the name of the sharded
+     * pub/sub channel announcing them: one name, so on a Redis Cluster both
+     * are on the same shard, as a script touching the two needs.
+     */
     feed: (tenantId: TenantId) => key(tenantScope(tenantId), 'feed'),
     /** Pub/sub channel of presence changes. */
     presenceChannel: key('global', 'presence'),

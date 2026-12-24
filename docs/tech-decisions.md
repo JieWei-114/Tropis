@@ -57,17 +57,17 @@ Each capability picks its adapter from one environment variable, validated in
 `config/env.validation.ts`, so a deployment changes technology without a code
 change and a capability it does not use costs nothing:
 
-| Variable             | Values (default first)           | Variable            | Values (default first)        |
-| -------------------- | -------------------------------- | ------------------- | ----------------------------- |
-| `CACHE_ADAPTER`      | `redis`, `disabled`              | `SEARCH_ADAPTER`    | `elasticsearch`, `disabled`   |
-| `KV_ADAPTER`         | `redis`, `aerospike`, `disabled` | `OLAP_ADAPTER`      | `clickhouse`, `disabled`      |
-| `LOCK_ADAPTER`       | `redis`, `disabled`              | `OBJECTS_ADAPTER`   | `s3`, `disabled`              |
-| `RATE_LIMIT_ADAPTER` | `redis`, `disabled`              | `WORKFLOW_ADAPTER`  | `temporal`, `disabled`        |
-| `DEDUP_ADAPTER`      | `redis`, `disabled`              | `SECRETS_ADAPTER`   | `vault`, `env`                |
-| `GRAPH_ADAPTER`      | `disabled`, `neo4j`              | `MAIL_ADAPTER`      | `smtp`, `log`                 |
-| `REALTIME_ADAPTER`   | `redis`, `local`                 | `KEYS_ADAPTER`      | `local`, `native`             |
-| `VECTOR_ADAPTER`     | `pgvector`, `disabled`           | `MESSAGING_ADAPTER` | `pulsar`, `kafka`, `disabled` |
-| `STREAM_ENGINE`      | `node`, `flink`                  |                     |                               |
+| Variable             | Values (default first)           | Variable              | Values (default first)        |
+| -------------------- | -------------------------------- | --------------------- | ----------------------------- |
+| `CACHE_ADAPTER`      | `redis`, `disabled`              | `SEARCH_ADAPTER`      | `elasticsearch`, `disabled`   |
+| `KV_ADAPTER`         | `redis`, `aerospike`, `disabled` | `OLAP_ADAPTER`        | `clickhouse`, `disabled`      |
+| `LOCK_ADAPTER`       | `redis`, `disabled`              | `OBJECTS_ADAPTER`     | `s3`, `disabled`              |
+| `RATE_LIMIT_ADAPTER` | `redis`, `disabled`              | `WORKFLOW_ADAPTER`    | `temporal`, `disabled`        |
+| `DEDUP_ADAPTER`      | `redis`, `disabled`              | `SECRETS_ADAPTER`     | `vault`, `env`                |
+| `GRAPH_ADAPTER`      | `disabled`, `neo4j`              | `MAIL_ADAPTER`        | `smtp`, `log`                 |
+| `REALTIME_ADAPTER`   | `redis`, `local`                 | `KEYS_ADAPTER`        | `local`, `native`             |
+| `VECTOR_ADAPTER`     | `pgvector`, `disabled`           | `MESSAGING_ADAPTER`   | `pulsar`, `kafka`, `disabled` |
+| `STREAM_ENGINE`      | `node`, `flink`                  | `HUMAN_CHECK_ADAPTER` | `disabled`, `turnstile`       |
 
 A `disabled` adapter throws `CapabilityDisabledError` from every call and
 reports health `disabled` (up, with `disabled: true`), because switching a

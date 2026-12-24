@@ -13,7 +13,8 @@ import {
  * Naming: `tropis_<module>_<name>_<unit>`, with `_total` for counters and a
  * base unit suffix (`_seconds`, `_bytes`) otherwise. Labels are bounded
  * sets only: a route template, never a raw path; a status class, never a
- * user, tenant or email.
+ * user or email. The one exception is usage per tenant and API key, whose
+ * labels are capped (usage-metrics.ts).
  *
  * Instruments live on prom-client's default registry, which the ops server
  * serves at :OPS_PORT/metrics (foundation/health/ops-server.ts).

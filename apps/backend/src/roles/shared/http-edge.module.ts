@@ -20,6 +20,7 @@ import { AuthorizeGuard } from '../../transport/http/authz/authorize.guard';
 import { AuthzModule } from '../../transport/http/authz/authz.module';
 import { RateLimitThrottlerStorage } from '../../transport/http/guards/ratelimit-throttler.storage';
 import { namedThrottles } from '../../transport/http/guards/throttle-limits';
+import { PrincipalQuotaGuard } from '../../transport/http/guards/principal-quota.guard';
 import { ThrottlerBehindProxyGuard } from '../../transport/http/guards/throttler-behind-proxy.guard';
 import { HttpTenantInterceptor } from '../../transport/http/interceptors/http-tenant.interceptor';
 import { CorrelationIdMiddleware } from '../../transport/http/middleware/correlation-id.middleware';
@@ -31,6 +32,7 @@ import { CorrelationIdMiddleware } from '../../transport/http/middleware/correla
  */
 @Module({
   imports: [
+    RateLimitModule.forRoot(),
     // Named throttlers, resolved through ConfigService so the limits are
     // environment-tunable. The decorators reference a NAME only: a decorator
     // runs at class-definition time, so putting process.env reads in
@@ -57,6 +59,8 @@ import { CorrelationIdMiddleware } from '../../transport/http/middleware/correla
     // HTTP routes are authenticated by default; @Public() is the explicit
     // opt-out, so a new controller is never published by accident.
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    // Per user and per tenant, now that the JWT guard set req.user.
+    { provide: APP_GUARD, useClass: PrincipalQuotaGuard },
     // @Authorize on HTTP routes, after the JWT guard set req.user.
     { provide: APP_GUARD, useExisting: AuthorizeGuard },
     // Audit entries for @Audited routes.

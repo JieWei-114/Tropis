@@ -4,7 +4,7 @@ import {
   type BeforeApplicationShutdown,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DiscoveryService, Reflector } from '@nestjs/core';
+import { DiscoveryService, ModuleRef, Reflector } from '@nestjs/core';
 import type { DescMethod } from '@bufbuild/protobuf';
 import {
   createContextValues,
@@ -45,10 +45,16 @@ import {
   serviceIdentityInterceptor,
 } from './interceptors/service-identity.interceptor';
 import { accessLogInterceptor } from './interceptors/access-log.interceptor';
+import { humanCheckInterceptor } from './interceptors/human-check.interceptor';
+import {
+  HUMAN_CHECK,
+  type HumanCheckPort,
+} from '../../infrastructure/human-check/human-check.port';
 import {
   admissionInterceptor,
   STREAM_DEFAULTS,
 } from './interceptors/admission.interceptor';
+import { tenantQuota } from '../pipeline/quotas';
 import {
   rateLimitInterceptor,
   type RpcThrottle,
@@ -92,8 +98,9 @@ export interface RpcServerAddresses {
  * it, and the network decides who reaches that port. Each call passes
  * through, outermost first: RED metrics, trace and correlation id, the
  * access log, error mapping, admission control (in-flight cap and server
- * deadline), the service identity (internal tier only), authentication, rate
- * limiting (public and admin tiers), tenant scope, audit, authorization (@Authorize
+ * deadline), the service identity (internal tier only), rate limiting by
+ * address, the human check (@RequireHumanCheck), authentication, rate limiting
+ * by user and tenant (both limits: public and admin tiers), tenant scope, audit, authorization (@Authorize
  * / @Public), input validation (@RpcValidate), then the handler.
  *
  * The handlers and their rules come from RpcHandlerIndex
@@ -119,6 +126,7 @@ export class RpcServer implements BeforeApplicationShutdown {
     private readonly authorization: AuthorizationService,
     private readonly config: ConfigService,
     @Inject(RATE_LIMIT) private readonly rateLimit: RateLimitPort,
+    private readonly moduleRef: ModuleRef,
   ) {}
 
   async start(options: RpcServerOptions): Promise<RpcServerAddresses> {
@@ -127,7 +135,8 @@ export class RpcServer implements BeforeApplicationShutdown {
       this.reflector,
       this.config,
     );
-    const { services, access, auditTargets, validators } = this.handlers;
+    const { services, access, auditTargets, validators, humanChecks } =
+      this.handlers;
     // grpc.health and reflection are registered outside discovery and are
     // public by construction.
     const builtIn = [
@@ -165,6 +174,9 @@ export class RpcServer implements BeforeApplicationShutdown {
       // Per address before the token is verified, per user after
       // (ratelimit.interceptor.ts).
       ...(tier !== 'internal' ? [this.rateLimiter(exempt, 'ip')] : []),
+      ...(tier === 'public' && humanChecks.size > 0
+        ? [humanCheckInterceptor(this.humanCheck(), (m) => humanChecks.get(m))]
+        : []),
       authenticationInterceptor(this.authz),
       ...(tier !== 'internal' ? [this.rateLimiter(exempt, 'user')] : []),
       tenantInterceptor(),
@@ -315,7 +327,17 @@ export class RpcServer implements BeforeApplicationShutdown {
         return throttles;
       },
       scope,
+      tenantQuota(this.config),
     );
+  }
+
+  /**
+   * Looked up only where a handler asks for it (@RequireHumanCheck), whose
+   * module imports HumanCheckModule: the other roles then need neither its
+   * settings nor its secret. Missing, the boot fails.
+   */
+  private humanCheck(): HumanCheckPort {
+    return this.moduleRef.get<HumanCheckPort>(HUMAN_CHECK, { strict: false });
   }
 
   /** NODE_ENV=production without the dev-cluster opt-out. */

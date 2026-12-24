@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { SignatureGuard } from '../../transport/http/guards/signature.guard';
 import { DedupModule } from '../../infrastructure/dedup/dedup.module';
+import { RateLimitModule } from '../../infrastructure/ratelimit/ratelimit.module';
 import { RpcModule } from '../../transport/rpc/rpc.module';
 import { RequestSignaturesModule } from '../../infrastructure/crypto/request-signatures.module';
 import { ApiKeysModule } from '../../foundation/api-keys/api-keys.module';
@@ -15,6 +16,7 @@ import { TrackingModule } from './tracking.module';
     TrackingModule,
     RpcModule.forRoot(),
     DedupModule.forRoot(),
+    RateLimitModule.forRoot(),
     RequestSignaturesModule.forRoot(),
     ApiKeysModule,
     TenantDirectoryModule,

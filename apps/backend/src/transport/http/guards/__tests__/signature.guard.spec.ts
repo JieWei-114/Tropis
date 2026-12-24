@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'crypto';
 import { ExecutionContext } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import { AppError } from '../../../../kernel/errors/app-error';
 import { ERROR_CODES } from '@tropis/contracts-errors';
@@ -11,6 +12,7 @@ import {
   computeSignature,
 } from '../signature.guard';
 import { InMemoryDedupAdapter } from '../../../../infrastructure/dedup/__tests__/in-memory-dedup.adapter';
+import { InMemoryRateLimitAdapter } from '../../../../infrastructure/ratelimit/__tests__/in-memory-ratelimit.adapter';
 import { LocalRequestSignatures } from '../../../../infrastructure/crypto/adapters/local/local-request-signatures.adapter';
 import type { ApiKeyRecord } from '../../../../kernel/auth/api-key-directory.port';
 import { toTenantId } from '../../../../kernel/keyspace';
@@ -141,7 +143,53 @@ describe('SignatureGuard', () => {
       dedup,
       tenants,
       new Reflector(),
+      new InMemoryRateLimitAdapter(),
+      new ConfigService({
+        RATE_LIMIT_TTL_MS: 60_000,
+        RATE_LIMIT_TENANT: 4,
+        RATE_LIMIT_API_KEY: 3,
+      }),
     );
+  });
+
+  describe('quota', () => {
+    const call = (nonce: string) =>
+      guard.canActivate(
+        mockContext({ headers: signedHeaders({ 'x-nonce': nonce }) }),
+      );
+    const limited = {
+      code: ERROR_CODES.RATE_LIMITED,
+      metadata: { retryAfterSeconds: '60' },
+    };
+
+    it("refuses calls past the key's own quota, and says when to retry", async () => {
+      key.requestsPerMinute = 2;
+      await call('q-1');
+      await call('q-2');
+      await expect(call('q-3')).rejects.toMatchObject(limited);
+    });
+
+    it('falls back to the default quota for a key without one', async () => {
+      for (const n of ['d-1', 'd-2', 'd-3']) await call(n);
+      await expect(call('d-4')).rejects.toMatchObject(limited);
+    });
+
+    it("counts every key against its tenant's quota", async () => {
+      key.requestsPerMinute = 100;
+      for (const n of ['t-1', 't-2', 't-3', 't-4']) await call(n);
+      await expect(call('t-5')).rejects.toMatchObject(limited);
+    });
+
+    it('does not spend the quota on a replayed request', async () => {
+      key.requestsPerMinute = 2;
+      await call('r-1');
+      for (let i = 0; i < 5; i += 1) {
+        await expect(call('r-1')).rejects.toMatchObject({
+          code: ERROR_CODES.NONCE_REUSED,
+        });
+      }
+      await expect(call('r-2')).resolves.toBe(true);
+    });
   });
 
   const expectCode = async (headers: Record<string, string>, code: string) => {

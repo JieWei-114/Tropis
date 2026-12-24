@@ -9,6 +9,7 @@ interface ImportMetaEnv {
   readonly VITE_TENANT_ID?: string;
   readonly VITE_OTLP_URL?: string;
   readonly VITE_TRACES_SAMPLE_RATIO?: string;
+  readonly VITE_TURNSTILE_SITE_KEY?: string;
   readonly VITE_RELEASE?: string;
   /** 'true' in the image: the endpoints come from /config.js. */
   readonly VITE_RUNTIME_CONFIG?: string;

@@ -1,4 +1,5 @@
 import { toTenantId } from '../../../kernel/keyspace';
+import { CONSUMER_WINDOW_FACTOR } from '../messaging.concurrency';
 import type Pulsar from 'pulsar-client';
 import { AppError } from '../../../kernel/errors/app-error';
 import {
@@ -214,7 +215,7 @@ describe('PulsarMessagingAdapter', () => {
     await sub.close();
   });
 
-  it('settles shared messages in parallel up to the concurrency limit, then stops receiving', async () => {
+  it('settles shared messages in parallel up to the concurrency limit, and stops receiving at the window', async () => {
     // Arrange: handlers that stay open until released
     const { consumer, push } = fakeConsumer();
     const { adapter } = adapterWith(consumer);
@@ -236,24 +237,27 @@ describe('PulsarMessagingAdapter', () => {
       { type: 'shared', concurrency: 2 },
     );
 
+    const window = 2 * CONSUMER_WINDOW_FACTOR;
+
     // Act
-    for (let i = 1; i <= 4; i += 1) push(message(i, `k${i}`));
-    await flush();
+    const total = window + 2;
+    for (let i = 1; i <= total; i += 1) push(message(i, `k${i}`));
+    for (let i = 0; i < window; i += 1) await flush();
 
     // Assert
     expect(running).toBe(2);
-    expect(consumer.receive).toHaveBeenCalledTimes(2);
+    expect(consumer.receive).toHaveBeenCalledTimes(window);
     release.shift()!();
     await flush();
     await flush();
-    expect(consumer.receive).toHaveBeenCalledTimes(3);
+    expect(consumer.receive).toHaveBeenCalledTimes(window + 1);
     while (release.length) {
       release.shift()!();
       await flush();
       await flush();
     }
     expect(peak).toBe(2);
-    expect(consumer.acknowledge).toHaveBeenCalledTimes(4);
+    expect(consumer.acknowledge).toHaveBeenCalledTimes(total);
     await sub.close();
   });
 

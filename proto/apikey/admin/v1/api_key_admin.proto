@@ -12,7 +12,7 @@ service ApiKeyAdminService {
   rpc ListApiKeys (ListApiKeysRequest) returns (ListApiKeysResponse);
   // Makes a key. Its secret is in this answer only and cannot be read again.
   rpc CreateApiKey (CreateApiKeyRequest) returns (IssuedApiKey);
-  // Makes a successor with the same name and scopes; the old key keeps
+  // Makes a successor with the same name, scopes and quota; the old key keeps
   // working for the overlap, so the partner can switch without an outage.
   rpc RotateApiKey (RotateApiKeyRequest) returns (IssuedApiKey);
   // Stops a key at once, for good.
@@ -30,6 +30,9 @@ message ApiKey {
   google.protobuf.Timestamp revoked_at = 8;   // unset: not revoked
   google.protobuf.Timestamp last_used_at = 9; // to the hour; unset: never used
   string replaced_by = 10; // the key it was rotated to
+  // Signed calls allowed per minute; past it the partner gets 429 with
+  // Retry-After. 0: the deployment's default.
+  int32 requests_per_minute = 11;
 }
 
 message ListApiKeysRequest {}
@@ -41,7 +44,8 @@ message ListApiKeysResponse {
 message CreateApiKeyRequest {
   string name = 1;
   repeated string scopes = 2;
-  int32 expires_in_days = 3; // 0: never expires
+  int32 expires_in_days = 3;     // 0: never expires
+  int32 requests_per_minute = 4; // 0: the deployment's default
 }
 
 message RotateApiKeyRequest {

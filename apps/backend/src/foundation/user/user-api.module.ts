@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { MulterModule } from '@nestjs/platform-express';
+import { HumanCheckModule } from '../../infrastructure/human-check/human-check.module';
 import { ObjectsModule } from '../../infrastructure/objects/objects.module';
 import { RpcModule } from '../../transport/rpc/rpc.module';
 import { UserController } from './controllers/user.controller';
@@ -13,6 +14,8 @@ import { UserModule } from './user.module';
     UserModule,
     ObjectsModule.forRoot(),
     RpcModule.forRoot(),
+    // SignUp is marked @RequireHumanCheck.
+    HumanCheckModule.forRoot(),
     // Memory storage: the buffer is passed to the objects port.
     MulterModule.register({ storage: undefined }),
   ],

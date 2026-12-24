@@ -30,7 +30,7 @@ export class RateLimitGate {
 
   constructor(
     private readonly rateLimit: RateLimitPort,
-    private readonly transport: 'rpc' | 'websocket',
+    private readonly transport: 'http' | 'rpc' | 'websocket',
   ) {
     this.logger = createLogger(transport);
   }

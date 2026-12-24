@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { DiscoveryService, MetadataScanner } from '@nestjs/core';
 import { createLogger } from '../../kernel/observability/logger';
+import { usageMetrics } from '../../kernel/observability/usage-metrics';
 import { ConsumerRuntime } from './consumer-runtime';
 import {
   decodeEvent,
@@ -132,5 +133,8 @@ function messageHandler(
       subscription: options.subscription,
       signal,
     } as ConsumedEvent<unknown, never>);
+    if (envelope.tenantid) {
+      usageMetrics.tenantEvent(envelope.tenantid, options.subscription);
+    }
   };
 }

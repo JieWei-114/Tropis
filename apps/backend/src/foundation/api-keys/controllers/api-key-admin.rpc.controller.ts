@@ -37,6 +37,7 @@ function toMessage(key: IApiKey): ApiKeyShape {
     name: key.name,
     scopes: key.scopes,
     status: key.status,
+    requestsPerMinute: key.requestsPerMinute ?? 0,
     createdBy: key.createdBy,
     createdAt: timestamp(key.createdAt),
     expiresAt: timestamp(key.expiresAt),
@@ -85,6 +86,7 @@ export class ApiKeyAdminRpcController implements ServiceImpl<
       name: req.name,
       scopes: req.scopes as ApiKeyScope[],
       expiresInDays: req.expiresInDays || undefined,
+      requestsPerMinute: req.requestsPerMinute || undefined,
     };
     return toIssued(await this.keys.create(tenantId, input, sub));
   }

@@ -38,6 +38,7 @@ function toView(key: ApiKey): IApiKey {
     name: key.name,
     scopes: key.scopes,
     status: apiKeyStatus(key),
+    requestsPerMinute: key.requestsPerMinute,
     createdBy: key.createdBy,
     createdAt: key.createdAt,
     expiresAt: key.expiresAt,
@@ -77,6 +78,7 @@ export class ApiKeyService implements ApiKeyDirectory {
     const { doc, secret } = await this.newKey(tenantId, actorId, now, {
       name: input.name,
       scopes: [...new Set(input.scopes)],
+      requestsPerMinute: input.requestsPerMinute,
       expiresAt: input.expiresInDays
         ? new Date(now.getTime() + input.expiresInDays * DAY_MS)
         : undefined,
@@ -92,7 +94,7 @@ export class ApiKeyService implements ApiKeyDirectory {
   }
 
   /**
-   * A successor with the same name, scopes and lifetime. The old key then
+   * A successor with the same name, scopes, quota and lifetime. The old key then
    * ends after the overlap, or at its own expiry when that comes first.
    */
   async rotate(
@@ -110,6 +112,7 @@ export class ApiKeyService implements ApiKeyDirectory {
     const { doc, secret } = await this.newKey(tenantId, actorId, now, {
       name: old.name,
       scopes: old.scopes,
+      requestsPerMinute: old.requestsPerMinute,
       expiresAt: lifetime ? new Date(now.getTime() + lifetime) : undefined,
     });
     const end = new Date(now.getTime() + overlapHours * HOUR_MS);
@@ -156,6 +159,7 @@ export class ApiKeyService implements ApiKeyDirectory {
       tenantId: toTenantId(key.tenantId),
       scopes: key.scopes,
       sealedSecret: key.sealedSecret,
+      requestsPerMinute: key.requestsPerMinute,
       expiresAt: key.expiresAt,
       revokedAt: key.revokedAt,
       lastUsedAt: key.lastUsedAt,
@@ -184,7 +188,7 @@ export class ApiKeyService implements ApiKeyDirectory {
     tenantId: TenantId,
     createdBy: string,
     createdAt: Date,
-    rest: Pick<ApiKey, 'name' | 'scopes' | 'expiresAt'>,
+    rest: Pick<ApiKey, 'name' | 'scopes' | 'requestsPerMinute' | 'expiresAt'>,
   ): Promise<{ doc: Omit<ApiKey, 'tenantId'>; secret: string }> {
     // Not exact under concurrent creates; it bounds the list, no more.
     if ((await this.repo.count(tenantId)) >= API_KEYS_PER_TENANT_MAX) {

@@ -41,12 +41,22 @@ describe('ApiKeyAdminRpcController', () => {
   it('returns the secret of a new key, which 0 days leaves without an expiry', async () => {
     keys.create.mockResolvedValue({ key: KEY, secret: 's' });
     const res = await controller.createApiKey(
-      { name: 'Partner', scopes: KEY.scopes, expiresInDays: 0 } as never,
+      {
+        name: 'Partner',
+        scopes: KEY.scopes,
+        expiresInDays: 0,
+        requestsPerMinute: 50,
+      } as never,
       ctx,
     );
     expect(keys.create).toHaveBeenCalledWith(
       'acme',
-      { name: 'Partner', scopes: KEY.scopes, expiresInDays: undefined },
+      {
+        name: 'Partner',
+        scopes: KEY.scopes,
+        expiresInDays: undefined,
+        requestsPerMinute: 50,
+      },
       'admin-1',
     );
     expect(res).toMatchObject({ key: { id: 'ak_1' }, secret: 's' });
@@ -71,11 +81,13 @@ describe('ApiKeyAdminRpcController', () => {
     [{ scopes: ['everything'] }, 'scopes'],
     [{ name: '' }, 'name'],
     [{ expiresInDays: -1 }, 'expiresInDays'],
+    [{ requestsPerMinute: -1 }, 'requestsPerMinute'],
   ])('refuses a new key with %j', (bad, field) => {
     const dto = plainToInstance(CreateApiKeyRpcDto, {
       name: 'Partner',
       scopes: ['tracking:write'],
       expiresInDays: 30,
+      requestsPerMinute: 0,
       ...bad,
     });
     expect(validateSync(dto).map((e) => e.property)).toEqual([field]);

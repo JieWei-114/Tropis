@@ -37,6 +37,10 @@ export class ApiKey {
   @Prop({ type: Date, required: true })
   createdAt: Date;
 
+  /** Absent: the deployment's default (RATE_LIMIT_API_KEY). */
+  @Prop({ type: Number })
+  requestsPerMinute?: number;
+
   @Prop({ type: Date })
   expiresAt?: Date;
 

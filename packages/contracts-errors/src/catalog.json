@@ -210,6 +210,13 @@
       "publicMessage": "The tenant is not active.",
       "domain": "tenancy"
     },
+    "HUMAN_CHECK_REQUIRED": {
+      "httpStatus": 403,
+      "rpcCode": "PermissionDenied",
+      "retryable": false,
+      "publicMessage": "Please confirm you are human and try again.",
+      "domain": "edge"
+    },
     "TENANT_SIGNUP_CLOSED": {
       "httpStatus": 403,
       "rpcCode": "PermissionDenied",

@@ -104,11 +104,19 @@ describe('ApiKeyService', () => {
       after(HOUR),
     ],
   ])(
-    'rotation ends the old key %s and gives the new one its lifetime',
+    'rotation ends the old key %s and gives the new one its lifetime and quota',
     async (_when, oldExpiry, newExpiry, oldEnds) => {
-      repo.findOwn.mockResolvedValue({ ...OLD, expiresAt: oldExpiry });
+      repo.findOwn.mockResolvedValue({
+        ...OLD,
+        expiresAt: oldExpiry,
+        requestsPerMinute: 50,
+      });
       const { key } = await service.rotate(ACME, 'ak_old', 48, 'admin-1');
-      expect(key).toMatchObject({ name: OLD.name, scopes: OLD.scopes });
+      expect(key).toMatchObject({
+        name: OLD.name,
+        scopes: OLD.scopes,
+        requestsPerMinute: 50,
+      });
       expect(key.expiresAt).toEqual(newExpiry);
       expect(repo.replace).toHaveBeenCalledWith(
         ACME,

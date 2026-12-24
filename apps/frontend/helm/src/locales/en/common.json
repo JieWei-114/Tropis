@@ -115,6 +115,7 @@
       "starting": "Redirecting…"
     },
     "restoreUnreachable": "Can't reach the server. Retrying — you'll stay signed in.",
+    "humanCheckFailed": "The human check could not load. Allow challenges.cloudflare.com or reload the page.",
     "registeredSignInFailed": "Your account was created, but signing in failed ({{reason}}). Sign in to continue."
   },
   "users": {

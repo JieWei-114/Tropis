@@ -9,6 +9,8 @@ export interface IApiKey {
   name: string;
   scopes: string[];
   status: ApiKeyStatus;
+  /** Absent: the deployment's default. */
+  requestsPerMinute?: number;
   createdBy: string;
   createdAt: Date;
   expiresAt?: Date;
@@ -28,4 +30,6 @@ export interface INewApiKey {
   scopes: ApiKeyScope[];
   /** Absent: never expires. */
   expiresInDays?: number;
+  /** Absent: the deployment's default (RATE_LIMIT_API_KEY). */
+  requestsPerMinute?: number;
 }

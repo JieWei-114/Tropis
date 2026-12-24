@@ -2,22 +2,34 @@
 // @generated from file apikey/admin/v1/api_key_admin.proto (package tropis.apikey.admin.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { Timestamp } from "@bufbuild/protobuf/wkt";
-import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
-import type { Message } from "@bufbuild/protobuf";
+import type {
+  GenFile,
+  GenMessage,
+  GenService,
+} from '@bufbuild/protobuf/codegenv2';
+import {
+  fileDesc,
+  messageDesc,
+  serviceDesc,
+} from '@bufbuild/protobuf/codegenv2';
+import type { Timestamp } from '@bufbuild/protobuf/wkt';
+import { file_google_protobuf_timestamp } from '@bufbuild/protobuf/wkt';
+import type { Message } from '@bufbuild/protobuf';
 
 /**
  * Describes the file apikey/admin/v1/api_key_admin.proto.
  */
-export const file_apikey_admin_v1_api_key_admin: GenFile = /*@__PURE__*/
-  fileDesc("CiNhcGlrZXkvYWRtaW4vdjEvYXBpX2tleV9hZG1pbi5wcm90bxIWdHJvcGlzLmFwaWtleS5hZG1pbi52MSKtAgoGQXBpS2V5EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDgoGc2NvcGVzGAMgAygJEg4KBnN0YXR1cxgEIAEoCRISCgpjcmVhdGVkX2J5GAUgASgJEi4KCmNyZWF0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmV4cGlyZXNfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnJldm9rZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjAKDGxhc3RfdXNlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLcmVwbGFjZWRfYnkYCiABKAkiFAoSTGlzdEFwaUtleXNSZXF1ZXN0IkMKE0xpc3RBcGlLZXlzUmVzcG9uc2USLAoEa2V5cxgBIAMoCzIeLnRyb3Bpcy5hcGlrZXkuYWRtaW4udjEuQXBpS2V5IkwKE0NyZWF0ZUFwaUtleVJlcXVlc3QSDAoEbmFtZRgBIAEoCRIOCgZzY29wZXMYAiADKAkSFwoPZXhwaXJlc19pbl9kYXlzGAMgASgFIjgKE1JvdGF0ZUFwaUtleVJlcXVlc3QSCgoCaWQYASABKAkSFQoNb3ZlcmxhcF9ob3VycxgCIAEoBSIhChNSZXZva2VBcGlLZXlSZXF1ZXN0EgoKAmlkGAEgASgJIksKDElzc3VlZEFwaUtleRIrCgNrZXkYASABKAsyHi50cm9waXMuYXBpa2V5LmFkbWluLnYxLkFwaUtleRIOCgZzZWNyZXQYAiABKAkynwMKEkFwaUtleUFkbWluU2VydmljZRJmCgtMaXN0QXBpS2V5cxIqLnRyb3Bpcy5hcGlrZXkuYWRtaW4udjEuTGlzdEFwaUtleXNSZXF1ZXN0GisudHJvcGlzLmFwaWtleS5hZG1pbi52MS5MaXN0QXBpS2V5c1Jlc3BvbnNlEmEKDENyZWF0ZUFwaUtleRIrLnRyb3Bpcy5hcGlrZXkuYWRtaW4udjEuQ3JlYXRlQXBpS2V5UmVxdWVzdBokLnRyb3Bpcy5hcGlrZXkuYWRtaW4udjEuSXNzdWVkQXBpS2V5EmEKDFJvdGF0ZUFwaUtleRIrLnRyb3Bpcy5hcGlrZXkuYWRtaW4udjEuUm90YXRlQXBpS2V5UmVxdWVzdBokLnRyb3Bpcy5hcGlrZXkuYWRtaW4udjEuSXNzdWVkQXBpS2V5ElsKDFJldm9rZUFwaUtleRIrLnRyb3Bpcy5hcGlrZXkuYWRtaW4udjEuUmV2b2tlQXBpS2V5UmVxdWVzdBoeLnRyb3Bpcy5hcGlrZXkuYWRtaW4udjEuQXBpS2V5YgZwcm90bzM", [file_google_protobuf_timestamp]);
+export const file_apikey_admin_v1_api_key_admin: GenFile =
+  /*@__PURE__*/
+  fileDesc(
+    'CiNhcGlrZXkvYWRtaW4vdjEvYXBpX2tleV9hZG1pbi5wcm90bxIWdHJvcGlzLmFwaWtleS5hZG1pbi52MSLKAgoGQXBpS2V5EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDgoGc2NvcGVzGAMgAygJEg4KBnN0YXR1cxgEIAEoCRISCgpjcmVhdGVkX2J5GAUgASgJEi4KCmNyZWF0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmV4cGlyZXNfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnJldm9rZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjAKDGxhc3RfdXNlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLcmVwbGFjZWRfYnkYCiABKAkSGwoTcmVxdWVzdHNfcGVyX21pbnV0ZRgLIAEoBSIUChJMaXN0QXBpS2V5c1JlcXVlc3QiQwoTTGlzdEFwaUtleXNSZXNwb25zZRIsCgRrZXlzGAEgAygLMh4udHJvcGlzLmFwaWtleS5hZG1pbi52MS5BcGlLZXkiaQoTQ3JlYXRlQXBpS2V5UmVxdWVzdBIMCgRuYW1lGAEgASgJEg4KBnNjb3BlcxgCIAMoCRIXCg9leHBpcmVzX2luX2RheXMYAyABKAUSGwoTcmVxdWVzdHNfcGVyX21pbnV0ZRgEIAEoBSI4ChNSb3RhdGVBcGlLZXlSZXF1ZXN0EgoKAmlkGAEgASgJEhUKDW92ZXJsYXBfaG91cnMYAiABKAUiIQoTUmV2b2tlQXBpS2V5UmVxdWVzdBIKCgJpZBgBIAEoCSJLCgxJc3N1ZWRBcGlLZXkSKwoDa2V5GAEgASgLMh4udHJvcGlzLmFwaWtleS5hZG1pbi52MS5BcGlLZXkSDgoGc2VjcmV0GAIgASgJMp8DChJBcGlLZXlBZG1pblNlcnZpY2USZgoLTGlzdEFwaUtleXMSKi50cm9waXMuYXBpa2V5LmFkbWluLnYxLkxpc3RBcGlLZXlzUmVxdWVzdBorLnRyb3Bpcy5hcGlrZXkuYWRtaW4udjEuTGlzdEFwaUtleXNSZXNwb25zZRJhCgxDcmVhdGVBcGlLZXkSKy50cm9waXMuYXBpa2V5LmFkbWluLnYxLkNyZWF0ZUFwaUtleVJlcXVlc3QaJC50cm9waXMuYXBpa2V5LmFkbWluLnYxLklzc3VlZEFwaUtleRJhCgxSb3RhdGVBcGlLZXkSKy50cm9waXMuYXBpa2V5LmFkbWluLnYxLlJvdGF0ZUFwaUtleVJlcXVlc3QaJC50cm9waXMuYXBpa2V5LmFkbWluLnYxLklzc3VlZEFwaUtleRJbCgxSZXZva2VBcGlLZXkSKy50cm9waXMuYXBpa2V5LmFkbWluLnYxLlJldm9rZUFwaUtleVJlcXVlc3QaHi50cm9waXMuYXBpa2V5LmFkbWluLnYxLkFwaUtleWIGcHJvdG8z',
+    [file_google_protobuf_timestamp],
+  );
 
 /**
  * @generated from message tropis.apikey.admin.v1.ApiKey
  */
-export type ApiKey = Message<"tropis.apikey.admin.v1.ApiKey"> & {
+export type ApiKey = Message<'tropis.apikey.admin.v1.ApiKey'> & {
   /**
    * sent as X-Api-Key; not a secret
    *
@@ -83,119 +95,144 @@ export type ApiKey = Message<"tropis.apikey.admin.v1.ApiKey"> & {
    * @generated from field: string replaced_by = 10;
    */
   replacedBy: string;
+
+  /**
+   * Signed calls allowed per minute; past it the partner gets 429 with
+   * Retry-After. 0: the deployment's default.
+   *
+   * @generated from field: int32 requests_per_minute = 11;
+   */
+  requestsPerMinute: number;
 };
 
 /**
  * Describes the message tropis.apikey.admin.v1.ApiKey.
  * Use `create(ApiKeySchema)` to create a new message.
  */
-export const ApiKeySchema: GenMessage<ApiKey> = /*@__PURE__*/
+export const ApiKeySchema: GenMessage<ApiKey> =
+  /*@__PURE__*/
   messageDesc(file_apikey_admin_v1_api_key_admin, 0);
 
 /**
  * @generated from message tropis.apikey.admin.v1.ListApiKeysRequest
  */
-export type ListApiKeysRequest = Message<"tropis.apikey.admin.v1.ListApiKeysRequest"> & {
-};
+export type ListApiKeysRequest =
+  Message<'tropis.apikey.admin.v1.ListApiKeysRequest'> & {};
 
 /**
  * Describes the message tropis.apikey.admin.v1.ListApiKeysRequest.
  * Use `create(ListApiKeysRequestSchema)` to create a new message.
  */
-export const ListApiKeysRequestSchema: GenMessage<ListApiKeysRequest> = /*@__PURE__*/
+export const ListApiKeysRequestSchema: GenMessage<ListApiKeysRequest> =
+  /*@__PURE__*/
   messageDesc(file_apikey_admin_v1_api_key_admin, 1);
 
 /**
  * @generated from message tropis.apikey.admin.v1.ListApiKeysResponse
  */
-export type ListApiKeysResponse = Message<"tropis.apikey.admin.v1.ListApiKeysResponse"> & {
-  /**
-   * @generated from field: repeated tropis.apikey.admin.v1.ApiKey keys = 1;
-   */
-  keys: ApiKey[];
-};
+export type ListApiKeysResponse =
+  Message<'tropis.apikey.admin.v1.ListApiKeysResponse'> & {
+    /**
+     * @generated from field: repeated tropis.apikey.admin.v1.ApiKey keys = 1;
+     */
+    keys: ApiKey[];
+  };
 
 /**
  * Describes the message tropis.apikey.admin.v1.ListApiKeysResponse.
  * Use `create(ListApiKeysResponseSchema)` to create a new message.
  */
-export const ListApiKeysResponseSchema: GenMessage<ListApiKeysResponse> = /*@__PURE__*/
+export const ListApiKeysResponseSchema: GenMessage<ListApiKeysResponse> =
+  /*@__PURE__*/
   messageDesc(file_apikey_admin_v1_api_key_admin, 2);
 
 /**
  * @generated from message tropis.apikey.admin.v1.CreateApiKeyRequest
  */
-export type CreateApiKeyRequest = Message<"tropis.apikey.admin.v1.CreateApiKeyRequest"> & {
-  /**
-   * @generated from field: string name = 1;
-   */
-  name: string;
+export type CreateApiKeyRequest =
+  Message<'tropis.apikey.admin.v1.CreateApiKeyRequest'> & {
+    /**
+     * @generated from field: string name = 1;
+     */
+    name: string;
 
-  /**
-   * @generated from field: repeated string scopes = 2;
-   */
-  scopes: string[];
+    /**
+     * @generated from field: repeated string scopes = 2;
+     */
+    scopes: string[];
 
-  /**
-   * 0: never expires
-   *
-   * @generated from field: int32 expires_in_days = 3;
-   */
-  expiresInDays: number;
-};
+    /**
+     * 0: never expires
+     *
+     * @generated from field: int32 expires_in_days = 3;
+     */
+    expiresInDays: number;
+
+    /**
+     * 0: the deployment's default
+     *
+     * @generated from field: int32 requests_per_minute = 4;
+     */
+    requestsPerMinute: number;
+  };
 
 /**
  * Describes the message tropis.apikey.admin.v1.CreateApiKeyRequest.
  * Use `create(CreateApiKeyRequestSchema)` to create a new message.
  */
-export const CreateApiKeyRequestSchema: GenMessage<CreateApiKeyRequest> = /*@__PURE__*/
+export const CreateApiKeyRequestSchema: GenMessage<CreateApiKeyRequest> =
+  /*@__PURE__*/
   messageDesc(file_apikey_admin_v1_api_key_admin, 3);
 
 /**
  * @generated from message tropis.apikey.admin.v1.RotateApiKeyRequest
  */
-export type RotateApiKeyRequest = Message<"tropis.apikey.admin.v1.RotateApiKeyRequest"> & {
-  /**
-   * @generated from field: string id = 1;
-   */
-  id: string;
+export type RotateApiKeyRequest =
+  Message<'tropis.apikey.admin.v1.RotateApiKeyRequest'> & {
+    /**
+     * @generated from field: string id = 1;
+     */
+    id: string;
 
-  /**
-   * how long the old key still works; 0: stops at once
-   *
-   * @generated from field: int32 overlap_hours = 2;
-   */
-  overlapHours: number;
-};
+    /**
+     * how long the old key still works; 0: stops at once
+     *
+     * @generated from field: int32 overlap_hours = 2;
+     */
+    overlapHours: number;
+  };
 
 /**
  * Describes the message tropis.apikey.admin.v1.RotateApiKeyRequest.
  * Use `create(RotateApiKeyRequestSchema)` to create a new message.
  */
-export const RotateApiKeyRequestSchema: GenMessage<RotateApiKeyRequest> = /*@__PURE__*/
+export const RotateApiKeyRequestSchema: GenMessage<RotateApiKeyRequest> =
+  /*@__PURE__*/
   messageDesc(file_apikey_admin_v1_api_key_admin, 4);
 
 /**
  * @generated from message tropis.apikey.admin.v1.RevokeApiKeyRequest
  */
-export type RevokeApiKeyRequest = Message<"tropis.apikey.admin.v1.RevokeApiKeyRequest"> & {
-  /**
-   * @generated from field: string id = 1;
-   */
-  id: string;
-};
+export type RevokeApiKeyRequest =
+  Message<'tropis.apikey.admin.v1.RevokeApiKeyRequest'> & {
+    /**
+     * @generated from field: string id = 1;
+     */
+    id: string;
+  };
 
 /**
  * Describes the message tropis.apikey.admin.v1.RevokeApiKeyRequest.
  * Use `create(RevokeApiKeyRequestSchema)` to create a new message.
  */
-export const RevokeApiKeyRequestSchema: GenMessage<RevokeApiKeyRequest> = /*@__PURE__*/
+export const RevokeApiKeyRequestSchema: GenMessage<RevokeApiKeyRequest> =
+  /*@__PURE__*/
   messageDesc(file_apikey_admin_v1_api_key_admin, 5);
 
 /**
  * @generated from message tropis.apikey.admin.v1.IssuedApiKey
  */
-export type IssuedApiKey = Message<"tropis.apikey.admin.v1.IssuedApiKey"> & {
+export type IssuedApiKey = Message<'tropis.apikey.admin.v1.IssuedApiKey'> & {
   /**
    * @generated from field: tropis.apikey.admin.v1.ApiKey key = 1;
    */
@@ -213,7 +250,8 @@ export type IssuedApiKey = Message<"tropis.apikey.admin.v1.IssuedApiKey"> & {
  * Describes the message tropis.apikey.admin.v1.IssuedApiKey.
  * Use `create(IssuedApiKeySchema)` to create a new message.
  */
-export const IssuedApiKeySchema: GenMessage<IssuedApiKey> = /*@__PURE__*/
+export const IssuedApiKeySchema: GenMessage<IssuedApiKey> =
+  /*@__PURE__*/
   messageDesc(file_apikey_admin_v1_api_key_admin, 6);
 
 /**
@@ -230,41 +268,39 @@ export const ApiKeyAdminService: GenService<{
    * @generated from rpc tropis.apikey.admin.v1.ApiKeyAdminService.ListApiKeys
    */
   listApiKeys: {
-    methodKind: "unary";
+    methodKind: 'unary';
     input: typeof ListApiKeysRequestSchema;
     output: typeof ListApiKeysResponseSchema;
-  },
+  };
   /**
    * Makes a key. Its secret is in this answer only and cannot be read again.
    *
    * @generated from rpc tropis.apikey.admin.v1.ApiKeyAdminService.CreateApiKey
    */
   createApiKey: {
-    methodKind: "unary";
+    methodKind: 'unary';
     input: typeof CreateApiKeyRequestSchema;
     output: typeof IssuedApiKeySchema;
-  },
+  };
   /**
-   * Makes a successor with the same name and scopes; the old key keeps
+   * Makes a successor with the same name, scopes and quota; the old key keeps
    * working for the overlap, so the partner can switch without an outage.
    *
    * @generated from rpc tropis.apikey.admin.v1.ApiKeyAdminService.RotateApiKey
    */
   rotateApiKey: {
-    methodKind: "unary";
+    methodKind: 'unary';
     input: typeof RotateApiKeyRequestSchema;
     output: typeof IssuedApiKeySchema;
-  },
+  };
   /**
    * Stops a key at once, for good.
    *
    * @generated from rpc tropis.apikey.admin.v1.ApiKeyAdminService.RevokeApiKey
    */
   revokeApiKey: {
-    methodKind: "unary";
+    methodKind: 'unary';
     input: typeof RevokeApiKeyRequestSchema;
     output: typeof ApiKeySchema;
-  },
-}> = /*@__PURE__*/
-  serviceDesc(file_apikey_admin_v1_api_key_admin, 0);
-
+  };
+}> = /*@__PURE__*/ serviceDesc(file_apikey_admin_v1_api_key_admin, 0);

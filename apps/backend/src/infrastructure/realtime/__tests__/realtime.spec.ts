@@ -33,7 +33,6 @@ describe('realtime rooms and keys', () => {
 
   it('prefixes channels with the keyspace app and env', () => {
     const keys = realtimeKeys({ app: 'tropis', env: 'prod' });
-    expect(keys.feedChannel).toBe('tropis:prod:global:realtime:feed:v1');
     expect(keys.feed(ACME)).toBe('tropis:prod:t.acme:realtime:feed:v1');
   });
 });

@@ -21,6 +21,8 @@ export const HEADERS = {
    * cookie-authenticated auth endpoints as a CSRF defence.
    */
   CLIENT: 'x-tropis-client',
+  /** Token of a solved human check, on the public writes that ask for one. */
+  HUMAN_CHECK: 'x-human-check',
   /** Request signing (HMAC) headers. */
   API_KEY: 'x-api-key',
   TIMESTAMP: 'x-timestamp',

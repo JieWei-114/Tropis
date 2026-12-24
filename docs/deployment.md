@@ -141,16 +141,17 @@ and `harbor-config`: a default for a local cluster in
 overlay. CI fails when a value names a host that environment's Gateway does not
 serve (`check-overlays.mjs`), and a change to one rolls the pods.
 
-| helm (`helm-config`)       | Value                                                                                        | Local-dev default        | Required |
-| -------------------------- | -------------------------------------------------------------------------------------------- | ------------------------ | -------- |
-| `VITE_API_BASE_URL`        | Bare API origin, **without** `/api` (the SDK appends it), e.g. `https://api.yourdomain.com`  | `http://localhost:3100`  | yes      |
-| `VITE_WS_URL`              | Origin of the presence socket (Socket.IO), e.g. `https://api.yourdomain.com`                 | `http://localhost:3100`  | yes      |
-| `VITE_RPC_URL`             | Backend public RPC origin (Connect protocol), e.g. `https://rpc.yourdomain.com`              | `http://localhost:50051` | yes      |
-| `VITE_ADMIN_RPC_URL`       | Backend admin RPC origin (Connect protocol), e.g. `https://admin-rpc.yourdomain.com`         | `http://localhost:50071` | yes      |
-| `VITE_SITE_URL`            | The console's own origin, used for absolute SEO URLs                                         | `http://localhost:5173`  | yes      |
-| `VITE_TENANT_ID`           | The tenant the console signs in to, sent as `X-Tenant-ID`                                    | `dev`                    | yes      |
-| `VITE_OTLP_URL`            | Browser telemetry endpoint, e.g. `https://api.yourdomain.com/otlp`; optional, off without it | unset                    | no       |
-| `VITE_TRACES_SAMPLE_RATIO` | Share of traces kept                                                                         | `1`                      | no       |
+| helm (`helm-config`)       | Value                                                                                                         | Local-dev default        | Required |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------ | -------- |
+| `VITE_API_BASE_URL`        | Bare API origin, **without** `/api` (the SDK appends it), e.g. `https://api.yourdomain.com`                   | `http://localhost:3100`  | yes      |
+| `VITE_WS_URL`              | Origin of the presence socket (Socket.IO), e.g. `https://api.yourdomain.com`                                  | `http://localhost:3100`  | yes      |
+| `VITE_RPC_URL`             | Backend public RPC origin (Connect protocol), e.g. `https://rpc.yourdomain.com`                               | `http://localhost:50051` | yes      |
+| `VITE_ADMIN_RPC_URL`       | Backend admin RPC origin (Connect protocol), e.g. `https://admin-rpc.yourdomain.com`                          | `http://localhost:50071` | yes      |
+| `VITE_SITE_URL`            | The console's own origin, used for absolute SEO URLs                                                          | `http://localhost:5173`  | yes      |
+| `VITE_TENANT_ID`           | The tenant the console signs in to, sent as `X-Tenant-ID`                                                     | `dev`                    | yes      |
+| `VITE_OTLP_URL`            | Browser telemetry endpoint, e.g. `https://api.yourdomain.com/otlp`; optional, off without it                  | unset                    | no       |
+| `VITE_TRACES_SAMPLE_RATIO` | Share of traces kept                                                                                          | `1`                      | no       |
+| `VITE_TURNSTILE_SITE_KEY`  | Turnstile site key (public) of the sign-up form; set, the CSP also allows `https://challenges.cloudflare.com` | empty: no human check    | no       |
 
 `apps/frontend/helm/docker/render-config.sh` runs before nginx and writes, from
 these variables,
@@ -1024,6 +1025,7 @@ The keys are listed one by one, so only these reach the pods' environment:
 | `SERVICE_CALLER_TOKENS`                                                                 | one token, tenant list and method list per internal caller (`{"<caller>": {"token": "...", "tenants": ["<tenant>"], "methods": ["<service>/*"]}}`, [api-conventions.md](api-conventions.md)); empty: `SERVICE_TOKEN` is the single caller `shared`, which production refuses |
 | `LOG_HASH_KEY`                                                                          | never empty in production: the key of the email hashes in logs (at least 32 characters). A new key changes every hash from then on, so a search spans one key                                                                                                                |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`  | that OAuth provider stays unconfigured                                                                                                                                                                                                                                       |
+| `TURNSTILE_SECRET_KEY`                                                                  | only with `HUMAN_CHECK_ADAPTER=turnstile`: the public role does not start without it                                                                                                                                                                                         |
 | `SMTP_USER`, `SMTP_PASS`                                                                | unauthenticated SMTP                                                                                                                                                                                                                                                         |
 
 Every mapped property must exist at the Vault path, empty or not: one missing
@@ -1367,6 +1369,7 @@ and backend-worker at 3 replicas and more under the HPAs.
 | Temporal worker                                                                | Runs in the worker role (`WorkflowWorkerModule`), so workflow capacity scales with worker replicas                                                                                                                                                                    |
 | Realtime connections                                                           | With `REALTIME_ADAPTER=redis` (the default) a publish from any process reaches the clients of every realtime replica, and a client that lands on another replica resumes there. The SDK uses Socket.IO's `websocket` transport only, so no sticky sessions are needed |
 | Global rate limit                                                              | `@nestjs/throttler` counts through the `ratelimit` port in Redis, so `RATE_LIMIT_DEFAULT` / `RATE_LIMIT_AUTH` / `RATE_LIMIT_REFRESH` hold across every public replica. Safe                                                                                           |
+| Tenant and API key quotas                                                      | Counted the same way (`RATE_LIMIT_TENANT`, `RATE_LIMIT_API_KEY`), one counter over HTTP and RPC. Safe                                                                                                                                                                 |
 | Login lockout, sign-up limits, token blacklist, signing nonces, tenant records | Redis. Safe across replicas                                                                                                                                                                                                                                           |
 
 ## Rollback

@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import type { Http2ServerRequest, Http2ServerResponse } from 'http2';
 import { cors } from '@connectrpc/connect';
+import { HEADERS } from '@tropis/shared';
 
 export type RpcRequest = IncomingMessage | Http2ServerRequest;
 export type RpcResponse = ServerResponse | Http2ServerResponse;
@@ -13,6 +14,7 @@ const APP_REQUEST_HEADERS = [
   'X-Tenant-Id',
   'Traceparent',
   'Tracestate',
+  HEADERS.HUMAN_CHECK,
 ];
 /** Headers the browser clients may read beyond the Connect protocol ones. */
 const APP_EXPOSED_HEADERS = ['X-Request-Id', 'Trace-Id'];

@@ -5,10 +5,17 @@ import {
   describePresencePort,
   describeRealtimePort,
 } from '../../src/infrastructure/realtime/__tests__/realtime.conformance';
-import { realtimeKeys } from '../../src/infrastructure/realtime/realtime.rooms';
+import {
+  realtimeKeys,
+  tenantRoom,
+} from '../../src/infrastructure/realtime/realtime.rooms';
 import { toTenantId } from '../../src/kernel/keyspace';
 import { describeWithDocker } from '../support/docker';
-import { startRedis, type StartedContainer } from '../support/containers';
+import {
+  startRedis,
+  waitUntil,
+  type StartedContainer,
+} from '../support/containers';
 
 jest.setTimeout(240_000);
 
@@ -55,6 +62,49 @@ describeWithDocker('Realtime conformance (redis)')(
           await Promise.all([...nodes, publisher].map((n) => n.close()));
         },
       });
+    });
+
+    it('listens to a tenant only while it holds one of its clients', async () => {
+      // Arrange
+      const redis = connect();
+      const node = new RedisRealtimeAdapter(redis, keys);
+      const [mine, other] = ['rt-mine', 'rt-other'].map((t) => toTenantId(t));
+      const listening = async () =>
+        ((await redis.call('PUBSUB', 'SHARDCHANNELS')) as string[]).filter(
+          (c) => [keys.feed(mine), keys.feed(other)].includes(c),
+        );
+      const heard: string[] = [];
+      const join = () =>
+        node.subscribe(mine, { rooms: [tenantRoom(mine)] }, (m) =>
+          heard.push(m.data),
+        );
+
+      // Act: two clients of one tenant, then both leave and one comes back.
+      const [first, second] = await Promise.all([join(), join()]);
+      expect(await listening()).toEqual([keys.feed(mine)]);
+      first.close();
+      first.close(); // closing twice must not count twice
+      expect(await listening()).toEqual([keys.feed(mine)]);
+      second.close();
+      const back = await join();
+
+      // Assert: still subscribed, in the order the calls were made.
+      await node.publishToTenant(mine, {
+        case: 'notification',
+        value: { message: 'hello again' },
+      });
+      await waitUntil(
+        'the event',
+        () => Promise.resolve(heard.length === 1),
+        5_000,
+      );
+      back.close();
+      await waitUntil(
+        'the unsubscribe',
+        async () => (await listening()).length === 0,
+        5_000,
+      );
+      await node.close();
     });
 
     describePresencePort('redis', () => {
