@@ -771,11 +771,11 @@ one and knows all:
 **File naming.** A technology name appears exactly where the code depends on
 that technology, and nowhere else:
 
-| Where                                   | Name                            | Example                                                                               |
-| --------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------- |
-| Capability folder, port, module, client | capability only                 | `cache/`, `cache.port.ts`, `cache.client.ts`                                          |
-| Inside `adapters/<tech>/`               | `<tech>-<capability>.<kind>.ts` | `redis-cache.store.ts`, `pulsar-messaging.adapter.ts`, `temporal-workflow.adapter.ts` |
-| Inside `connections/<tech>/`            | `<tech>-<role>.<kind>.ts`       | `redis-connection.module.ts`, `pulsar.probe.ts`                                       |
+| Where                                   | Name                            | Example                                                                                |
+| --------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------------- |
+| Capability folder, port, module, client | capability only                 | `cache/`, `cache.port.ts`, `cache.client.ts`                                           |
+| Inside `adapters/<tech>/`               | `<tech>-<capability>.<kind>.ts` | `redis-cache.driver.ts`, `pulsar-messaging.adapter.ts`, `temporal-workflow.adapter.ts` |
+| Inside `connections/<tech>/`            | `<tech>-<role>.<kind>.ts`       | `redis-connection.module.ts`, `pulsar.probe.ts`                                        |
 
 Why: business code imports only the capability names, so it reads as what it
 needs ("cache") and survives a technology swap untouched; adapter files carry

@@ -1,5 +1,5 @@
 import { toTenantId } from '../../../../src/kernel/keyspace';
-import { Neo4jGraphEngine } from '../../../../src/infrastructure/graph/adapters/neo4j/neo4j-graph.engine';
+import { Neo4jGraphDriver } from '../../../../src/infrastructure/graph/adapters/neo4j/neo4j-graph.driver';
 import { GraphClient } from '../../../../src/infrastructure/graph/graph.client';
 import { MembershipGraphService } from '../../../../src/features/membership-graph/services/membership-graph.service';
 import { describeWithDocker } from '../../../support/docker';
@@ -33,7 +33,7 @@ describeWithDocker('Membership graph (neo4j)')(
         env: { NEO4J_AUTH: `neo4j/${PASSWORD}` },
       });
       graph = new GraphClient(
-        new Neo4jGraphEngine({
+        new Neo4jGraphDriver({
           uri: `bolt://${container.host}:${container.port(7687)}`,
           user: 'neo4j',
           password: PASSWORD,

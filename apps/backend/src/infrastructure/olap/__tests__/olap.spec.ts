@@ -1,12 +1,12 @@
 import { toTenantId } from '../../../kernel/keyspace';
 import { runGlobal } from '../../../kernel/tenant/tenant.context';
 import { CapabilityDisabledError } from '../../capability';
-import { ClickHouseOlapEngine } from '../adapters/clickhouse/clickhouse-olap.engine';
+import { ClickHouseOlapDriver } from '../adapters/clickhouse/clickhouse-olap.driver';
 import { DisabledOlapAdapter } from '../adapters/disabled/disabled-olap.adapter';
 import { OlapClient, OlapTenancyError } from '../olap.client';
-import type { OlapEngine, OlapParams, OlapRow } from '../olap.port';
+import type { OlapDriver, OlapParams, OlapRow } from '../olap.port';
 
-class RecordingEngine implements OlapEngine {
+class RecordingDriver implements OlapDriver {
   readonly inserts: { table: string; rows: readonly object[] }[] = [];
   readonly queries: { sql: string; params: OlapParams }[] = [];
   insert(table: string, rows: readonly object[]) {
@@ -33,11 +33,11 @@ class RecordingEngine implements OlapEngine {
 
 describe('OlapClient', () => {
   const T = toTenantId('acme');
-  let engine: RecordingEngine;
+  let engine: RecordingDriver;
   let client: OlapClient;
 
   beforeEach(() => {
-    engine = new RecordingEngine();
+    engine = new RecordingDriver();
     client = new OlapClient(engine);
   });
 
@@ -125,14 +125,14 @@ describe('OlapClient', () => {
   });
 });
 
-describe('ClickHouseOlapEngine', () => {
+describe('ClickHouseOlapDriver', () => {
   const ch = {
     insert: jest.fn().mockResolvedValue(undefined),
     query: jest.fn<Promise<unknown>, [{ query_params?: unknown }]>(),
     ping: jest.fn(),
     close: jest.fn().mockResolvedValue(undefined),
   };
-  const engine = new ClickHouseOlapEngine(
+  const engine = new ClickHouseOlapDriver(
     { url: 'http://unused', username: 'u', password: '', database: 'd' },
     ch as never,
   );
@@ -207,7 +207,7 @@ describe('ClickHouseOlapEngine', () => {
   });
 });
 
-describe('ClickHouseOlapEngine shutdown', () => {
+describe('ClickHouseOlapDriver shutdown', () => {
   it('waits for inserts in flight before closing the client', async () => {
     let finish!: () => void;
     const order: string[] = [];
@@ -226,7 +226,7 @@ describe('ClickHouseOlapEngine shutdown', () => {
         return Promise.resolve();
       }),
     };
-    const engine = new ClickHouseOlapEngine(
+    const engine = new ClickHouseOlapDriver(
       { url: 'http://x', username: 'u', password: 'p', database: 'd' },
       client as never,
     );

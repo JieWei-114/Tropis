@@ -3,7 +3,7 @@ import { resolve } from 'path';
 import type { Pool } from 'pg';
 import { PostgresRelationalAdapter } from '../../src/infrastructure/relational/adapters/postgres/postgres-relational.adapter';
 import { createPostgresPool } from '../../src/infrastructure/relational/adapters/postgres/postgres-relational.module';
-import { PgvectorVectorEngine } from '../../src/infrastructure/vector/adapters/pgvector/pgvector-vector.engine';
+import { PgvectorVectorDriver } from '../../src/infrastructure/vector/adapters/pgvector/pgvector-vector.driver';
 import { VectorClient } from '../../src/infrastructure/vector/vector.client';
 import { describeVectorPort } from '../../src/infrastructure/vector/__tests__/vector.conformance';
 import { describeWithDocker } from '../support/docker';
@@ -83,7 +83,7 @@ describeWithDocker('Vector conformance (pgvector)')(
       );
       migrated = await connect('migrated');
       client = new VectorClient(
-        new PgvectorVectorEngine(new PostgresRelationalAdapter(migrated)),
+        new PgvectorVectorDriver(new PostgresRelationalAdapter(migrated)),
       );
       await client.onModuleInit();
     });
@@ -104,7 +104,7 @@ describeWithDocker('Vector conformance (pgvector)')(
     describeVectorPort('pgvector', { make: () => client });
 
     it('creates nothing on an unmigrated database and reports down', async () => {
-      const engine = new PgvectorVectorEngine(
+      const engine = new PgvectorVectorDriver(
         new PostgresRelationalAdapter(admin),
       );
       await engine.onModuleInit();

@@ -89,7 +89,7 @@ export type GraphAccessMode = 'read' | 'write';
  * Adapter-facing contract: execute Cypher in a read or write session and
  * return driver-neutral records. Tenancy checks live once in GraphClient.
  */
-export interface GraphEngine extends HealthCheckable {
+export interface GraphDriver extends HealthCheckable {
   run(
     mode: GraphAccessMode,
     cypher: string,

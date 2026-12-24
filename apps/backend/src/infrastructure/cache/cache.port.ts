@@ -40,7 +40,7 @@ export interface CachePort extends HealthCheckable {
  * single-flight live once in CacheClient, so adapters stay trivial and
  * cannot diverge on those rules.
  */
-export interface CacheStore extends HealthCheckable {
+export interface CacheDriver extends HealthCheckable {
   getRaw(key: string): Promise<string | null>;
   setRaw(key: string, value: string, ttlSeconds: number): Promise<void>;
   del(key: string): Promise<void>;

@@ -4,7 +4,7 @@ import { probeCapability, type CapabilityHealth } from '../../../capability';
 import type { TenantId } from '../../../../kernel/keyspace';
 import {
   OLAP_TENANT_SETTING,
-  type OlapEngine,
+  type OlapDriver,
   type OlapParams,
   type OlapRow,
 } from '../../olap.port';
@@ -28,8 +28,8 @@ export const CLICKHOUSE_INSERT_SETTINGS = {
   wait_for_async_insert: 1,
 } as const;
 
-/** OlapEngine over ClickHouse, reading and writing JSONEachRow. */
-export class ClickHouseOlapEngine implements OlapEngine, OnApplicationShutdown {
+/** OlapDriver over ClickHouse, reading and writing JSONEachRow. */
+export class ClickHouseOlapDriver implements OlapDriver, OnApplicationShutdown {
   private readonly ch: ClickHouseClient;
   private readonly inFlight = new Set<Promise<unknown>>();
 

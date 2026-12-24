@@ -8,7 +8,7 @@ import { OutboxService } from '../../../infrastructure/outbox/outbox.service';
 import { toTenantId } from '../../../kernel/keyspace';
 import { CACHE } from '../../../infrastructure/cache/cache.port';
 import { CacheClient } from '../../../infrastructure/cache/cache.client';
-import { InMemoryCacheStore } from '../../../infrastructure/cache/__tests__/in-memory-cache.store';
+import { InMemoryCacheDriver } from '../../../infrastructure/cache/__tests__/in-memory-cache.driver';
 import {
   ANALYTICS_STATS_CACHE,
   ANALYTICS_EVENT_RECORDED,
@@ -54,7 +54,7 @@ describe('AnalyticsService', () => {
 
     outboxService = { write: jest.fn().mockResolvedValue(undefined) };
 
-    cache = new CacheClient(new InMemoryCacheStore());
+    cache = new CacheClient(new InMemoryCacheDriver());
     cacheDel = jest.spyOn(cache, 'del');
 
     documents = {

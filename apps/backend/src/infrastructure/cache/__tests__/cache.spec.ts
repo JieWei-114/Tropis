@@ -6,12 +6,12 @@ import {
   decodeCacheValue,
   encodeCacheValue,
 } from '../cache.codec';
-import type { CachePort, CacheStore } from '../cache.port';
+import type { CachePort, CacheDriver } from '../cache.port';
 import { describeCachePort } from './cache.conformance';
-import { InMemoryCacheStore } from './in-memory-cache.store';
+import { InMemoryCacheDriver } from './in-memory-cache.driver';
 
 describeCachePort('in-memory fake', {
-  make: () => new CacheClient(new InMemoryCacheStore()),
+  make: () => new CacheClient(new InMemoryCacheDriver()),
 });
 
 const KEY = defineKey({
@@ -40,7 +40,7 @@ describe('cache codec', () => {
 });
 
 describe('CacheClient degradation', () => {
-  const broken: CacheStore = {
+  const broken: CacheDriver = {
     getRaw: () => Promise.reject(new Error('down')),
     setRaw: () => Promise.reject(new Error('down')),
     del: () => Promise.reject(new Error('down')),

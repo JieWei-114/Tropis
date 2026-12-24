@@ -2,7 +2,7 @@ import type { TenantId } from '../../kernel/keyspace';
 import type { CapabilityHealth } from '../capability';
 import type {
   GraphAccessMode,
-  GraphEngine,
+  GraphDriver,
   GraphParams,
   GraphPort,
   GraphProperties,
@@ -19,9 +19,9 @@ import {
   bindTenant,
 } from './graph.tenancy';
 
-/** GraphPort over any GraphEngine; the single place tenancy is enforced. */
+/** GraphPort over any GraphDriver; the single place tenancy is enforced. */
 export class GraphClient implements GraphPort {
-  constructor(private readonly engine: GraphEngine) {}
+  constructor(private readonly driver: GraphDriver) {}
 
   read<T extends GraphRecord = GraphRecord>(
     tenantId: TenantId,
@@ -88,7 +88,7 @@ export class GraphClient implements GraphPort {
       // A composite property uniqueness constraint, which Neo4j Community
       // has; a node key would also require the properties to exist, but that
       // is Enterprise only.
-      await this.engine.run(
+      await this.driver.run(
         'write',
         `CREATE CONSTRAINT \`${label}_tenant_id\` IF NOT EXISTS
          FOR (n:\`${label}\`) REQUIRE (n.tenantId, n.id) IS UNIQUE`,
@@ -98,12 +98,12 @@ export class GraphClient implements GraphPort {
   }
 
   health(): Promise<CapabilityHealth> {
-    return this.engine.health();
+    return this.driver.health();
   }
 
   /** Closes the engine's connections on shutdown. */
   async onApplicationShutdown(): Promise<void> {
-    await this.engine.close();
+    await this.driver.close();
   }
 
   private async run<T extends GraphRecord>(
@@ -114,7 +114,7 @@ export class GraphClient implements GraphPort {
   ): Promise<T[]> {
     assertTenant(tenantId);
     assertTenantScopedQuery(cypher);
-    const records = await this.engine.run(
+    const records = await this.driver.run(
       mode,
       cypher,
       bindTenant(tenantId, params),

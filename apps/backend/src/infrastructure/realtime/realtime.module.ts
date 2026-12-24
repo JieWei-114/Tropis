@@ -5,10 +5,8 @@ import {
   Module,
   OnApplicationShutdown,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import type Redis from 'ioredis';
-import { selectAdapter, measured } from '../capability';
-import { importWhenSelected } from '../capability/conditional-import';
+import { adapter, defineCapability, measured } from '../capability';
 import {
   REDIS_CACHE_CLIENT,
   RedisCacheConnectionModule,
@@ -21,7 +19,7 @@ import { RealtimeHealthIndicator } from './realtime.health';
 import {
   PRESENCE,
   REALTIME,
-  REALTIME_ADAPTERS,
+  type RealtimeAdapterName,
   REALTIME_FEED,
   type PresenceAdapter,
   type RealtimeAdapter,
@@ -55,53 +53,47 @@ export class RealtimeModule {
   private static root?: DynamicModule;
 
   static forRoot(): DynamicModule {
-    return (RealtimeModule.root ??= {
+    return (RealtimeModule.root ??= defineCapability<
+      Adapters,
+      RealtimeAdapterName
+    >({
       module: RealtimeModule,
-      imports: [
-        importWhenSelected(
-          'REALTIME_ADAPTER',
-          'redis',
-          'redis',
-          RedisCacheConnectionModule,
-        ),
-      ],
-      providers: [
-        {
-          provide: ADAPTERS,
-          inject: [
-            ConfigService,
-            { token: REDIS_CACHE_CLIENT, optional: true },
-          ],
-          useFactory: (config: ConfigService, redis?: Redis): Adapters => {
-            const adapter = selectAdapter(
-              'REALTIME_ADAPTER',
-              config.get<string>('REALTIME_ADAPTER'),
-              REALTIME_ADAPTERS,
-              'redis',
-            );
-            if (adapter === 'local') {
-              return {
-                feed: new LocalRealtimeAdapter(),
-                presence: new LocalPresenceAdapter(),
-              };
-            }
-            if (!redis)
-              throw new Error('REALTIME_ADAPTER=redis requires RedisModule');
+      capability: 'realtime',
+      token: ADAPTERS,
+      selector: 'REALTIME_ADAPTER',
+      fallback: 'redis',
+      adapters: {
+        // Two ports, each measured under its own name.
+        redis: adapter({
+          connection: RedisCacheConnectionModule,
+          inject: [REDIS_CACHE_CLIENT],
+          measured: false,
+          create: (_config, redis: Redis) => {
             const keys = realtimeKeys();
             return {
               feed: measured(
                 'realtime',
-                adapter,
+                'redis',
                 new RedisRealtimeAdapter(redis, keys),
               ),
               presence: measured(
                 'presence',
-                adapter,
+                'redis',
                 new RedisPresenceAdapter(redis, keys),
               ),
             };
           },
-        },
+        }),
+        local: adapter({
+          measured: false,
+          create: () => ({
+            feed: new LocalRealtimeAdapter(),
+            presence: new LocalPresenceAdapter(),
+          }),
+        }),
+      },
+      providers: [RealtimeShutdown],
+      exports: [
         {
           provide: REALTIME,
           inject: [ADAPTERS],
@@ -113,10 +105,8 @@ export class RealtimeModule {
           inject: [ADAPTERS],
           useFactory: ({ presence }: Adapters) => presence,
         },
-        RealtimeShutdown,
         RealtimeHealthIndicator,
       ],
-      exports: [REALTIME, REALTIME_FEED, PRESENCE, RealtimeHealthIndicator],
-    });
+    }));
   }
 }

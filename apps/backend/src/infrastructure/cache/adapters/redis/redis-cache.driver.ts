@@ -1,6 +1,6 @@
 import type Redis from 'ioredis';
 import { probeCapability, type CapabilityHealth } from '../../../capability';
-import type { CacheStore } from '../../cache.port';
+import type { CacheDriver } from '../../cache.port';
 
 /** The Lua command this store defines on its client (EVALSHA, not EVAL). */
 interface CacheCommands {
@@ -20,7 +20,7 @@ if redis.call('GET', KEYS[1]) == ARGV[1] then
 end
 return 0`;
 
-export class RedisCacheStore implements CacheStore {
+export class RedisCacheDriver implements CacheDriver {
   constructor(private readonly redis: Redis) {
     if (!('cacheSetIfLeased' in this.redis)) {
       this.redis.defineCommand('cacheSetIfLeased', {

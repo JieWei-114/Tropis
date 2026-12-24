@@ -1,19 +1,19 @@
 import { toTenantId } from '../../../kernel/keyspace';
 import { DisabledVectorAdapter } from '../adapters/disabled/disabled-vector.adapter';
-import { PgvectorVectorEngine } from '../adapters/pgvector/pgvector-vector.engine';
+import { PgvectorVectorDriver } from '../adapters/pgvector/pgvector-vector.driver';
 import type { RelationalPort } from '../../relational/relational.port';
 import { CapabilityDisabledError } from '../../capability';
 import { VectorClient, VectorValidationError } from '../vector.client';
 import type { VectorPort } from '../vector.port';
-import { InMemoryVectorEngine } from './in-memory-vector.engine';
+import { InMemoryVectorDriver } from './in-memory-vector.driver';
 import { axisVector, describeVectorPort } from './vector.conformance';
 
 describeVectorPort('VectorClient over in-memory engine', {
-  make: () => new VectorClient(new InMemoryVectorEngine()),
+  make: () => new VectorClient(new InMemoryVectorDriver()),
 });
 
 describe('VectorClient validation', () => {
-  const client = new VectorClient(new InMemoryVectorEngine());
+  const client = new VectorClient(new InMemoryVectorDriver());
   const T = toTenantId('acme');
 
   it('rejects an unbranded, malformed tenant id', async () => {
@@ -38,7 +38,7 @@ describe('VectorClient validation', () => {
   });
 });
 
-describe('PgvectorVectorEngine', () => {
+describe('PgvectorVectorDriver', () => {
   const rows: { sql: string; params?: unknown[]; tenant?: string }[] = [];
   const record =
     (tenant?: string) =>
@@ -56,7 +56,7 @@ describe('PgvectorVectorEngine', () => {
     health: () => Promise.resolve({ status: 'up', adapter: 'test' }),
   } as unknown as RelationalPort;
   const acme = toTenantId('acme');
-  const engine = new PgvectorVectorEngine(db);
+  const engine = new PgvectorVectorDriver(db);
 
   beforeEach(() => (rows.length = 0));
 
@@ -109,7 +109,7 @@ describe('PgvectorVectorEngine', () => {
           Promise.reject(new Error('runtime DDL is not allowed')),
         health: () => Promise.resolve({ status: 'up', adapter: 'test' }),
       } as unknown as RelationalPort;
-      return { engine: new PgvectorVectorEngine(fake), statements };
+      return { engine: new PgvectorVectorDriver(fake), statements };
     };
 
     it('issues no DDL on init', async () => {
@@ -171,7 +171,7 @@ describe('PgvectorVectorEngine', () => {
       const fake = {
         query: () => Promise.resolve(row.current ? [row.current] : []),
       } as unknown as RelationalPort;
-      const e = new PgvectorVectorEngine(fake);
+      const e = new PgvectorVectorDriver(fake);
       await e.onModuleInit();
       expect((await e.health()).status).toBe('down');
       row.current = schemaRow;
@@ -180,7 +180,7 @@ describe('PgvectorVectorEngine', () => {
   });
 
   it('degrades init failures to a warning', async () => {
-    const failing = new PgvectorVectorEngine({
+    const failing = new PgvectorVectorDriver({
       query: () => Promise.reject(new Error('no pgvector')),
       health: () => Promise.resolve({ status: 'down', adapter: 'test' }),
     } as unknown as RelationalPort);

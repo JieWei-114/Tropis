@@ -3,12 +3,12 @@ import { AppError } from '../../../kernel/errors';
 import { capabilityUp } from '../../../infrastructure/capability';
 import { GraphClient } from '../../../infrastructure/graph/graph.client';
 import type {
-  GraphEngine,
+  GraphDriver,
   GraphParams,
 } from '../../../infrastructure/graph/graph.port';
 import { MembershipGraphService } from '../services/membership-graph.service';
 
-class RecordingEngine implements GraphEngine {
+class RecordingDriver implements GraphDriver {
   readonly calls: { cypher: string; params: GraphParams }[] = [];
   result: Record<string, unknown>[] = [{ merged: 1 }];
   run(_mode: 'read' | 'write', cypher: string, params: GraphParams) {
@@ -25,11 +25,11 @@ class RecordingEngine implements GraphEngine {
 
 describe('MembershipGraphService', () => {
   const tenant = toTenantId('acme');
-  let engine: RecordingEngine;
+  let engine: RecordingDriver;
   let service: MembershipGraphService;
 
   beforeEach(() => {
-    engine = new RecordingEngine();
+    engine = new RecordingDriver();
     service = new MembershipGraphService(new GraphClient(engine));
   });
 

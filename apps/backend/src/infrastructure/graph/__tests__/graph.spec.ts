@@ -2,10 +2,10 @@ import { toTenantId, type TenantId } from '../../../kernel/keyspace';
 import { capabilityUp, CapabilityDisabledError } from '../../capability';
 import { DisabledGraphAdapter } from '../adapters/disabled/disabled-graph.adapter';
 import { GraphClient } from '../graph.client';
-import type { GraphEngine, GraphParams, GraphPort } from '../graph.port';
+import type { GraphDriver, GraphParams, GraphPort } from '../graph.port';
 import { GraphTenancyError } from '../graph.tenancy';
 
-class RecordingEngine implements GraphEngine {
+class RecordingDriver implements GraphDriver {
   readonly calls: { mode: string; cypher: string; params: GraphParams }[] = [];
   result: Record<string, unknown>[] = [];
 
@@ -25,11 +25,11 @@ class RecordingEngine implements GraphEngine {
 
 describe('GraphClient tenancy', () => {
   const tenant = toTenantId('acme');
-  let engine: RecordingEngine;
+  let engine: RecordingDriver;
   let graph: GraphClient;
 
   beforeEach(() => {
-    engine = new RecordingEngine();
+    engine = new RecordingDriver();
     graph = new GraphClient(engine);
   });
 

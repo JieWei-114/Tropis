@@ -1,7 +1,7 @@
 import { createClient, type ClickHouseClient } from '@clickhouse/client';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { ClickHouseOlapEngine } from '../../src/infrastructure/olap/adapters/clickhouse/clickhouse-olap.engine';
+import { ClickHouseOlapDriver } from '../../src/infrastructure/olap/adapters/clickhouse/clickhouse-olap.driver';
 import { OlapClient } from '../../src/infrastructure/olap/olap.client';
 import { describeOlapPort } from '../../src/infrastructure/olap/__tests__/olap.conformance';
 import { describeWithDocker } from '../support/docker';
@@ -73,7 +73,7 @@ describeWithDocker('OLAP conformance (clickhouse)')(
                 ENGINE = MergeTree ORDER BY (id, tenant_id)`,
       });
       await ch.command({ query: tenantFence(TABLE) });
-      olap = new OlapClient(new ClickHouseOlapEngine({} as never, ch));
+      olap = new OlapClient(new ClickHouseOlapDriver({} as never, ch));
     });
 
     afterAll(async () => {

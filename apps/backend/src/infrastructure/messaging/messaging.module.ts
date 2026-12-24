@@ -1,8 +1,7 @@
 import { DynamicModule, Module } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import type { ConfigService } from '@nestjs/config';
 import type Pulsar from 'pulsar-client';
-import { selectAdapter, measured } from '../capability';
-import { importWhenSelected } from '../capability/conditional-import';
+import { adapter, defineCapability } from '../capability';
 import {
   PULSAR_CLIENT,
   PulsarConnectionModule,
@@ -18,7 +17,7 @@ import { MessagingHealthIndicator } from './messaging.health';
 import {
   DEFAULT_REDELIVERY,
   MESSAGING,
-  MESSAGING_ADAPTERS,
+  type MessagingAdapterName,
   type MessagingAdapter,
   type RedeliveryOptions,
 } from './messaging.port';
@@ -69,77 +68,47 @@ export class MessagingModule {
   private static root?: DynamicModule;
 
   static forRoot(): DynamicModule {
-    return (MessagingModule.root ??= {
+    return (MessagingModule.root ??= defineCapability<
+      MessagingAdapter,
+      MessagingAdapterName
+    >({
       module: MessagingModule,
-      imports: [
-        importWhenSelected(
-          'MESSAGING_ADAPTER',
-          'pulsar',
-          'pulsar',
-          PulsarConnectionModule,
-        ),
-        DedupModule.forRoot(),
-      ],
-      providers: [
-        {
-          provide: MESSAGING,
-          inject: [ConfigService, { token: PULSAR_CLIENT, optional: true }],
-          useFactory: (
-            config: ConfigService,
-            pulsar?: Pulsar.Client,
-          ): MessagingAdapter => {
-            const adapter = selectAdapter(
-              'MESSAGING_ADAPTER',
-              config.get<string>('MESSAGING_ADAPTER'),
-              MESSAGING_ADAPTERS,
-              'pulsar',
-            );
-            switch (adapter) {
-              case 'disabled':
-                return new DisabledMessagingAdapter();
-              case 'kafka':
-                return measured(
-                  'messaging',
-                  adapter,
-                  new KafkaMessagingAdapter({
-                    brokers: config
-                      .getOrThrow<string>('KAFKA_BROKERS')
-                      .split(',')
-                      .map((b) => b.trim())
-                      .filter(Boolean),
-                    clientId: config.getOrThrow<string>('KAFKA_CLIENT_ID'),
-                    redelivery: redeliveryFrom(config),
-                    concurrency: concurrencyFrom(config),
-                  }),
-                );
-              case 'pulsar':
-                if (!pulsar) {
-                  throw new Error(
-                    'MESSAGING_ADAPTER=pulsar requires PulsarConnectionModule',
-                  );
-                }
-                return measured(
-                  'messaging',
-                  adapter,
-                  new PulsarMessagingAdapter(pulsar, {
-                    namespace: config.getOrThrow<string>('PULSAR_NAMESPACE'),
-                    redelivery: redeliveryFrom(config),
-                    concurrency: concurrencyFrom(config),
-                  }),
-                );
-            }
-          },
-        },
-        EventConsumer,
-        MessagingHealthIndicator,
-        ConsumersHealthIndicator,
-      ],
+      capability: 'messaging',
+      token: MESSAGING,
+      selector: 'MESSAGING_ADAPTER',
+      fallback: 'pulsar',
+      adapters: {
+        pulsar: adapter({
+          connection: PulsarConnectionModule,
+          inject: [PULSAR_CLIENT],
+          create: (config, pulsar: Pulsar.Client) =>
+            new PulsarMessagingAdapter(pulsar, {
+              namespace: config.getOrThrow<string>('PULSAR_NAMESPACE'),
+              redelivery: redeliveryFrom(config),
+              concurrency: concurrencyFrom(config),
+            }),
+        }),
+        kafka: adapter({
+          create: (config) =>
+            new KafkaMessagingAdapter({
+              brokers: config
+                .getOrThrow<string>('KAFKA_BROKERS')
+                .split(',')
+                .map((b) => b.trim())
+                .filter(Boolean),
+              clientId: config.getOrThrow<string>('KAFKA_CLIENT_ID'),
+              redelivery: redeliveryFrom(config),
+              concurrency: concurrencyFrom(config),
+            }),
+        }),
+        disabled: adapter({ create: () => new DisabledMessagingAdapter() }),
+      },
+      imports: [DedupModule.forRoot()],
       exports: [
-        MESSAGING,
         EventConsumer,
         MessagingHealthIndicator,
         ConsumersHealthIndicator,
       ],
-    });
+    }));
   }
 }

@@ -15,7 +15,7 @@ import neo4j, {
 import { probeCapability, type CapabilityHealth } from '../../../capability';
 import type {
   GraphAccessMode,
-  GraphEngine,
+  GraphDriver,
   GraphNode,
   GraphParams,
   GraphRecord,
@@ -28,8 +28,8 @@ export interface Neo4jGraphOptions {
   password: string;
 }
 
-/** GraphEngine over the Neo4j Bolt driver; results are converted to plain values. */
-export class Neo4jGraphEngine implements GraphEngine {
+/** GraphDriver over the Neo4j Bolt driver; results are converted to plain values. */
+export class Neo4jGraphDriver implements GraphDriver {
   private readonly driver: Driver;
 
   constructor(options: Neo4jGraphOptions) {

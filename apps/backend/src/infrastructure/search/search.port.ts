@@ -85,7 +85,7 @@ export interface SearchEngineQuery {
  * Adapter-facing contract. SearchClient builds document ids, adds the tenant
  * field and the tenant filter, so engines only translate.
  */
-export interface SearchEngine extends HealthCheckable {
+export interface SearchDriver extends HealthCheckable {
   ensureIndex(
     index: string,
     fields: Record<string, SearchFieldMapping>,
