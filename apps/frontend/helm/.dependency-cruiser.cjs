@@ -70,7 +70,8 @@ module.exports = {
       from: { path: '^src/', pathNot: ['^src/features/'] },
       to: {
         path: '^src/features/[^/]+/.',
-        pathNot: ['^src/features/[^/]+/index\\.ts$'],
+        // keys.ts: what a push invalidates, without loading the feature.
+        pathNot: ['^src/features/[^/]+/(index|api/keys)\\.ts$'],
       },
     },
     {

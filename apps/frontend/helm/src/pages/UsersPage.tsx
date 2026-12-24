@@ -1,70 +1,58 @@
-import { useEffect, useState, useRef } from 'react';
+import { useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import { QueryState, SkeletonRows } from '../features/errors';
 import { Seo } from '../features/seo';
 import { errorMessage, parseApiError } from '../lib/error';
-import { useUrlState } from '../lib/useUrlState';
 import {
   UserTable,
   UserModal,
-  useUserRoles,
+  useCreateUser,
+  useDeleteUser,
+  useReplaceUser,
+  useSetUserRoles,
+  useSimilarUsers,
+  useUploadAvatar,
+  useUsers,
+  useUserSearch,
+  useUserView,
   type Role,
 } from '../features/users';
 import { useOnboardingWorkflows } from '../features/workflows';
-import {
-  useUsers,
-  useUserSearch,
-  useSimilarUsers,
-  useCreateUser,
-  useReplaceUser,
-  useDeleteUser,
-  useUploadAvatar,
-} from '../state/tanstack/useUsersQuery';
+import { Can } from '../state/Can';
+import { useCan } from '../state/tanstack/usePermissions';
 import type { User, CreateUserPayload, ReplaceUserPayload } from '../lib/api';
-
-/**
- * What the table shows, in the URL: the directory, a search, or the
- * neighbours of one user. A reload, Back and a shared link all bring it back.
- */
-const viewSchema = z.object({
-  q: z.string().trim().max(200).catch(''),
-  similar: z.string().max(100).catch(''),
-});
-const SEARCH_DELAY_MS = 350;
 
 export function UsersPage() {
   const { t } = useTranslation();
   // ── UI state (local — not server data) ────────────────────────────
   const [modalUser, setModalUser] = useState<User | null | 'new'>(null);
   const [lastAction, setLastAction] = useState('');
-  const [{ q, similar: similarId }, setView] = useUrlState(viewSchema);
-  // What is being typed; it becomes `q` once the typing pauses.
-  const [typed, setTyped] = useState(q);
+  const view = useUserView();
+  const { q, similarTo } = view;
   const [avatarUrls, setAvatarUrls] = useState<Record<string, string>>({});
   const [avatarUser, setAvatarUser] = useState<User | null>(null);
   const [actionError, setActionError] = useState('');
   const onboarding = useOnboardingWorkflows();
-  const { setRoles, isAdmin } = useUserRoles();
+  const canManageRoles = useCan('user:manage_roles');
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // ── Server state — TanStack Query ────────────────────────────────
   const directory = useUsers();
   const allUsers = directory.data?.pages.flatMap((p) => p.users) ?? [];
   const totalUsers = directory.data?.pages[0]?.totalSize ?? 0;
   const search = useUserSearch(q);
-  const similar = useSimilarUsers(similarId || null);
+  const similar = useSimilarUsers(similarTo);
 
   const createMutation = useCreateUser();
   const replaceMutation = useReplaceUser();
   const deleteMutation = useDeleteUser();
   const uploadAvatarMutation = useUploadAvatar();
+  const setRoles = useSetUserRoles();
 
   // The one list on screen, with its own loading and error: a search that
   // failed must not read as "no users found".
-  const shown = similarId
+  const shown = similarTo
     ? similar
     : q
       ? search
@@ -72,39 +60,13 @@ export function UsersPage() {
 
   // ── Handlers ──────────────────────────────────────────────────────
 
-  const stopSearchTimer = () => {
-    if (searchTimer.current) clearTimeout(searchTimer.current);
-    searchTimer.current = null;
-  };
-  useEffect(() => stopSearchTimer, []);
-
-  // `q` also changes without typing (Back, a link): the box follows it, but
-  // never while something is being typed.
-  useEffect(() => {
-    if (!searchTimer.current) setTyped(q);
-  }, [q]);
-
-  // Replaces the entry, or Back would step through every pause in typing.
-  const handleSearchChange = (text: string) => {
-    setTyped(text);
-    stopSearchTimer();
-    const search = () => {
-      searchTimer.current = null;
-      setView({ q: text.trim(), similar: '' }, { replace: true });
-    };
-    if (text.trim()) searchTimer.current = setTimeout(search, SEARCH_DELAY_MS);
-    else search();
-  };
-
   const handleFindSimilar = (user: User) => {
-    stopSearchTimer();
-    setTyped('');
-    setView({ similar: user.id, q: '' });
+    view.showSimilarTo(user.id);
     setLastAction(t('users.actions.showingSimilarTo', { name: user.name }));
   };
 
   const handleClearSimilar = () => {
-    setView({ similar: '' });
+    view.showDirectory();
     setLastAction('');
   };
 
@@ -193,9 +155,11 @@ export function UsersPage() {
               {lastAction}
             </span>
           )}
-          <Button onClick={() => setModalUser('new')}>
-            {t('users.newUser')}
-          </Button>
+          <Can perm="user:create">
+            <Button onClick={() => setModalUser('new')}>
+              {t('users.newUser')}
+            </Button>
+          </Can>
         </div>
       </div>
 
@@ -206,14 +170,14 @@ export function UsersPage() {
             aria-label={t('users.searchPlaceholder')}
             className="flex-1 border-none bg-transparent text-[13px] text-foreground outline-none placeholder:text-faint"
             placeholder={t('users.searchPlaceholder')}
-            value={typed}
-            onChange={(e) => handleSearchChange(e.target.value)}
+            value={view.text}
+            onChange={(e) => view.search(e.target.value)}
           />
           {q && search.isFetching && (
             <span className="text-xs text-primary-soft">…</span>
           )}
         </div>
-        {similarId && (
+        {similarTo && (
           <span className="rounded-md border border-primary/25 bg-primary/10 px-2.5 py-1 text-xs text-primary-soft">
             {t('users.showingSimilar')}
             <button
@@ -254,7 +218,7 @@ export function UsersPage() {
               users={users}
               avatarUrls={avatarUrls}
               onboardingByUser={onboarding.byUser}
-              canManageRoles={isAdmin}
+              canManageRoles={canManageRoles}
               roleUpdating={setRoles.isPending}
               onChangeRole={(u, role) => {
                 setRoles.mutate(
@@ -283,7 +247,7 @@ export function UsersPage() {
       )}
 
       {/* Paging belongs to the directory, not to search or similar results. */}
-      {!similarId && !q && totalUsers > 0 && (
+      {!similarTo && !q && totalUsers > 0 && (
         <div className="flex items-center justify-between gap-3 text-[12px] text-muted">
           <span>
             {t('users.showingCount', {
@@ -306,7 +270,7 @@ export function UsersPage() {
         </div>
       )}
 
-      {similarId && similar.data && similar.data.length > 0 && (
+      {similarTo && similar.data && similar.data.length > 0 && (
         <p className="mt-2 text-[11px] text-muted">
           {t('users.similarFooter', { total: similar.data.length })}
         </p>

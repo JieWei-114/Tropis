@@ -6,6 +6,7 @@ import {
   POLICY,
   type PolicyDecision,
   type PolicyPort,
+  type PolicySubject,
 } from '../../../infrastructure/policy/policy.port';
 import type { Principal } from '../../../kernel/auth/token-verifier.port';
 import { AppError } from '../../../kernel/errors';
@@ -22,6 +23,16 @@ export interface AuthorizationRequest {
   owner?: string;
   transport: IAuditEntry['transport'];
 }
+
+const toPolicy = ({
+  userId,
+  tenantId,
+  roles,
+}: AuthorizationRequest['subject']): PolicySubject => ({
+  id: userId,
+  tenant: tenantId,
+  roles,
+});
 
 /**
  * Every authorization decision, through the policy capability. `assert` is
@@ -71,14 +82,15 @@ export class AuthorizationService {
     });
   }
 
+  /** What the subject's roles grant, as `resource:action`, to show it by. */
+  permissions(subject: AuthorizationRequest['subject']): Promise<string[]> {
+    return this.policy.permissions(toPolicy(subject));
+  }
+
   private async decide(request: AuthorizationRequest): Promise<PolicyDecision> {
     const { subject, resource, action, owner } = request;
     const decision = await this.policy.decide({
-      subject: {
-        id: subject.userId,
-        tenant: subject.tenantId,
-        roles: subject.roles,
-      },
+      subject: toPolicy(subject),
       action,
       resource: { type: resource, ...(owner !== undefined && { owner }) },
     });

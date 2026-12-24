@@ -7,26 +7,26 @@ import type { AnalyticsEvent } from '../lib/api';
 import { useFormat } from '../lib/format';
 import { eventStream, toAnalyticsEvent } from '../lib/realtime';
 import { throttle } from '../lib/throttle';
-import { queryKeys } from '../state/tanstack/queryClient';
-import {
-  pushRecentEvents,
-  useAnalyticsStats,
-  useMinutelyStats,
-  useRecentEvents,
-} from '../state/tanstack/useAnalyticsQuery';
-import { useTrackingInsights } from '../state/tanstack/useTrackingQuery';
+import { Can } from '../state/Can';
 import {
   StatsCards,
   EventChart,
   MinutelyChart,
   LiveFeed,
   FireEventPanel,
+  pushRecentEvents,
+  useAnalyticsStats,
+  useMinutelyStats,
+  useRecentEvents,
 } from '../features/analytics';
+import { analyticsKeys } from '../features/analytics/api/keys';
+import { behaviorKeys } from '../features/behavior/api/keys';
 import {
   TopPagesTable,
   EventsByNameChart,
   DailyUniquesTable,
   FunnelChart,
+  useTrackingInsights,
 } from '../features/behavior';
 
 /** Pushed events are put on screen together this often, not one by one. */
@@ -83,13 +83,13 @@ export function AnalyticsPage() {
   // A refetch keeps the data on screen while it runs, so a push-driven
   // refresh does not flash the cards into skeletons.
   const refreshStats = useCallback(() => {
-    void qc.invalidateQueries({ queryKey: queryKeys.analytics.stats() });
-    void qc.invalidateQueries({ queryKey: ['analytics', 'minutely'] });
+    void qc.invalidateQueries({ queryKey: analyticsKeys.stats() });
+    void qc.invalidateQueries({ queryKey: analyticsKeys.minutely() });
   }, [qc]);
 
   const refreshAll = useCallback(() => {
-    void qc.invalidateQueries({ queryKey: queryKeys.analytics.all() });
-    void qc.invalidateQueries({ queryKey: ['tracking'] });
+    void qc.invalidateQueries({ queryKey: analyticsKeys.all() });
+    void qc.invalidateQueries({ queryKey: behaviorKeys.all() });
   }, [qc]);
 
   useEffect(() => {
@@ -104,7 +104,7 @@ export function AnalyticsPage() {
     }, FEED_BATCH_MS);
     const readStats = throttle(refreshStats, STATS_EVERY_MS);
     const readInsights = throttle(
-      () => void qc.invalidateQueries({ queryKey: ['tracking'] }),
+      () => void qc.invalidateQueries({ queryKey: behaviorKeys.all() }),
       INSIGHTS_EVERY_MS,
     );
     const unsubscribe = eventStream.subscribe(({ payload }) => {
@@ -228,11 +228,13 @@ export function AnalyticsPage() {
         </div>
 
         <aside className="flex min-w-0 flex-col gap-6 self-start max-[1100px]:flex-row max-[720px]:flex-col">
-          <div className="min-w-0 flex-1">
-            <ErrorBoundary name="fire-event" variant="panel">
-              <FireEventPanel onEventFired={refreshStats} />
-            </ErrorBoundary>
-          </div>
+          <Can perm="analytics:write">
+            <div className="min-w-0 flex-1">
+              <ErrorBoundary name="fire-event" variant="panel">
+                <FireEventPanel onEventFired={refreshStats} />
+              </ErrorBoundary>
+            </div>
+          </Can>
           <div className="min-w-0 flex-1 max-[1100px]:min-w-0">
             <LiveFeedPanel />
           </div>

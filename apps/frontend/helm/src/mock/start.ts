@@ -1,0 +1,31 @@
+/**
+ * `pnpm dev:mock`: puts the mock backend (@tropis/sdk/mock) where the network
+ * is, before the app's own script runs. Sign in as admin@, editor@, viewer@
+ * or member@example.com with Password123!.
+ *
+ * In the URL of the first load: `?mock-push=0` stops the pushed events and
+ * `?mock-latency=800` slows every answer, to see the loading states.
+ */
+import { createMockBackend } from '@tropis/sdk/mock';
+import { MockSocket } from './socket';
+
+const params = new URLSearchParams(window.location.search);
+const backend = createMockBackend({
+  storage: window.sessionStorage,
+  pushEveryMs: Number(params.get('mock-push') ?? 3_000),
+  latencyMs: Number(params.get('mock-latency') ?? 0),
+});
+
+const network = window.fetch.bind(window);
+window.fetch = (input, init) => {
+  const request = new Request(input, init);
+  return backend.handle(request) ?? network(input, init);
+};
+navigator.sendBeacon = () => true;
+
+window.WebSocket = new Proxy(window.WebSocket, {
+  construct: (Real, args: [string | URL, (string | string[])?]) =>
+    String(args[0]).includes('/socket.io/')
+      ? new MockSocket()
+      : new Real(...args),
+});

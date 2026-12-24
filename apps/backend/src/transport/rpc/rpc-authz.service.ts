@@ -155,6 +155,11 @@ export class RpcAuthzService {
     });
   }
 
+  /** What the caller's roles grant (`resource:action`), to show it by. */
+  permissions(caller: RpcCaller): Promise<string[]> {
+    return this.authorization.permissions(subjectOf(caller));
+  }
+
   /** Bounds a caller-supplied page size so one RPC cannot ask for everything. */
   static clampLimit(
     value: number | undefined,

@@ -3,7 +3,7 @@
  * observability, …), with its live status and a link to its console.
  */
 import { useTranslation } from 'react-i18next';
-import type { ServiceState } from '../hooks/useStackHealth';
+import type { ServiceState } from '../api/queries';
 
 type Category =
   | 'services'

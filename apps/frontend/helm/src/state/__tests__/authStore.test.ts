@@ -12,6 +12,7 @@ const subOf = vi.hoisted(
 
 vi.mock('../../lib/api', () => ({
   getToken: vi.fn(() => state.token),
+  getUserId: () => subOf(state.token),
   setToken: vi.fn((t: string) => {
     state.token = t;
   }),
@@ -27,9 +28,6 @@ vi.mock('../../lib/api', () => ({
 }));
 vi.mock('../../lib/caches', () => ({ clearRuntimeCaches: vi.fn() }));
 vi.mock('../../lib/tracking', () => ({ tracker }));
-vi.mock('../../lib/session', () => ({
-  sessionUserId: () => subOf(state.token),
-}));
 
 import { NetworkError } from '@tropis/sdk';
 import * as api from '../../lib/api';

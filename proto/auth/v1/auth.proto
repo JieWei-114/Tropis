@@ -39,4 +39,7 @@ message CurrentUserResponse {
   // The caller's roles in the tenant, read now. Access tokens carry none, so
   // this is how a client learns what to show; the server decides regardless.
   repeated string roles = 3;
+  // What those roles grant, as `resource:action` (policy/authz.rego), so a
+  // client shows a control by its permission and never by a role's name.
+  repeated string permissions = 4;
 }

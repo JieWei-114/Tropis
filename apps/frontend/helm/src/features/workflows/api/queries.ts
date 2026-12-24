@@ -12,14 +12,14 @@
  * has six connections per host, which a stream per row would use up.
  */
 import { useEffect } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   listOnboardingWorkflows,
   watchOnboarding,
   type OnboardingWorkflow,
   type OnboardingWorkflows,
-} from '../../lib/api';
-import { queryKeys } from '../../state/tanstack/queryClient';
+} from '../../../lib/api';
+import { workflowKeys } from './keys';
 
 const EMPTY: OnboardingWorkflows = {
   available: false,
@@ -35,15 +35,17 @@ const SETTLE_MS = 2_000;
 /** After a stream that broke, before the list is read again. */
 const RETRY_MS = 10_000;
 
+export const onboardingQuery = queryOptions({
+  queryKey: workflowKeys.onboarding(),
+  queryFn: ({ signal }): Promise<OnboardingWorkflows> =>
+    listOnboardingWorkflows({ signal }),
+  staleTime: 10_000,
+  retry: false,
+});
+
 export function useOnboardingWorkflows() {
   const qc = useQueryClient();
-  const query = useQuery({
-    queryKey: queryKeys.workflows.onboarding(),
-    queryFn: ({ signal }): Promise<OnboardingWorkflows> =>
-      listOnboardingWorkflows({ signal }),
-    staleTime: 10_000,
-    retry: false,
-  });
+  const query = useQuery(onboardingQuery);
   const data = query.data ?? EMPTY;
 
   const watched = firstRunning(data.items)?.userId;
@@ -57,8 +59,7 @@ export function useOnboardingWorkflows() {
     const readAgainIn = (ms: number) => {
       if (stop.signal.aborted) return;
       timer = setTimeout(
-        () =>
-          void qc.invalidateQueries({ queryKey: queryKeys.workflows.all() }),
+        () => void qc.invalidateQueries({ queryKey: workflowKeys.all() }),
         ms,
       );
     };

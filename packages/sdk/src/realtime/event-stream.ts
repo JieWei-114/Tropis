@@ -72,6 +72,12 @@ export function createEventStream(options: EventStreamOptions): EventStream {
   const start = () => {
     let position = '';
     let openedBefore = false;
+    let stopped = false;
+    // A connection ends some time after it was told to. What it says then is
+    // no longer about this stream, which may be open again.
+    const report = (open: boolean) => {
+      if (!stopped) setOpen(open);
+    };
 
     const read = async (token: string, signal: AbortSignal): Promise<Ended> => {
       const request = new AbortController();
@@ -96,7 +102,7 @@ export function createEventStream(options: EventStreamOptions): EventStream {
             retryAfterMs: (Number(res.headers.get('Retry-After')) || 0) * 1000,
           };
         }
-        setOpen(true);
+        report(true);
         // It was open and got no position before it broke: what happened in
         // between cannot be asked for.
         if (openedBefore && !position) {
@@ -124,7 +130,7 @@ export function createEventStream(options: EventStreamOptions): EventStream {
       } finally {
         clearTimeout(silence);
         signal.removeEventListener('abort', abort);
-        setOpen(false);
+        report(false);
       }
     };
 
@@ -136,6 +142,7 @@ export function createEventStream(options: EventStreamOptions): EventStream {
       openedBefore = false;
     });
     return () => {
+      stopped = true;
       offToken();
       stop();
     };

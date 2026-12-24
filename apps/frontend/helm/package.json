@@ -7,6 +7,8 @@
     "build:deps": "tsc -b ../../../packages/shared ../../../packages/contracts-errors",
     "predev": "pnpm build:deps",
     "dev": "vite",
+    "predev:mock": "pnpm build:deps",
+    "dev:mock": "vite --mode mock",
     "prebuild": "pnpm build:deps",
     "build": "tsc -b && vite build",
     "build:release": "TROPIS_RELEASE=1 pnpm build",

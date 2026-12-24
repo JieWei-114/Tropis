@@ -9,40 +9,41 @@
  * source of truth.
  */
 
-import { useQuery, type QueryClient } from '@tanstack/react-query';
+import {
+  queryOptions,
+  useQuery,
+  type QueryClient,
+} from '@tanstack/react-query';
 import {
   fetchMinutelyStats,
   fetchRecent,
   fetchStats,
   type AnalyticsEvent,
-} from '../../lib/api';
-import { queryKeys } from './queryClient';
+} from '../../../lib/api';
+import { analyticsKeys } from './keys';
 
 /** Events the live feed keeps. */
 export const MAX_FEED = 30;
 const MINUTES = 60;
 
-export function useAnalyticsStats() {
-  return useQuery({
-    queryKey: queryKeys.analytics.stats(),
-    queryFn: ({ signal }) => fetchStats({ signal }),
-  });
-}
+export const statsQuery = queryOptions({
+  queryKey: analyticsKeys.stats(),
+  queryFn: ({ signal }) => fetchStats({ signal }),
+});
+export const useAnalyticsStats = () => useQuery(statsQuery);
 
-export function useMinutelyStats() {
-  return useQuery({
-    queryKey: queryKeys.analytics.minutely(MINUTES),
-    queryFn: ({ signal }) => fetchMinutelyStats(MINUTES, { signal }),
-  });
-}
+export const minutelyQuery = queryOptions({
+  queryKey: analyticsKeys.minutes(MINUTES),
+  queryFn: ({ signal }) => fetchMinutelyStats(MINUTES, { signal }),
+});
+export const useMinutelyStats = () => useQuery(minutelyQuery);
 
-export function useRecentEvents() {
-  return useQuery({
-    queryKey: queryKeys.analytics.recent(),
-    queryFn: async ({ signal }) =>
-      (await fetchRecent({ signal })).slice(0, MAX_FEED),
-  });
-}
+export const recentQuery = queryOptions({
+  queryKey: analyticsKeys.recent(),
+  queryFn: async ({ signal }) =>
+    (await fetchRecent({ signal })).slice(0, MAX_FEED),
+});
+export const useRecentEvents = () => useQuery(recentQuery);
 
 /**
  * Puts pushed events, oldest first, at the top of the live feed. A push
@@ -54,7 +55,7 @@ export function pushRecentEvents(
   qc: QueryClient,
   events: AnalyticsEvent[],
 ): void {
-  qc.setQueryData<AnalyticsEvent[]>(queryKeys.analytics.recent(), (prev) => {
+  qc.setQueryData<AnalyticsEvent[]>(analyticsKeys.recent(), (prev) => {
     const list = prev ?? [];
     const seen = new Set(list.map((e) => e.eventId));
     const fresh = events.filter(

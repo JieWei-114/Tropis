@@ -5,7 +5,7 @@
  */
 import { useTranslation } from 'react-i18next';
 import { useFormat } from '../../../lib/format';
-import type { useTrackingInsights } from '../../../state/tanstack/useTrackingQuery';
+import type { useTrackingInsights } from '../api/queries';
 
 type Insights = NonNullable<ReturnType<typeof useTrackingInsights>['data']>;
 

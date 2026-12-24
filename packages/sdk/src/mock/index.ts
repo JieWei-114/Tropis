@@ -1,0 +1,578 @@
+/**
+ * @tropis/sdk/mock — a backend that runs in the page, for `vite dev --mode
+ * mock`, component tests and screenshots: the console works with no database,
+ * broker or server.
+ *
+ * It implements the generated services, so a change of contract breaks its
+ * build instead of leaving it to answer what the real one no longer does. It
+ * is a stand-in for the answers and not for the rules: requests are not
+ * validated, and who may do what is a short copy of policy/authz.rego.
+ */
+import {
+  create,
+  toJsonString,
+  type MessageInitShape,
+} from '@bufbuild/protobuf';
+import { timestampFromMs } from '@bufbuild/protobuf/wkt';
+import {
+  Code,
+  ConnectError,
+  createConnectRouter,
+  type HandlerContext,
+} from '@connectrpc/connect';
+import { createFetchHandler } from '@connectrpc/connect/protocol';
+import {
+  AnalyticsService,
+  type EventResponseSchema,
+} from '../gen/analytics/v1/analytics_pb';
+import { AuthService } from '../gen/auth/v1/auth_pb';
+import { OpsAdminService } from '../gen/ops/admin/v1/ops_admin_pb';
+import { RealtimeEventSchema } from '../gen/realtime/v1/realtime_pb';
+import { TrackingService } from '../gen/tracking/v1/tracking_pb';
+import {
+  UserAdminService,
+  type OnboardingRunSchema,
+  type UserSchema,
+} from '../gen/user/admin/v1/user_admin_pb';
+import { UserService } from '../gen/user/v1/user_pb';
+
+export interface MockBackendOptions {
+  /** How many people the tenant has. */
+  users?: number;
+  /** Milliseconds between pushed events; 0 pushes only what the page causes. */
+  pushEveryMs?: number;
+  /** Milliseconds before an answer, so loading states can be seen. */
+  latencyMs?: number;
+  /** Keeps the session over a reload, as the refresh cookie does. */
+  storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+}
+
+export interface MockBackend {
+  /** The answer, or undefined for a request that is not to the backend. */
+  handle(request: Request): Promise<Response> | undefined;
+}
+
+/** The password every seeded account has. */
+export const MOCK_PASSWORD = 'Password123!';
+
+type MockUser = MessageInitShape<typeof UserSchema> & {
+  id: string;
+  name: string;
+  email: string;
+  status: string;
+  roles: string[];
+};
+type MockEvent = MessageInitShape<typeof EventResponseSchema> & {
+  eventType: string;
+};
+type MockRun = MessageInitShape<typeof OnboardingRunSchema>;
+
+const OWN = ['account:read', 'account:update', 'realtime:subscribe'];
+const PERMISSIONS: Record<string, string[]> = {
+  admin: [
+    ...['create', 'delete', 'list', 'manage_roles', 'read', 'update'].map(
+      (action) => `user:${action}`,
+    ),
+    'analytics:read',
+    'analytics:write',
+    'presence:list',
+    'stack:read',
+  ],
+  editor: ['analytics:read', 'analytics:write'],
+  viewer: ['analytics:read'],
+};
+const EVENT_TYPES = [
+  'page_view',
+  'button_click',
+  'api_call',
+  'error',
+  'purchase',
+];
+const PAGES = ['/analytics', '/users', '/stack', '/pricing', '/'];
+const FIRST = 'Aisha Ben Chen Dewi Emma Farid Grace Hana Ivan Jun'.split(' ');
+const LAST = 'Tan Lim Kumar Santos Meyer Okafor Rossi Sato Wong'.split(' ');
+const SESSION_KEY = 'tropis-mock-session';
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+
+/** The same numbers every time, or no two screenshots would match. */
+function sequence(seed: number): (below: number) => number {
+  let state = seed;
+  return (below) => {
+    state = (state * 1_103_515_245 + 12_345) % 2_147_483_648;
+    return Math.floor((state / 2_147_483_648) * below);
+  };
+}
+
+export function createMockBackend({
+  users: size = 137,
+  pushEveryMs = 0,
+  latencyMs = 0,
+  storage,
+}: MockBackendOptions = {}): MockBackend {
+  const pick = sequence(7);
+  const start = Date.now();
+  let lastId = 0;
+  const nextId = (prefix: string) =>
+    `${prefix}-${String(++lastId).padStart(6, '0')}`;
+
+  // ── The data ─────────────────────────────────────────────────────────────
+
+  const person = (name: string, email: string, roles: string[]): MockUser => ({
+    id: nextId('user'),
+    name,
+    email,
+    age: 20 + pick(45),
+    status: pick(12) === 0 ? 'inactive' : 'active',
+    loginCount: pick(80),
+    roles,
+    createTime: timestampFromMs(start - pick(300) * DAY),
+  });
+  const seeded = (role: string) => ({
+    ...person(
+      `${role[0].toUpperCase()}${role.slice(1)}`,
+      `${role}@example.com`,
+      [role],
+    ),
+    status: 'active',
+  });
+  let users: MockUser[] = [
+    ...['admin', 'editor', 'viewer', 'member'].map(seeded),
+    ...Array.from({ length: Math.max(0, size - 4) }, (_, i) => {
+      const first = FIRST[i % FIRST.length];
+      const last = LAST[pick(LAST.length)];
+      const email = `${first}.${last}.${i}@example.com`.toLowerCase();
+      return person(`${first} ${last}`, email, ['member']);
+    }),
+  ];
+  const event = (at: number, type?: string, by?: string): MockEvent => ({
+    eventId: nextId('event'),
+    eventType: type ?? EVENT_TYPES[pick(EVENT_TYPES.length)],
+    userId: by ?? users[pick(users.length)].id,
+    metadata: JSON.stringify({ source: 'mock', page: PAGES[pick(5)] }),
+    timestamp: BigInt(at),
+    eventTime: timestampFromMs(at),
+  });
+  // Newest first.
+  const events = Array.from({ length: 400 }, (_, i) =>
+    event(start - i * 9_000),
+  );
+  const runs = (): MockRun[] =>
+    users.slice(0, 12).map((user, i) => ({
+      workflowId: `onboarding-${user.id}`,
+      userId: user.id,
+      status: i < 2 ? 'RUNNING' : 'COMPLETED',
+      startTime: timestampFromMs(start - (i + 1) * 40 * MINUTE),
+      closeTime:
+        i < 2 ? undefined : timestampFromMs(start - (i + 1) * 30 * MINUTE),
+    }));
+
+  // ── The session ──────────────────────────────────────────────────────────
+
+  let session = storage?.getItem(SESSION_KEY) ?? null;
+  const signIn = (user: MockUser): string => {
+    session = user.id;
+    storage?.setItem(SESSION_KEY, user.id);
+    const now = Math.floor(Date.now() / 1000);
+    const claims = { sub: user.id, iat: now, exp: now + 900 };
+    return `mock.${btoa(JSON.stringify(claims))}.mock`;
+  };
+  const signOut = () => {
+    session = null;
+    storage?.removeItem(SESSION_KEY);
+  };
+  const byId = (id: string | null) => users.find((u) => u.id === id);
+  /** Of the accounts made here; the seeded ones have MOCK_PASSWORD. */
+  const passwords = new Map<string, string>();
+  const byLogin = (email: string, password: string) =>
+    password === (passwords.get(email) ?? MOCK_PASSWORD)
+      ? users.find((u) => u.email === email && u.status === 'active')
+      : undefined;
+  const callerOf = (headers: Headers) => {
+    const payload = headers.get('Authorization')?.split('.')[1];
+    if (!payload) return undefined;
+    return byId((JSON.parse(atob(payload)) as { sub: string }).sub);
+  };
+  const granted = (user: MockUser) =>
+    [
+      ...new Set([...OWN, ...user.roles.flatMap((r) => PERMISSIONS[r] ?? [])]),
+    ].sort();
+  const need = (ctx: HandlerContext, permission: string): MockUser => {
+    const caller = callerOf(ctx.requestHeader);
+    if (!caller) throw new ConnectError('Sign in first', Code.Unauthenticated);
+    if (!granted(caller).includes(permission)) {
+      throw new ConnectError('Permission denied', Code.PermissionDenied);
+    }
+    return caller;
+  };
+  const found = (id: string): MockUser => {
+    const user = byId(id);
+    if (!user) throw new ConnectError('User not found', Code.NotFound);
+    return user;
+  };
+  const refuseTaken = (email: string, id?: string) => {
+    if (users.some((u) => u.email === email && u.id !== id)) {
+      throw new ConnectError('Email already in use', Code.AlreadyExists);
+    }
+  };
+  const add = (req: {
+    name: string;
+    email: string;
+    password: string;
+    age: number;
+  }): MockUser => {
+    const { name, email, age } = req;
+    refuseTaken(email);
+    passwords.set(email, req.password);
+    const user = { ...person(name, email, ['member']), age, loginCount: 0 };
+    user.status = 'active';
+    users = [user, ...users];
+    push({ case: 'userCreated', value: { userId: user.id, name } });
+    return user;
+  };
+  /** The public service's name for the times of a user. */
+  const account = ({
+    createTime,
+    updateTime,
+    $typeName: _,
+    ...u
+  }: MockUser) => ({
+    ...u,
+    createdAt: createTime,
+    updatedAt: updateTime,
+  });
+
+  // ── What it pushes ───────────────────────────────────────────────────────
+
+  type Payload = MessageInitShape<typeof RealtimeEventSchema>['payload'];
+  const streams = new Set<(text: string) => void>();
+  const push = (payload: Payload) => {
+    const id = nextId('push');
+    const message = create(RealtimeEventSchema, { id, payload });
+    const data = toJsonString(RealtimeEventSchema, message);
+    for (const send of streams) send(`id: ${id}\ndata: ${data}\n\n`);
+  };
+  const record = (made: MockEvent): MockEvent => {
+    events.unshift(made);
+    push({
+      case: 'analyticsEvent',
+      value: {
+        eventId: made.eventId,
+        eventType: made.eventType,
+        userId: made.userId,
+        metadata: { source: 'mock' },
+        eventTime: made.eventTime,
+      },
+    });
+    return made;
+  };
+  const openStream = (signal: AbortSignal): Response => {
+    signal.throwIfAborted();
+    const encoder = new TextEncoder();
+    let close = () => {};
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const send = (text: string) => controller.enqueue(encoder.encode(text));
+        streams.add(send);
+        send(': open\n\n');
+        const beat = setInterval(() => send(': still here\n\n'), 20_000);
+        const live =
+          pushEveryMs > 0
+            ? setInterval(() => {
+                record(event(Date.now()));
+                push({ case: 'trackingBatch', value: { eventCount: 3 } });
+              }, pushEveryMs)
+            : undefined;
+        close = () => {
+          clearInterval(beat);
+          clearInterval(live);
+          streams.delete(send);
+        };
+        signal.addEventListener('abort', () => {
+          close();
+          controller.error(signal.reason);
+        });
+      },
+      cancel: () => close(),
+    });
+    return new Response(body, {
+      headers: { 'Content-Type': 'text/event-stream' },
+    });
+  };
+
+  // ── The RPC services ─────────────────────────────────────────────────────
+
+  const counted = (types: string[]) => {
+    const counts = new Map<string, number>();
+    for (const type of types) counts.set(type, (counts.get(type) ?? 0) + 1);
+    return [...counts].sort((a, b) => b[1] - a[1]);
+  };
+  const router = createConnectRouter({ grpc: false, grpcWeb: false })
+    .service(AuthService, {
+      login({ email, password }) {
+        const user = byLogin(email, password);
+        if (!user) throw new ConnectError('No match', Code.Unauthenticated);
+        return { accessToken: signIn(user) };
+      },
+      getCurrentUser(_req, ctx) {
+        const caller = need(ctx, 'account:read');
+        return {
+          userId: caller.id,
+          email: caller.email,
+          roles: caller.roles,
+          permissions: granted(caller),
+        };
+      },
+    })
+    .service(UserService, {
+      signUp: (req) => account(add(req)),
+      getMe: (_req, ctx) => account(need(ctx, 'account:read')),
+    })
+    .service(UserAdminService, {
+      listUsers({ pageSize, pageToken }, ctx) {
+        need(ctx, 'user:list');
+        const from = Number(pageToken) || 0;
+        const to = from + (pageSize || 20);
+        return {
+          users: users.slice(from, to),
+          nextPageToken: to < users.length ? String(to) : '',
+          totalSize: users.length,
+        };
+      },
+      getUser({ id }, ctx) {
+        need(ctx, 'user:read');
+        return found(id);
+      },
+      searchUsers({ query, pageSize }, ctx) {
+        need(ctx, 'user:list');
+        const text = query.toLowerCase();
+        const matches = users.filter((u) =>
+          `${u.name} ${u.email}`.toLowerCase().includes(text),
+        );
+        return { users: matches.slice(0, pageSize || 20) };
+      },
+      listSimilarUsers({ userId, pageSize }, ctx) {
+        need(ctx, 'user:read');
+        const age = found(userId).age ?? 0;
+        const others = users.filter((u) => u.id !== userId);
+        others.sort(
+          (a, b) => Math.abs((a.age ?? 0) - age) - Math.abs((b.age ?? 0) - age),
+        );
+        return { users: others.slice(0, pageSize || 5) };
+      },
+      createUser(req, ctx) {
+        need(ctx, 'user:create');
+        return add(req);
+      },
+      updateUser(req, ctx) {
+        need(ctx, 'user:update');
+        const user = found(req.id);
+        if (req.email) refuseTaken(req.email, req.id);
+        for (const path of req.updateMask?.paths ?? []) {
+          if (path === 'name') user.name = req.name;
+          if (path === 'email') user.email = req.email;
+          if (path === 'age') user.age = req.age;
+          if (path === 'status') user.status = req.status;
+        }
+        user.updateTime = timestampFromMs(Date.now());
+        return user;
+      },
+      deleteUser({ id }, ctx) {
+        need(ctx, 'user:delete');
+        found(id);
+        users = users.filter((u) => u.id !== id);
+        return {};
+      },
+      setUserRoles({ id, roles }, ctx) {
+        need(ctx, 'user:manage_roles');
+        const user = found(id);
+        const admins = users.filter((u) => u.roles.includes('admin'));
+        if (
+          admins.length === 1 &&
+          admins[0] === user &&
+          !roles.includes('admin')
+        )
+          throw new ConnectError(
+            'The last admin of a tenant cannot be removed.',
+            Code.FailedPrecondition,
+          );
+        user.roles = roles;
+        return user;
+      },
+      listOnboarding(_req, ctx) {
+        need(ctx, 'user:list');
+        return { available: true, running: 2, completed: 10, runs: runs() };
+      },
+      async *watchOnboarding({ userId }, ctx) {
+        need(ctx, 'user:read');
+        const run = runs().find((r) => r.userId === userId);
+        if (!run) throw new ConnectError('No run', Code.NotFound);
+        yield run;
+        await new Promise((resolve) =>
+          ctx.signal.addEventListener('abort', resolve, { once: true }),
+        );
+      },
+    })
+    .service(AnalyticsService, {
+      createEvent({ eventType, userId }, ctx) {
+        need(ctx, 'analytics:write');
+        return record(event(Date.now(), eventType, userId));
+      },
+      getStats(_req, ctx) {
+        need(ctx, 'analytics:read');
+        return {
+          totalEvents: events.length,
+          byType: counted(events.map((e) => e.eventType)).map(
+            ([eventType, count]) => ({
+              eventType,
+              count,
+              lastSeenTime: events.find((e) => e.eventType === eventType)
+                ?.eventTime,
+            }),
+          ),
+          cacheTime: timestampFromMs(Date.now()),
+        };
+      },
+      getRecent(_req, ctx) {
+        need(ctx, 'analytics:read');
+        return { events: events.slice(0, 30) };
+      },
+      getMinutelyStats({ minutes }, ctx) {
+        need(ctx, 'analytics:read');
+        const from = Date.now() - (minutes || 60) * MINUTE;
+        const windows = events
+          .filter((e) => Number(e.timestamp) >= from)
+          .map((e) => {
+            const at = Number(e.timestamp);
+            return `${at - (at % MINUTE)} ${e.eventType}`;
+          });
+        return {
+          stats: counted(windows)
+            .map(([key, count]) => {
+              const [at, eventType] = key.split(' ');
+              return {
+                eventType,
+                count,
+                windowMs: BigInt(at),
+                windowStartTime: timestampFromMs(Number(at)),
+              };
+            })
+            .sort((a, b) => Number(a.windowMs - b.windowMs)),
+        };
+      },
+    })
+    .service(TrackingService, {
+      getInsights({ days }, ctx) {
+        need(ctx, 'analytics:read');
+        return {
+          topPages: PAGES.map((page, i) => ({ page, count: 940 - i * 170 })),
+          eventsByName: ['page.view', 'nav.click', 'button.click'].map(
+            (eventName, i) => ({ eventName, count: 1200 - i * 380 }),
+          ),
+          dailyUniques: Array.from({ length: days || 7 }, (_, i) => ({
+            day: new Date(start - i * DAY).toISOString().slice(0, 10),
+            uniques: 140 - i * 9,
+          })),
+          funnel: ['page.view', 'signup.start', 'signup.complete'].map(
+            (step, i) => ({ step, users: [420, 180, 96][i] }),
+          ),
+        };
+      },
+    })
+    .service(OpsAdminService, {
+      getStack(_req, ctx) {
+        need(ctx, 'stack:read');
+        const capability = (name: string, adapter: string, status = 'up') => ({
+          name,
+          adapter,
+          status,
+          required: name === 'documents',
+        });
+        return {
+          role: 'mock',
+          status: 'ok',
+          capabilities: [
+            capability('documents', 'mongo'),
+            capability('cache', 'redis'),
+            capability('relational', 'postgres'),
+            capability('search', 'elasticsearch'),
+            capability('olap', 'clickhouse'),
+            capability('messaging', 'pulsar'),
+            capability('objects', 's3'),
+            capability('policy', 'opa-wasm'),
+            capability('workflow', 'temporal'),
+            capability('kv', 'aerospike', 'down'),
+            capability('vector', 'pgvector'),
+          ],
+        };
+      },
+    });
+  const rpcs = new Map(
+    router.handlers.map((h) => [h.requestPath, createFetchHandler(h)]),
+  );
+
+  // ── REST ─────────────────────────────────────────────────────────────────
+
+  const refused = (status: number, code: string, title: string) =>
+    Response.json(
+      { type: 'about:blank', title, status, code },
+      { status, headers: { 'Content-Type': 'application/problem+json' } },
+    );
+  const rest = async (path: string, request: Request): Promise<Response> => {
+    switch (path) {
+      case 'auth/login': {
+        const { email, password } = (await request.json()) as {
+          email: string;
+          password: string;
+        };
+        const user = byLogin(email, password);
+        return user
+          ? Response.json({ accessToken: signIn(user) })
+          : refused(
+              401,
+              'AUTH_INVALID_CREDENTIALS',
+              'Email or password is incorrect.',
+            );
+      }
+      case 'auth/refresh': {
+        const user = byId(session);
+        return user
+          ? Response.json({ accessToken: signIn(user) })
+          : refused(401, 'UNAUTHENTICATED', 'No session.');
+      }
+      case 'auth/logout':
+        signOut();
+        return new Response(null, { status: 204 });
+      case 'health':
+        return Response.json({ status: 'ok' });
+      case 'realtime/events':
+        return callerOf(request.headers)
+          ? openStream(request.signal)
+          : refused(401, 'UNAUTHENTICATED', 'Sign in first.');
+      default:
+        if (/^users\/[^/]+\/avatar$/.test(path)) {
+          const file = (await request.formData()).get('file');
+          return Response.json({ url: URL.createObjectURL(file as File) });
+        }
+        // Tracking, telemetry: taken and forgotten.
+        return new Response(null, { status: 202 });
+    }
+  };
+
+  return {
+    handle(request) {
+      const { pathname } = new URL(request.url);
+      const rpc = rpcs.get(pathname);
+      const answer = rpc
+        ? () => rpc(request)
+        : pathname.startsWith('/api/')
+          ? () => rest(pathname.slice('/api/'.length), request)
+          : undefined;
+      if (!answer) return undefined;
+      if (latencyMs === 0) return answer();
+      return new Promise((resolve) => setTimeout(resolve, latencyMs)).then(
+        answer,
+      );
+    },
+  };
+}

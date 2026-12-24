@@ -30,7 +30,7 @@ const similar = vi.fn<(id: string | null) => ReturnType<typeof answer>>(() =>
 );
 const idle = { mutateAsync: vi.fn(), isPending: false };
 
-vi.mock('../../state/tanstack/useUsersQuery', () => ({
+vi.mock('../../features/users/api/queries', () => ({
   useUsers: () => ({
     ...answer({
       pages: [{ users: [alice], nextPageToken: '', totalSize: 1 }],
@@ -39,21 +39,20 @@ vi.mock('../../state/tanstack/useUsersQuery', () => ({
   }),
   useUserSearch: (q: string) => search(q),
   useSimilarUsers: (id: string | null) => similar(id),
+}));
+vi.mock('../../features/users/api/mutations', () => ({
   useCreateUser: () => idle,
   useReplaceUser: () => ({ mutateAsync: replace, isPending: false }),
   useDeleteUser: () => idle,
   useUploadAvatar: () => idle,
+  useSetUserRoles: () => idle,
   isPendingUser: () => false,
 }));
 vi.mock('../../features/workflows', () => ({
   useOnboardingWorkflows: () => ({ byUser: new Map() }),
 }));
-vi.mock('../../features/users/useUserRoles', () => ({
-  ROLES: ['admin', 'editor', 'viewer', 'member'],
-  useUserRoles: () => ({
-    setRoles: idle,
-    isAdmin: false,
-  }),
+vi.mock('../../state/tanstack/usePermissions', () => ({
+  useCan: () => false,
 }));
 
 function Url() {

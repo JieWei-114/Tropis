@@ -18,6 +18,9 @@ import {
 import { SessionService } from '../services/session.service';
 import type { MemberDirectory } from '../../../kernel/auth/member-directory.port';
 import { UserStatus } from '../../user/constants/user.enums';
+import { AuthorizationService } from '../../../transport/http/authz/authorization.service';
+import { shippedPolicy } from '../../../infrastructure/policy/__tests__/policy-doubles';
+import type { PolicyPort } from '../../../infrastructure/policy/policy.port';
 import { RpcAuthzService } from '../../../transport/rpc/rpc-authz.service';
 import {
   bearer,
@@ -52,6 +55,7 @@ describe('AuthRpcController', () => {
   let rateLimit: InMemoryRateLimitAdapter;
   let tenants: { find: jest.Mock };
   let passwordHash: string;
+  let shipped: PolicyPort;
 
   const ctx = rpcContextFor({}, { 'x-forwarded-for': '10.0.0.1' });
   const login = (email: string, password: string, tenant = ACME) =>
@@ -60,6 +64,7 @@ describe('AuthRpcController', () => {
     );
 
   beforeAll(async () => {
+    shipped = await shippedPolicy();
     passwordHash = await bcrypt.hash('password1', 4);
   });
 
@@ -85,7 +90,10 @@ describe('AuthRpcController', () => {
       tenants as unknown as TenantDirectory,
       credentials.service,
     );
-    authz = new RpcAuthzService(testTokenVerifier().verifier, {} as never);
+    authz = new RpcAuthzService(
+      testTokenVerifier().verifier,
+      new AuthorizationService(shipped, { record: jest.fn() } as never),
+    );
     controller = new AuthRpcController(
       auth,
       lockout,
@@ -220,14 +228,19 @@ describe('AuthRpcController', () => {
   });
 
   describe('getCurrentUser', () => {
-    it('names the verified caller and their current roles', async () => {
+    it('names the verified caller, their current roles and what those grant', async () => {
       const token = signAccessToken({ sub: 'u1', email: 'a@example.com' });
-      expect(
-        controller.getCurrentUser(
-          {} as never,
-          await rpcTestContext(authz, bearer(token)),
-        ),
-      ).toEqual({ userId: 'u1', email: 'a@example.com', roles: ['admin'] });
+      const me = await controller.getCurrentUser(
+        {} as never,
+        await rpcTestContext(authz, bearer(token)),
+      );
+      expect(me).toMatchObject({
+        userId: 'u1',
+        email: 'a@example.com',
+        roles: ['admin'],
+      });
+      expect(me.permissions).toContain('user:manage_roles');
+      expect(me.permissions).not.toContain('tenant:create');
     });
 
     it.each([
@@ -235,9 +248,9 @@ describe('AuthRpcController', () => {
       ['invalid', bearer('garbage')],
     ])('answers a %s token with UNAUTHENTICATED', async (_n, headers) => {
       const context = await rpcTestContext(authz, headers);
-      expect(() => controller.getCurrentUser({} as never, context)).toThrow(
-        expect.objectContaining({ code: Code.Unauthenticated }) as Error,
-      );
+      await expect(
+        controller.getCurrentUser({} as never, context),
+      ).rejects.toMatchObject({ code: Code.Unauthenticated });
     });
   });
 });

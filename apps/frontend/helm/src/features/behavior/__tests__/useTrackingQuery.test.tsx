@@ -2,11 +2,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import { useTrackingInsights } from '../tanstack/useTrackingQuery';
-import { usePresenceStore } from '../zustand/presenceStore';
+import { useTrackingInsights } from '../api/queries';
+import { usePresenceStore } from '../../../state/zustand/presenceStore';
 
 const fetchTrackingInsights = vi.hoisted(() => vi.fn());
-vi.mock('../../lib/api', () => ({ api: { fetchTrackingInsights } }));
+vi.mock('../../../lib/api', () => ({ api: { fetchTrackingInsights } }));
 
 beforeEach(() => {
   vi.useFakeTimers();

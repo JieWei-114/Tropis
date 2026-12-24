@@ -88,6 +88,13 @@ definitions:
         description: |-
           The caller's roles in the tenant, read now. Access tokens carry none, so
           this is how a client learns what to show; the server decides regardless.
+      permissions:
+        type: array
+        items:
+          type: string
+        description: |-
+          What those roles grant, as `resource:action` (policy/authz.rego), so a
+          client shows a control by its permission and never by a role's name.
   v1DailyUnique:
     type: object
     properties:

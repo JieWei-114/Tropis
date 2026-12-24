@@ -9,7 +9,8 @@
     "Workspace consumers (apps/frontend/helm) resolve ./src/index.ts via the top-level",
     "main/types/exports; published consumers get dist/ because pnpm applies",
     "publishConfig overrides at pack/publish time — keeps the dev/Vite flow on",
-    "TS source with zero build step."
+    "TS source with zero build step. ./mock is for this workspace only: it is",
+    "not in dist/."
   ],
   "private": true,
   "type": "module",
@@ -19,7 +20,8 @@
     ".": "./src/index.ts",
     "./realtime": "./src/realtime/index.ts",
     "./tracking": "./src/tracking/index.ts",
-    "./server": "./src/server/index.ts"
+    "./server": "./src/server/index.ts",
+    "./mock": "./src/mock/index.ts"
   },
   "files": [
     "dist"

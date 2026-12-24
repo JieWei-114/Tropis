@@ -1,0 +1,99 @@
+import { Code } from '@connectrpc/connect';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createApi } from '../../api';
+import { createEventStream } from '../../realtime/index';
+import type { RealtimeEvent } from '../../realtime/index';
+import { createMockBackend, MOCK_PASSWORD } from '../index';
+
+/** The SDK as an app uses it, with the mock where the network would be. */
+function client(backend = createMockBackend({ users: 45 })) {
+  vi.stubGlobal('fetch', (input: string | URL | Request, init?: RequestInit) =>
+    backend.handle(new Request(input, init)),
+  );
+  return createApi({
+    rpcBaseUrl: 'http://rpc.test',
+    adminRpcBaseUrl: 'http://admin.test',
+    restBaseUrl: 'http://api.test',
+    tenantId: 'dev',
+  });
+}
+
+describe('mock backend', () => {
+  let api: ReturnType<typeof client>;
+  beforeEach(() => {
+    api = client();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('signs in, pages through the directory and edits it', async () => {
+    // Arrange
+    await api.login('admin@example.com', MOCK_PASSWORD);
+    const first = await api.admin.listUsers({ pageSize: 20 });
+
+    // Act
+    const last = await api.admin.listUsers({ pageSize: 20, pageToken: '40' });
+    const made = await api.admin.createUser({
+      name: 'New Person',
+      email: 'new@example.com',
+      password: 'password123',
+    });
+    await api.admin.updateUser(made.id, { name: 'Renamed' });
+
+    // Assert
+    expect(first).toMatchObject({ totalSize: 45, nextPageToken: '20' });
+    expect(last.users).toHaveLength(5);
+    expect(last.nextPageToken).toBe('');
+    expect((await api.admin.searchUsers('renamed'))[0]?.id).toBe(made.id);
+  });
+
+  it('keeps each role to what it may do', async () => {
+    await api.login('member@example.com', MOCK_PASSWORD);
+    expect((await api.fetchCurrentUser()).permissions).not.toContain(
+      'user:list',
+    );
+    await expect(api.admin.listUsers({})).rejects.toMatchObject({
+      code: Code.PermissionDenied,
+    });
+  });
+
+  it('restores the session from its storage, until a logout', async () => {
+    const kept = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => kept.get(k) ?? null,
+      setItem: (k: string, v: string) => void kept.set(k, v),
+      removeItem: (k: string) => void kept.delete(k),
+    };
+    const reload = () => client(createMockBackend({ storage }));
+    await reload().login('admin@example.com', MOCK_PASSWORD);
+
+    const next = reload();
+    await expect(next.restoreSession()).resolves.toBe(true);
+    await next.logout();
+    await expect(reload().restoreSession()).resolves.toBe(false);
+  });
+
+  it('pushes the event it recorded', async () => {
+    await api.login('admin@example.com', MOCK_PASSWORD);
+    const events = createEventStream({
+      baseUrl: 'http://api.test',
+      session: api.session,
+    });
+    const heard: RealtimeEvent[] = [];
+    let opened = () => {};
+    const open = new Promise<void>((resolve) => (opened = resolve));
+    const stop = events.subscribe(
+      (e) => heard.push(e),
+      (isOpen) => isOpen && opened(),
+    );
+    await open;
+
+    const sent = await api.fireEvent('purchase', 'u1', {});
+
+    await vi.waitFor(() => expect(heard).toHaveLength(1));
+    expect(heard[0].payload).toMatchObject({
+      case: 'analyticsEvent',
+      value: { eventId: sent.eventId, eventType: 'purchase' },
+    });
+    stop();
+  });
+});

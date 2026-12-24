@@ -11,7 +11,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file auth/v1/auth.proto.
  */
 export const file_auth_v1_auth: GenFile = /*@__PURE__*/
-  fileDesc("ChJhdXRoL3YxL2F1dGgucHJvdG8SDnRyb3Bpcy5hdXRoLnYxIkMKDExvZ2luUmVxdWVzdBIXCgVlbWFpbBgBIAEoCUIIukgFcgMY/gESGgoIcGFzc3dvcmQYAiABKAlCCLpIBXIDGIABIiUKDUxvZ2luUmVzcG9uc2USFAoMYWNjZXNzX3Rva2VuGAEgASgJIg4KDEVtcHR5UmVxdWVzdCIhCgxUb2tlblJlcXVlc3QSDQoFdG9rZW4YASABKAk6AhgBIkQKE0N1cnJlbnRVc2VyUmVzcG9uc2USDwoHdXNlcl9pZBgBIAEoCRINCgVlbWFpbBgCIAEoCRINCgVyb2xlcxgDIAMoCTKtAQoLQXV0aFNlcnZpY2USSQoFTG9naW4SHC50cm9waXMuYXV0aC52MS5Mb2dpblJlcXVlc3QaHS50cm9waXMuYXV0aC52MS5Mb2dpblJlc3BvbnNlIgOIAgESUwoOR2V0Q3VycmVudFVzZXISHC50cm9waXMuYXV0aC52MS5FbXB0eVJlcXVlc3QaIy50cm9waXMuYXV0aC52MS5DdXJyZW50VXNlclJlc3BvbnNlYgZwcm90bzM", [file_buf_validate_validate]);
+  fileDesc("ChJhdXRoL3YxL2F1dGgucHJvdG8SDnRyb3Bpcy5hdXRoLnYxIkMKDExvZ2luUmVxdWVzdBIXCgVlbWFpbBgBIAEoCUIIukgFcgMY/gESGgoIcGFzc3dvcmQYAiABKAlCCLpIBXIDGIABIiUKDUxvZ2luUmVzcG9uc2USFAoMYWNjZXNzX3Rva2VuGAEgASgJIg4KDEVtcHR5UmVxdWVzdCIhCgxUb2tlblJlcXVlc3QSDQoFdG9rZW4YASABKAk6AhgBIlkKE0N1cnJlbnRVc2VyUmVzcG9uc2USDwoHdXNlcl9pZBgBIAEoCRINCgVlbWFpbBgCIAEoCRINCgVyb2xlcxgDIAMoCRITCgtwZXJtaXNzaW9ucxgEIAMoCTKtAQoLQXV0aFNlcnZpY2USSQoFTG9naW4SHC50cm9waXMuYXV0aC52MS5Mb2dpblJlcXVlc3QaHS50cm9waXMuYXV0aC52MS5Mb2dpblJlc3BvbnNlIgOIAgESUwoOR2V0Q3VycmVudFVzZXISHC50cm9waXMuYXV0aC52MS5FbXB0eVJlcXVlc3QaIy50cm9waXMuYXV0aC52MS5DdXJyZW50VXNlclJlc3BvbnNlYgZwcm90bzM", [file_buf_validate_validate]);
 
 /**
  * @generated from message tropis.auth.v1.LoginRequest
@@ -109,6 +109,14 @@ export type CurrentUserResponse = Message<"tropis.auth.v1.CurrentUserResponse"> 
    * @generated from field: repeated string roles = 3;
    */
   roles: string[];
+
+  /**
+   * What those roles grant, as `resource:action` (policy/authz.rego), so a
+   * client shows a control by its permission and never by a role's name.
+   *
+   * @generated from field: repeated string permissions = 4;
+   */
+  permissions: string[];
 };
 
 /**

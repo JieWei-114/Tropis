@@ -2,18 +2,18 @@ import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { User } from '../../lib/api';
-import { queryKeys } from '../tanstack/queryClient';
-import { isPendingUser, useCreateUser } from '../tanstack/useUsersQuery';
+import type { User } from '../../../lib/api';
+import { userKeys } from '../api/keys';
+import { isPendingUser, useCreateUser } from '../api/mutations';
 
 const createUser = vi.hoisted(() => vi.fn());
-vi.mock('../../lib/api', () => ({ createUser }));
+vi.mock('../../../lib/api', () => ({ createUser }));
 
 function setup() {
   const client = new QueryClient({
     defaultOptions: { mutations: { retry: false } },
   });
-  client.setQueryData(queryKeys.users.list(), {
+  client.setQueryData(userKeys.list(), {
     pages: [{ users: [] as User[], nextPageToken: '', totalSize: 0 }],
     pageParams: [''],
   });
@@ -23,7 +23,7 @@ function setup() {
   const { result } = renderHook(() => useCreateUser(), { wrapper });
   const rows = () =>
     client
-      .getQueryData<{ pages: { users: User[] }[] }>(queryKeys.users.list())
+      .getQueryData<{ pages: { users: User[] }[] }>(userKeys.list())
       ?.pages.flatMap((p) => p.users) ?? [];
   return { result, rows };
 }

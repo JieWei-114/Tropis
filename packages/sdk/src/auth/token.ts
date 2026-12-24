@@ -19,6 +19,12 @@ export interface TokenStore {
    * refreshes, and only a failed refresh clears it.
    */
   getToken: () => string | null;
+  /**
+   * Whose session it is, by the stored token's `sub`; an expired token still
+   * answers, for the person has not changed. Decoded, not verified: it says
+   * what to show ("is this my own account?"), never what the user may do.
+   */
+  getUserId: () => string | null;
   setToken: (token: string) => void;
   clearToken: () => void;
   /** Calls `listener` on every change of the stored token; returns the unsubscribe. */
@@ -46,6 +52,10 @@ export function createTokenStore(): TokenStore {
   return {
     getToken: () =>
       accessToken && Date.now() < expiresAt ? accessToken : null,
+    getUserId() {
+      const sub = accessToken && claimsOf(accessToken)?.sub;
+      return typeof sub === 'string' ? sub : null;
+    },
     setToken: store,
     clearToken: () => store(null),
     onTokenChange(listener) {
@@ -66,16 +76,21 @@ export function createTokenStore(): TokenStore {
  * two server times, so it is right whatever the device thinks the time is.
  */
 function expiryOf(token: string): number {
+  const claims = claimsOf(token);
+  if (!claims) return 0;
+  const { exp, iat } = claims;
+  if (typeof exp !== 'number') return Infinity;
+  return typeof iat === 'number' ? Date.now() + (exp - iat) * 1000 : exp * 1000;
+}
+
+/** A token's payload, or undefined when it is not a JWT. */
+function claimsOf(token: string): Record<string, unknown> | undefined {
   try {
     const payload = token.split('.')[1] ?? '';
     const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'));
-    const { exp, iat } = JSON.parse(json) as { exp?: number; iat?: number };
-    if (typeof exp !== 'number') return Infinity;
-    return typeof iat === 'number'
-      ? Date.now() + (exp - iat) * 1000
-      : exp * 1000;
+    return JSON.parse(json) as Record<string, unknown>;
   } catch {
-    return 0;
+    return undefined;
   }
 }
 
