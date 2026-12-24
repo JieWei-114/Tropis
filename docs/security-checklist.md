@@ -44,11 +44,11 @@ closes them.
 
 ### 4. CI → registry → cluster
 
-| Threat                                              | Control                                                                                                                                                | Gap                                                                                                              |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| T: a tampered or substituted image                  | Images scanned, pushed once, attested (provenance and SBOM); the deploy pins digests after verifying the attestation (`.github/scripts/pin-images.sh`) | The cluster does not verify signatures itself (no admission policy); an image applied by hand bypasses the check |
-| T: a malicious dependency                           | Lockfiles, `cargo deny` (`deny.toml`), `pnpm audit` and the nightly audit workflow                                                                     |                                                                                                                  |
-| E: a workflow gains write access it should not have | Workflow permissions read-only by default; the production kubeconfig only in the `production` environment                                              |                                                                                                                  |
+| Threat                                              | Control                                                                                                                                                                                                                                              | Gap |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- |
+| T: a tampered or substituted image                  | Images scanned, pushed once, attested (provenance and SBOM); the deploy pins digests after verifying the attestation (`.github/scripts/resolve-images.sh`), and the cluster verifies it again for every pod (`infra/k8s/cluster/signed-images.yaml`) |     |
+| T: a malicious dependency                           | Lockfiles, `cargo deny` (`deny.toml`), `pnpm audit` and the nightly audit workflow                                                                                                                                                                   |     |
+| E: a workflow gains write access it should not have | Workflow permissions read-only by default; the production kubeconfig only in the `production` environment                                                                                                                                            |     |
 
 ### 5. Operators → cluster and tools
 
