@@ -1,0 +1,10 @@
+version: 2
+
+sources:
+  - name: bronze
+    database: lake
+    schema: bronze
+    description: Written by the Flink jobs; the contract is data/lake/bronze.sql.
+    tables:
+      - name: tracking_events
+      - name: domain_events

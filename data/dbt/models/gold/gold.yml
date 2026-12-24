@@ -1,0 +1,131 @@
+version: 2
+
+models:
+  - name: daily_active_users
+    description: People signed in, devices and sessions, per tenant and day (UTC).
+    data_tests:
+      - each_once: { arguments: { columns: [tenant_id, day] } }
+  - name: signup_funnel
+    description: Of the devices first seen on a day, how many registered, then signed in.
+    data_tests:
+      - each_once: { arguments: { columns: [tenant_id, day] } }
+      - never_true:
+          {
+            arguments:
+              { condition: registered > visited or signed_in > registered },
+          }
+  - name: retention_cohorts
+    description: Of the people who joined in a week, how many were active N weeks later.
+    data_tests:
+      - each_once:
+          { arguments: { columns: [tenant_id, cohort_week, weeks_later] } }
+      - never_true:
+          {
+            arguments:
+              { condition: active_people > cohort_people or weeks_later < 0 },
+          }
+  - name: events_per_tenant
+    description: Events per tenant, day and kind.
+    data_tests:
+      - each_once: { arguments: { columns: [tenant_id, day, event] } }
+
+unit_tests:
+  - name: a_step_counts_only_after_the_step_before_it
+    model: signup_funnel
+    given:
+      - input: ref('tracking_events')
+        rows:
+          # Looked, registered, signed in.
+          - {
+              tenant_id: acme,
+              anonymous_id: d1,
+              event_name: page.view,
+              received_at: 2026-01-05 10:00:00 UTC,
+            }
+          - {
+              tenant_id: acme,
+              anonymous_id: d1,
+              event_name: user.register,
+              received_at: 2026-01-05 10:01:00 UTC,
+            }
+          - {
+              tenant_id: acme,
+              anonymous_id: d1,
+              event_name: user.login,
+              received_at: 2026-01-06 10:02:00 UTC,
+            }
+          # Had an account already.
+          - {
+              tenant_id: acme,
+              anonymous_id: d2,
+              event_name: page.view,
+              received_at: 2026-01-05 11:00:00 UTC,
+            }
+          - {
+              tenant_id: acme,
+              anonymous_id: d2,
+              event_name: user.login,
+              received_at: 2026-01-05 11:01:00 UTC,
+            }
+          # Registered, never came back.
+          - {
+              tenant_id: acme,
+              anonymous_id: d3,
+              event_name: user.register,
+              received_at: 2026-01-05 12:00:00 UTC,
+            }
+    expect:
+      rows:
+        - {
+            tenant_id: acme,
+            day: 2026-01-05,
+            visited: 3,
+            registered: 2,
+            signed_in: 1,
+          }
+
+  - name: retention_follows_people_not_events
+    model: retention_cohorts
+    given:
+      - input: ref('users')
+        rows:
+          - { tenant_id: acme, person: p1, created_at: 2026-01-05 10:00:00 UTC }
+          - { tenant_id: acme, person: p2, created_at: 2026-01-07 10:00:00 UTC }
+      - input: ref('tracking_events')
+        rows:
+          - {
+              tenant_id: acme,
+              person: p1,
+              received_at: 2026-01-06 10:00:00 UTC,
+            }
+          - {
+              tenant_id: acme,
+              person: p1,
+              received_at: 2026-01-13 10:00:00 UTC,
+            }
+          - {
+              tenant_id: acme,
+              person: p1,
+              received_at: 2026-01-14 10:00:00 UTC,
+            }
+          - {
+              tenant_id: beta,
+              person: p2,
+              received_at: 2026-01-07 10:00:00 UTC,
+            }
+    expect:
+      rows:
+        - {
+            tenant_id: acme,
+            cohort_week: 2026-01-05,
+            weeks_later: 0,
+            cohort_people: 2,
+            active_people: 1,
+          }
+        - {
+            tenant_id: acme,
+            cohort_week: 2026-01-05,
+            weeks_later: 1,
+            cohort_people: 2,
+            active_people: 1,
+          }

@@ -1,0 +1,78 @@
+version: 2
+
+models:
+  - name: tracking_events
+    description: Behaviour events, each once.
+    data_tests:
+      - each_once: { arguments: { columns: [tenant_id, event_id] } }
+    columns:
+      - name: tenant_id
+        data_tests: [not_null]
+      - name: received_at
+        data_tests: [not_null]
+
+  - name: domain_events
+    description: Events of the app's outbox, each once.
+    data_tests:
+      - each_once: { arguments: { columns: [tenant_id, event_id] } }
+    columns:
+      - name: event_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values:
+                  - identity.user.created
+                  - identity.user.updated
+                  - identity.user.deleted
+                  - identity.user.erased
+                  - analytics.event.recorded
+                  - audit.entry.recorded
+
+  - name: users
+    description: Accounts as their events left them, by pseudonym.
+    data_tests:
+      - each_once: { arguments: { columns: [tenant_id, person] } }
+
+unit_tests:
+  - name: a_row_that_is_there_twice_is_kept_once
+    model: tracking_events
+    overrides:
+      macros: { is_incremental: false }
+    given:
+      - input: source('bronze', 'tracking_events')
+        format: sql
+        rows: |
+          select 'acme' tenant_id, 'e1' event_id, 'page.view' event_name, 'd' anonymous_id, 'p' person,
+                 's' session_id, '/' page, '' referrer, '' user_agent, '' screen, '{}' props,
+                 timestamp '2026-01-05 10:00:00 UTC' event_time, timestamp '2026-01-05 10:00:00 UTC' received_at,
+                 timestamp '2026-01-05 10:01:00 UTC' "$file_modified_time"
+          union all
+          select 'acme', 'e1', 'page.view', 'd', 'p', 's', '/', '', '', '', '{}',
+                 timestamp '2026-01-05 10:00:00 UTC', timestamp '2026-01-05 10:00:00 UTC',
+                 timestamp '2026-01-05 10:09:00 UTC'
+          union all
+          select 'beta', 'e1', 'page.view', 'd', 'p', 's', '/', '', '', '', '{}',
+                 timestamp '2026-01-05 10:00:00 UTC', timestamp '2026-01-05 10:00:00 UTC',
+                 timestamp '2026-01-05 10:01:00 UTC'
+    expect:
+      rows:
+        - { tenant_id: acme, event_id: e1 }
+        - { tenant_id: beta, event_id: e1 }
+
+  - name: a_user_is_what_their_last_event_said
+    model: users
+    given:
+      - input: ref('domain_events')
+        format: sql
+        rows: |
+          select 'acme' tenant_id, 'p1' person, 'identity.user.created' event_type,
+                 '{"invitedBy":"p0"}' data, timestamp '2026-01-05 10:00:00 UTC' event_time
+          union all
+          select 'acme', 'p1', 'identity.user.updated', '{"status":"active"}', timestamp '2026-01-06 10:00:00 UTC'
+          union all
+          select 'acme', 'p1', 'identity.user.updated', '{"status":"blocked"}', timestamp '2026-01-07 10:00:00 UTC'
+          union all
+          select 'acme', 'p1', 'audit.entry.recorded', '{}', timestamp '2026-01-09 10:00:00 UTC'
+    expect:
+      rows:
+        - { tenant_id: acme, person: p1, invited_by: p0, status: blocked }

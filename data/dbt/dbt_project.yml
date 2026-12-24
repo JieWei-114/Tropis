@@ -1,0 +1,30 @@
+# The lake's models: bronze (written by Flink) -> silver (each event once) ->
+# gold (one answer per table) -> the same gold tables in ClickHouse.
+name: tropis
+version: '1.0'
+config-version: 2
+profile: tropis
+
+model-paths: ['models']
+macro-paths: ['macros']
+test-paths: ['tests']
+
+models:
+  tropis:
+    silver:
+      +schema: silver
+    gold:
+      +schema: gold
+      +materialized: table
+    # Built from gold, and ready when Trino is off: ClickHouse serves them.
+    serving:
+      +database: clickhouse
+      +schema: gold
+      +materialized: table
+
+data_tests:
+  +store_failures: false
+
+flags:
+  # The connection inside the network has no TLS; one that has is verified.
+  require_certificate_validation: true
