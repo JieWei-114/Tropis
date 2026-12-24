@@ -3,8 +3,11 @@ syntax = "proto3";
 package tropis.health.v1;
 
 // ── Health ────────────────────────────────────────────────────────────────────
+// Use the standard grpc.health.v1.Health, which every listener serves and
+// every gRPC client and probe already knows.
 service HealthService {
-  rpc Check (HealthCheckRequest) returns (HealthCheckResponse);
+  option deprecated = true;
+  rpc Check (HealthCheckRequest) returns (HealthCheckResponse) { option deprecated = true; }
 }
 
 message HealthCheckRequest {}

@@ -1,9 +1,6 @@
 import type { HandlerContext } from '@connectrpc/connect';
-import { validateSync } from 'class-validator';
-import { plainToInstance } from 'class-transformer';
 import type { RpcAuthzService } from '../../../transport/rpc/rpc-authz.service';
 import { ApiKeyAdminRpcController } from '../controllers/api-key-admin.rpc.controller';
-import { CreateApiKeyRpcDto } from '../dto/api-key-rpc.dto';
 import type { IApiKey } from '../interfaces/api-key.interface';
 import type { ApiKeyService } from '../services/api-key.service';
 
@@ -74,22 +71,5 @@ describe('ApiKeyAdminRpcController', () => {
     expect(keys.revoke).toHaveBeenCalledWith('acme', 'ak_0', 'admin-1');
     expect(rotated).toMatchObject({ key: { id: 'ak_1' }, secret: 's2' });
     expect(revoked.status).toBe('revoked');
-  });
-
-  it.each([
-    [{ scopes: [] }, 'scopes'],
-    [{ scopes: ['everything'] }, 'scopes'],
-    [{ name: '' }, 'name'],
-    [{ expiresInDays: -1 }, 'expiresInDays'],
-    [{ requestsPerMinute: -1 }, 'requestsPerMinute'],
-  ])('refuses a new key with %j', (bad, field) => {
-    const dto = plainToInstance(CreateApiKeyRpcDto, {
-      name: 'Partner',
-      scopes: ['tracking:write'],
-      expiresInDays: 30,
-      requestsPerMinute: 0,
-      ...bad,
-    });
-    expect(validateSync(dto).map((e) => e.property)).toEqual([field]);
   });
 });

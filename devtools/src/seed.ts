@@ -12,23 +12,20 @@
  * http://localhost:3100/api/health first and exits with a friendly message
  * if the stack is down.
  *
- * Run: `make seed`  (→ pnpm --filter @tropis/backend seed)
+ * Run: `make seed`
  *
  * Idempotent-ish: the calls that make users pass an idempotency_key, so re-running
  * the seeder does not duplicate users (duplicate-email errors are also
  * tolerated and reported as "skipped").
  */
-import { AnalyticsService } from '../src/gen/analytics/v1/analytics_pb';
-import { UserAdminService } from '../src/gen/user/admin/v1/user_admin_pb';
-import { UserService } from '../src/gen/user/v1/user_pb';
 import {
   RPC_URL,
   TENANT_ID,
-  adminRpcClient,
-  bearer,
+  adminSdk,
   checkHealth,
   loginForToken,
-  rpcClient,
+  publicSdk,
+  run,
 } from './lib/rpc';
 import { grantRole, registerTenant, withDb } from './lib/db';
 
@@ -45,13 +42,11 @@ const EVENT_TYPES = [
   'purchase',
 ] as const;
 
-async function main(): Promise<void> {
+run('seed', async () => {
   await checkHealth();
   console.log(`✓ Backend healthy — seeding via RPC at ${RPC_URL}\n`);
 
-  const users = rpcClient(UserService);
-  const usersAdmin = adminRpcClient(UserAdminService);
-  const analytics = rpcClient(AnalyticsService);
+  const { users } = publicSdk();
 
   // ── Tenant + admin ────────────────────────────────────────────────
   await withDb(() =>
@@ -88,7 +83,9 @@ async function main(): Promise<void> {
 
   // Everything below runs as the admin: creating users for others and
   // writing analytics events both need roles a self-registered member lacks.
-  const auth = bearer(await loginForToken(ADMIN.email, PASSWORD));
+  const token = await loginForToken(ADMIN.email, PASSWORD);
+  const { analytics } = publicSdk(() => token);
+  const admin = await adminSdk(ADMIN.email, PASSWORD);
 
   // ── Users ─────────────────────────────────────────────────────────
   const toCreate = [
@@ -101,14 +98,11 @@ async function main(): Promise<void> {
 
   for (const u of toCreate) {
     try {
-      const res = await usersAdmin.createUser(
-        {
-          ...u,
-          password: PASSWORD,
-          idempotencyKey: `seed-${u.email}`,
-        },
-        auth,
-      );
+      const res = await admin.users.createUser({
+        ...u,
+        password: PASSWORD,
+        idempotencyKey: `seed-${u.email}`,
+      });
       created.push(res);
       console.log(`  + user ${res.email} (${res.id})`);
     } catch (err) {
@@ -130,18 +124,15 @@ async function main(): Promise<void> {
     const eventType = EVENT_TYPES[i % EVENT_TYPES.length];
     const userId = userIds[i % userIds.length];
     try {
-      await analytics.createEvent(
-        {
-          eventType,
-          userId,
-          metadata: JSON.stringify({
-            source: 'seed-script',
-            seq: i,
-            page: `/demo/${i % 7}`,
-          }),
-        },
-        auth,
-      );
+      await analytics.createEvent({
+        eventType,
+        userId,
+        metadata: JSON.stringify({
+          source: 'seed-script',
+          seq: i,
+          page: `/demo/${i % 7}`,
+        }),
+      });
       events++;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -157,9 +148,4 @@ async function main(): Promise<void> {
   console.log(
     `Done. Log in to tenant ${TENANT_ID} with ${ADMIN.email} / ${PASSWORD} (admin), or ${OPERATOR.email} (operator, same password).`,
   );
-}
-
-main().catch((err) => {
-  console.error('Seed failed:', err);
-  process.exit(1);
 });

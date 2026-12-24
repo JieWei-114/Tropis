@@ -101,12 +101,12 @@ export interface RpcServerAddresses {
  * deadline), the service identity (internal tier only), rate limiting by
  * address, the human check (@RequireHumanCheck), authentication, rate limiting
  * by user and tenant (both limits: public and admin tiers), tenant scope, audit, authorization (@Authorize
- * / @Public), input validation (@RpcValidate), then the handler.
+ * / @Public), input validation (the contract's rules), then the handler.
  *
  * The handlers and their rules come from RpcHandlerIndex
  * (rpc-handler-index.ts), whose build runs the startup checks: a served
  * contract method with no handler, a public or admin handler declaring
- * neither @Authorize nor @Public, a request with fields and no @RpcValidate. Startup
+ * neither @Authorize nor @Public, a request field with no rule. Startup
  * also fails when the internal listener would open with no service caller
  * configured.
  */
@@ -135,8 +135,7 @@ export class RpcServer implements BeforeApplicationShutdown {
       this.reflector,
       this.config,
     );
-    const { services, access, auditTargets, validators, humanChecks } =
-      this.handlers;
+    const { services, access, auditTargets, humanChecks } = this.handlers;
     // grpc.health and reflection are registered outside discovery and are
     // public by construction.
     const builtIn = [
@@ -182,7 +181,7 @@ export class RpcServer implements BeforeApplicationShutdown {
       tenantInterceptor(),
       auditInterceptor(this.auditLog, (m) => auditTargets.get(m)),
       authorizationInterceptor(this.authorization, (m) => access.get(m)),
-      validationInterceptor((m) => validators.get(m)),
+      validationInterceptor,
     ];
 
     const handlerFor = (tier: RpcTier): RpcRequestHandler => {

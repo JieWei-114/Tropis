@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file health/v1/health.proto.
  */
 export const file_health_v1_health: GenFile = /*@__PURE__*/
-  fileDesc("ChZoZWFsdGgvdjEvaGVhbHRoLnByb3RvEhB0cm9waXMuaGVhbHRoLnYxIhQKEkhlYWx0aENoZWNrUmVxdWVzdCI4ChNIZWFsdGhDaGVja1Jlc3BvbnNlEg4KBnN0YXR1cxgBIAEoCRIRCgl0aW1lc3RhbXAYAiABKAkyZQoNSGVhbHRoU2VydmljZRJUCgVDaGVjaxIkLnRyb3Bpcy5oZWFsdGgudjEuSGVhbHRoQ2hlY2tSZXF1ZXN0GiUudHJvcGlzLmhlYWx0aC52MS5IZWFsdGhDaGVja1Jlc3BvbnNlYgZwcm90bzM");
+  fileDesc("ChZoZWFsdGgvdjEvaGVhbHRoLnByb3RvEhB0cm9waXMuaGVhbHRoLnYxIhQKEkhlYWx0aENoZWNrUmVxdWVzdCI4ChNIZWFsdGhDaGVja1Jlc3BvbnNlEg4KBnN0YXR1cxgBIAEoCRIRCgl0aW1lc3RhbXAYAiABKAkybwoNSGVhbHRoU2VydmljZRJZCgVDaGVjaxIkLnRyb3Bpcy5oZWFsdGgudjEuSGVhbHRoQ2hlY2tSZXF1ZXN0GiUudHJvcGlzLmhlYWx0aC52MS5IZWFsdGhDaGVja1Jlc3BvbnNlIgOIAgEaA4gCAWIGcHJvdG8z");
 
 /**
  * @generated from message tropis.health.v1.HealthCheckRequest
@@ -49,12 +49,16 @@ export const HealthCheckResponseSchema: GenMessage<HealthCheckResponse> = /*@__P
 
 /**
  * ── Health ────────────────────────────────────────────────────────────────────
+ * Use the standard grpc.health.v1.Health, which every listener serves and
+ * every gRPC client and probe already knows.
  *
  * @generated from service tropis.health.v1.HealthService
+ * @deprecated
  */
 export const HealthService: GenService<{
   /**
    * @generated from rpc tropis.health.v1.HealthService.Check
+   * @deprecated
    */
   check: {
     methodKind: "unary";

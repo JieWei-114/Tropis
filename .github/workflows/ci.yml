@@ -945,7 +945,7 @@ jobs:
           echo "backend never became healthy"; tail -100 backend-e2e.log; exit 1
 
       - name: Seed (tenant dev and its admin)
-        run: pnpm --filter @tropis/backend seed
+        run: pnpm --filter @tropis/devtools seed
 
       - name: Serve helm (preview on :5173)
         run: |

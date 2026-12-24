@@ -715,21 +715,29 @@ describe('RpcServer (live listeners)', () => {
           : r.messageResponse.case,
       );
       // The file and every import it needs, transitively, so a client can
-      // resolve the types (the google.api.http annotation brings
-      // google/api/annotations.proto and what it imports).
-      const userFiles = [
-        'user/v1/user.proto',
-        'google/api/http.proto',
+      // resolve the types (the annotations and the
+      // request rules bring theirs).
+      const imports = [
+        'buf/validate/validate.proto',
         'google/protobuf/descriptor.proto',
-        'google/api/annotations.proto',
+        'google/protobuf/duration.proto',
         'google/protobuf/field_mask.proto',
         'google/protobuf/timestamp.proto',
       ];
-      expect(fileNames).toEqual([
+      const userFiles = [
+        'user/v1/user.proto',
+        ...imports,
+        'google/api/annotations.proto',
+        'google/api/http.proto',
+      ].sort();
+      const inAnyOrder = fileNames.map((f) =>
+        Array.isArray(f) ? f.sort() : f,
+      );
+      expect(inAnyOrder).toEqual([
         userFiles,
         userFiles,
         userFiles,
-        ['auth/v1/auth.proto'],
+        ['auth/v1/auth.proto', ...imports].sort(),
         'errorResponse',
       ]);
     });
@@ -825,6 +833,20 @@ describe('RpcServer (live listeners)', () => {
       );
       await stopping;
     });
+  });
+
+  // What .github/scripts/smoke.sh asks a deployed environment.
+  it('answers the standard health check to plain JSON over HTTP', async () => {
+    await start(false);
+    const res = await fetch(
+      `http://127.0.0.1:${ports.publicPort}/grpc.health.v1.Health/Check`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{}',
+      },
+    );
+    expect(await res.json()).toEqual({ status: 'SERVING' });
   });
 
   describe('human check', () => {

@@ -2,19 +2,17 @@
  * Shared RPC plumbing for the dev tools (outbox-dead, …): a health check and a
  * login through the @tropis/sdk Connect clients, the same path the browser
  * takes to the backend's public RPC listener.
- *
- * Devtools owns this copy; apps/backend/scripts/lib/rpc.ts keeps a minimal
- * variant for the seeder — devtools is never imported by apps.
  */
 import {
   createAdminSdk,
   createSdk,
   parseApiError,
   type AdminSdk,
+  type Sdk,
 } from '@tropis/sdk';
 
 const HEALTH_URL = process.env.HEALTH_URL ?? 'http://localhost:3100/api/health';
-const RPC_URL = process.env.RPC_URL ?? 'http://localhost:50051';
+export const RPC_URL = process.env.RPC_URL ?? 'http://localhost:50051';
 const ADMIN_RPC_URL = process.env.ADMIN_RPC_URL ?? 'http://localhost:50071';
 export const TENANT_ID = process.env.TENANT_ID ?? 'dev';
 
@@ -35,12 +33,29 @@ export async function checkHealth(): Promise<void> {
   }
 }
 
+/** The public tier, without a token until `getToken` gives one. */
+export const publicSdk = (getToken?: () => string): Sdk =>
+  createSdk({ baseUrl: RPC_URL, tenantId: TENANT_ID, getToken });
+
+/** The admin tier, signed in as this account. */
+export async function adminSdk(
+  email: string,
+  password: string,
+): Promise<AdminSdk> {
+  const token = await loginForToken(email, password);
+  return createAdminSdk({
+    baseUrl: ADMIN_RPC_URL,
+    tenantId: TENANT_ID,
+    getToken: () => token,
+  });
+}
+
 /** Logs in over RPC (AuthService/Login) and returns the access token. */
 export async function loginForToken(
   email: string,
   password: string,
 ): Promise<string> {
-  const { auth } = createSdk({ baseUrl: RPC_URL, tenantId: TENANT_ID });
+  const { auth } = publicSdk();
   const res = await auth.login({ email, password });
   if (!res.accessToken) throw new Error('login returned no access token');
   return res.accessToken;
@@ -53,15 +68,10 @@ export async function loginForToken(
  */
 export async function operatorSdk(): Promise<AdminSdk> {
   await checkHealth();
-  const token = await loginForToken(
+  return adminSdk(
     process.env.OPERATOR_EMAIL ?? 'operator@example.com',
     process.env.OPERATOR_PASSWORD ?? 'Password123!',
   );
-  return createAdminSdk({
-    baseUrl: ADMIN_RPC_URL,
-    tenantId: TENANT_ID,
-    getToken: () => token,
-  });
 }
 
 /**

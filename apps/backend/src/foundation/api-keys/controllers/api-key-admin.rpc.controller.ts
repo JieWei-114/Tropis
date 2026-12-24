@@ -16,13 +16,7 @@ import type { ApiKeyScope } from '../../../kernel/auth/api-key-directory.port';
 import { Authorize } from '../../../transport/http/authz/authorize.decorator';
 import { RpcAuthzService } from '../../../transport/rpc/rpc-authz.service';
 import { RpcService } from '../../../transport/rpc/rpc-service.decorator';
-import { RpcValidate } from '../../../transport/rpc/rpc-validate.decorator';
 import { API_KEY_RESOURCE } from '../constants/api-key.constants';
-import {
-  CreateApiKeyRpcDto,
-  RevokeApiKeyRpcDto,
-  RotateApiKeyRpcDto,
-} from '../dto/api-key-rpc.dto';
 import type { IApiKey, IIssuedApiKey } from '../interfaces/api-key.interface';
 import { ApiKeyService } from '../services/api-key.service';
 
@@ -76,7 +70,6 @@ export class ApiKeyAdminRpcController implements ServiceImpl<
 
   @Authorize(API_KEY_RESOURCE, 'create')
   @Audited('api_key.create')
-  @RpcValidate(CreateApiKeyRpcDto)
   async createApiKey(
     req: CreateApiKeyRequest,
     ctx: HandlerContext,
@@ -93,7 +86,6 @@ export class ApiKeyAdminRpcController implements ServiceImpl<
 
   @Authorize(API_KEY_RESOURCE, 'rotate')
   @Audited('api_key.rotate')
-  @RpcValidate(RotateApiKeyRpcDto)
   async rotateApiKey(
     req: RotateApiKeyRequest,
     ctx: HandlerContext,
@@ -106,7 +98,6 @@ export class ApiKeyAdminRpcController implements ServiceImpl<
 
   @Authorize(API_KEY_RESOURCE, 'revoke')
   @Audited('api_key.revoke')
-  @RpcValidate(RevokeApiKeyRpcDto)
   async revokeApiKey(
     req: RevokeApiKeyRequest,
     ctx: HandlerContext,

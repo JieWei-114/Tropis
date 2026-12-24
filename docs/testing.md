@@ -143,7 +143,7 @@ Check locally with `pnpm --filter @tropis/backend test:cov`.
 1. **Bug fixes start with a reproducing test**, so the fix is proven and the bug cannot return unnoticed. Every bug-fix PR contains a test that fails before the fix and passes after. No repro test, no merge. The bug report template and the PR checklist both require it.
 2. **The E2E set is the whole-system regression suite.**
 3. **Proto contracts**: the CI `proto` job runs `buf lint`, and on pull requests `buf breaking` against `master`, so field removals and renumbering fail the build. It also regenerates `packages/sdk/src/gen` and fails if the committed code differs.
-4. REST response shapes and event payloads have no automated contract check; changes to them follow [api-conventions.md](api-conventions.md).
+4. **What no compiler checks across a boundary has shared samples**, one copy that both ends test against, so the end that did not follow a change fails its own tests: event payloads (`proto/events/v1/testdata`; TypeScript, Java and Rust), REST answers (`testdata/rest/contract.json`; backend and SDK) and request signatures (`testdata/signing/vector.json`; SDK, backend and Rust).
 
 ## Commands
 

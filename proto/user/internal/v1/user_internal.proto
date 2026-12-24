@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package tropis.user.internal.v1;
 
+import "buf/validate/validate.proto";
+
 // ── Internal tier (docs/api-conventions.md) ──────────────────────────────────
 // Service-to-service only. NOT served on the public listener and NOT part
 // of the public SDK (excluded from buf.gen.yaml codegen). Callers hit
@@ -18,7 +20,17 @@ service UserInternalService {
 }
 
 message GetUserByEmailRequest {
-  string email = 1;
+  string email = 1 [
+    (buf.validate.field).string = {max_len: 254},
+    (buf.validate.field).cel = {
+      id: "email.address"
+      message: "must be an email address"
+      expression:
+          "this.matches(r'^.{1,64}@') && "
+          "this.matches(r'^[^\\s\\p{Cc}\\p{Z}@,:;<>()\\[\\]\\x22\\x5c.]+(?:[.][^\\s\\p{Cc}\\p{Z}@,:;<>()\\[\\]\\x22\\x5c.]+)*"
+          "@(?:[\\p{L}\\p{N}](?:[\\p{L}\\p{N}-]*[\\p{L}\\p{N}])?[.])+(?:\\p{L}{2,}|xn--[a-z0-9-]+)$')"
+    }
+  ];
 }
 
 message InternalUserResponse {

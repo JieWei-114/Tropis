@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package tropis.tenant.admin.v1;
 
+import "buf/validate/validate.proto";
 import "google/protobuf/field_mask.proto";
 
 // ── The tenant registry, for platform operators ──────────────────────────────
@@ -24,8 +25,10 @@ message Tenant {
 }
 
 message ListTenantsRequest {
-  int32 page_size = 1;   // 0: the server default
-  string page_token = 2; // next_page_token of the previous response
+  // 0: the server default
+  int32 page_size = 1 [(buf.validate.field).int32 = {gte: 0}];
+  // next_page_token of the previous response
+  string page_token = 2 [(buf.validate.field).string = {max_len: 512}];
 }
 
 // In id order.
@@ -35,15 +38,18 @@ message ListTenantsResponse {
 }
 
 message CreateTenantRequest {
-  string id = 1;
-  string name = 2;
+  string id = 1 [(buf.validate.field).string = {pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"}];
+  string name = 2 [(buf.validate.field).string = {min_len: 1, max_len: 100}];
   bool self_signup = 3;
 }
 
 message UpdateTenantRequest {
-  string id = 1;
-  string name = 2;
-  string status = 3;
+  string id = 1 [(buf.validate.field).string = {pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"}];
+  string name = 2 [(buf.validate.field).string = {max_len: 100}];
+  string status = 3 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string = {in: ["active", "suspended"]}
+  ];
   bool self_signup = 4;
   // Paths among name, status, self_signup. Required.
   google.protobuf.FieldMask update_mask = 5;

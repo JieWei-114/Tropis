@@ -1,3 +1,4 @@
+import { listEventContracts } from '@tropis/contracts-events';
 import type { MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import type { HandlerContext, ServiceImpl } from '@connectrpc/connect';
@@ -35,7 +36,6 @@ import { serviceInfo } from '../../../kernel/observability/service-info';
 import { Authorize } from '../../../transport/http/authz/authorize.decorator';
 import { RpcAuthzService } from '../../../transport/rpc/rpc-authz.service';
 import { RpcService } from '../../../transport/rpc/rpc-service.decorator';
-import { RpcValidate } from '../../../transport/rpc/rpc-validate.decorator';
 import {
   requiredProbes,
   type ProbeKey,
@@ -44,24 +44,32 @@ import { HealthProbesService } from '../../health/services/health-probes.service
 import type { RebuildableProjection } from '../../user/constants/user-effects.constants';
 import { UserRebuildService } from '../../user/services/user-rebuild.service';
 import { OPS_RESOURCE, STACK_RESOURCE } from '../constants/ops.constants';
-import {
-  DeadPageRpcDto,
-  ListDeadMessagesRpcDto,
-  OutboxTargetRpcDto,
-  RebuildProjectionRpcDto,
-  RedriveJobRpcDto,
-  RedriveMessagesRpcDto,
-  type OutboxTarget,
-} from '../dto/ops-admin-rpc.dto';
 
 const pageSize = (requested: number) =>
   RpcAuthzService.clampLimit(requested, 50, 100);
 
-/** OutboxTargetRpcDto has refused a request without one. */
-function rowsOf(target: OutboxTarget): OutboxRowFilter {
+/** The contract requires a target, so one of the two is set. */
+function rowsOf(target: RedriveOutboxRequest['target']): OutboxRowFilter {
   return target.case === 'id'
     ? { id: target.value }
     : { aggregateId: target.value! };
+}
+
+/**
+ * The topics of the event contracts, so a typo is refused instead of making a
+ * new topic on the broker. Not a rule of the RPC contract: it would have to
+ * change with every new event.
+ */
+const TOPICS = new Set(listEventContracts().map((c) => c.topic));
+
+function assertTopic(topic: string): void {
+  if (TOPICS.has(topic)) return;
+  throw AppError.validation([
+    {
+      field: 'topic',
+      description: `topic must be one of ${[...TOPICS].join(', ')}`,
+    },
+  ]);
 }
 
 /**
@@ -85,7 +93,6 @@ export class OpsAdminRpcController implements ServiceImpl<
   ) {}
 
   @Authorize(OPS_RESOURCE, 'list')
-  @RpcValidate(DeadPageRpcDto)
   async listDeadOutbox(
     req: ListDeadOutboxRequest,
   ): Promise<MessageInitShape<typeof ListDeadOutboxResponseSchema>> {
@@ -110,7 +117,6 @@ export class OpsAdminRpcController implements ServiceImpl<
 
   @Authorize(OPS_RESOURCE, 'redrive')
   @Audited('ops.redrive_outbox')
-  @RpcValidate(OutboxTargetRpcDto)
   async redriveOutbox(
     req: RedriveOutboxRequest,
     ctx: HandlerContext,
@@ -122,7 +128,6 @@ export class OpsAdminRpcController implements ServiceImpl<
 
   @Authorize(OPS_RESOURCE, 'skip')
   @Audited('ops.skip_outbox')
-  @RpcValidate(OutboxTargetRpcDto)
   async skipOutbox(
     req: SkipOutboxRequest,
     ctx: HandlerContext,
@@ -133,7 +138,6 @@ export class OpsAdminRpcController implements ServiceImpl<
   }
 
   @Authorize(OPS_RESOURCE, 'list')
-  @RpcValidate(DeadPageRpcDto)
   async listDeadJobs(
     req: ListDeadJobsRequest,
   ): Promise<MessageInitShape<typeof ListDeadJobsResponseSchema>> {
@@ -148,7 +152,6 @@ export class OpsAdminRpcController implements ServiceImpl<
 
   @Authorize(OPS_RESOURCE, 'redrive')
   @Audited('ops.redrive_job')
-  @RpcValidate(RedriveJobRpcDto)
   async redriveJob(
     req: RedriveJobRequest,
     ctx: HandlerContext,
@@ -164,10 +167,10 @@ export class OpsAdminRpcController implements ServiceImpl<
   }
 
   @Authorize(OPS_RESOURCE, 'list')
-  @RpcValidate(ListDeadMessagesRpcDto)
   async listDeadMessages(
     req: ListDeadMessagesRequest,
   ): Promise<MessageInitShape<typeof ListDeadMessagesResponseSchema>> {
+    assertTopic(req.topic);
     return {
       messages: await this.messaging.deadMessages(
         req.topic,
@@ -179,11 +182,11 @@ export class OpsAdminRpcController implements ServiceImpl<
 
   @Authorize(OPS_RESOURCE, 'redrive')
   @Audited('ops.redrive_messages')
-  @RpcValidate(RedriveMessagesRpcDto)
   async redriveMessages(
     req: RedriveMessagesRequest,
     ctx: HandlerContext,
   ): Promise<{ count: number }> {
+    assertTopic(req.topic);
     const count = await this.messaging.redriveDeadMessages(
       req.topic,
       req.subscription,
@@ -198,7 +201,6 @@ export class OpsAdminRpcController implements ServiceImpl<
 
   @Authorize(OPS_RESOURCE, 'rebuild')
   @Audited('ops.rebuild_projection')
-  @RpcValidate(RebuildProjectionRpcDto)
   async rebuildProjection(
     req: RebuildProjectionRequest,
     ctx: HandlerContext,

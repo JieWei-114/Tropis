@@ -1,4 +1,3 @@
-import type { Type } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { DiscoveryService, Reflector } from '@nestjs/core';
 import type { DescMethod, DescService } from '@bufbuild/protobuf';
@@ -20,7 +19,7 @@ import {
 } from './rpc-service.decorator';
 import { HUMAN_CHECK_KEY } from './require-human-check.decorator';
 import type { RpcAuditTarget } from './interceptors/audit.interceptor';
-import { RPC_VALIDATE_KEY } from './rpc-validate.decorator';
+import { fieldsWithoutRules } from './rpc-validation';
 
 export interface RegisteredService {
   service: DescService;
@@ -35,12 +34,12 @@ type MethodTable = Record<string, (...args: unknown[]) => unknown>;
 /**
  * What the RPC server knows about its handlers, built once at boot from every
  * @RpcService provider: the services and their tiers, and per method its
- * access rule, named throttlers, request validator and audit target. The
+ * access rule, named throttlers and audit target. The
  * server (rpc-server.service.ts) builds its interceptor chain from it.
  *
  * Building it is where the startup checks run: a served contract method with
  * no handler (unless deprecated), a public handler declaring neither @Authorize nor @Public (or
- * both), a request with fields but no @RpcValidate, a service implemented
+ * both), a request field with no rule in the contract, a service implemented
  * twice or an unknown tier stop the boot.
  */
 export class RpcHandlerIndex {
@@ -51,7 +50,6 @@ export class RpcHandlerIndex {
   readonly throttleNames = new Map<DescMethod, string[]>();
   /** The human check each method asks for (@RequireHumanCheck). */
   readonly humanChecks = new Map<DescMethod, string>();
-  readonly validators = new Map<DescMethod, Type<object>>();
 
   constructor(
     private readonly discovery: DiscoveryService,
@@ -133,15 +131,10 @@ export class RpcHandlerIndex {
         fn,
       );
       if (action) this.humanChecks.set(method, action);
-      const dto = this.reflector.get<Type<object> | undefined>(
-        RPC_VALIDATE_KEY,
-        fn,
-      );
-      if (dto) {
-        this.validators.set(method, dto);
-      } else if (method.input.fields.length > 0) {
+      const unruled = fieldsWithoutRules(method.input);
+      if (unruled.length > 0) {
         throw new Error(
-          `${where}: ${method.input.typeName} has fields but the handler declares no @RpcValidate`,
+          `${where}: ${method.input.typeName} has no buf.validate rule for ${unruled.join(', ')}`,
         );
       }
       this.auditTargets.set(method, {

@@ -25,13 +25,7 @@ import {
 } from '../../../kernel/tenant/tenant-directory.port';
 import { Authorize } from '../../../transport/http/authz/authorize.decorator';
 import { RpcService } from '../../../transport/rpc/rpc-service.decorator';
-import { RpcValidate } from '../../../transport/rpc/rpc-validate.decorator';
 import { TENANT_RESOURCE } from '../constants/tenant.constants';
-import {
-  CreateTenantRpcDto,
-  ListTenantsRpcDto,
-  UpdateTenantRpcDto,
-} from '../dto/tenant-admin-rpc.dto';
 
 type Tenant = MessageInitShape<typeof TenantSchema>;
 
@@ -55,7 +49,6 @@ export class TenantAdminRpcController implements ServiceImpl<
   ) {}
 
   @Authorize(TENANT_RESOURCE, 'list')
-  @RpcValidate(ListTenantsRpcDto)
   async listTenants(
     req: ListTenantsRequest,
   ): Promise<MessageInitShape<typeof ListTenantsResponseSchema>> {
@@ -77,7 +70,6 @@ export class TenantAdminRpcController implements ServiceImpl<
 
   @Authorize(TENANT_RESOURCE, 'create')
   @Audited('tenant.create')
-  @RpcValidate(CreateTenantRpcDto)
   async createTenant(req: CreateTenantRequest): Promise<Tenant> {
     return toMessage(
       await this.tenants.create({
@@ -90,7 +82,6 @@ export class TenantAdminRpcController implements ServiceImpl<
 
   @Authorize(TENANT_RESOURCE, 'update')
   @Audited('tenant.update')
-  @RpcValidate(UpdateTenantRpcDto)
   async updateTenant(req: UpdateTenantRequest): Promise<Tenant> {
     return toMessage(
       await this.tenants.update(parseTenantId(req.id), patchFrom(req)),

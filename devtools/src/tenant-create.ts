@@ -13,38 +13,27 @@
  * least-privilege `member` role); otherwise only an admin of the tenant can
  * add users.
  */
-import { Code, ConnectError } from '@connectrpc/connect';
-import { TenantAdminService } from '../src/gen/tenant/admin/v1/tenant_admin_pb';
+import { Code, ConnectError } from '@tropis/sdk';
 import { registerTenant, withDb, type TenantInput } from './lib/db';
-import { adminRpcClient, bearer, checkHealth, loginForToken } from './lib/rpc';
+import { operatorSdk, run } from './lib/rpc';
 
 async function overRpc(input: Required<TenantInput>): Promise<void> {
-  await checkHealth();
-  const auth = bearer(
-    await loginForToken(
-      process.env.OPERATOR_EMAIL ?? 'operator@example.com',
-      process.env.OPERATOR_PASSWORD ?? 'Password123!',
-    ),
-  );
-  const tenants = adminRpcClient(TenantAdminService);
+  const { tenants } = await operatorSdk();
   const { id, name, selfSignup, status } = input;
   try {
-    await tenants.createTenant({ id, name, selfSignup }, auth);
+    await tenants.createTenant({ id, name, selfSignup });
     // A new tenant is active.
     if (status === 'active') return;
   } catch (err) {
     if (ConnectError.from(err).code !== Code.AlreadyExists) throw err;
   }
-  await tenants.updateTenant(
-    {
-      ...input,
-      updateMask: { paths: ['name', 'status', 'self_signup'] },
-    },
-    auth,
-  );
+  await tenants.updateTenant({
+    ...input,
+    updateMask: { paths: ['name', 'status', 'self_signup'] },
+  });
 }
 
-async function main(): Promise<void> {
+run('tenant-create', async () => {
   const [id = '', name = id, selfSignup = 'false', status = 'active'] =
     process.argv.slice(2).map((arg) => arg.trim());
   if (!id || (status !== 'active' && status !== 'suspended')) {
@@ -68,9 +57,4 @@ async function main(): Promise<void> {
   console.log(
     `Tenant ${id} registered (name: ${name}, status: ${status}, self sign-up: ${selfSignup}).`,
   );
-}
-
-main().catch((err: Error) => {
-  console.error(`tenant-create failed: ${err.message}`);
-  process.exit(1);
 });

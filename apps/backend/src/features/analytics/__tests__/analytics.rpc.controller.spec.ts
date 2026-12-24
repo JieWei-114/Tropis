@@ -1,3 +1,4 @@
+import { toConnectError } from '../../../transport/rpc/rpc-errors';
 import { AuditLogService } from '../../../common/audit/audit-log.service';
 import { Test, TestingModule } from '@nestjs/testing';
 import { create } from '@bufbuild/protobuf';
@@ -224,8 +225,8 @@ describe('AnalyticsRpcController', () => {
         const err = await controller
           .createEvent(event(extra), ctx())
           .catch((e: unknown) => e);
-        expect(err).toBeInstanceOf(ConnectError);
-        expect((err as ConnectError).code).toBe(Code.InvalidArgument);
+        // As the server's errors interceptor answers it.
+        expect(toConnectError(err).code).toBe(Code.InvalidArgument);
         expect(analyticsService.create).not.toHaveBeenCalled();
       },
     );

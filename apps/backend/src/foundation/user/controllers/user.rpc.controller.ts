@@ -7,18 +7,11 @@ import { Public } from '../../../transport/http/decorators/public.decorator';
 import { ACCOUNT_RESOURCE } from '../constants/user.constants';
 import type { UserStatus } from '../constants/user.enums';
 import { ReplaceUserDto } from '../dto/replace-user.dto';
-import {
-  CreateUserRpcDto,
-  FindByIdRpcDto,
-  ReplaceUserRpcDto,
-  UpdateUserRpcDto,
-} from '../dto/user-rpc.dto';
 import type { IUserResponse } from '../interfaces/user.interface';
 import { UserService } from '../services/user.service';
 import { patchFromMask, patchFromSetFields } from '../transformers/user-patch';
 import { RpcService } from '../../../transport/rpc/rpc-service.decorator';
 import { RequireHumanCheck } from '../../../transport/rpc/require-human-check.decorator';
-import { RpcValidate } from '../../../transport/rpc/rpc-validate.decorator';
 import {
   RpcAuthzService,
   rpcClientAddress,
@@ -82,7 +75,6 @@ export class UserRpcController implements Omit<
   @Public()
   @RequireHumanCheck('sign_up')
   @Audited('user.sign_up')
-  @RpcValidate(CreateUserRpcDto)
   async signUp(req: SignUpRequest, ctx: HandlerContext): Promise<UserResponse> {
     return toRpcUser(
       await this.userService.signUp(
@@ -99,7 +91,6 @@ export class UserRpcController implements Omit<
   }
 
   @Authorize(ACCOUNT_RESOURCE, 'read', { field: 'id' })
-  @RpcValidate(FindByIdRpcDto)
   async findById(req: FindByIdRequest): Promise<UserResponse> {
     return toRpcUser(await this.userService.findById(req.id));
   }
@@ -112,7 +103,6 @@ export class UserRpcController implements Omit<
 
   @Audited('user.update')
   @Authorize(ACCOUNT_RESOURCE, 'update', { field: 'id' })
-  @RpcValidate(UpdateUserRpcDto)
   async update(
     req: UpdateUserRequest,
     ctx: HandlerContext,
@@ -133,7 +123,6 @@ export class UserRpcController implements Omit<
 
   @Audited('user.replace')
   @Authorize(ACCOUNT_RESOURCE, 'update', { field: 'id' })
-  @RpcValidate(ReplaceUserRpcDto)
   async replace(
     req: ReplaceUserRequest,
     ctx: HandlerContext,

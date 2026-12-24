@@ -23,6 +23,10 @@ plugins:
       - tropis.tenant.admin.v1
       - tropis.user.admin.v1
       - google.rpc
+    # The request rules are for the server; the browser need not carry their
+    # schema, which is bigger than all the contracts together.
+    exclude_types:
+      - buf.validate
   # Backend (apps/backend): every contract it serves, both tiers plus the
   # standard health and reflection services, so handlers compile against the
   # same generated types as the SDK. The event contracts come from
@@ -44,6 +48,8 @@ plugins:
       - json_types=true
     types:
       - tropis.events.v1
+    exclude_types:
+      - buf.validate
 inputs:
   - directory: .
     # Read only by the OpenAPI generator (buf.gen.openapi.yaml).

@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package tropis.user.v1;
 
+import "buf/validate/validate.proto";
 import "google/api/annotations.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
@@ -46,11 +47,41 @@ service UserService {
 message EmptyRequest {}
 
 message SignUpRequest {
-  string name            = 1;
-  string email           = 2;
-  string password        = 3;
-  int32  age             = 4; // 0 means not set
-  string idempotency_key = 5; // optional: a repeat with the same key gets the account the first made
+  string name            = 1 [
+    (buf.validate.field).string = {min_len: 1, max_len: 100},
+    (buf.validate.field).cel = {
+      id: "text.plain"
+      message: "must not contain markup or control characters"
+      expression: "this.matches(r'^[^<>\\p{Cc}]+$')"
+    }
+  ];
+  string email           = 2 [
+    (buf.validate.field).string = {max_len: 254},
+    (buf.validate.field).cel = {
+      id: "email.address"
+      message: "must be an email address"
+      expression:
+          "this.matches(r'^.{1,64}@') && "
+          "this.matches(r'^[^\\s\\p{Cc}\\p{Z}@,:;<>()\\[\\]\\x22\\x5c.]+(?:[.][^\\s\\p{Cc}\\p{Z}@,:;<>()\\[\\]\\x22\\x5c.]+)*"
+          "@(?:[\\p{L}\\p{N}](?:[\\p{L}\\p{N}-]*[\\p{L}\\p{N}])?[.])+(?:\\p{L}{2,}|xn--[a-z0-9-]+)$')"
+    }
+  ];
+  string password        = 3 [(buf.validate.field).string = {min_len: 8, max_len: 128}];
+  // 0 means not set
+  int32  age             = 4 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).int32 = {gte: 0, lte: 120}
+  ];
+  // optional: a repeat with the same key gets the account the first made
+  string idempotency_key = 5 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string = {max_len: 128},
+    (buf.validate.field).cel = {
+      id: "idempotency_key.printable"
+      message: "must be printable ASCII without spaces"
+      expression: "this.matches('^[!-~]+$')"
+    }
+  ];
 }
 
 message CreateUserRequest {
@@ -72,7 +103,7 @@ message FindAllRequest {
 }
 
 message FindByIdRequest {
-  string id = 1;
+  string id = 1 [(buf.validate.field).string = {min_len: 1, max_len: 64}];
 }
 
 // id = target user id; the caller is identified by the Authorization header.
@@ -83,25 +114,82 @@ message FindByIdRequest {
 // validation error. Without update_mask, a field at its zero value counts as
 // not set (the behaviour of clients older than the mask).
 message UpdateUserRequest {
-  string id               = 1;
-  string name             = 2;
-  string email            = 3;
-  string password         = 4;
-  int32  age              = 5;
-  string status           = 6;
-  string current_password = 7; // the caller's current password, required to change their own password or email
+  string id               = 1 [(buf.validate.field).string = {min_len: 1, max_len: 64}];
+  string name             = 2 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string = {max_len: 100},
+    (buf.validate.field).cel = {
+      id: "text.plain"
+      message: "must not contain markup or control characters"
+      expression: "this.matches(r'^[^<>\\p{Cc}]+$')"
+    }
+  ];
+  string email            = 3 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string = {max_len: 254},
+    (buf.validate.field).cel = {
+      id: "email.address"
+      message: "must be an email address"
+      expression:
+          "this.matches(r'^.{1,64}@') && "
+          "this.matches(r'^[^\\s\\p{Cc}\\p{Z}@,:;<>()\\[\\]\\x22\\x5c.]+(?:[.][^\\s\\p{Cc}\\p{Z}@,:;<>()\\[\\]\\x22\\x5c.]+)*"
+          "@(?:[\\p{L}\\p{N}](?:[\\p{L}\\p{N}-]*[\\p{L}\\p{N}])?[.])+(?:\\p{L}{2,}|xn--[a-z0-9-]+)$')"
+    }
+  ];
+  string password         = 4 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string = {min_len: 8, max_len: 128}
+  ];
+  int32  age              = 5 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).int32 = {gte: 0, lte: 120}
+  ];
+  string status           = 6 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string = {in: ["active", "inactive"]}
+  ];
+  // the caller's current password, required to change their own password or email
+  string current_password = 7 [
+    (buf.validate.field).string = {max_len: 128}
+  ];
   // Paths among name, email, password, age, status.
   google.protobuf.FieldMask update_mask = 8;
 }
 
 message ReplaceUserRequest {
-  string id               = 1;
-  string name             = 2;
-  string email            = 3;
-  string status           = 4;
-  string password         = 5;
-  int32  age              = 6;
-  string current_password = 7; // the caller's current password, required to change their own password or email
+  string id               = 1 [(buf.validate.field).string = {min_len: 1, max_len: 64}];
+  string name             = 2 [
+    (buf.validate.field).string = {min_len: 1, max_len: 100},
+    (buf.validate.field).cel = {
+      id: "text.plain"
+      message: "must not contain markup or control characters"
+      expression: "this.matches(r'^[^<>\\p{Cc}]+$')"
+    }
+  ];
+  string email            = 3 [
+    (buf.validate.field).string = {max_len: 254},
+    (buf.validate.field).cel = {
+      id: "email.address"
+      message: "must be an email address"
+      expression:
+          "this.matches(r'^.{1,64}@') && "
+          "this.matches(r'^[^\\s\\p{Cc}\\p{Z}@,:;<>()\\[\\]\\x22\\x5c.]+(?:[.][^\\s\\p{Cc}\\p{Z}@,:;<>()\\[\\]\\x22\\x5c.]+)*"
+          "@(?:[\\p{L}\\p{N}](?:[\\p{L}\\p{N}-]*[\\p{L}\\p{N}])?[.])+(?:\\p{L}{2,}|xn--[a-z0-9-]+)$')"
+    }
+  ];
+  string status           = 4 [(buf.validate.field).string = {in: ["active", "inactive"]}];
+  string password         = 5 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string = {min_len: 8, max_len: 128}
+  ];
+  int32  age              = 6 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).int32 = {gte: 0, lte: 120}
+  ];
+  // the caller's current password, required to change their own password or email
+  string current_password = 7 [
+    (buf.validate.field).string = {max_len: 128}
+  ];
 }
 
 message DeleteUserRequest {

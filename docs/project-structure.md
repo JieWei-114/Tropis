@@ -148,7 +148,7 @@ per-minute counts), written through the outbox, projected into OLAP by
   consume them); the `analytics` resource in `apps/backend/policy/authz.rego` (shared
   with tracking insights); `STREAM_ENGINE` and the Flink job
   (`services/flink/`), which consume this topic; the `tracking-analytics`
-  Grafana dashboard; `scripts/seed.ts`; the e2e analytics spec.
+  Grafana dashboard; `devtools/src/seed.ts`; the e2e analytics spec.
 
 ### `tracking`
 
@@ -373,7 +373,7 @@ layout:
 │                            # job handlers. Thin like controllers — delegate to services.
 ├── workflows/               # *.workflow.ts (workflow definitions, engine SDK), activity
 │                            # providers and the worker registration (worker role only)
-├── dto/                     # Input validation (class-validator) + response shapes.
+├── dto/                     # REST input validation (class-validator) + response shapes; an RPC's rules are in its proto.
 ├── transformers/            # entity → dto/proto mapping. Strips internal fields
 │                            # (_id, __v, deletedAt…). The only door out.
 ├── interfaces/              # Module-internal TypeScript types.
@@ -629,6 +629,22 @@ tenantId, data }, tx)` stores the event with its CloudEvents attributes;
     env vars go into the Joi schema and `.env.example`; read them with
     `config.getOrThrow()` when the schema has a default, never with a second
     default at the call site.
+
+### Adding an RPC to a module that exists
+
+1. The method, its messages and the rule of each request field, in the proto.
+   Then `make proto`.
+2. The handler in the controller, with `@Authorize(resource, action)` or
+   `@Public()`; `@Audited` when it changes something.
+3. A new resource or action: `apps/backend/policy/authz.rego`, then
+   `make policy`.
+4. A test of the behaviour, and the method's row in
+   [api-conventions.md](api-conventions.md).
+
+The SDK needs nothing: its clients are generated, and only a method the app
+calls under a friendlier name gets a line in `packages/sdk/src/api.ts`. What is
+forgotten stops the work, not the user: `tsc` a missing handler, the boot a
+missing access rule or a field without a rule, CI generated code that was not committed.
 
 Checklist:
 

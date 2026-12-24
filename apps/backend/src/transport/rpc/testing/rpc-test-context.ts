@@ -1,3 +1,4 @@
+import { create } from '@bufbuild/protobuf';
 import type { DescMethod } from '@bufbuild/protobuf';
 import {
   createContextValues,
@@ -5,7 +6,6 @@ import {
   type HandlerContext,
 } from '@connectrpc/connect';
 import { Reflector } from '@nestjs/core';
-import type { Type } from '@nestjs/common';
 import type { AuthorizationService } from '../../http/authz/authorization.service';
 import { ownerId, permissionOf } from '../../http/authz/authorize.decorator';
 import { HealthService } from '../../../gen/health/v1/health_pb';
@@ -18,7 +18,10 @@ import {
 } from '../rpc-authz.service';
 import { AppError } from '../../../kernel/errors';
 import { toConnectError } from '../rpc-errors';
-import { RPC_VALIDATE_KEY } from '../rpc-validate.decorator';
+import {
+  RPC_SERVICE_KEY,
+  type RpcServiceMetadata,
+} from '../rpc-service.decorator';
 import { rpcFieldViolations } from '../rpc-validation';
 
 /**
@@ -72,7 +75,7 @@ export type RpcCalls<T> = {
 
 /**
  * Wraps a controller so each call first runs the @Authorize check and the
- * @RpcValidate check the RPC interceptors run, with the same errors, before
+ * contract's request rules the RPC interceptors run, with the same errors, before
  * the method.
  */
 export function withAuthorization<T extends object>(
@@ -101,12 +104,13 @@ export function withAuthorization<T extends object>(
             throw toConnectError(err);
           }
         }
-        const dto = reflector.get<Type<object> | undefined>(
-          RPC_VALIDATE_KEY,
-          method,
-        );
-        if (dto) {
-          const violations = rpcFieldViolations(undefined, req as object, dto);
+        const input = inputOf(reflector, target.constructor, prop);
+        if (input) {
+          // Tests may pass a plain object, or one without every field.
+          const violations = rpcFieldViolations(
+            input,
+            create(input, req as Record<string, unknown>),
+          );
           if (violations.length) {
             throw toConnectError(AppError.validation(violations));
           }
@@ -116,4 +120,17 @@ export function withAuthorization<T extends object>(
       };
     },
   }) as unknown as RpcCalls<T>;
+}
+
+/** The request message of a controller's method, from its contract. */
+function inputOf(
+  reflector: Reflector,
+  controller: object,
+  method: PropertyKey,
+) {
+  const meta = reflector.get<RpcServiceMetadata | undefined>(
+    RPC_SERVICE_KEY,
+    controller as () => void,
+  );
+  return meta?.service.methods.find((m) => m.localName === method)?.input;
 }

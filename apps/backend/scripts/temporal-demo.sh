@@ -89,7 +89,7 @@ start_backend() {
 trap stop_roles EXIT
 
 create_user() {
-  npx --yes ts-node --compiler-options '{"module":"commonjs"}' scripts/create-demo-user.ts
+  pnpm --silent --filter @tropis/devtools create-demo-user
 }
 
 followups_for() { # $1 = email — count "Getting started" mails to that address

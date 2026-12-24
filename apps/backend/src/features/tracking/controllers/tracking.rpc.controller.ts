@@ -2,8 +2,6 @@ import type { HandlerContext, ServiceImpl } from '@connectrpc/connect';
 import { Authorize } from '../../../transport/http/authz/authorize.decorator';
 import { RpcService } from '../../../transport/rpc/rpc-service.decorator';
 import { RpcAuthzService } from '../../../transport/rpc/rpc-authz.service';
-import { RpcValidate } from '../../../transport/rpc/rpc-validate.decorator';
-import { InsightsRpcDto } from '../dto/tracking-rpc.dto';
 import { TRACKING_INSIGHTS_RESOURCE } from '../constants/tracking.constants';
 import { TrackingService } from '../services/tracking.service';
 import {
@@ -36,7 +34,6 @@ export class TrackingRpcController implements ServiceImpl<
   ) {}
 
   @Authorize(TRACKING_INSIGHTS_RESOURCE, 'read')
-  @RpcValidate(InsightsRpcDto)
   async getInsights(
     req: InsightsRequest,
     ctx: HandlerContext,

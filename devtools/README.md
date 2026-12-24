@@ -7,9 +7,9 @@ in the compose `tools` profile instead. Every tool and how to run it is listed
 in [docs/development.md](../docs/development.md#dev-tools).
 
 `src/lib/rpc.ts` is the shared helper (health check, login through the
-`@tropis/sdk` Connect clients, tenant from `TENANT_ID`, `dev` when unset). It
-is devtools' own copy; the backend seeder keeps its own minimal variant in
-`apps/backend/scripts/lib/rpc.ts`.
+`@tropis/sdk` Connect clients, tenant from `TENANT_ID`, `dev` when unset).
+What changes the stored data's shape (migrations, contract steps) is part of
+the backend's releases and stays in `apps/backend/scripts/`.
 
 ## Adding a new tool
 
@@ -29,5 +29,7 @@ is devtools' own copy; the backend seeder keeps its own minimal variant in
   allowed because it is a published client.
 - A tool that changes something goes through the admin RPC tier, as an
   operator (`operatorSdk()`), so the policy decides and the audit log says who
-  did it. Reading a store directly is fine.
+  did it. Reading a store directly is fine. The one exception is
+  `src/lib/db.ts`, which writes the first tenant, admin and operator: nobody
+  is there yet to authorize them.
 - Sharing config by reading files (`outbox-status` reads `apps/backend/.env`) is fine; sharing code is not.

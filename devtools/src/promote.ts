@@ -14,8 +14,9 @@
  * promote the wrong user.
  */
 import { grantRole, withDb } from './lib/db';
+import { run } from './lib/rpc';
 
-async function main(): Promise<void> {
+run('promote', async () => {
   const [role, emailArg, tenantId = 'dev'] = process.argv.slice(2);
   const email = (emailArg ?? '').trim().toLowerCase();
   if ((role !== 'admin' && role !== 'operator') || !email) {
@@ -35,9 +36,4 @@ async function main(): Promise<void> {
       : `${email} now has the ${role} role. Roles are read from the member ` +
           `record, so it applies on the next request.`,
   );
-}
-
-main().catch((err: Error) => {
-  console.error(`promote failed: ${err.message}`);
-  process.exit(1);
 });

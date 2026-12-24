@@ -6,10 +6,9 @@
  * Usage: make api-key-create NAME=<partner> [SCOPES=tracking:write] [DAYS=<n>] [PER_MINUTE=<n>]
  *        ADMIN_EMAIL, ADMIN_PASSWORD, TENANT_ID and ADMIN_RPC_URL choose who and where.
  */
-import { ApiKeyAdminService } from '../src/gen/apikey/admin/v1/api_key_admin_pb';
-import { adminRpcClient, bearer, checkHealth, loginForToken } from './lib/rpc';
+import { adminSdk, checkHealth, run } from './lib/rpc';
 
-async function main(): Promise<void> {
+run('api-key-create', async () => {
   const [name, scopes = 'tracking:write', days = '0', perMinute = '0'] =
     process.argv.slice(2);
   if (!name) {
@@ -19,23 +18,15 @@ async function main(): Promise<void> {
     process.exit(1);
   }
   await checkHealth();
-  const token = await loginForToken(
+  const { apiKeys } = await adminSdk(
     process.env.ADMIN_EMAIL ?? 'admin@example.com',
     process.env.ADMIN_PASSWORD ?? 'Password123!',
   );
-  const { key, secret } = await adminRpcClient(ApiKeyAdminService).createApiKey(
-    {
-      name,
-      scopes: scopes.split(','),
-      expiresInDays: Number(days),
-      requestsPerMinute: Number(perMinute), // 0: RATE_LIMIT_API_KEY
-    },
-    bearer(token),
-  );
+  const { key, secret } = await apiKeys.createApiKey({
+    name,
+    scopes: scopes.split(','),
+    expiresInDays: Number(days),
+    requestsPerMinute: Number(perMinute), // 0: RATE_LIMIT_API_KEY
+  });
   console.log(`key id: ${key?.id}\nsecret: ${secret}`);
-}
-
-main().catch((err: Error) => {
-  console.error(`api-key-create failed: ${err.message}`);
-  process.exit(1);
 });

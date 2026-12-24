@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package tropis.analytics.v1;
 
+import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 
 // ── Analytics ─────────────────────────────────────────────────────────────────
@@ -13,12 +14,23 @@ service AnalyticsService {
 }
 
 message CreateEventRequest {
-  string event_type = 1;
-  string user_id    = 2;
-  string metadata   = 3; // JSON string
+  string event_type = 1 [
+    (buf.validate.field).string = {in: ["page_view", "button_click", "api_call", "error", "purchase"]}
+  ];
+  string user_id    = 2 [(buf.validate.field).string = {max_len: 128}];
+  // JSON string
+  string metadata   = 3 [(buf.validate.field).string = {max_len: 8192}];
   // optional — a repeat with the same key in this tenant returns the event
   // first recorded under it instead of recording a second one
-  string idempotency_key = 4;
+  string idempotency_key = 4 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string = {max_len: 128},
+    (buf.validate.field).cel = {
+      id: "idempotency_key.printable"
+      message: "must be printable ASCII without spaces"
+      expression: "this.matches('^[!-~]+$')"
+    }
+  ];
 }
 
 message EventResponse {
@@ -54,7 +66,8 @@ message RecentResponse {
 }
 
 message MinutelyStatsRequest {
-  int32 minutes = 1; // how many past minutes to return (default 60)
+  // how many past minutes to return (default 60)
+  int32 minutes = 1 [(buf.validate.field).int32 = {gte: 0}];
 }
 
 message MinutelyStat {

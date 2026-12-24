@@ -15,6 +15,9 @@ export const ANALYTICS_ERASURE_SUBSCRIPTION = 'analytics-user-erasure-sub';
 export const ANALYTICS_EVENT_RECORDED = EVENT_TYPES.ANALYTICS_EVENT_RECORDED;
 
 /** Authorization resource of this feature (policy/authz.rego). */
+/** Upper bound on the minutely-stats window a single call may request. */
+export const MAX_MINUTES = 24 * 60;
+
 export const ANALYTICS_RESOURCE = 'analytics';
 
 /** Cached 24 h stats per tenant: forTenant(tenantId). */
