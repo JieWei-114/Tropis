@@ -1,8 +1,14 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Outlet, useLocation, useNavigate } from 'react-router';
+import {
+  Outlet,
+  ScrollRestoration,
+  useLocation,
+  useNavigate,
+} from 'react-router';
 import { PrivacyChoices } from '../features/privacy';
 import { useTooOld } from '../lib/appUpdate';
+import { takePage } from '../lib/returnTo';
 import { useAuthStore } from '../state/zustand/authStore';
 import { PageFallback } from './PageFallback';
 import { PageTracker } from './PageTracker';
@@ -40,6 +46,8 @@ export function Root() {
   return (
     <>
       <PageTracker />
+      {/* A new page starts at its top; Back returns to where one was. */}
+      <ScrollRestoration />
       {tooOld ? (
         <Suspense fallback={<PageFallback />}>
           <UpdateRequired />
@@ -55,7 +63,7 @@ export function Root() {
 export function OAuthReturn() {
   const login = useAuthStore((s) => s.login);
   const navigate = useNavigate();
-  const leave = () => void navigate('/', { replace: true });
+  const leave = () => void navigate(takePage(), { replace: true });
   return (
     <main className="min-h-dvh">
       <Suspense fallback={<PageFallback />}>

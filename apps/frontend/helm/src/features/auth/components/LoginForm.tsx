@@ -12,6 +12,7 @@ import {
 } from '../../../lib/api';
 import { env } from '../../../lib/env';
 import { errorMessage } from '../../../lib/error';
+import { rememberPage } from '../../../lib/returnTo';
 import { tracker } from '../../../lib/tracking';
 import { useZodForm, optionalAgeString } from '../../../lib/forms';
 import { TRACKING_EVENTS } from '@tropis/shared';
@@ -66,7 +67,7 @@ export function LoginForm({ onLogin }: Props) {
   const { t } = useTranslation();
   const [mode, setMode] = useState<Mode>('login');
   const [error, setError] = useState('');
-  const [redirecting, setRedirecting] = useState(false);
+  const [redirecting, setRedirecting] = useState<OAuthProvider | null>(null);
   const [humanToken, setHumanToken] = useState<string | null>(null);
   const [challenge, setChallenge] = useState(0);
   const siteKey = mode === 'register' ? env.VITE_TURNSTILE_SITE_KEY : '';
@@ -76,12 +77,13 @@ export function LoginForm({ onLogin }: Props) {
   // native shell opens it in the system browser and stays on this screen.
   const signInWith = async (provider: OAuthProvider) => {
     setError('');
-    setRedirecting(true);
+    setRedirecting(provider);
     try {
+      rememberPage();
       const leaving = await openOAuthStart(await startOAuthSignIn(provider));
-      if (!leaving) setRedirecting(false);
+      if (!leaving) setRedirecting(null);
     } catch (err) {
-      setRedirecting(false);
+      setRedirecting(null);
       setError(errorMessage(err));
     }
   };
@@ -91,14 +93,19 @@ export function LoginForm({ onLogin }: Props) {
     register,
     handleSubmit,
     reset: resetForm,
+    getValues,
     formState: { errors, isSubmitting },
   } = useZodForm(schema, { defaultValues: EMPTY });
 
-  const reset = (next: Mode) => {
+  const show = (next: Mode) => {
+    if (next === mode) return;
     setMode(next);
     setError('');
-    resetForm(EMPTY);
+    resetForm({ ...EMPTY, email: getValues('email') });
   };
+  const providers = OAUTH_PROVIDERS.filter((p) =>
+    env.VITE_OAUTH_PROVIDERS.includes(p.id),
+  );
 
   const onSubmit = async ({ name, age, email, password }: FormValues) => {
     setError('');
@@ -176,7 +183,7 @@ export function LoginForm({ onLogin }: Props) {
               variant="plain"
               size="none"
               className={tabClass(mode === 'login')}
-              onClick={() => reset('login')}
+              onClick={() => show('login')}
             >
               {t('auth.signIn')}
             </Button>
@@ -186,7 +193,7 @@ export function LoginForm({ onLogin }: Props) {
               variant="plain"
               size="none"
               className={tabClass(mode === 'register')}
-              onClick={() => reset('register')}
+              onClick={() => show('register')}
             >
               {t('auth.register')}
             </Button>
@@ -210,6 +217,7 @@ export function LoginForm({ onLogin }: Props) {
                   id="login-name"
                   data-testid="login-name"
                   type="text"
+                  autoComplete="name"
                   aria-invalid={errors.name ? true : undefined}
                   aria-describedby={
                     errors.name ? 'login-name-error' : undefined
@@ -247,6 +255,7 @@ export function LoginForm({ onLogin }: Props) {
               id="login-email"
               data-testid="login-email"
               type="email"
+              autoComplete="email"
               aria-invalid={errors.email ? true : undefined}
               aria-describedby={errors.email ? 'login-email-error' : undefined}
               {...register('email')}
@@ -263,6 +272,9 @@ export function LoginForm({ onLogin }: Props) {
               id="login-password"
               data-testid="login-password"
               type="password"
+              autoComplete={
+                mode === 'login' ? 'current-password' : 'new-password'
+              }
               aria-invalid={errors.password ? true : undefined}
               aria-describedby={
                 errors.password ? 'login-password-error' : undefined
@@ -287,7 +299,8 @@ export function LoginForm({ onLogin }: Props) {
           <Button
             type="submit"
             className="w-full"
-            disabled={isSubmitting || (siteKey !== '' && !humanToken)}
+            busy={isSubmitting}
+            disabled={siteKey !== '' && !humanToken}
           >
             {isSubmitting
               ? mode === 'register'
@@ -298,22 +311,22 @@ export function LoginForm({ onLogin }: Props) {
                 : t('auth.signIn')}
           </Button>
 
-          {mode === 'login' && (
+          {mode === 'login' && providers.length > 0 && (
             <>
               <p className="text-center text-xs text-muted">
                 {t('auth.oauth.or')}
               </p>
-              {OAUTH_PROVIDERS.map((p) => (
+              {providers.map((p) => (
                 <Button
                   key={p.id}
                   type="button"
                   variant="outline"
                   className="w-full"
                   data-testid={`oauth-${p.id}`}
-                  disabled={redirecting}
+                  disabled={redirecting !== null}
                   onClick={() => void signInWith(p.id)}
                 >
-                  {redirecting
+                  {redirecting === p.id
                     ? t('auth.oauth.starting')
                     : t('auth.oauth.continueWith', { provider: p.label })}
                 </Button>

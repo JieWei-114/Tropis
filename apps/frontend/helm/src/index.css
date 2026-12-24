@@ -87,6 +87,7 @@
   --radius-panel: 14px;
 
   /* Where a layout changes because of what is in it, not of a device. */
+  --breakpoint-slim: 23rem; /* below it: the narrowest phones */
   --breakpoint-pair: 45rem; /* two charts next to each other */
   --breakpoint-rail: 68.75rem; /* the column at the side of the dashboard */
 

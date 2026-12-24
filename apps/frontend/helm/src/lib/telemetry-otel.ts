@@ -75,6 +75,16 @@ const UNTRACED = [
   '.UserAdminService/WatchOnboarding',
 ];
 
+/** What is said about every span and log of this page. */
+const resource = resourceFromAttributes({
+  'service.name': SERVICE_NAME,
+  'service.version': env.VITE_RELEASE,
+  'user_agent.original': navigator.userAgent,
+  // One page load, kept in memory only: it ties a page's errors and calls
+  // together without following anyone from one visit to the next.
+  'session.id': crypto.randomUUID(),
+});
+
 /** `/api/users/6650…/avatar` → `/api/users/:id/avatar`: a name, not a record. */
 export const routeOf = (path: string): string =>
   path.replace(/\/(?:[0-9a-f]{24}|[0-9a-f-]{36}|\d+)(?=\/|$)/gi, '/:id');
@@ -82,14 +92,18 @@ export const routeOf = (path: string): string =>
 /**
  * `fetch` with a client span around each call to the API. It replaces the
  * `traceparent` the SDK put on the request with the span's own, which makes
- * the backend's spans its children.
+ * the backend's spans its children. Not the exporter's own calls to
+ * `endpoint`, which may be on the API's origin: each would make a span, and
+ * that span the next call, for as long as the page is open.
  */
 export function traceFetch(
   original: typeof fetch,
   apiOrigins: ReadonlySet<string>,
   provider: BasicTracerProvider,
+  endpoint: string,
 ): typeof fetch {
   const tracer = provider.getTracer(SERVICE_NAME);
+  const own = `${new URL(endpoint, window.location.href).href.replace(/\/$/, '')}/`;
   return async (input, init) => {
     const request = input instanceof Request ? input : undefined;
     const url = new URL(
@@ -98,6 +112,7 @@ export function traceFetch(
     );
     if (
       !apiOrigins.has(url.origin) ||
+      url.href.startsWith(own) ||
       UNTRACED.some((path) => url.pathname.includes(path))
     ) {
       return original(input, init);
@@ -146,19 +161,9 @@ export const tracerProvider = (
   processor: SpanProcessor,
 ): BasicTracerProvider =>
   new BasicTracerProvider({
-    resource: resource(),
+    resource,
     sampler: new TraceIdRatioBasedSampler(ratio),
     spanProcessors: [processor],
-  });
-
-const resource = () =>
-  resourceFromAttributes({
-    'service.name': SERVICE_NAME,
-    'service.version': env.VITE_RELEASE,
-    'user_agent.original': navigator.userAgent,
-    // One page load, kept in memory only: it ties a page's errors and calls
-    // together without following anyone from one visit to the next.
-    'session.id': crypto.randomUUID(),
   });
 
 /** Starts exporting to `endpoint`; returns what sends one error or event. */
@@ -179,10 +184,11 @@ export function startOtel(endpoint: string): Otel {
         new OTLPTraceExporter({ url: `${base}/v1/traces` }),
       ),
     ),
+    base,
   );
 
   const logger = new LoggerProvider({
-    resource: resource(),
+    resource,
     processors: [
       new BatchLogRecordProcessor({
         exporter: new OTLPLogExporter({ url: `${base}/v1/logs` }),

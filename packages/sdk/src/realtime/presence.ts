@@ -7,6 +7,7 @@ import {
   SetPresenceSchema,
   type PresenceUpdate,
 } from '../gen/realtime/v1/realtime_pb';
+import { isolated } from './isolated';
 import { keepOpen, type Ended } from './keep-open';
 
 export interface PresenceOptions {
@@ -45,7 +46,7 @@ export function createPresence({ url, session }: PresenceOptions): Presence {
   const publish = (next: typeof online) => {
     if (next === online) return;
     online = next;
-    for (const listener of listeners) listener(online);
+    for (const listener of listeners) isolated(() => listener(next));
   };
 
   const connect = (token: string, signal: AbortSignal): Promise<Ended> =>
@@ -92,7 +93,7 @@ export function createPresence({ url, session }: PresenceOptions): Presence {
     subscribe(onChange) {
       const listener = (users: OnlineUsers | null) => onChange?.(users);
       listeners.add(listener);
-      listener(online);
+      isolated(() => listener(online));
       close ??= keepOpen(session, connect);
       return () => {
         listeners.delete(listener);

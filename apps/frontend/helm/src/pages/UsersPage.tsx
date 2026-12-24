@@ -5,7 +5,6 @@ import { Input } from '@/components/ui/input';
 import { Page } from '../components/Page';
 import { QueryPanel, QueryState, SkeletonRows } from '../features/errors';
 import { Seo } from '../features/seo';
-import { errorMessage, parseApiError } from '../lib/error';
 import {
   SimilarityMap,
   UserTable,
@@ -24,6 +23,8 @@ import {
 } from '../features/users';
 import { useOnboardingWorkflows } from '../features/workflows';
 import { Can } from '../state/Can';
+import { useToastStore } from '../state/zustand/toastStore';
+import { typing } from '../lib/useDraft';
 import { useCan } from '../state/tanstack/usePermissions';
 import type { User, CreateUserPayload, ReplaceUserPayload } from '../lib/api';
 
@@ -35,12 +36,11 @@ export function UsersPage() {
   const { t } = useTranslation();
   // ── UI state (local — not server data) ────────────────────────────
   const [modalUser, setModalUser] = useState<User | null | 'new'>(null);
-  const [lastAction, setLastAction] = useState('');
+  const [similarUser, setSimilarUser] = useState({ id: '', name: '' });
+  const push = useToastStore((s) => s.push);
   const view = useUserView();
   const { q, similarTo } = view;
-  const [avatarUrls, setAvatarUrls] = useState<Record<string, string>>({});
   const [avatarUser, setAvatarUser] = useState<User | null>(null);
-  const [actionError, setActionError] = useState('');
   const onboarding = useOnboardingWorkflows();
   const canManageRoles = useCan('user:manage_roles');
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -60,23 +60,22 @@ export function UsersPage() {
   const setRoles = useSetUserRoles();
 
   // The one list on screen, with its own loading and error: a search that
-  // failed must not read as "no users found".
+  // failed must not read as "no users found". Until a search has its first
+  // answer, the directory stays: a list that blinks away with every pause in
+  // the typing is harder to follow than one that is a moment old.
+  const searching = q !== '' && search.isFetching;
+  const everyone = { ...directory, data: directory.data && allUsers };
   const shown = similarTo
     ? similar
-    : q
+    : q && (search.data || search.error)
       ? search
-      : { ...directory, data: directory.data && allUsers };
+      : everyone;
 
   // ── Handlers ──────────────────────────────────────────────────────
 
   const handleFindSimilar = (user: { id: string; name: string }) => {
     view.showSimilarTo(user.id);
-    setLastAction(t('users.actions.showingSimilarTo', { name: user.name }));
-  };
-
-  const handleClearSimilar = () => {
-    view.showDirectory();
-    setLastAction('');
+    setSimilarUser(user);
   };
 
   const handleAvatarClick = (user: User) => {
@@ -92,15 +91,7 @@ export function UsersPage() {
     const user = avatarUser;
     e.target.value = '';
     setAvatarUser(null);
-    uploadAvatarMutation.mutate(
-      { userId: user.id, file },
-      {
-        onSuccess: (url) => {
-          setAvatarUrls((prev) => ({ ...prev, [user.id]: url }));
-          setLastAction(t('users.actions.avatarUploaded', { name: user.name }));
-        },
-      },
-    );
+    uploadAvatarMutation.mutate({ userId: user.id, file });
   };
 
   // A failed save rejects, so the modal stays open with what was typed and
@@ -109,40 +100,16 @@ export function UsersPage() {
     data: CreateUserPayload | ReplaceUserPayload,
     method: 'POST' | 'PUT',
   ) => {
-    setActionError('');
     if (method === 'POST') {
-      const created = await createMutation.mutateAsync(
-        data as CreateUserPayload,
-      );
-      setLastAction(t('users.actions.created', { name: created.name }));
+      await createMutation.mutateAsync(data as CreateUserPayload);
     } else {
       const editingUser = modalUser as User;
-      const updated = await replaceMutation.mutateAsync({
+      await replaceMutation.mutateAsync({
         id: editingUser.id,
         data: data as ReplaceUserPayload,
       });
-      setLastAction(t('users.actions.updated', { name: updated.name }));
     }
   };
-
-  const handleDelete = async (user: User) => {
-    try {
-      setActionError('');
-      await deleteMutation.mutateAsync(user.id);
-      setLastAction(t('users.actions.deleted', { name: user.name }));
-    } catch (err) {
-      setActionError(errorMessage(err));
-    }
-  };
-
-  // ── Render ────────────────────────────────────────────────────────
-
-  // Listing the directory is admin-only, so a signed-in non-admin gets a
-  // PERMISSION_DENIED here. Explain what to do instead of showing the raw
-  // transport message.
-  const forbidden =
-    directory.error !== null && parseApiError(directory.error).isAuth;
-  const errorMsg = actionError || (forbidden ? t('users.adminRequired') : '');
 
   return (
     <Page
@@ -167,7 +134,8 @@ export function UsersPage() {
             aria-label={t('users.searchPlaceholder')}
             placeholder={t('users.searchPlaceholder')}
             value={view.text}
-            onChange={(e) => view.search(e.target.value)}
+            maxLength={200}
+            {...typing((text, composing) => view.search(text, composing))}
           />
           <Button
             variant="outline"
@@ -176,29 +144,25 @@ export function UsersPage() {
           >
             {view.mapOpen ? t('users.map.close') : t('users.map.open')}
           </Button>
-          {q && search.isFetching && (
-            <span className="text-xs text-muted">{t('common.loading')}</span>
-          )}
-          {lastAction && (
-            <span role="status" className="text-ui text-success">
-              {lastAction}
-            </span>
-          )}
           {similarTo && (
-            <Button variant="outline" onClick={handleClearSimilar}>
-              {t('users.clearSimilar')}
-            </Button>
+            <>
+              {/* Not after a reload, or Back to someone else's. */}
+              {similarUser.id === similarTo && (
+                <span
+                  role="status"
+                  className="min-w-0 text-ui wrap-anywhere text-body"
+                >
+                  {t('users.actions.showingSimilarTo', {
+                    name: similarUser.name,
+                  })}
+                </span>
+              )}
+              <Button variant="outline" onClick={view.showDirectory}>
+                {t('users.clearSimilar')}
+              </Button>
+            </>
           )}
         </div>
-
-        {errorMsg && (
-          <p
-            role="alert"
-            className="rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger"
-          >
-            {errorMsg}
-          </p>
-        )}
 
         {/* Hidden file input for avatar upload */}
         <input
@@ -211,7 +175,7 @@ export function UsersPage() {
           }}
         />
 
-        {view.mapOpen && !forbidden && (
+        {view.mapOpen && (
           <QueryPanel
             name="chart.similarity"
             title={t('users.map.title')}
@@ -226,19 +190,25 @@ export function UsersPage() {
                   points={all}
                   chosen={similarTo}
                   near={similar.data?.map((u) => u.id)}
-                  onChoose={handleFindSimilar}
+                  onChoose={(user) => {
+                    view.showSimilarTo(user.id, true);
+                    setSimilarUser(user);
+                  }}
                 />
               </Suspense>
             )}
           </QueryPanel>
         )}
 
-        {!forbidden && (
+        <div
+          aria-busy={searching || undefined}
+          className={`transition-opacity ${searching ? 'opacity-60' : ''}`}
+        >
           <QueryState query={shown} skeleton={<SkeletonRows rows={8} />}>
             {(users) => (
               <UserTable
                 users={users}
-                avatarUrls={avatarUrls}
+                empty={similarTo ? t('users.noSimilar') : undefined}
                 onboardingByUser={onboarding.byUser}
                 canManageRoles={canManageRoles}
                 roleUpdating={setRoles.isPending}
@@ -247,20 +217,18 @@ export function UsersPage() {
                     { id: u.id, roles: [role as Role] },
                     {
                       onSuccess: () =>
-                        setLastAction(
-                          t('users.actions.roleChanged', {
+                        push({
+                          type: 'success',
+                          title: t('users.actions.roleChanged', {
                             name: u.name,
                             role: t(`users.roles.${role}`),
                           }),
-                        ),
-                      onError: (e: Error) => setActionError(errorMessage(e)),
+                        }),
                     },
                   );
                 }}
                 onEdit={(u) => setModalUser(u)}
-                onDelete={(u) => {
-                  void handleDelete(u);
-                }}
+                onDelete={(u) => deleteMutation.mutate(u.id)}
                 deletingId={
                   deleteMutation.isPending
                     ? deleteMutation.variables
@@ -271,7 +239,7 @@ export function UsersPage() {
               />
             )}
           </QueryState>
-        )}
+        </div>
 
         {/* Paging belongs to the directory, not to search or similar results. */}
         {!similarTo && !q && totalUsers > 0 && (
@@ -282,11 +250,12 @@ export function UsersPage() {
                 total: totalUsers,
               })}
             </span>
-            {directory.hasNextPage && (
+            {/* After a failure the retry above asks for it. */}
+            {directory.hasNextPage && !directory.isFetchNextPageError && (
               <Button
                 variant="outline"
                 size="sm"
-                disabled={directory.isFetchingNextPage}
+                busy={directory.isFetchingNextPage}
                 onClick={() => void directory.fetchNextPage()}
               >
                 {directory.isFetchingNextPage
@@ -299,7 +268,7 @@ export function UsersPage() {
 
         {similarTo && similar.data && similar.data.length > 0 && (
           <p className="text-xs text-muted">
-            {t('users.similarFooter', { total: similar.data.length })}
+            {t('users.similarFooter', { count: similar.data.length })}
           </p>
         )}
 

@@ -7,6 +7,7 @@ import {
   localePath,
   type Locale,
 } from './locale';
+import { SITE_NAME } from './site';
 
 export interface LocaleParams {
   params: Promise<{ locale: string }>;
@@ -28,7 +29,8 @@ export function pageMetadata(
   description: string,
 ): Metadata {
   return {
-    title,
+    // The layout's template adds the name to every page but the one beside it.
+    title: path === '/' ? { absolute: `${title} · ${SITE_NAME}` } : title,
     description,
     alternates: {
       canonical: localePath(locale, path),
@@ -41,7 +43,7 @@ export function pageMetadata(
     },
     openGraph: {
       type: 'website',
-      siteName: 'Tropis',
+      siteName: SITE_NAME,
       title,
       description,
       url: localePath(locale, path),

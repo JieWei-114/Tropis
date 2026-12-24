@@ -12,7 +12,7 @@
  * OpenTelemetry SDK (telemetry-otel.ts) comes after the first render, in a
  * chunk of its own, so it never delays the page.
  */
-import { parseApiError } from '@tropis/sdk';
+import { parseApiError } from './error';
 import { env } from './env';
 import type {
   ConsoleEvent,

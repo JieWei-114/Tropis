@@ -1,12 +1,37 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render as renderBare,
+  screen,
+} from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactElement, ReactNode } from 'react';
 import userEvent from '@testing-library/user-event';
 import { UserTable } from '../components/UserTable';
 import { useAuthStore } from '../../../state/zustand/authStore';
 import { usePresenceStore } from '../../../state/zustand/presenceStore';
 
+const avatarUrl = vi.hoisted(() => vi.fn());
+vi.mock('../../../lib/api', async (original) => ({
+  ...(await original<object>()),
+  avatarUrl,
+}));
+
+const render = (ui: ReactElement) => {
+  const client = new QueryClient();
+  return renderBare(ui, {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  });
+};
+/** Past the time in which a second click is still the first one's double. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 550));
+
 describe('UserTable', () => {
   beforeEach(() => {
+    avatarUrl.mockReset().mockResolvedValue(null);
     useAuthStore.setState({ userId: 'someone-else' });
   });
 
@@ -81,8 +106,57 @@ describe('UserTable', () => {
       screen.getByRole('button', { name: /confirm/i }),
     ).toBeInTheDocument();
 
+    await settle();
     await ui.click(screen.getByRole('button', { name: /confirm/i }));
     expect(onDelete).toHaveBeenCalledWith(user);
+  });
+
+  // Reproduces the gap: a picture was kept by the page that uploaded it, and
+  // gone with the next page or a reload.
+  it('shows the picture the server has, or the initial', async () => {
+    avatarUrl.mockImplementation((id: string) =>
+      Promise.resolve(id === 'user-1' ? 'https://s3.test/a.png' : null),
+    );
+    render(
+      <UserTable
+        users={[user, { ...user, id: 'user-2', name: 'Bob' }]}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    const picture = await screen.findByRole('img', { name: /Alice/ });
+    expect(picture).toHaveAttribute('src', 'https://s3.test/a.png');
+    expect(screen.getByText('B')).toBeInTheDocument();
+
+    fireEvent.error(picture); // expired, or gone from the storage
+    expect(screen.getByText('A')).toBeInTheDocument();
+  });
+
+  it('gives the focus of a deleted row to the one in its place', async () => {
+    const ui = userEvent.setup();
+    const bob = { ...user, id: 'user-2', name: 'Bob' };
+    const table = (users: (typeof user)[]) => (
+      <UserTable users={users} onEdit={vi.fn()} onDelete={vi.fn()} />
+    );
+    const { rerender } = render(table([user, bob]));
+    await ui.click(screen.getAllByRole('button', { name: /delete/i })[0]);
+    await settle();
+    await ui.click(screen.getByRole('button', { name: /confirm/i }));
+
+    rerender(table([bob]));
+
+    expect(screen.getByRole('row', { name: /Bob/ })).toHaveFocus();
+  });
+
+  it('shows an age nobody gave as missing, not as 0', () => {
+    render(
+      <UserTable
+        users={[{ ...user, age: 0 }]}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    expect(screen.getAllByRole('cell')[5]).toHaveTextContent('—');
   });
 
   // Reproduces the gap: the optimistic row had a live Delete button, which

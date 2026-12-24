@@ -16,9 +16,10 @@ interface Props {
   onChoose: (user: { id: string; name: string }) => void;
 }
 
+// The two kinds stand out from the card in both themes, also for the colour-blind.
 const COLORS = {
-  active: '--primary',
-  inactive: '--edge',
+  active: '--chart-main',
+  inactive: '--muted',
   chosen: '--heading',
   surface: '--card',
 } as const;
@@ -44,6 +45,7 @@ export default function SimilarityMap({
     point: UserPoint;
     left: number;
     top: number;
+    width: number;
   } | null>(null);
 
   const dots = useMemo(() => {
@@ -104,7 +106,7 @@ export default function SimilarityMap({
       left: e.clientX - left,
       top: e.clientY - top,
     });
-    return point && { point, ...place(point, size) };
+    return point && { point, width, ...place(point, size) };
   };
 
   const table = mode !== 'map';
@@ -141,7 +143,7 @@ export default function SimilarityMap({
           rows={points}
           rowKey={(p) => p.userId}
           cells={(p) => [
-            p.name,
+            <span title={p.name}>{p.name}</span>,
             t(`users.map.${p.status}`),
             p.x.toFixed(2),
             p.y.toFixed(2),
@@ -172,8 +174,14 @@ export default function SimilarityMap({
           />
           {over && (
             <div
-              className="pointer-events-none absolute -translate-x-1/2 -translate-y-full rounded-md border border-border bg-popover px-2 py-1 text-xs whitespace-nowrap text-popover-foreground shadow-md"
-              style={{ left: over.left, top: over.top - 10 }}
+              className="pointer-events-none absolute w-max max-w-60 rounded-md border border-border bg-popover px-2 py-1 text-xs wrap-anywhere text-popover-foreground shadow-md"
+              // Moved left by as much of its own width as the dot is across
+              // the map, so it stays inside at both edges.
+              style={{
+                left: over.left,
+                top: over.top - 10,
+                transform: `translate(${(-100 * over.left) / over.width}%, -100%)`,
+              }}
             >
               {over.point.name}
             </div>

@@ -14,7 +14,6 @@ publish = false
 
 [lib]
 name = "tropis_desktop_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -26,10 +25,8 @@ serde_json = "1"
 keyring = "4.2.0"
 tauri-plugin-deep-link = "2.6.1"
 tauri-plugin-opener = "2.7.0"
+tauri-plugin-single-instance = { version = "2.5.2", features = ["deep-link"] }
+tauri-plugin-updater = "2"
 
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }
-
-[target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
-tauri-plugin-updater = "2"
-tauri-plugin-single-instance = { version = "2.5.2", features = ["deep-link"] }

@@ -164,7 +164,11 @@ export interface Api {
    * stored, for an access token.
    */
   completeOAuthSignIn: (code: string) => Promise<void>;
-  /** Revokes the session server-side, then clears it locally and in other tabs. */
+  /**
+   * Ends the session here and in other tabs at once, then revokes it on the
+   * server. Rejects when the server could not be told: the refresh cookie is
+   * then still valid, so call it again before anyone restores the session.
+   */
   logout: () => Promise<void>;
 
   // Own account (other people's accounts: `admin`)
@@ -188,6 +192,11 @@ export interface Api {
   replaceUser: (id: string, body: ReplaceUserPayload) => Promise<User>;
   patchUser: (id: string, body: PatchUserPayload) => Promise<User>;
   uploadAvatar: (userId: string, file: File) => Promise<string>;
+  /** A URL of the user's picture, valid for an hour; null without one. */
+  avatarUrl: (
+    userId: string,
+    request?: RequestOptions,
+  ) => Promise<string | null>;
 
   // Health
   getHealth: (request?: RequestOptions) => Promise<HealthStatus>;
@@ -252,15 +261,35 @@ export function createApi(options: ApiOptions): Api | ApiWithAdmin {
   const { getToken, setToken, clearToken } = tokens;
   const store = options.secureTokenStore;
   const nativeSession = store !== undefined;
-  // Shared single-flight refresher — both transports refresh-on-401 through it.
-  const refresh = createRefresher(options.restBaseUrl, tokens, {
-    traceparent: options.traceparent,
-    store,
-    client: options.client,
+  // From a logout until the next sign-in: a refresh that was under way when
+  // the user left must not bring the session back.
+  let left = false;
+  tokens.onTokenChange((token) => {
+    if (token) left = false;
   });
+  // Shared single-flight refresher — both transports refresh-on-401 through it.
+  const refresh = createRefresher(
+    options.restBaseUrl,
+    {
+      setToken: (token) => {
+        if (!left) setToken(token);
+      },
+      clearToken,
+    },
+    { traceparent: options.traceparent, store, client: options.client },
+  );
+  const leave = () => {
+    left = true;
+    clearToken();
+  };
+  /**
+   * The logout under way. A sign-in waits for it: its answer drops the refresh
+   * cookie, which would by then be the new session's.
+   */
+  let leaving: Promise<void> = Promise.resolve();
   const channel = authChannel(options.restBaseUrl);
   channel?.addEventListener('message', (e: MessageEvent) => {
-    if (e.data === 'logout') clearToken();
+    if (e.data === 'logout') leave();
   });
   const rpc = {
     getToken,
@@ -318,6 +347,7 @@ export function createApi(options: ApiOptions): Api | ApiWithAdmin {
       // Login over REST (not RPC): the REST endpoint runs the full
       // AuthService (lockout) and sets the refresh cookie that keeps the
       // session alive; RPC Login only returns an access token.
+      await leaving.catch(() => undefined);
       await startSession(
         await rest.login(email, password),
         'Login failed: no token in response',
@@ -347,6 +377,7 @@ export function createApi(options: ApiOptions): Api | ApiWithAdmin {
     },
 
     async completeOAuthSignIn(code) {
+      await leaving.catch(() => undefined);
       const verifier = await takePkceVerifier(options.pkceStore);
       if (!verifier) {
         throw new Error(
@@ -359,19 +390,20 @@ export function createApi(options: ApiOptions): Api | ApiWithAdmin {
       );
     },
 
-    async logout() {
-      // Server first, while the access token is still at hand: the server
-      // revokes it and the refresh token. rest.logout swallows its own
-      // errors, so a network failure still clears the local session.
-      if (store) {
-        const refreshToken = await store.get().catch(() => null);
-        await rest.logout(refreshToken ?? undefined);
-        await store.clear().catch(() => undefined);
-      } else {
-        await rest.logout();
-      }
-      clearToken();
+    logout() {
+      const held = getToken();
+      // Gone here before the answer, however long that takes.
+      leave();
       channel?.postMessage('logout');
+      leaving = refresh.signOut(async (renewed) => {
+        const refreshToken = await store?.get().catch(() => null);
+        // The server revokes both tokens.
+        await rest.logout({
+          accessToken: renewed ?? held,
+          refreshToken: refreshToken ?? undefined,
+        });
+      });
+      return leaving;
     },
 
     async fetchMe(request) {
@@ -437,6 +469,7 @@ export function createApi(options: ApiOptions): Api | ApiWithAdmin {
     },
 
     uploadAvatar: (userId, file) => rest.uploadAvatar(userId, file),
+    avatarUrl: (userId, request) => rest.avatarUrl(userId, request),
     getHealth: (request) => rest.getHealth(request),
 
     async fireEvent(eventType, userId, metadata, idempotencyKey) {

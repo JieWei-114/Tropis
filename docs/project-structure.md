@@ -19,7 +19,7 @@ see [development.md](development.md).
 │   │   └── harbor/        Public site — Next.js App Router (ISR/SSR, two languages, SEO)
 │   └── desktop/           Tauri desktop shell (zero business logic)
 ├── packages/              Importable libraries shared across apps
-│   ├── shared/            @tropis/shared — cross-app types, error codes, event contracts
+│   ├── shared/            @tropis/shared — cross-app types, header and event names
 │   └── sdk/               @tropis/sdk — typed client (Connect RPC, REST, realtime,
 │                          tracking, request signing; generated types in src/gen/)
 ├── proto/                 The contracts — <domain>/v1/*.proto (+ <domain>/{admin,internal}/v1/),
@@ -1092,7 +1092,7 @@ accessible-error pattern:
 
 Every `<img>` gets `loading="lazy"`, explicit `width`/`height` (prevents layout
 shift), and meaningful `alt` text (translated via i18n where user-facing). The
-only images are user avatars in `features/users/components/UserTable.tsx`
+only images are user avatars in `features/users/components/Avatar.tsx`
 (32×32), served from presigned object-storage URLs at original size; image choices are
 in [tech-decisions.md](tech-decisions.md).
 
@@ -1157,7 +1157,7 @@ a browser bundle fails.
   `components/`; shared logic/config → `lib/`.
 - `feature-internals-are-private` — import a feature only through its `index.ts`.
 - `shared-components-are-presentational` — `components/` imports nothing from
-  `app/`/`features/`/`lib/` (except `lib/utils.ts`).
+  `app/`/`features/`/`lib/`.
 - `lib-is-a-leaf` — `lib/` imports nothing from `app/`/`features/`/`components/`.
 
 **SEO is server-native** (Next Metadata API, `app/robots.ts`, `app/sitemap.ts`);
@@ -1179,7 +1179,7 @@ apps/desktop/                 # Tauri v2 (full rules in apps/desktop/README.md)
     ├── capabilities/         # deny-by-default permission grants — review like the authorization policy
     ├── src/lib.rs            # builder wiring; native #[tauri::command]s go here
     ├── src/main.rs
-    └── icons/                # generated set (`pnpm tauri icon <1024px.png>`)
+    └── icons/                # generated set (apps/desktop/README.md)
 
 apps/frontend/helm/android/        # Capacitor Gradle project (build outputs ignored)
 apps/frontend/helm/ios/            # Capacitor Xcode project (Pods ignored)

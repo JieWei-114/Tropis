@@ -45,6 +45,14 @@ if [ -n "$VITE_TURNSTILE_SITE_KEY" ]; then
   challenge='https://challenges.cloudflare.com'
 fi
 
+VITE_OAUTH_PROVIDERS="${VITE_OAUTH_PROVIDERS:-}"
+[ -z "$VITE_OAUTH_PROVIDERS" ] ||
+  check VITE_OAUTH_PROVIDERS '^(google|github)(,(google|github))*$' 'google, github or both, with a comma'
+VITE_TOOL_URLS="${VITE_TOOL_URLS:-}"
+tool='[a-z]+=https?://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?'
+[ -z "$VITE_TOOL_URLS" ] ||
+  check VITE_TOOL_URLS "^$tool(,$tool)*\$" 'a list like grafana=https://grafana.example.com,jaeger=https://…'
+
 origin() { printf '%s\n' "$1" | sed -E 's#^([a-z]+://[^/]+).*#\1#'; }
 connect="$(origin "$VITE_API_BASE_URL") $(origin "$VITE_RPC_URL") $(origin "$VITE_ADMIN_RPC_URL") $(origin "$VITE_WS_URL")"
 # The presence socket: the same origin, as a websocket.
@@ -56,7 +64,7 @@ mkdir -p "$out"
 {
   printf 'window.__TROPIS_CONFIG__ = {'
   comma=
-  for key in VITE_API_BASE_URL VITE_RPC_URL VITE_ADMIN_RPC_URL VITE_WS_URL VITE_SITE_URL VITE_TENANT_ID VITE_OTLP_URL VITE_TRACES_SAMPLE_RATIO VITE_TURNSTILE_SITE_KEY; do
+  for key in VITE_API_BASE_URL VITE_RPC_URL VITE_ADMIN_RPC_URL VITE_WS_URL VITE_SITE_URL VITE_TENANT_ID VITE_OTLP_URL VITE_TRACES_SAMPLE_RATIO VITE_TURNSTILE_SITE_KEY VITE_OAUTH_PROVIDERS VITE_TOOL_URLS; do
     eval "value=\$$key"
     printf '%s"%s":"%s"' "$comma" "$key" "$value"
     comma=,

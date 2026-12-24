@@ -25,7 +25,8 @@ crawlers and non-JS social scrapers see real tags without executing JS:
   each route calls `pageMetadata` (`lib/page.ts`) for its title, description,
   canonical address and the addresses of its other languages.
   `apps/frontend/harbor/app/[locale]/layout.tsx` holds the site-wide defaults,
-  `metadataBase` and the `%s · Tropis` title template.
+  `metadataBase` and the `%s · Tropis` title template, which Next does not apply
+  to the home page beside it, so `pageMetadata` adds the name there.
 - **Two languages** — English at `/pricing`, Chinese at `/zh/pricing`
   (`/en/pricing` redirects, so a page has one address). The texts are in
   `lib/messages/`; TypeScript refuses a text missing in one language.
@@ -35,7 +36,8 @@ crawlers and non-JS social scrapers see real tags without executing JS:
 - Absolute canonical/OG URLs come from `SITE_URL` (per environment, read per
   request in `apps/frontend/harbor/lib/site.ts`; `http://localhost:4000` in dev).
   A page gives its canonical as a path and `metadataBase` completes it.
-- Default social-preview image `og-default.png` (1200×630) lives in `apps/frontend/harbor/public/`.
+- Default social-preview image `og-default.png` (1200×630) lives in `apps/frontend/harbor/public/`;
+  the tab icon is `app/icon.svg`, with `app/favicon.ico` for what reads no SVG.
 
 Adding a page: [the checklist](#adding-a-public-page--checklist-harbor).
 
@@ -138,10 +140,10 @@ Chrome and Edge 111, Firefox 128, Safari 16.4 (`build.target` in helm's
   every ground, in both themes. Chart colours are not text colours: beside a
   label they are a dot (`EventBadge`).
 - `prefers-reduced-motion` turns animations and transitions off (`index.css`).
-- The helm app shell (`src/app/App.tsx`) ships a skip-to-content link. The only
-  `aria-live` attribute is on the Suspense loading fallback (`PageFallback`,
-  `role="status"` in `App.tsx`); form errors (`LoginForm`, `UserModal`) and
-  toasts (`components/Toasts.tsx`) are announced through `role="alert"`. Keep new UI keyboard-navigable and labelled.
+- The helm app shell (`src/app/App.tsx`) ships a skip-to-content link. The
+  loading fallback (`PageFallback`) and toasts (`components/Toasts.tsx`) are
+  announced with `role="status"`; form errors (`LoginForm`, `UserModal`) and
+  error toasts with `role="alert"`. Keep new UI keyboard-navigable and labelled.
 
 ## Best Practices
 

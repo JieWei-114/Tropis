@@ -244,6 +244,8 @@ export function createMockBackend({
     push({ case: 'userCreated', value: { userId: user.id, name } });
     return user;
   };
+  /** The newest picture of each person who has one. */
+  const pictures = new Map<string, string>();
   /** The public service's name for the times of a user. */
   const account = ({
     createTime,
@@ -695,9 +697,13 @@ export function createMockBackend({
           ? openStream(request.signal)
           : refused(401, 'UNAUTHENTICATED', 'Sign in first.');
       default:
-        if (/^users\/[^/]+\/avatar$/.test(path)) {
-          const file = (await request.formData()).get('file');
-          return Response.json({ url: URL.createObjectURL(file as File) });
+        if (/^users\/[^/]+\/avatar(-url)?$/.test(path)) {
+          const id = path.split('/')[1];
+          if (request.method === 'POST') {
+            const file = (await request.formData()).get('file') as File;
+            pictures.set(id, URL.createObjectURL(file));
+          }
+          return Response.json({ url: pictures.get(id) ?? null });
         }
         // Tracking, telemetry: taken and forgotten.
         return new Response(null, { status: 202 });

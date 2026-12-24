@@ -18,9 +18,9 @@ export async function generateMetadata({
 }
 
 const SIZE: Record<string, [number, number]> = {
-  minutes: [528, 334],
-  pages: [284, 278],
-  funnel: [438, 186],
+  minutes: [529, 335],
+  pages: [285, 279],
+  funnel: [439, 189],
 };
 
 export default async function HomePage({ params }: LocaleParams) {
@@ -41,7 +41,7 @@ export default async function HomePage({ params }: LocaleParams) {
         </div>
         <Picture
           first
-          name="overview"
+          name={`overview-${locale}`}
           alt={home.screenshot}
           width={1200}
           height={760}
@@ -60,7 +60,7 @@ export default async function HomePage({ params }: LocaleParams) {
                   <p>{body}</p>
                 </div>
                 <Picture
-                  name={picture}
+                  name={`${picture}-${locale}`}
                   alt={alt}
                   width={width}
                   height={height}

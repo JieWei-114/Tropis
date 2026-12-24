@@ -15,6 +15,7 @@
  */
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 
 /** CSP source of every inline (src-less) script in an HTML document. */
 export function inlineScriptHashes(html) {
@@ -68,7 +69,7 @@ export function missingHashes(conf, html) {
   return inlineScriptHashes(html).filter((hash) => !conf.includes(hash));
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const [confPath, htmlPath] = process.argv.slice(2);
   if (!confPath || !htmlPath) {
     process.stderr.write('usage: csp.mjs <nginx.conf> <index.html>\n');

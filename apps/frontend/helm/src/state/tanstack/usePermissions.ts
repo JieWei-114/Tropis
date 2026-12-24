@@ -4,9 +4,12 @@ import { useAuthStore } from '../zustand/authStore';
 
 /** The permissions the console shows something by (policy/authz.rego). */
 export type Permission =
+  | 'analytics:read'
   | 'analytics:write'
+  | 'points:read'
   | 'points:write'
   | 'user:create'
+  | 'user:list'
   | 'user:manage_roles';
 
 /** Who is signed in; dropped with the cache when that changes. */
@@ -14,6 +17,15 @@ export const meQuery = queryOptions({
   queryKey: ['me'],
   queryFn: ({ signal }) => fetchCurrentUser({ signal }),
 });
+
+/**
+ * What someone's roles let them open. Undefined while that is not known, or
+ * could not be read: a page is then shown, and the server's answer decides.
+ */
+export function usePermissions(): readonly string[] | undefined {
+  const authed = useAuthStore((s) => s.authed);
+  return useQuery({ ...meQuery, enabled: authed }).data?.permissions;
+}
 
 /**
  * Whether the signed-in user may do something, asked of the server: the
@@ -24,6 +36,6 @@ export const meQuery = queryOptions({
  */
 export function useCan(permission: Permission): boolean {
   const authed = useAuthStore((s) => s.authed);
-  const { data } = useQuery({ ...meQuery, enabled: authed });
-  return authed && (data?.permissions.includes(permission) ?? false);
+  const permissions = usePermissions();
+  return authed && (permissions?.includes(permission) ?? false);
 }

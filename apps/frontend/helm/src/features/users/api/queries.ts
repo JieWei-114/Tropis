@@ -4,6 +4,7 @@ import {
   useQuery,
 } from '@tanstack/react-query';
 import {
+  avatarUrl,
   findSimilarUsers,
   listUsers,
   listUserPoints,
@@ -34,9 +35,11 @@ export function useUsers() {
 export function useUserSearch(query: string) {
   return useQuery({
     queryKey: userKeys.search(query),
-    queryFn: ({ signal }) => searchUsers(query, undefined, { signal }),
-    enabled: query.trim().length > 0, // only runs when query is non-empty
+    queryFn: ({ signal }) =>
+      query ? searchUsers(query, undefined, { signal }) : [],
     staleTime: 10_000,
+    // The last search stays while the next one runs; the first has none.
+    placeholderData: (shown, last) => (last?.queryKey[2] ? shown : undefined),
   });
 }
 
@@ -46,6 +49,22 @@ export function useSimilarUsers(userId: string | null) {
     queryFn: ({ signal }) => findSimilarUsers(userId!, undefined, { signal }),
     enabled: !!userId,
     staleTime: 60_000, // vectors change rarely
+  });
+}
+
+/**
+ * The picture of one user; null without one. The server signs the URL for an
+ * hour, so it is asked again a little before that is over.
+ */
+export function useAvatar(userId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: userKeys.avatar(userId),
+    queryFn: ({ signal }) => avatarUrl(userId, { signal }),
+    enabled,
+    retry: false, // their initial does as well
+    staleTime: 50 * 60_000,
+    refetchOnWindowFocus: false,
+    meta: { resync: false },
   });
 }
 

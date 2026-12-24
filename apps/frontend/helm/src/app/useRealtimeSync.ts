@@ -12,7 +12,8 @@ import { usePresenceStore } from '../state/zustand/presenceStore';
  * and knows who is online. A push says "this changed", not what it is now, so
  * it refetches from the API, which stays the source of truth. A reconnect
  * needs nothing: the stream resumes where it was, and says `resync` when it
- * could not, which refetches every query on screen. Returns whether the
+ * could not, which refetches every query on screen but the ones that say
+ * otherwise (`meta.resync`). Returns whether the
  * stream is open, for the live badge.
  */
 export function useRealtimeSync(onEvent: (e: RealtimeEvent) => void): boolean {
@@ -35,7 +36,10 @@ export function useRealtimeSync(onEvent: (e: RealtimeEvent) => void): boolean {
           refetch(meQuery.queryKey); // one's own account, roles included
           break;
         case 'resync':
-          void queryClient.invalidateQueries({ refetchType: 'active' });
+          void queryClient.invalidateQueries({
+            refetchType: 'active',
+            predicate: ({ meta }) => meta?.resync !== false,
+          });
           break;
       }
       deliver(e);

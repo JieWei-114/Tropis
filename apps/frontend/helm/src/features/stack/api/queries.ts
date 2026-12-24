@@ -112,7 +112,6 @@ export function useStackHealth() {
     /** The signed-in user is not an admin, so the server would not say. */
     forbidden,
     lastChecked: query.dataUpdatedAt ? new Date(query.dataUpdatedAt) : null,
-    checking: query.isFetching,
     checkHealth: () => query.refetch(),
   };
 }

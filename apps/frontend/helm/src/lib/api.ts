@@ -95,6 +95,7 @@ export const recordTrackingConsent = api.recordTrackingConsent;
 // Own account
 export const signUp = api.signUp;
 export const uploadAvatar = api.uploadAvatar;
+export const avatarUrl = api.avatarUrl;
 
 // Admin tier: the people of the tenant, and what the stack runs on
 export const listUsers = api.admin.listUsers;

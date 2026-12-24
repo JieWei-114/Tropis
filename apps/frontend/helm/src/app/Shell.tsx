@@ -6,7 +6,11 @@ import {
   ChartColumn,
   Coins,
   ListTree,
+  LogOut,
+  Monitor,
+  Moon,
   ServerCog,
+  Sun,
   UsersRound,
   type LucideIcon,
 } from 'lucide-react';
@@ -24,15 +28,20 @@ import { PrivacyChoices } from '../features/privacy';
 import { UpdateNotice } from '../features/updates';
 import type { RealtimeEvent } from '../lib/realtime';
 import { tracker } from '../lib/tracking';
+import { usePermissions } from '../state/tanstack/usePermissions';
 import { useAuthStore } from '../state/zustand/authStore';
-import { useToastStore } from '../state/zustand/toastStore';
+import {
+  createdKey,
+  savedKey,
+  useToastStore,
+} from '../state/zustand/toastStore';
 import { PageFallback } from './PageFallback';
-import { preload } from './preload';
+import { mayOpen, preload, type PagePath } from './preload';
 import { RouteErrorBoundary } from './RouteErrorBoundary';
 import { useTheme, type Theme } from './ThemeProvider';
 import { useRealtimeSync } from './useRealtimeSync';
 
-const NAV_LINKS: { to: string; labelKey: string; icon: LucideIcon }[] = [
+const NAV_LINKS: { to: PagePath; labelKey: string; icon: LucideIcon }[] = [
   { to: '/analytics', labelKey: 'nav.analytics', icon: ChartColumn },
   { to: '/events', labelKey: 'nav.events', icon: ListTree },
   { to: '/users', labelKey: 'nav.users', icon: UsersRound },
@@ -41,10 +50,16 @@ const NAV_LINKS: { to: string; labelKey: string; icon: LucideIcon }[] = [
 ];
 
 const THEME_OPTIONS: Theme[] = ['light', 'dark', 'system'];
+const THEME_ICONS: Record<Theme, LucideIcon> = {
+  light: Sun,
+  dark: Moon,
+  system: Monitor,
+};
 
 function ThemeToggle() {
   const { theme, setTheme } = useTheme();
   const { t } = useTranslation();
+  const Icon = THEME_ICONS[theme];
   const label = `${t(`theme.${theme}`)} — ${t('theme.choose')}`;
   return (
     <DropdownMenu>
@@ -56,10 +71,12 @@ function ThemeToggle() {
           title={label}
           aria-label={label}
         >
-          {t(`theme.${theme}`)}
+          <Icon size={15} aria-hidden="true" />
+          {/* A phone's top bar has room for the icon only. */}
+          <span className="max-md:hidden">{t(`theme.${theme}`)}</span>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent align="end" collisionPadding={12}>
         <DropdownMenuRadioGroup
           value={theme}
           onValueChange={(v) => setTheme(v as Theme)}
@@ -99,7 +116,7 @@ function LanguageSwitcher() {
           {current.label}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent align="end" collisionPadding={12}>
         <DropdownMenuRadioGroup
           value={current.code}
           onValueChange={(code) => {
@@ -123,69 +140,75 @@ export function Shell() {
   const logout = useAuthStore((s) => s.logout);
   const toasts = useToastStore((s) => s.toasts);
   const dismiss = useToastStore((s) => s.dismiss);
-  const push = useToastStore((s) => s.push);
+  const tell = useToastStore((s) => s.announce);
 
   const announce = useCallback(
     ({ payload }: RealtimeEvent) => {
       if (payload.case === 'userCreated') {
         const name = payload.value.name || t('toasts.someone');
-        push({
+        tell({
+          key: createdKey(payload.value.userId),
           type: 'success',
           title: t('toasts.newUserTitle'),
           message: t('toasts.newUserJoined', { name }),
         });
       } else if (payload.case === 'userUpdated') {
         // Sent only to the user whose account it is.
-        push({
+        tell({
+          key: savedKey(payload.value.userId),
           type: 'info',
           title: t('toasts.userUpdatedTitle'),
           message: t('toasts.userUpdatedBody'),
         });
       } else if (payload.case === 'notification') {
-        push({
+        tell({
           type: 'info',
           title: t('toasts.notification'),
           message: payload.value.message,
         });
       }
     },
-    [push, t],
+    [tell, t],
   );
 
   const live = useRealtimeSync(announce);
+  const permissions = usePermissions();
 
-  // On a phone the links share one row: all of them must fit without a swipe.
+  // On a phone the links share one row: all of them must fit without a swipe,
+  // also in the wider system fonts of Android and Linux.
   const navItem = ({ isActive }: { isActive: boolean }) =>
-    `flex items-center gap-2.5 rounded-lg px-3 py-2 text-ui transition-colors max-md:grow max-md:justify-center max-md:px-1.5 ${
+    `flex items-center gap-2.5 rounded-lg px-3 py-2 text-ui transition-colors max-md:grow max-md:justify-center max-md:px-1.5 max-slim:px-0.5 ${
       isActive
         ? 'bg-primary/12 font-semibold text-primary-soft'
         : 'font-medium text-muted hover:bg-surface hover:text-body'
     }`;
 
   const navList = (onNavigate?: () => void) =>
-    NAV_LINKS.map(({ to, labelKey, icon: Icon }) => (
-      <NavLink
-        key={to}
-        to={to}
-        onPointerEnter={() => preload(to)}
-        onFocus={() => preload(to)}
-        onClick={() => {
-          tracker.track(TRACKING_EVENTS.NAV_CLICK.name, {
-            to,
-            label: t(labelKey),
-          });
-          onNavigate?.();
-        }}
-        className={navItem}
-      >
-        {
-          <>
-            <Icon size={16} aria-hidden="true" className="max-md:hidden" />
-            {t(labelKey)}
-          </>
-        }
-      </NavLink>
-    ));
+    NAV_LINKS.filter(({ to }) => mayOpen(to, permissions)).map(
+      ({ to, labelKey, icon: Icon }) => (
+        <NavLink
+          key={to}
+          to={to}
+          onPointerEnter={() => preload(to)}
+          onFocus={() => preload(to)}
+          onClick={() => {
+            tracker.track(TRACKING_EVENTS.NAV_CLICK.name, {
+              to,
+              label: t(labelKey),
+            });
+            onNavigate?.();
+          }}
+          className={navItem}
+        >
+          {
+            <>
+              <Icon size={16} aria-hidden="true" className="max-md:hidden" />
+              {t(labelKey)}
+            </>
+          }
+        </NavLink>
+      ),
+    );
 
   return (
     <>
@@ -228,9 +251,10 @@ export function Shell() {
             <Button
               onClick={() => void logout()}
               variant="bar"
-              size="none"
-              className="justify-start rounded-lg px-3 py-1.5 text-ui text-muted hover:text-body"
+              size="bar"
+              className="text-muted hover:text-body"
             >
+              <LogOut size={15} aria-hidden="true" />
               {t('users.logout')}
             </Button>
           </div>
@@ -249,14 +273,17 @@ export function Shell() {
               Tropis
             </span>
             <span
-              className={`ml-auto inline-flex shrink-0 items-center gap-1.25 rounded-full border px-2 py-0.5 text-tiny font-semibold ${
+              className={`relative ml-auto inline-flex min-h-5 shrink-0 items-center gap-1.25 rounded-full border px-2 text-tiny font-semibold ${
                 live
                   ? 'border-success/25 bg-success/10 text-success'
                   : 'border-border bg-surface text-muted'
               }`}
             >
               <span className="h-1.5 w-1.5 animate-blink rounded-full bg-current" />
-              {live ? t('nav.live') : t('nav.connecting')}
+              {/* The narrowest phones keep the dot: its colour and this text. */}
+              <span className="max-slim:sr-only">
+                {live ? t('nav.live') : t('nav.connecting')}
+              </span>
             </span>
             <LanguageSwitcher />
             <ThemeToggle />
@@ -264,7 +291,7 @@ export function Shell() {
               onClick={() => void logout()}
               variant="bar"
               size="bar"
-              className="text-xs text-muted hover:text-body"
+              className="text-muted hover:text-body"
             >
               {t('users.logout')}
             </Button>

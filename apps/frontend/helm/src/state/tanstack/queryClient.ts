@@ -28,6 +28,12 @@ export function shouldRetry(failureCount: number, error: unknown): boolean {
   return failureCount < MAX_RETRIES && parseApiError(error).retryable;
 }
 
+/*
+ * networkMode 'always': offline, a call fails at once and says so. By default
+ * TanStack holds it back until the connection returns, so a form would show
+ * "Saving…" without end, and points someone gave up giving would still be
+ * given later.
+ */
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -35,9 +41,12 @@ export const queryClient = new QueryClient({
       gcTime: 5 * 60_000, // keep unused cache for 5 min
       retry: shouldRetry,
       refetchOnWindowFocus: true, // refetch when user switches back to tab (great UX)
+      refetchOnReconnect: true, // off by default with networkMode 'always'
+      networkMode: 'always',
     },
     mutations: {
       retry: 0,
+      networkMode: 'always',
     },
   },
 });

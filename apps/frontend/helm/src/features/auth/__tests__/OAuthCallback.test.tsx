@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach, type Mock } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { ApiRequestError } from '@tropis/sdk';
 
 vi.mock('../../../lib/api', () => ({
   completeOAuthSignIn: vi.fn(),
@@ -48,14 +49,19 @@ describe('OAuthCallback', () => {
   it('shows the error of a rejected code and offers the way back', async () => {
     window.history.pushState(null, '', '/auth/callback#code=stale');
     exchangeMock.mockRejectedValue(
-      new Error('The sign-in code is invalid or has expired.'),
+      new ApiRequestError(400, {
+        type: 'x',
+        title: 'The sign-in code is invalid or has expired.',
+        status: 400,
+        code: 'OAUTH_CODE_INVALID',
+      }),
     );
     const onCancel = vi.fn();
 
     render(<OAuthCallback onLogin={vi.fn()} onCancel={onCancel} />);
 
     expect(await screen.findByTestId('oauth-error')).toHaveTextContent(
-      'The sign-in code is invalid or has expired.',
+      'took too long',
     );
     await userEvent.setup().click(screen.getByRole('button'));
     expect(onCancel).toHaveBeenCalled();

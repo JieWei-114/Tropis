@@ -123,7 +123,10 @@ export class TrackingRepository {
     return this.query<IDailyUnique>(
       `SELECT toDate(timestamp) AS day, uniq(anonymous_id) AS uniques
        FROM ${TRACKING_TABLE} FINAL
+       -- 'poll.answer' has a made-up id for each answer, not a visitor's
+       -- (TRACKING_EVENTS.POLL_ANSWER in @tropis/shared)
        WHERE tenant_id = {tenant_id:String}
+         AND event_name != 'poll.answer'
          AND timestamp >= now() - INTERVAL {days:Int32} DAY
        GROUP BY day
        ORDER BY day ASC`,

@@ -29,7 +29,12 @@ export default function LiveRateChart() {
   const box = useRef<HTMLDivElement>(null);
   // Outlives a change of theme or language, which make the chart anew.
   const [rate] = useState(createRate);
-  const [now, setNow] = useState({ all: 0, errors: 0 });
+  const [now, setNow] = useState<{
+    all: number;
+    errors: number;
+    /** Seconds ago, when the pointer is on one; else it is the latest. */
+    ago?: number;
+  }>({ all: 0, errors: 0 });
   const { all, errors, text, grid } = colors;
 
   useEffect(
@@ -53,6 +58,15 @@ export default function LiveRateChart() {
       ticks: { show: false },
     };
     const line = { width: 2, points: { show: false } };
+    // What the pointer is on, else the last full second.
+    const tell = ({ cursor, data: [seconds, everything, wrong] }: uPlot) => {
+      const at = cursor.idx ?? seconds.length - 1;
+      setNow({
+        all: everything[at] ?? 0,
+        errors: wrong[at] ?? 0,
+        ago: cursor.idx == null ? undefined : -seconds[at],
+      });
+    };
     const chart = new uPlot(
       {
         width: parent.clientWidth || 600,
@@ -60,6 +74,7 @@ export default function LiveRateChart() {
         // Drawn by hand below: uPlot's cannot be read by a screen reader.
         legend: { show: false },
         cursor: { y: false, drag: { setScale: false } },
+        hooks: { setCursor: [(u) => tell(u)] },
         scales: {
           x: { time: false, range: [-RATE_SECONDS, 0] },
           y: { range: (_u, _min, max) => [0, Math.max(5, max * 1.1)] },
@@ -67,6 +82,7 @@ export default function LiveRateChart() {
         axes: [
           {
             ...axis,
+            space: 90, // the width of "100 s ago", and air around it
             values: (_u, ticks) =>
               ticks.map((s) =>
                 s === 0
@@ -88,9 +104,7 @@ export default function LiveRateChart() {
     const draw = () => {
       const data = rate.read(Date.now());
       chart.setData(data);
-      // What the pointer is on, else the last full second.
-      const at = chart.cursor.idx ?? data[0].length - 1;
-      setNow({ all: data[1][at], errors: data[2][at] });
+      tell(chart);
     };
     draw();
     const tick = setInterval(draw, 1000);
@@ -119,7 +133,9 @@ export default function LiveRateChart() {
           </span>
         ))}
         <span className="ml-auto text-muted tabular-nums">
-          {t('analytics.explorer.rateNow', now)}
+          {now.ago === undefined
+            ? t('analytics.explorer.rateNow', now)
+            : t('analytics.explorer.rateAgo', now)}
         </span>
       </figcaption>
     </figure>

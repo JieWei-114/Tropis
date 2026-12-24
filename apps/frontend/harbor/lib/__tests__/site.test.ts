@@ -25,7 +25,7 @@ describe('lib/site', () => {
 
   it.each(URLS)('%s must be set in production, and a URL', (name, read) => {
     vi.stubEnv('NODE_ENV', 'production');
-    for (const value of ['', 'example.com']) {
+    for (const value of ['', 'example.com', 'example.com:443']) {
       vi.stubEnv(name, value);
       expect(read).toThrow(`${name} must be an absolute URL`);
     }

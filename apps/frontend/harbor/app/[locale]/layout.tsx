@@ -58,8 +58,10 @@ export default async function RootLayout({
         <footer className="foot">
           <div className="bar">
             <p>{foot.line}</p>
-            <a href={SOURCE_URL}>{foot.source}</a>
-            <LanguageLink label={foot.language} locale={locale} />
+            <div>
+              <a href={SOURCE_URL}>{foot.source}</a>
+              <LanguageLink label={foot.language} locale={locale} />
+            </div>
           </div>
         </footer>
       </body>

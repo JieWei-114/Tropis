@@ -29,6 +29,25 @@ describe('env', () => {
     });
   });
 
+  // Reproduces the gap: production linked every tool to a port on the
+  // reader's own machine.
+  it('links the tools that are named, and in production no others', async () => {
+    vi.stubEnv(
+      'VITE_TOOL_URLS',
+      'grafana=https://g.example/a, jaeger=https://j',
+    );
+    expect((await load()).VITE_TOOL_URLS).toEqual({
+      grafana: 'https://g.example/a',
+      jaeger: 'https://j',
+    });
+    vi.resetModules();
+    vi.unstubAllEnvs();
+    expect((await load()).VITE_TOOL_URLS).toBeUndefined();
+    vi.resetModules();
+    vi.stubEnv('DEV', false);
+    expect((await load()).VITE_TOOL_URLS).toEqual({});
+  });
+
   it('a shell or a dev server: the values of the build', async () => {
     vi.stubEnv('VITE_API_BASE_URL', 'https://build.example');
     expect((await load()).VITE_API_BASE_URL).toBe('https://build.example');

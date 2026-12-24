@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { onlineManager } from '@tanstack/react-query';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiRequestError, NetworkError } from '@tropis/sdk';
-import { shouldRetry } from '../tanstack/queryClient';
+import { queryClient, shouldRetry } from '../tanstack/queryClient';
 
 describe('shouldRetry', () => {
   // Reproduces the gap: every error was retried twice, so a 403 or a
@@ -16,5 +17,22 @@ describe('shouldRetry', () => {
     expect(shouldRetry(1, new ApiRequestError(429))).toBe(true);
     expect(shouldRetry(0, new NetworkError('offline'))).toBe(true);
     expect(shouldRetry(2, new NetworkError('offline'))).toBe(false);
+  });
+});
+
+describe('without a connection', () => {
+  afterEach(() => onlineManager.setOnline(true));
+
+  // Reproduces the gap: a call was held back until the connection returned,
+  // so a form said "Saving…" without end, and the points someone had given up
+  // giving were given later.
+  it('sends a change at once, or not at all', async () => {
+    onlineManager.setOnline(false);
+    const send = vi.fn().mockRejectedValue(new NetworkError('offline'));
+    const change = queryClient
+      .getMutationCache()
+      .build(queryClient, { mutationFn: send });
+    await expect(change.execute(undefined)).rejects.toThrow('offline');
+    expect(send).toHaveBeenCalledTimes(1);
   });
 });

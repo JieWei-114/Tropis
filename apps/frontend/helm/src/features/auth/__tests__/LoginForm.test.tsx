@@ -10,6 +10,8 @@ vi.mock('../../../lib/api', () => ({
   openOAuthStart: vi.fn(),
 }));
 
+import { env } from '../../../lib/env';
+import { takePage } from '../../../lib/returnTo';
 import { LoginForm } from '../components/LoginForm';
 import * as grpcWeb from '../../../lib/api';
 
@@ -19,6 +21,7 @@ const signUpMock = grpcWeb.signUp as Mock;
 describe('LoginForm', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    env.VITE_OAUTH_PROVIDERS = ['google', 'github'];
   });
 
   it('renders login mode by default and calls login on submit', async () => {
@@ -169,6 +172,29 @@ describe('LoginForm', () => {
     expect(await screen.findByText(/invalid credentials/i)).toBeInTheDocument();
   });
 
+  // Reproduces the gap: both were always offered, and ended at a server that
+  // had no credentials for them.
+  it('offers only the providers that are set up', () => {
+    env.VITE_OAUTH_PROVIDERS = ['github'];
+    const { rerender } = render(<LoginForm onLogin={vi.fn()} />);
+    expect(screen.getByTestId('oauth-github')).toBeInTheDocument();
+    expect(screen.queryByTestId('oauth-google')).toBeNull();
+    env.VITE_OAUTH_PROVIDERS = [];
+    rerender(<LoginForm key="again" onLogin={vi.fn()} />);
+    expect(screen.queryByText('or')).toBeNull();
+  });
+
+  it('keeps what was typed when the tab one is on is pressed again', async () => {
+    const ui = userEvent.setup();
+    render(<LoginForm onLogin={vi.fn()} />);
+    await ui.type(screen.getByTestId('login-email'), 'a@b.co');
+    await ui.type(screen.getByTestId('login-password'), 'secret123');
+    await ui.click(screen.getAllByRole('button', { name: 'Sign in' })[0]);
+    expect(screen.getByTestId('login-password')).toHaveValue('secret123');
+    await ui.click(screen.getByRole('button', { name: 'Register' }));
+    expect(screen.getByTestId('login-email')).toHaveValue('a@b.co');
+  });
+
   it('starts an OAuth sign-in through the SDK with the chosen provider', async () => {
     const start = grpcWeb.startOAuthSignIn as Mock;
     start.mockRejectedValue(
@@ -191,6 +217,7 @@ describe('LoginForm', () => {
     start.mockResolvedValue('https://api.test/api/auth/google?challenge=x');
     open.mockResolvedValue(false);
     const user = userEvent.setup();
+    window.history.pushState(null, '', '/users?q=bob');
     render(<LoginForm onLogin={vi.fn()} />);
 
     await user.click(screen.getByTestId('oauth-google'));
@@ -199,5 +226,9 @@ describe('LoginForm', () => {
       'https://api.test/api/auth/google?challenge=x',
     );
     expect(screen.getByTestId('oauth-google')).toBeEnabled();
+    // Where the callback then goes on, once.
+    expect(takePage()).toBe('/users?q=bob');
+    expect(takePage()).toBe('/');
+    window.history.pushState(null, '', '/');
   });
 });

@@ -52,7 +52,9 @@ describe('live answer times', () => {
     const decoder = new TextDecoder();
     /** The id of the next measurement. */
     const next = async (): Promise<string> => {
-      const text = decoder.decode((await reader.read()).value);
+      const { done, value } = await reader.read();
+      if (done) throw new Error('the stream has ended');
+      const text = decoder.decode(value);
       return /^id: (\d+)/.exec(text)?.[1] ?? next();
     };
     return { response, reader, next, leave: () => left.abort() };
@@ -70,6 +72,37 @@ describe('live answer times', () => {
     b.leave();
     await tick();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  // The next viewer may come hours later and would see it as the latest.
+  it('forgets an answer that arrives after the last viewer left', async () => {
+    // Arrange: the backend answers late, after the viewer is gone
+    let answer: (response: Response) => void = () => undefined;
+    fetchMock.mockImplementationOnce(() => new Promise((r) => (answer = r)));
+    const gone = watch();
+    gone.leave();
+    answer(new Response('{}', { status: 500 }));
+    await vi.advanceTimersByTimeAsync(0);
+
+    // Act
+    const next = watch();
+    await next.reader.read(); // how long to wait after a break
+    const { value } = await next.reader.read();
+
+    // Assert: the first it sees is its own, not the failure from before.
+    expect(new TextDecoder().decode(value)).toMatch(/"ms":\d/);
+    next.leave();
+  });
+
+  it('tells one viewer too many that it is full, and to come back', async () => {
+    const all = Array.from({ length: 500 }, () => watch());
+    const { reader } = watch();
+    await reader.read(); // how long to wait after a break
+    const said = new TextDecoder().decode((await reader.read()).value);
+    const { done } = await reader.read();
+    for (const viewer of all) viewer.leave();
+    expect(said).toMatch(/^retry: 60000\nevent: full\n/);
+    expect(done).toBe(true);
   });
 
   it('sends a returning browser what it missed and no more', async () => {

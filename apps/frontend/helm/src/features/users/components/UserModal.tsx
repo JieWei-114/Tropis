@@ -15,6 +15,7 @@ import {
   Dialog,
   DialogContent,
   DialogFooter,
+  DialogForm,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
@@ -107,7 +108,8 @@ export function UserModal({ user, onClose, onSave }: Props) {
       name: user?.name ?? '',
       email: user?.email ?? '',
       password: '',
-      age: user?.age?.toString() ?? '',
+      // The server answers 0 for an age nobody gave.
+      age: user?.age ? String(user.age) : '',
       status: user?.status ?? 'active',
       currentPassword: '',
     },
@@ -152,18 +154,20 @@ export function UserModal({ user, onClose, onSave }: Props) {
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && !isSubmitting && onClose()}>
       {/* `.modal` class hook kept for the e2e suite */}
-      <DialogContent className="modal" aria-describedby={undefined}>
+      <DialogContent
+        className="modal"
+        aria-describedby={undefined}
+        busy={isSubmitting}
+      >
         <DialogHeader>
           <DialogTitle>
             {isEdit ? t('users.modal.editTitle') : t('users.modal.newTitle')}
           </DialogTitle>
         </DialogHeader>
 
-        <form
-          className="flex flex-col gap-4 p-5"
-          noValidate
+        <DialogForm
           onSubmit={(e) => {
             void handleSubmit(onSubmit)(e);
           }}
@@ -195,6 +199,7 @@ export function UserModal({ user, onClose, onSave }: Props) {
                 id="user-email"
                 data-testid="user-email"
                 type="email"
+                autoComplete="off"
                 aria-invalid={errors.email ? true : undefined}
                 aria-describedby={errors.email ? 'user-email-error' : undefined}
                 {...register('email')}
@@ -217,6 +222,8 @@ export function UserModal({ user, onClose, onSave }: Props) {
                 id="user-password"
                 data-testid="user-password"
                 type="password"
+                // Someone else's: not the one the browser keeps for the reader.
+                autoComplete="new-password"
                 aria-invalid={errors.password ? true : undefined}
                 aria-describedby={
                   errors.password ? 'user-password-error' : undefined
@@ -294,10 +301,15 @@ export function UserModal({ user, onClose, onSave }: Props) {
           )}
 
           <DialogFooter>
-            <Button type="button" variant="secondary" onClick={onClose}>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={isSubmitting}
+              onClick={onClose}
+            >
               {t('common.cancel')}
             </Button>
-            <Button type="submit" disabled={isSubmitting}>
+            <Button type="submit" busy={isSubmitting}>
               {isSubmitting
                 ? t('common.saving')
                 : isEdit
@@ -305,7 +317,7 @@ export function UserModal({ user, onClose, onSave }: Props) {
                   : t('users.modal.create')}
             </Button>
           </DialogFooter>
-        </form>
+        </DialogForm>
       </DialogContent>
     </Dialog>
   );

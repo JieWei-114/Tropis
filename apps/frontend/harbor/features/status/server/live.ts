@@ -51,6 +51,8 @@ class LiveSamples {
 
   private async measure(): Promise<void> {
     const { ms } = await checkApi();
+    // The last viewer left meanwhile: the next one, hours later, would see it.
+    if (!this.timer) return;
     const sample = { id: this.nextId++, ms };
     this.samples = [...this.samples, sample].slice(-SAMPLES);
     for (const send of this.viewers.keys()) send(sample);
@@ -61,6 +63,12 @@ const live = new LiveSamples();
 process.once('SIGTERM', () => live.close());
 
 /**
+ * What one viewer too many hears. The browser cannot read the status of a
+ * refused stream, so this is an answer too, and it comes back a minute later.
+ */
+const FULL = 'retry: 60000\nevent: full\ndata: \n\n';
+
+/**
  * The measurements as server-sent events: an answer that does not end, one
  * `data:` line for each. The browser reconnects by itself and says in
  * `Last-Event-ID` what it saw last, so it gets what it missed and no more.
@@ -69,7 +77,6 @@ export function liveResponse(request: Request): Response {
   const lastSeen = Number(request.headers.get('last-event-id')) || 0;
   const encoder = new TextEncoder();
   let leave = () => {};
-  let joined = false;
 
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -92,20 +99,16 @@ export function liveResponse(request: Request): Response {
       };
       // How long the browser waits before it comes back.
       controller.enqueue(encoder.encode('retry: 3000\n\n'));
-      joined = live.join(send, end, lastSeen);
-      if (joined) {
+      if (live.join(send, end, lastSeen)) {
         request.signal.addEventListener('abort', () => leave(), { once: true });
+      } else {
+        controller.enqueue(encoder.encode(FULL));
+        controller.close();
       }
     },
     cancel: () => leave(),
   });
 
-  if (!joined) {
-    return new Response(null, {
-      status: 503,
-      headers: { 'retry-after': '60' },
-    });
-  }
   return new Response(body, {
     headers: {
       'content-type': 'text/event-stream',

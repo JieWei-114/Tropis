@@ -41,10 +41,22 @@ export interface SessionRefresher extends Refresher {
   outcome(): Promise<RefreshOutcome>;
 }
 
+/** What the client itself holds; others are given a SessionRefresher. */
+export interface OwnRefresher extends SessionRefresher {
+  /**
+   * Ends the session with `revoke`, never beside a refresh: one in flight ends
+   * first, or its new tokens would outlive the sign-out. `revoke` is given the
+   * access token it brought, if any. Whoever asks for a token meanwhile hears
+   * that the session ended. Rejects as `revoke` does, with the session over
+   * here all the same.
+   */
+  signOut(revoke: (renewed: string | null) => Promise<void>): Promise<void>;
+}
+
 export interface RefresherOptions {
   fetchImpl?: typeof fetch;
   traceparent?: TraceparentProvider;
-  /** Abort a refresh that does not answer, so the cross-tab lock is released. */
+  /** Abort a refresh not fully read by then, so the cross-tab lock is released. */
   timeoutMs?: number;
   /** Native session mode: the refresh token lives here instead of a cookie. */
   store?: SecureTokenStore;
@@ -90,7 +102,7 @@ export function createRefresher(
   restBaseUrl: string,
   tokens: Pick<TokenStore, 'setToken' | 'clearToken'>,
   options: RefresherOptions = {},
-): SessionRefresher {
+): OwnRefresher {
   const {
     fetchImpl,
     traceparent,
@@ -106,11 +118,13 @@ export function createRefresher(
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), timeoutMs);
     try {
-      return await send(url, {
+      const res = await send(url, {
         ...init,
         method: 'POST',
         signal: abort.signal,
       });
+      // Read here, under the timer: a body can stall after its headers came.
+      return { ok: res.ok, status: res.status, body: await res.text() };
     } catch {
       return undefined;
     } finally {
@@ -125,7 +139,7 @@ export function createRefresher(
   };
 
   const run = async (): Promise<RefreshOutcome> => {
-    let res: Response | undefined;
+    let res: Awaited<ReturnType<typeof post>>;
     const trace = { [HEADERS.TRACEPARENT]: resolveTraceparent(traceparent) };
     if (store) {
       const refreshToken = await quietly(() => store.get());
@@ -156,10 +170,7 @@ export function createRefresher(
       return endSession();
     }
     if (!res.ok) return { status: 'unreachable' };
-    const data = (await res.json().catch(() => ({}))) as {
-      accessToken?: string;
-      refreshToken?: string;
-    };
+    const data = parseTokens(res.body);
     if (!data.accessToken || (store && !data.refreshToken)) {
       return endSession();
     }
@@ -177,15 +188,47 @@ export function createRefresher(
     return { status: 'refreshed', token: data.accessToken };
   };
 
-  const outcome = (): Promise<RefreshOutcome> => {
-    inFlight ??= withLock(`${LOCK_NAME}:${base}`, run).finally(() => {
-      inFlight = null;
-    });
-    return inFlight;
+  const track = (next: Promise<RefreshOutcome>): Promise<RefreshOutcome> => {
+    inFlight = next;
+    const done = () => {
+      // A sign-out may have taken its place.
+      if (inFlight === next) inFlight = null;
+    };
+    next.then(done, done);
+    return next;
+  };
+  const lock = `${LOCK_NAME}:${base}`;
+  const outcome = (): Promise<RefreshOutcome> =>
+    inFlight ?? track(withLock(lock, run));
+  const signOut: OwnRefresher['signOut'] = async (revoke) => {
+    const before = inFlight;
+    let revoked: Promise<void> | undefined;
+    await track(
+      (async () => {
+        const last = await before;
+        return withLock(lock, async () => {
+          revoked = revoke(last?.status === 'refreshed' ? last.token : null);
+          await quietly(() => revoked!);
+          return endSession();
+        });
+      })(),
+    );
+    await revoked;
   };
   const refresh = async (): Promise<string | null> => {
     const result = await outcome();
     return result.status === 'refreshed' ? result.token : null;
   };
-  return Object.assign(refresh, { outcome });
+  return Object.assign(refresh, { outcome, signOut });
+}
+
+function parseTokens(body: string): {
+  accessToken?: string;
+  refreshToken?: string;
+} {
+  try {
+    return JSON.parse(body) as ReturnType<typeof parseTokens>;
+  } catch {
+    return {};
+  }
 }

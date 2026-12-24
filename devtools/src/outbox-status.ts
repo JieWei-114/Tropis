@@ -5,31 +5,10 @@
  * rows (topic, event type, age) so a stuck relay or a DEAD row blocking its
  * aggregate is obvious at a glance (act on DEAD rows with outbox-dead.ts).
  *
- * Reads MONGODB_URI from apps/backend/.env (same file the backend loads) so
- * the tool shares backend's config without duplication, falling back to the
- * .env.example default.
- *
  * Run: `make outbox-status`  (→ pnpm --filter @tropis/devtools outbox-status)
  */
-import * as path from 'path';
-import { config } from 'dotenv';
 import mongoose from 'mongoose';
-
-// Deliberately reads backend's .env: devtools/src → repo root → apps/backend/.env
-config({
-  path: path.resolve(
-    import.meta.dirname,
-    '..',
-    '..',
-    'apps',
-    'backend',
-    '.env',
-  ),
-});
-
-const MONGODB_URI =
-  process.env.MONGODB_URI ??
-  'mongodb://localhost:27018/tropis?directConnection=true';
+import { MONGODB_PLACE, MONGODB_URI } from './lib/db';
 
 const STATUSES = [
   'pending',
@@ -54,7 +33,7 @@ async function main(): Promise<void> {
       .asPromise();
   } catch (err) {
     console.error(
-      `✗ Cannot reach MongoDB at ${MONGODB_URI}` +
+      `✗ Cannot reach MongoDB at ${MONGODB_PLACE}` +
         `\n  (${err instanceof Error ? err.message.split('\n')[0] : String(err)})` +
         `\n  Start the core infra first: make up`,
     );
@@ -63,7 +42,7 @@ async function main(): Promise<void> {
 
   const outbox = conn.collection('outbox');
 
-  console.log(`Outbox @ ${MONGODB_URI}\n`);
+  console.log(`Outbox @ ${MONGODB_PLACE}\n`);
   const byStatus = await outbox
     .aggregate<{
       _id: string;

@@ -32,4 +32,4 @@ the backend's releases and stays in `apps/backend/scripts/`.
   did it. Reading a store directly is fine. The one exception is
   `src/lib/db.ts`, which writes the first tenant, admin and operator: nobody
   is there yet to authorize them.
-- Sharing config by reading files (`outbox-status` reads `apps/backend/.env`) is fine; sharing code is not.
+- Sharing config by reading files (`src/lib/db.ts` takes `MONGODB_URI` from `apps/backend/.env`) is fine; sharing code is not.

@@ -19,7 +19,12 @@ export function BarList({ rows, max }: { rows: Row[]; max?: number }) {
       {rows.map(({ key, label, value, text }) => (
         <li key={key}>
           <div className="flex items-baseline justify-between gap-3 text-ui text-body">
-            <span className="min-w-0 truncate">{label}</span>
+            <span
+              className="min-w-0 truncate"
+              title={typeof label === 'string' ? label : undefined}
+            >
+              {label}
+            </span>
             <span className="shrink-0 font-medium text-heading tabular-nums">
               {text}
             </span>

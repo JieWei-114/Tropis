@@ -27,10 +27,10 @@ until_answers() { # <url>
 }
 # The real path: the console's own sign-in call, as the seeded admin.
 sign_in() {
-  curl -sf -o /dev/null http://localhost:5173
-  curl -sf -o /dev/null http://localhost:50051/tropis.auth.v1.AuthService/Login \
-    -H 'content-type: application/json' -H 'x-tenant-id: dev' \
-    -d '{"email":"admin@example.com","password":"Password123!"}'
+  curl -sf -o /dev/null http://localhost:5173 &&
+    curl -sf -o /dev/null http://localhost:50051/tropis.auth.v1.AuthService/Login \
+      -H 'content-type: application/json' -H 'x-tenant-id: dev' \
+      -d '{"email":"admin@example.com","password":"Password123!"}'
 }
 
 docker info >/dev/null 2>&1 || { echo "Docker is not running: start it first" >&2; exit 1; }
@@ -51,7 +51,7 @@ until_answers http://localhost:5173
 report+=("$(printf '%4ds  %s' $((SECONDS - from)) 'backend and console')")
 
 step 'demo data' make --no-print-directory seed
-sign_in
+sign_in || { echo 'the console does not answer, or admin@example.com cannot sign in' >&2; exit 1; }
 
 printf '\n%s\n' "${report[@]}"
 printf '%4ds  in all\n\nhttp://localhost:5173, sign in as admin@example.com / Password123!\n' $((SECONDS - started))

@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 
 /** shadcn/ui Badge, restyled onto the app's design tokens as a status pill. */
 const badgeVariants = cva(
-  'inline-flex items-center gap-1.25 rounded-full border px-2.25 py-0.5 text-micro font-semibold tracking-caps',
+  'inline-flex items-center gap-1.25 rounded-full border whitespace-nowrap px-2.25 py-0.5 text-micro font-semibold tracking-caps',
   {
     variants: {
       variant: {

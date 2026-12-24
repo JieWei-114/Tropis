@@ -4,6 +4,8 @@
  */
 import { useTranslation } from 'react-i18next';
 import { Section } from '../../../components/Page';
+import { env } from '../../../lib/env';
+import { useFormat } from '../../../lib/format';
 import type { ServiceState } from '../api/queries';
 
 type Category =
@@ -15,8 +17,8 @@ type Category =
   | 'security'
   | 'delivery';
 
-// Labels are translated (`stack.categories.*`, `stack.about.*`); the names and
-// `kind` strings below stay as they are: proper nouns and what they go by.
+// Labels are translated (`stack.categories.*`, `stack.about.*`, and what each
+// part is: `stack.kinds.<name>`); the names are proper nouns and stay.
 const CATEGORIES: Category[] = [
   'services',
   'data',
@@ -30,189 +32,170 @@ const CATEGORIES: Category[] = [
 interface Tech {
   name: string;
   category: Category;
-  kind: string; // what the tech IS
   health?: string; // key in useStackHealth → live up/down
-  url?: string; // console/UI
+  url?: string; // console/UI on the machine of a developer
 }
 
 const TECHS: Tech[] = [
   {
     name: 'Backend',
     category: 'services',
-    kind: 'NestJS · RPC (Connect, gRPC, gRPC-Web) + REST',
     url: 'http://localhost:3100/api/docs',
     health: 'backend',
   },
-  { name: 'Keys', category: 'services', kind: 'Rust gRPC service (:50052)' },
+  { name: 'Keys', category: 'services' },
   {
     name: 'PostgreSQL',
     category: 'data',
-    kind: 'relational database',
     health: 'postgres',
     url: 'http://localhost:5050',
   },
   {
     name: 'MongoDB',
     category: 'data',
-    kind: 'document database',
     health: 'mongo',
     url: 'http://localhost:8085',
   },
   {
     name: 'ClickHouse',
     category: 'data',
-    kind: 'columnar OLAP database',
     health: 'clickhouse',
     url: 'http://localhost:8124',
   },
   {
     name: 'Redis',
     category: 'data',
-    kind: 'in-memory key-value store',
     health: 'redis',
     url: 'http://localhost:5540',
   },
   {
     name: 'Aerospike',
     category: 'data',
-    kind: 'key-value store',
     health: 'aerospike',
   },
   {
     name: 'Elasticsearch',
     category: 'data',
-    kind: 'search engine',
     health: 'elasticsearch',
     url: 'http://localhost:5601',
   },
   {
     name: 'pgvector',
     category: 'data',
-    kind: 'vector search (Postgres extension)',
     health: 'pgvector',
   },
   {
     name: 'SeaweedFS',
     category: 'data',
-    kind: 'S3 object storage',
     health: 'seaweedfs',
     url: 'http://localhost:9902',
   },
   {
     name: 'Pulsar',
     category: 'streaming',
-    kind: 'message broker',
     health: 'pulsar',
     url: 'http://localhost:9527',
   },
   {
     name: 'Flink',
     category: 'streaming',
-    kind: 'stream processing',
     url: 'http://localhost:8081',
   },
   {
     name: 'Temporal',
     category: 'streaming',
-    kind: 'workflow engine',
     health: 'temporal',
     url: 'http://localhost:8233',
   },
   {
     name: 'Superset',
     category: 'lake',
-    kind: 'business dashboards',
     url: 'http://localhost:3200',
   },
   {
     name: 'Trino',
     category: 'lake',
-    kind: 'SQL over the lake',
     url: 'http://localhost:8090',
   },
   {
     name: 'Apache Iceberg',
     category: 'lake',
-    kind: 'table format, catalogued by Polaris',
   },
   {
     name: 'Airflow',
     category: 'lake',
-    kind: 'scheduled runs of dbt and Spark',
     url: 'http://localhost:8088',
   },
   {
     name: 'Marquez',
     category: 'lake',
-    kind: 'data lineage',
     url: 'http://localhost:3300',
   },
   {
     name: 'Debezium',
     category: 'lake',
-    kind: 'change capture from MongoDB, through Kafka',
   },
   {
     name: 'Prometheus',
     category: 'observability',
-    kind: 'metrics database',
     url: 'http://localhost:9090',
   },
   {
     name: 'Grafana',
     category: 'observability',
-    kind: 'metrics dashboards',
     url: 'http://localhost:3101',
   },
   {
     name: 'Jaeger',
     category: 'observability',
-    kind: 'distributed tracing',
     url: 'http://localhost:16686',
   },
   {
     name: 'OpenTelemetry Collector',
     category: 'observability',
-    kind: 'telemetry pipeline',
   },
   {
     name: 'Alertmanager',
     category: 'observability',
-    kind: 'alerting',
     url: 'http://localhost:9093',
   },
   {
     name: 'Vault',
     category: 'security',
-    kind: 'secrets manager',
     url: 'http://localhost:8200',
   },
   {
     name: 'OPA',
     category: 'security',
-    kind: 'policy engine (Wasm, in the backend)',
     health: 'opa',
   },
-  { name: 'Argo CD', category: 'delivery', kind: 'GitOps continuous delivery' },
+  { name: 'Argo CD', category: 'delivery' },
   {
     name: 'Mailpit',
     category: 'delivery',
-    kind: 'email testing',
     url: 'http://localhost:8025',
   },
   {
     name: 'grpcui',
     category: 'delivery',
-    kind: 'gRPC test console',
-    url: 'http://localhost:8083',
+    url: 'http://localhost:8084',
   },
   {
     name: 'Dozzle',
     category: 'delivery',
-    kind: 'container logs',
     url: 'http://localhost:9999',
   },
 ];
+
+/**
+ * Where it opens: as configured (VITE_TOOL_URLS), by its name in lower case
+ * without spaces. In production a tool that is not named has no link: a port
+ * on the reader's own machine is no place to send them.
+ */
+const urlOf = ({ name, url }: Tech): string | undefined =>
+  env.VITE_TOOL_URLS
+    ? env.VITE_TOOL_URLS[name.toLowerCase().replaceAll(' ', '')]
+    : url;
 
 function statusOf(
   t: Tech,
@@ -244,12 +227,13 @@ function Row({
 }) {
   const { t } = useTranslation();
   const status = statusOf(tech, services) ?? 'unchecked';
+  const url = urlOf(tech);
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_8.5rem_6rem] items-center gap-4 px-5 py-3 max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-3 max-md:gap-y-1 max-md:px-4">
       <div className="min-w-0">
         <p className="text-sm font-medium text-heading">{tech.name}</p>
         <p className="text-xs text-muted">
-          {tech.kind}
+          {t(`stack.kinds.${tech.name}`)}
           {note && ` · ${note}`}
         </p>
       </div>
@@ -259,14 +243,14 @@ function Row({
         <span className={`size-2 shrink-0 rounded-full ${DOTS[status]}`} />
         {t(`stack.status.${status}`)}
       </span>
-      {tech.url && (
+      {url && (
         <a
-          href={tech.url}
+          href={url}
           target="_blank"
           rel="noopener noreferrer"
-          title={tech.url}
+          title={url}
           aria-label={t('stack.openNamed', { name: tech.name })}
-          className="text-xs font-medium text-primary-soft underline-offset-2 hover:underline max-md:col-span-full"
+          className="inline-flex min-h-6 items-center text-xs font-medium text-primary-soft underline-offset-2 hover:underline max-md:col-span-full"
         >
           {t('stack.open')} ↗
         </a>
@@ -278,6 +262,7 @@ function Row({
 /** The answer someone opens the page for, before the list that proves it. */
 function Summary({ services }: { services: ServiceState[] }) {
   const { t } = useTranslation();
+  const format = useFormat();
   const checked = TECHS.filter((tech) => tech.health).map((tech) => ({
     name: tech.name,
     status: statusOf(tech, services),
@@ -307,7 +292,8 @@ function Summary({ services }: { services: ServiceState[] }) {
             : t('stack.summary.allUp')}
         </p>
         <p className="mt-0.5 text-ui text-muted">
-          {down.length > 0 && `${down.join(', ')}. `}
+          {down.length > 0 &&
+            t('stack.summary.who', { names: format.list(down) })}
           {t('stack.summary.count', { up, total: known })}
         </p>
       </div>
@@ -317,15 +303,18 @@ function Summary({ services }: { services: ServiceState[] }) {
 
 export function SystemMap({
   services,
+  forbidden,
   notes,
 }: {
   services: ServiceState[];
+  /** Nobody said how they are: no summary of that either. */
+  forbidden: boolean;
   notes?: Record<string, string>;
 }) {
   const { t } = useTranslation();
   return (
     <>
-      <Summary services={services} />
+      {!forbidden && <Summary services={services} />}
       {CATEGORIES.map((key) => (
         <Section
           key={key}

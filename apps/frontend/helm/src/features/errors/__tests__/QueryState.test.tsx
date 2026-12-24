@@ -1,10 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Code, ConnectError } from '@tropis/sdk';
 import { QueryPanel } from '../index';
 
 const refetch = vi.fn();
-function show(query: { data?: string[]; error?: unknown }) {
+const fetchNextPage = vi.fn();
+function show(query: {
+  data?: string[];
+  error?: unknown;
+  isFetchNextPageError?: boolean;
+}) {
   render(
     <QueryPanel
       name="test"
@@ -14,6 +20,7 @@ function show(query: { data?: string[]; error?: unknown }) {
         error: null,
         isFetching: false,
         refetch,
+        fetchNextPage,
         ...query,
       }}
       isEmpty={(rows) => rows.length === 0}
@@ -45,6 +52,27 @@ describe('QueryPanel', () => {
     show({ data: ['/users'], error: new Error('upstream down') });
     expect(screen.getByText('/users')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(/couldn't refresh/i);
+  });
+
+  // Reproduces the gap: it said the list on screen was out of date, and its
+  // retry read every page again instead of the one that failed.
+  it('says a next page failed, and asks for that one again', async () => {
+    refetch.mockClear();
+    show({
+      data: ['/users'],
+      error: new Error('upstream down'),
+      isFetchNextPageError: true,
+    });
+    expect(screen.getByRole('status')).toHaveTextContent(/couldn't load more/i);
+    await userEvent.click(screen.getByRole('button', { name: /retry/i }));
+    expect(fetchNextPage).toHaveBeenCalledTimes(1);
+    expect(refetch).not.toHaveBeenCalled();
+  });
+
+  it('does not offer to retry a refusal', () => {
+    show({ error: new ConnectError('no', Code.PermissionDenied) });
+    expect(screen.getByRole('status')).toHaveTextContent(/may not see this/i);
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('shows the empty state only for an answer that holds nothing', () => {

@@ -87,6 +87,8 @@ test.describe('quality', () => {
 
     await page.evaluate(() => localStorage.setItem('i18nextLng', 'zh'));
     await page.reload();
+    // Without this, a page still blank would pass.
+    await expect(page.getByRole('heading', { name: '系统状态' })).toBeVisible();
     // The category headings come from the locale files; if the component ever
     // regresses to literals, the English text survives the language switch.
     await expect(page.getByText('Where everything is kept')).toHaveCount(0);

@@ -150,7 +150,9 @@ export function AnalyticsPage() {
             isEmpty={(data) => data.length === 0}
             empty={t('analytics.minutelyEmpty')}
           >
-            {(data) => <MinutelyChart data={data} />}
+            {(data) => (
+              <MinutelyChart data={data} until={minutely.dataUpdatedAt} />
+            )}
           </QueryPanel>
           <LiveFeedPanel />
           <Can perm="analytics:write">

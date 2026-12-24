@@ -9,20 +9,16 @@ use tauri_plugin_deep_link::DeepLinkExt;
 use oauth::PendingCallback;
 use secure_store::{KeyringBackend, SessionVault};
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let mut builder = tauri::Builder::default();
-
-    #[cfg(desktop)]
-    {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+    tauri::Builder::default()
+        // First, as its documentation asks, so that a second launch ends here.
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
+                // On Windows a minimized window does not take the focus.
+                let _ = window.unminimize();
                 let _ = window.set_focus();
             }
-        }));
-    }
-
-    builder
+        }))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .manage(PendingCallback::default())

@@ -8,7 +8,7 @@ const twMerge = extendTailwindMerge<'z'>({
       text: ['tiny', 'micro', 'ui', 'figure'],
       tracking: ['caps', 'title'],
       radius: ['chip', 'control', 'panel'],
-      breakpoint: ['pair', 'rail'],
+      breakpoint: ['slim', 'pair', 'rail'],
     },
     classGroups: {
       z: ['z-sticky', 'z-banner', 'z-dialog', 'z-popover', 'z-toast'],

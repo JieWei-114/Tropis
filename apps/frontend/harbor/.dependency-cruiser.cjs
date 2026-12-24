@@ -9,10 +9,10 @@
  *   - app/        routes only: pages, layouts, route handlers, metadata,
  *                 robots.ts / sitemap.ts. The composition root that Next loads —
  *                 nothing outside app/ may import it. Composes features + lib.
- *   - features/   one folder per domain feature (pricing, blog, …). Cross-feature
+ *   - features/   one folder per domain feature (status, poll, …). Cross-feature
  *                 access goes through the feature's index.ts barrel only.
  *   - components/ shared *presentational* components — pure: props only, no
- *                 feature/app imports. Sole exception: lib/utils.
+ *                 app/features/lib imports.
  *   - lib/        leaf layer: site config, languages and texts.
  *                 Imports only packages/ — never app/features/components.
  */
@@ -82,16 +82,15 @@ module.exports = {
       severity: 'error',
       comment:
         'components/ holds shared presentational components — props only, no ' +
-        'feature/app/lib imports. A component that needs those belongs in a feature. ' +
-        'Sole exception: lib/utils.ts (pure class-name helper).',
+        'feature/app/lib imports. A component that needs those belongs in a feature.',
       from: { path: '^components/' },
-      to: { path: '^(features|app|lib)/', pathNot: ['^lib/utils\\.ts$'] },
+      to: { path: '^(features|app|lib)/' },
     },
     {
       name: 'lib-is-a-leaf',
       severity: 'error',
       comment:
-        'lib/ wires site config and the SDK; it depends only on packages/ — ' +
+        'lib/ holds site config, languages and texts; it depends only on packages/ — ' +
         'never on app, features or components.',
       from: { path: '^lib/' },
       to: { path: '^(app|features|components)/' },

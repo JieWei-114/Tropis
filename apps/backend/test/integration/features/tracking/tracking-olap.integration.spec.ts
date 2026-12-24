@@ -144,6 +144,20 @@ describeWithDocker('Tracking OLAP')('Tracking OLAP reads', () => {
     );
   });
 
+  // Reproduces the gap: each answer has an id of its own, so every one of them
+  // was one more visitor of the day.
+  it('counts no visitor for a poll answer', async () => {
+    const site = toTenantId('site');
+    const now = Date.now();
+    await repo.insertEvents(site, [
+      row('page.view', 'visitor', now),
+      row('poll.answer', randomUUID(), now),
+      row('poll.answer', randomUUID(), now),
+    ]);
+    const days = await repo.getDailyUniques(7, site);
+    expect(days.map(({ uniques }) => uniques)).toEqual([1]);
+  });
+
   // Reproduces A-165: nothing ever deleted these rows. Last: it changes them.
   it('erases a user, and the browsers only they used while signed out', async () => {
     const T = toTenantId('erasure');

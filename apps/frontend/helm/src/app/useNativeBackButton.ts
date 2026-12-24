@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { onBackButton } from '../lib/native';
+import { homeOf, knownPermissions } from './preload';
 
 /**
  * Makes Android's back gesture / button navigate the SPA instead of killing
@@ -23,7 +24,7 @@ export function useNativeBackButton(): void {
   // routes keeps the one listener: registering is asynchronous, and a gesture
   // in the gap between two listeners would close the app.
   const goBack = useEffectEvent((canGoBack: boolean, exitApp: () => void) => {
-    const atRoot = pathname === '/' || pathname === '/analytics';
+    const atRoot = pathname === '/' || pathname === homeOf(knownPermissions());
     if (canGoBack && !atRoot) void navigate(-1);
     else exitApp();
   });

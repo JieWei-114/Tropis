@@ -28,7 +28,7 @@ import {
   publicSdk,
   run,
 } from './lib/rpc';
-import { grantRole, registerTenant, withDb } from './lib/db';
+import { grantRole, registerTenant, userIdsOf, withDb } from './lib/db';
 
 const ADMIN = { name: 'Admin', email: 'admin@example.com', age: 35 };
 const OPERATOR = { name: 'Operator', email: 'operator@example.com', age: 40 };
@@ -55,7 +55,7 @@ run('seed', async () => {
   );
   console.log(`  + tenant ${TENANT_ID} (self sign-up on)`);
 
-  const created: { id: string; email: string }[] = [];
+  let created = 0;
   let skipped = 0;
   for (const [account, role] of [
     [ADMIN, 'admin'],
@@ -67,7 +67,7 @@ run('seed', async () => {
         password: PASSWORD,
         idempotencyKey: `seed-${account.email}`,
       });
-      created.push(res);
+      created++;
       console.log(`  + ${role} ${res.email} (${res.id})`);
     } catch (err) {
       skipped++;
@@ -104,7 +104,7 @@ run('seed', async () => {
         password: PASSWORD,
         idempotencyKey: `seed-${u.email}`,
       });
-      created.push(res);
+      created++;
       console.log(`  + user ${res.email} (${res.id})`);
     } catch (err) {
       skipped++;
@@ -113,12 +113,14 @@ run('seed', async () => {
     }
   }
   console.log(
-    `\nUsers: ${created.length} created, ${skipped} skipped (already exist)\n`,
+    `\nUsers: ${created} created, ${skipped} skipped (already exist)\n`,
   );
 
   // ── Points ────────────────────────────────────────────────────────
-  // Repeated with the same keys, a second run adds no entry.
-  for (const { id: userId, email } of created.slice(2, 7)) {
+  // Always the same five, with the same keys, so a second run adds no entry.
+  const emails = toCreate.map((u) => u.email);
+  const userIds = await withDb(() => userIdsOf(TENANT_ID, emails));
+  for (const userId of userIds.slice(0, 5)) {
     const entry = (n: number) => ({ userId, idempotencyKey: `seed-${n}` });
     await admin.points.grantPoints({
       ...entry(1),
@@ -132,11 +134,10 @@ run('seed', async () => {
       reason: 'purchase',
       note: 'Coffee voucher',
     });
-    console.log(`  + points for ${email}`);
+    console.log(`  + points for ${userId}`);
   }
 
   // ── Analytics events ──────────────────────────────────────────────
-  const userIds = created.map((u) => u.id);
   if (userIds.length === 0) userIds.push('seed-anonymous');
 
   let events = 0;

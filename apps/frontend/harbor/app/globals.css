@@ -67,7 +67,13 @@ dd {
   padding: 0;
 }
 
+p {
+  text-wrap: pretty;
+}
+
+/* As tall as its line, so every link is big enough to press. */
 a {
+  display: inline-block;
   color: var(--primary-soft);
   text-underline-offset: 0.2em;
 }
@@ -162,14 +168,24 @@ main {
   flex-wrap: wrap;
   padding-block: 1.75rem;
 }
-.foot p {
-  margin-right: auto;
+.foot .bar > div {
+  display: flex;
+  gap: 2rem;
+  margin-left: auto;
 }
 
 @media (max-width: 46rem) {
   .top .bar {
     flex-wrap: wrap;
+    column-gap: 0.75rem;
     padding-top: 0.9rem;
+  }
+  .foot .bar {
+    flex-direction: column;
+    text-align: center;
+  }
+  .foot .bar > div {
+    margin: 0;
   }
   .top .btn {
     margin-left: auto;
@@ -216,7 +232,7 @@ main {
 .intro {
   max-width: 40rem;
   font-size: 1.12rem;
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 
 .panel {
@@ -224,6 +240,12 @@ main {
   border: 1px solid var(--border);
   border-radius: 0.9rem;
   background: var(--card);
+}
+
+@media (max-width: 24rem) {
+  .panel {
+    padding-inline: 1.25rem;
+  }
 }
 
 /* ── Home ──────────────────────────────────────────────────────────────── */
@@ -496,6 +518,20 @@ picture img {
   color: var(--soft);
 }
 
+/* No room beside each other: the result goes under what it is about. */
+@media (max-width: 24rem) {
+  .check {
+    flex-direction: column;
+    align-items: start;
+    justify-content: center;
+    gap: 0.4rem;
+    padding-inline: 1.25rem;
+  }
+  .check-result {
+    justify-items: start;
+  }
+}
+
 .live,
 .live-note {
   min-height: 11rem;
@@ -587,11 +623,12 @@ picture img {
   background: var(--input);
 }
 .poll input {
+  flex: none;
   width: 1.1rem;
   height: 1.1rem;
   margin: 0;
   accent-color: var(--primary-soft);
 }
-.poll-result:not(:empty) {
+.poll form + .poll-result:not(:empty) {
   margin-top: 0.75rem;
 }

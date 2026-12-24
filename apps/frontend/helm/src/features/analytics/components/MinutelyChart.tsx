@@ -23,15 +23,32 @@ interface Minute {
   types: MinutelyStat[];
 }
 
-/** A row per minute: how busy it was, and how much of that was errors. */
-function byMinute(data: MinutelyStat[], minute: (at: number) => string) {
+const MINUTE = 60_000;
+const MINUTES = 60;
+
+/**
+ * A row for each of the last 60 minutes up to `until`: how busy it was, and
+ * how much of that was errors. The server lists only minutes with events;
+ * left out here, a quiet half hour would look like no time at all.
+ */
+export function byMinute(
+  data: MinutelyStat[],
+  until: number,
+  minute: (at: number) => string,
+): Minute[] {
+  // The clock of this device may be behind the server's.
+  const last = Math.max(
+    Math.floor(until / MINUTE) * MINUTE,
+    ...data.map((stat) => stat.windowMs),
+  );
   const rows = new Map<number, Minute>();
+  for (let i = MINUTES - 1; i >= 0; i--) {
+    const at = last - i * MINUTE;
+    rows.set(at, { time: minute(at), others: 0, errors: 0, types: [] });
+  }
   for (const stat of data) {
-    let row = rows.get(stat.windowMs);
-    if (!row) {
-      row = { time: minute(stat.windowMs), others: 0, errors: 0, types: [] };
-      rows.set(stat.windowMs, row);
-    }
+    const row = rows.get(stat.windowMs);
+    if (!row) continue; // over an hour ago by now
     const error = stat.eventType === ANALYTICS_EVENT_TYPES.ERROR;
     row[error ? 'errors' : 'others'] += stat.count;
     row.types.push(stat);
@@ -40,10 +57,14 @@ function byMinute(data: MinutelyStat[], minute: (at: number) => string) {
 }
 
 function MinuteTooltip({ row }: { row?: Minute }) {
+  const { t } = useTranslation();
   if (!row) return null;
   return (
     <div className="rounded-lg border border-border bg-popover px-3 py-2 text-xs shadow-md">
       <p className="mb-1.5 font-semibold text-heading">{row.time}</p>
+      {row.types.length === 0 && (
+        <p className="text-muted">{t('analytics.minutely.none')}</p>
+      )}
       {row.types.map(({ eventType, count }) => (
         <p key={eventType} className="flex justify-between gap-4">
           <EventBadge type={eventType} />
@@ -56,10 +77,20 @@ function MinuteTooltip({ row }: { row?: Minute }) {
 
 const TICK = { fill: 'var(--muted)', fontSize: 11 };
 
-export function MinutelyChart({ data }: { data: MinutelyStat[] }) {
+export function MinutelyChart({
+  data,
+  until,
+}: {
+  data: MinutelyStat[];
+  /** When the data was read. */
+  until: number;
+}) {
   const { t } = useTranslation();
   const { minute } = useFormat();
-  const rows = useMemo(() => byMinute(data, minute), [data, minute]);
+  const rows = useMemo(
+    () => byMinute(data, until, minute),
+    [data, until, minute],
+  );
   // A gap in the colour of the card keeps the two parts of a bar apart.
   const bar = {
     stackId: 'minute',

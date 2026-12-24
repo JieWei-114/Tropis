@@ -123,10 +123,20 @@ export interface RestClient {
   /**
    * POST /api/auth/logout — revokes the session and clears the cookie; a
    * native session posts /api/auth/native/logout with its refresh token.
+   * Rejects when it did not get through: the session is then still valid.
+   * `accessToken` is revoked too; left out, it is the client's own.
    */
-  logout(refreshToken?: string): Promise<void>;
+  logout(tokens?: {
+    accessToken?: string | null;
+    refreshToken?: string;
+  }): Promise<void>;
   /** POST /api/users/:id/avatar — multipart upload, returns the avatar URL. */
   uploadAvatar(userId: string, file: File): Promise<string>;
+  /**
+   * GET /api/users/:id/avatar-url — a URL of the user's newest picture, valid
+   * for an hour, or null when there is none.
+   */
+  avatarUrl(userId: string, request?: RequestOptions): Promise<string | null>;
   /** GET /api/health — whether the server can take traffic. */
   getHealth(request?: RequestOptions): Promise<HealthStatus>;
 }
@@ -148,7 +158,10 @@ export function createRestClient(options: RestOptions): RestClient {
     : {};
   const apiBase = `${baseUrl.replace(/\/$/, '')}/api`;
 
-  /** fetch with a hard deadline; aborts instead of hanging indefinitely. */
+  /**
+   * fetch with a hard deadline for the whole answer. The body is read here too:
+   * it can stall after the headers came, and the caller would wait forever.
+   */
   async function timedFetch(
     input: string,
     init: RequestInit = {},
@@ -160,7 +173,9 @@ export function createRestClient(options: RestOptions): RestClient {
       ? anySignal([caller, controller.signal])
       : controller.signal;
     try {
-      return await send(input, { ...init, signal });
+      const res = await send(input, { ...init, signal });
+      // Null for an empty body: a 204 may not have one.
+      return new Response((await res.text()) || null, res);
     } catch (err) {
       // The caller cancelled: not a failure of the request, so it keeps its
       // own error and is neither reported nor retried as a network one.
@@ -223,7 +238,10 @@ export function createRestClient(options: RestOptions): RestClient {
   function authPost(
     path: string,
     body?: unknown,
-    init: RequestInit = {},
+    {
+      headers,
+      ...init
+    }: RequestInit & { headers?: Record<string, string> } = {},
   ): Promise<Response> {
     return timedFetch(`${apiBase}/auth/${path}`, {
       ...init,
@@ -235,6 +253,7 @@ export function createRestClient(options: RestOptions): RestClient {
         ...tenantHeaders,
         ...(nativeSession ? nativeEndpointHeaders() : authEndpointHeaders()),
         ...bearer(),
+        ...headers,
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -261,16 +280,19 @@ export function createRestClient(options: RestOptions): RestClient {
       return `${apiBase}/auth/${provider}?${query.toString()}`;
     },
 
-    async logout(refreshToken) {
-      // Best effort: a network failure must still let the caller clear the
-      // local session rather than trap the user signed in.
+    async logout({ accessToken, refreshToken } = {}) {
       // `keepalive`: people sign out and close the tab. Without it the browser
       // drops the request with the page, and the session lives on.
-      const last = { keepalive: true };
-      const sent = nativeSession
+      const last = {
+        keepalive: true,
+        headers: accessToken
+          ? { Authorization: `Bearer ${accessToken}` }
+          : undefined,
+      };
+      const res = await (nativeSession
         ? authPost('native/logout', refreshToken ? { refreshToken } : {}, last)
-        : authPost('logout', undefined, last);
-      await sent.catch(() => undefined);
+        : authPost('logout', undefined, last));
+      if (!res.ok) throw await readApiError(res);
     },
 
     async uploadAvatar(userId, file) {
@@ -281,6 +303,15 @@ export function createRestClient(options: RestOptions): RestClient {
         { method: 'POST', body: form },
       );
       return (await json<{ url: string }>(res)).url;
+    },
+
+    async avatarUrl(userId, request = {}) {
+      const res = await authedFetch(
+        `${apiBase}/users/${encodeURIComponent(userId)}/avatar-url`,
+        { signal: request.signal },
+      );
+      if (res.status === 204 || res.status === 404) return null;
+      return (await json<{ url?: string | null }>(res)).url ?? null;
     },
 
     async getHealth(request: RequestOptions = {}) {

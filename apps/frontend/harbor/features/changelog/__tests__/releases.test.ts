@@ -34,12 +34,18 @@ describe('releases', () => {
       html_url: 'https://x/v1.0.0',
       published_at: '2026-12-01T00:00:00Z',
       draft: false,
+      prerelease: false,
     };
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(new Response(null, { status: 403 }))
       .mockResolvedValueOnce(
-        Response.json([release, { ...release, draft: true }]),
+        Response.json([
+          { ...release, tag_name: 'desktop-latest', prerelease: true },
+          { ...release, tag_name: 'sdk-v2.0.0' },
+          release,
+          { ...release, draft: true },
+        ]),
       )
       .mockRejectedValueOnce(new Error('timeout'));
     vi.stubGlobal('fetch', fetchMock);

@@ -23,6 +23,7 @@ import {
 import { ErrorBoundary, QueryState, SkeletonRows } from '../features/errors';
 import { Seo } from '../features/seo';
 import type { EventType } from '../lib/api';
+import { typing, useDraft } from '../lib/useDraft';
 
 /** Radix keeps '' for "nothing chosen", so "every type" has a value. */
 const ANY = 'any';
@@ -34,7 +35,19 @@ export function EventsPage() {
   const query = useEvents(filter);
   const events = query.data?.pages.flatMap((page) => page.events);
 
-  const { fetchNextPage, isFetchingNextPage, hasNextPage } = query;
+  const box = useDraft(filter.user);
+  const showUser = (text: string) => {
+    const user = text.trim();
+    box.sent(user);
+    setFilter({ user });
+  };
+
+  const {
+    fetchNextPage,
+    isFetchingNextPage,
+    hasNextPage,
+    isFetchNextPageError,
+  } = query;
   const more = useCallback(() => {
     if (!isFetchingNextPage) void fetchNextPage();
   }, [fetchNextPage, isFetchingNextPage]);
@@ -46,7 +59,7 @@ export function EventsPage() {
       actions={
         <Button
           variant="secondary"
-          disabled={query.isFetching}
+          busy={query.isFetching}
           // From the first page: a refetch would read every page loaded so far.
           onClick={() => void qc.resetQueries(eventsQuery(filter))}
         >
@@ -103,19 +116,22 @@ export function EventsPage() {
           </Select>
           <form
             className="max-md:w-full"
-            // A new filter in the URL (Back, a link) starts the box anew.
-            key={filter.user}
             onSubmit={(e) => {
               e.preventDefault();
-              const box = e.currentTarget.elements.namedItem('user');
-              setFilter({ user: (box as HTMLInputElement).value.trim() });
+              showUser(box.text);
             }}
           >
             <Input
               name="user"
               type="search"
               className="w-64 max-md:w-full"
-              defaultValue={filter.user}
+              maxLength={128}
+              value={box.text}
+              {...typing((text) => {
+                box.type(text);
+                // Emptied, by the button in the box as well: no filter.
+                if (!text && filter.user) showUser('');
+              })}
               aria-label={t('analytics.explorer.user')}
               placeholder={t('analytics.explorer.userPlaceholder')}
             />
@@ -131,7 +147,9 @@ export function EventsPage() {
           {(rows) => (
             <EventExplorer
               events={rows}
-              onMore={hasNextPage ? more : undefined}
+              done={!hasNextPage}
+              // Not after a failure: it would ask again at once, for ever.
+              onMore={hasNextPage && !isFetchNextPageError ? more : undefined}
             />
           )}
         </QueryState>

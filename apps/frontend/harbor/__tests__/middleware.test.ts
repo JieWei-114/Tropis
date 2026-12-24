@@ -1,7 +1,10 @@
 // @vitest-environment node
+import { readdirSync } from 'node:fs';
+import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server';
 import { NextRequest } from 'next/server';
 import { describe, expect, it } from 'vitest';
-import { middleware } from '../middleware';
+import nextConfig from '../next.config.mjs';
+import { config, middleware } from '../middleware';
 
 const ask = (
   path: string,
@@ -35,6 +38,27 @@ describe('middleware', () => {
   it('answers 404 for an address without a page', () => {
     expect(ask('/zh/nope').status).toBe(404);
     expect(ask('/status').status).toBe(200);
+  });
+
+  // It left out every address with a dot, so /en/foo.html was a 404 page with
+  // status 200 and no policy.
+  it('sees every address that is not a file of the site', () => {
+    const sees = (url: string) =>
+      unstable_doesMiddlewareMatch({ config, nextConfig, url });
+    const files = readdirSync('public', {
+      recursive: true,
+      withFileTypes: true,
+    })
+      .filter((f) => f.isFile())
+      .map((f) => `${f.parentPath}/${f.name}`.replace(/^public/, ''));
+    expect(files.length).toBeGreaterThan(0);
+    for (const file of [...files, '/robots.txt', '/sitemap.xml', '/icon.svg']) {
+      expect(sees(file), file).toBe(false);
+    }
+    for (const path of ['/', '/zh', '/foo.html', '/en/foo.html', '/wp/a.php']) {
+      expect(sees(path), path).toBe(true);
+    }
+    expect(ask('/zh/foo.html').status).toBe(404);
   });
 
   it('gives a page made per request a new nonce every time', () => {
