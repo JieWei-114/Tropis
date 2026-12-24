@@ -1,0 +1,46 @@
+slice_name: People and devices per day
+description: Devices count everybody; signed-in people only those who logged in.
+certified_by: null
+certification_details: null
+viz_type: echarts_timeseries_line
+params:
+  viz_type: echarts_timeseries_line
+  datasource: 1__table
+  adhoc_filters:
+    - expressionType: SIMPLE
+      subject: day
+      operator: TEMPORAL_RANGE
+      comparator: Last 30 days
+      clause: WHERE
+      sqlExpression: null
+      isExtra: false
+      isNew: false
+      datasourceWarning: false
+      filterOptionName: filter_day
+  extra_form_data: {}
+  dashboards: []
+  metrics:
+    - people
+    - devices
+  groupby: []
+  markerEnabled: true
+  markerSize: 6
+  opacity: 0.2
+  seriesType: line
+  show_legend: true
+  legendOrientation: top
+  legendType: plain
+  rich_tooltip: true
+  x_axis: day
+  time_grain_sqla: P1D
+  color_scheme: tropis
+  x_axis_time_format: '%d %b'
+  y_axis_format: ',d'
+  truncateYAxis: false
+  x_axis_title: ''
+  y_axis_title: ''
+query_context: null
+cache_timeout: null
+uuid: 4a619e33-3579-5f61-a7bf-187490dbd495
+version: 1.0.0
+dataset_uuid: 1c680d25-0587-5d7d-bac8-639bd69d715b

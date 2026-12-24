@@ -88,7 +88,7 @@ closes them.
   - **Implemented**: one token per caller (`SERVICE_CALLER_TOKENS`), so each internal call is logged with its caller and one caller is revoked alone, and each caller is held to its tenants and its methods (any other call is refused before the handler runs); a user it acts for is proven by that user's forwarded token, and audit rows name the caller; the shared `SERVICE_TOKEN` is accepted (as caller `shared`, any tenant) only while that map is empty, and never in production. A role that opens the internal listener refuses to start with no caller configured. Tokens still travel in a header, which transport identity would replace
 - [ ] The admin RPC host is closed to the internet
   - **Implemented**: the `admin-rpc` SecurityPolicy denies by default and admits only its `clientCIDRs` ([deployment.md](deployment.md#gateway)); replace the placeholder network with the office or VPN egress addresses, then check that a call from outside them is refused.
-- [ ] Internal admin UIs (mongo-express, pgAdmin, Kibana, Bull Board, Temporal UI, RedisInsight, CH-UI, Metabase, Pulsar Manager, grpcui) NOT exposed publicly
+- [ ] Internal admin UIs (mongo-express, pgAdmin, Kibana, Bull Board, Temporal UI, RedisInsight, CH-UI, Superset, Pulsar Manager, grpcui) NOT exposed publicly
   - **Implemented**: Bull Board (`infrastructure/jobs/adapters/bullmq/bull-board.ts`, `/api/queues`) has no authentication (Express
     middleware, outside the global JWT guard), so it is mounted only in the `all` role (the local single-process backend) outside
     production, and answers only requests from a loopback address without forwarding headers; deployed roles never serve it.

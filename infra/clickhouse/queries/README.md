@@ -22,7 +22,7 @@ Run any file against the local container (`olap` profile, started by
 docker exec -i tropis_clickhouse clickhouse-client < infra/clickhouse/queries/funnel.sql
 ```
 
-Or paste into CH-UI (http://localhost:8124, `tools` profile) / Metabase
+Or paste into CH-UI (http://localhost:8124, `tools` profile) / Superset
 (http://localhost:3200, `tools` profile).
 
 | File                                               | What it answers                                                                                             |

@@ -1,0 +1,383 @@
+dashboard_title: Product overview
+description: Who comes, whether they sign up and stay, and what they do. Built hourly from the lake.
+css: ''
+slug: product-overview
+certified_by: null
+certification_details: null
+published: true
+uuid: 93898159-f729-5433-8448-5f02fbdfe2d7
+position:
+  DASHBOARD_VERSION_KEY: v2
+  ROOT_ID:
+    type: ROOT
+    id: ROOT_ID
+    children:
+      - GRID_ID
+  GRID_ID:
+    type: GRID
+    id: GRID_ID
+    children:
+      - ROW-1
+      - ROW-2
+      - ROW-3
+      - ROW-4
+      - ROW-5
+      - ROW-6
+      - ROW-7
+      - ROW-8
+      - ROW-9
+    parents:
+      - ROOT_ID
+  HEADER_ID:
+    type: HEADER
+    id: HEADER_ID
+    meta:
+      text: Product overview
+  ROW-1:
+    type: ROW
+    id: ROW-1
+    children:
+      - CHART-kpi_people
+      - CHART-kpi_devices
+      - CHART-kpi_visits
+      - CHART-kpi_accounts
+    parents:
+      - ROOT_ID
+      - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  CHART-kpi_people:
+    type: CHART
+    id: CHART-kpi_people
+    children: []
+    parents:
+      - ROOT_ID
+      - GRID_ID
+      - ROW-1
+    meta:
+      width: 3
+      height: 22
+      chartId: 0
+      uuid: d7780ce6-6364-5121-83ca-7e68fa4827e9
+      sliceName: Signed-in people
+  CHART-kpi_devices:
+    type: CHART
+    id: CHART-kpi_devices
+    children: []
+    parents:
+      - ROOT_ID
+      - GRID_ID
+      - ROW-1
+    meta:
+      width: 3
+      height: 22
+      chartId: 0
+      uuid: 89e49a2b-7ecd-519d-96b4-76e66f613a25
+      sliceName: Devices
+  CHART-kpi_visits:
+    type: CHART
+    id: CHART-kpi_visits
+    children: []
+    parents:
+      - ROOT_ID
+      - GRID_ID
+      - ROW-1
+    meta:
+      width: 3
+      height: 22
+      chartId: 0
+      uuid: 108d1f4d-f5b0-5be1-92a0-4275bfd1fb6e
+      sliceName: Visits
+  CHART-kpi_accounts:
+    type: CHART
+    id: CHART-kpi_accounts
+    children: []
+    parents:
+      - ROOT_ID
+      - GRID_ID
+      - ROW-1
+    meta:
+      width: 3
+      height: 22
+      chartId: 0
+      uuid: b6e34130-4d6e-5ec5-a9b8-064eee90bfb8
+      sliceName: New accounts
+  ROW-2:
+    type: ROW
+    id: ROW-2
+    children:
+      - MARKDOWN-2-0
+    parents:
+      - ROOT_ID
+      - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  MARKDOWN-2-0:
+    type: MARKDOWN
+    id: MARKDOWN-2-0
+    children: []
+    parents:
+      - ROOT_ID
+      - GRID_ID
+      - ROW-2
+    meta:
+      width: 12
+      height: 10
+      code: '### Who comes?
+
+        A **device** is a browser, signed in or not. **Signed-in people** are counted once a day, however
+        often they come.'
+  ROW-3:
+    type: ROW
+    id: ROW-3
+    children:
+      - CHART-who_came
+    parents:
+      - ROOT_ID
+      - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  CHART-who_came:
+    type: CHART
+    id: CHART-who_came
+    children: []
+    parents:
+      - ROOT_ID
+      - GRID_ID
+      - ROW-3
+    meta:
+      width: 12
+      height: 40
+      chartId: 0
+      uuid: 4a619e33-3579-5f61-a7bf-187490dbd495
+      sliceName: People and devices per day
+  ROW-4:
+    type: ROW
+    id: ROW-4
+    children:
+      - MARKDOWN-4-0
+    parents:
+      - ROOT_ID
+      - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  MARKDOWN-4-0:
+    type: MARKDOWN
+    id: MARKDOWN-4-0
+    children: []
+    parents:
+      - ROOT_ID
+      - GRID_ID
+      - ROW-4
+    meta:
+      width: 12
+      height: 10
+      code: '### Do they sign up?
+
+        Every browser starts at *Visited*. A step counts only for those who did the one before it, so
+        the bars can only get shorter.'
+  ROW-5:
+    type: ROW
+    id: ROW-5
+    children:
+      - CHART-signup_steps
+      - CHART-share_registered
+    parents:
+      - ROOT_ID
+      - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  CHART-signup_steps:
+    type: CHART
+    id: CHART-signup_steps
+    children: []
+    parents:
+      - ROOT_ID
+      - GRID_ID
+      - ROW-5
+    meta:
+      width: 6
+      height: 40
+      chartId: 0
+      uuid: f8541c33-8aa5-5067-b8d0-7521d1f5d32f
+      sliceName: From first visit to signed in
+  CHART-share_registered:
+    type: CHART
+    id: CHART-share_registered
+    children: []
+    parents:
+      - ROOT_ID
+      - GRID_ID
+      - ROW-5
+    meta:
+      width: 6
+      height: 40
+      chartId: 0
+      uuid: bbf4a36a-01af-57e0-a454-165e474911de
+      sliceName: Of those who came, registered
+  ROW-6:
+    type: ROW
+    id: ROW-6
+    children:
+      - MARKDOWN-6-0
+    parents:
+      - ROOT_ID
+      - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  MARKDOWN-6-0:
+    type: MARKDOWN
+    id: MARKDOWN-6-0
+    children: []
+    parents:
+      - ROOT_ID
+      - GRID_ID
+      - ROW-6
+    meta:
+      width: 12
+      height: 10
+      code: '### Do they stay?
+
+        Each row is the people who joined in one week. The darker a field, the more of them came back
+        that many weeks later.'
+  ROW-7:
+    type: ROW
+    id: ROW-7
+    children:
+      - CHART-retention
+    parents:
+      - ROOT_ID
+      - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  CHART-retention:
+    type: CHART
+    id: CHART-retention
+    children: []
+    parents:
+      - ROOT_ID
+      - GRID_ID
+      - ROW-7
+    meta:
+      width: 12
+      height: 46
+      chartId: 0
+      uuid: fdc1b224-720a-5b02-b4a3-9cf6c5dbb693
+      sliceName: Still active, weeks after joining
+  ROW-8:
+    type: ROW
+    id: ROW-8
+    children:
+      - MARKDOWN-8-0
+    parents:
+      - ROOT_ID
+      - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  MARKDOWN-8-0:
+    type: MARKDOWN
+    id: MARKDOWN-8-0
+    children: []
+    parents:
+      - ROOT_ID
+      - GRID_ID
+      - ROW-8
+    meta:
+      width: 12
+      height: 10
+      code: '### What do they do?
+
+        Use the filters at the top for one tenant or another period.'
+  ROW-9:
+    type: ROW
+    id: ROW-9
+    children:
+      - CHART-what_happens
+      - CHART-by_tenant
+    parents:
+      - ROOT_ID
+      - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  CHART-what_happens:
+    type: CHART
+    id: CHART-what_happens
+    children: []
+    parents:
+      - ROOT_ID
+      - GRID_ID
+      - ROW-9
+    meta:
+      width: 6
+      height: 46
+      chartId: 0
+      uuid: 0484c0bd-f12a-51fe-a04a-5dd0bd95b5e9
+      sliceName: What people do most
+  CHART-by_tenant:
+    type: CHART
+    id: CHART-by_tenant
+    children: []
+    parents:
+      - ROOT_ID
+      - GRID_ID
+      - ROW-9
+    meta:
+      width: 6
+      height: 46
+      chartId: 0
+      uuid: ad4c2ebb-a558-577d-b15a-619ed23746fe
+      sliceName: Events per day by tenant
+metadata:
+  color_scheme: tropis
+  refresh_frequency: 0
+  cross_filters_enabled: true
+  native_filter_configuration:
+    - id: NATIVE_FILTER-period
+      controlValues:
+        enableEmptyFilter: false
+      name: Period
+      filterType: filter_time
+      targets:
+        - {}
+      defaultDataMask:
+        extraFormData:
+          time_range: Last 30 days
+        filterState:
+          value: Last 30 days
+        ownState: {}
+      cascadeParentIds: []
+      scope:
+        rootPath:
+          - ROOT_ID
+        excluded: []
+      type: NATIVE_FILTER
+      description: Days are UTC
+    - id: NATIVE_FILTER-tenant
+      controlValues:
+        enableEmptyFilter: false
+        defaultToFirstItem: false
+        multiSelect: true
+        searchAllOptions: false
+        inverseSelection: false
+      name: Tenant
+      filterType: filter_select
+      targets:
+        - column:
+            name: tenant_id
+          datasetUuid: 1c680d25-0587-5d7d-bac8-639bd69d715b
+      defaultDataMask:
+        extraFormData: {}
+        filterState: {}
+        ownState: {}
+      cascadeParentIds: []
+      scope:
+        rootPath:
+          - ROOT_ID
+        excluded: []
+      type: NATIVE_FILTER
+      description: All when empty
+  filter_bar_orientation: HORIZONTAL
+  label_colors: {}
+  shared_label_colors: []
+  expanded_slices: {}
+version: 1.0.0

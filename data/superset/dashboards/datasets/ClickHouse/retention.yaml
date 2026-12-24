@@ -1,0 +1,102 @@
+table_name: retention
+main_dttm_col: null
+description: Of the people who joined in a week, how many were active N weeks later
+default_endpoint: null
+offset: 0
+cache_timeout: null
+catalog: null
+schema: gold
+sql: SELECT *, formatDateTime(cohort_week, '%Y-%m-%d') AS joined FROM gold.retention_cohorts
+params: null
+template_params: null
+filter_select_enabled: true
+fetch_values_predicate: null
+extra: null
+normalize_columns: false
+always_filter_main_dttm: false
+uuid: 61734029-11ec-535f-b599-81f1a0b2dbb1
+metrics:
+  - metric_name: still_active
+    verbose_name: Still active
+    metric_type: null
+    expression: sum(active_people) / sum(cohort_people)
+    description: null
+    d3format: .0%
+    currency: null
+    extra: null
+    warning_text: null
+columns:
+  - column_name: tenant_id
+    verbose_name: Tenant
+    is_dttm: false
+    is_active: true
+    type: String
+    advanced_data_type: null
+    groupby: true
+    filterable: true
+    expression: null
+    description: null
+    python_date_format: null
+    extra: null
+  - column_name: joined
+    verbose_name: Joined in the week of
+    is_dttm: false
+    is_active: true
+    type: String
+    advanced_data_type: null
+    groupby: true
+    filterable: true
+    expression: null
+    description: null
+    python_date_format: null
+    extra: null
+  - column_name: cohort_week
+    verbose_name: Week
+    is_dttm: false
+    is_active: true
+    type: Date
+    advanced_data_type: null
+    groupby: true
+    filterable: true
+    expression: null
+    description: null
+    python_date_format: null
+    extra: null
+  - column_name: weeks_later
+    verbose_name: Weeks later
+    is_dttm: false
+    is_active: true
+    type: Int64
+    advanced_data_type: null
+    groupby: true
+    filterable: true
+    expression: null
+    description: null
+    python_date_format: null
+    extra: null
+  - column_name: cohort_people
+    verbose_name: People who joined
+    is_dttm: false
+    is_active: true
+    type: Int64
+    advanced_data_type: null
+    groupby: true
+    filterable: true
+    expression: null
+    description: null
+    python_date_format: null
+    extra: null
+  - column_name: active_people
+    verbose_name: Still active
+    is_dttm: false
+    is_active: true
+    type: Int64
+    advanced_data_type: null
+    groupby: true
+    filterable: true
+    expression: null
+    description: null
+    python_date_format: null
+    extra: null
+version: 1.0.0
+database_uuid: db40006a-e3b9-5b9f-9e85-97c1c793fc53

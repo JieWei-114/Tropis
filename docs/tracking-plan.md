@@ -11,7 +11,7 @@ topic `tracking-events` (messaging port) →
 `features/tracking/processors/tracking.processor.ts` (worker role) →
 ClickHouse `logs.user_behavior_v2` (schema: `apps/backend/src/features/tracking/migrations/clickhouse/0000-tracking-tables.sql`).
 Analysis: `infra/clickhouse/queries/` (see its `README.md`),
-CH-UI (:8124) or Metabase (:3200), both in the `tools` Docker Compose profile.
+CH-UI (:8124) or Superset (:3200), both in the `tools` Docker Compose profile.
 
 ## THE RULE
 

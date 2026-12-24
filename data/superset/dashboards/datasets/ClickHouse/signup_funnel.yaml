@@ -1,0 +1,99 @@
+table_name: signup_funnel
+main_dttm_col: day
+description: New devices per day, and how far each came
+default_endpoint: null
+offset: 0
+cache_timeout: null
+catalog: null
+schema: gold
+sql: null
+params: null
+template_params: null
+filter_select_enabled: true
+fetch_values_predicate: null
+extra: null
+normalize_columns: false
+always_filter_main_dttm: false
+uuid: 5671dbc0-8a4a-5cde-9c64-1976da42390f
+metrics:
+  - metric_name: new_accounts
+    verbose_name: New accounts
+    metric_type: null
+    expression: sum(registered)
+    description: null
+    d3format: ',d'
+    currency: null
+    extra: null
+    warning_text: null
+  - metric_name: share_registered
+    verbose_name: Registered of those who came
+    metric_type: null
+    expression: sum(registered) / nullIf(sum(visited), 0)
+    description: null
+    d3format: .0%
+    currency: null
+    extra: null
+    warning_text: null
+columns:
+  - column_name: tenant_id
+    verbose_name: Tenant
+    is_dttm: false
+    is_active: true
+    type: String
+    advanced_data_type: null
+    groupby: true
+    filterable: true
+    expression: null
+    description: null
+    python_date_format: null
+    extra: null
+  - column_name: day
+    verbose_name: Day
+    is_dttm: true
+    is_active: true
+    type: Date
+    advanced_data_type: null
+    groupby: true
+    filterable: true
+    expression: null
+    description: null
+    python_date_format: null
+    extra: null
+  - column_name: visited
+    verbose_name: Visited
+    is_dttm: false
+    is_active: true
+    type: Int64
+    advanced_data_type: null
+    groupby: true
+    filterable: true
+    expression: null
+    description: null
+    python_date_format: null
+    extra: null
+  - column_name: registered
+    verbose_name: Registered
+    is_dttm: false
+    is_active: true
+    type: Int64
+    advanced_data_type: null
+    groupby: true
+    filterable: true
+    expression: null
+    description: null
+    python_date_format: null
+    extra: null
+  - column_name: signed_in
+    verbose_name: Signed in
+    is_dttm: false
+    is_active: true
+    type: Int64
+    advanced_data_type: null
+    groupby: true
+    filterable: true
+    expression: null
+    description: null
+    python_date_format: null
+    extra: null
+version: 1.0.0
+database_uuid: db40006a-e3b9-5b9f-9e85-97c1c793fc53

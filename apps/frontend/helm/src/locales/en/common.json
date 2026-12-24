@@ -326,6 +326,7 @@
       "services": "Application",
       "data": "Data and storage",
       "streaming": "Events and background work",
+      "lake": "Data platform",
       "observability": "Monitoring",
       "security": "Security",
       "delivery": "Delivery and tools"
@@ -353,6 +354,7 @@
       "services": "The programs we wrote ourselves.",
       "data": "Where everything is kept, each for what it does best.",
       "streaming": "Carries events from one part to the next, and runs what takes longer.",
+      "lake": "Keeps the whole history, and turns it into answers about the business.",
       "observability": "Shows how the system is doing, and calls when it is not well.",
       "security": "Keeps the secrets, and decides who may do what.",
       "delivery": "Brings new versions out, and helps while developing."

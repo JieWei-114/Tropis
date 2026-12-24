@@ -1,0 +1,37 @@
+slice_name: Still active, weeks after joining
+description: 'Read a row from left to right: of the people who joined that week, how many were back.'
+certified_by: null
+certification_details: null
+viz_type: heatmap_v2
+params:
+  viz_type: heatmap_v2
+  datasource: 1__table
+  adhoc_filters: []
+  extra_form_data: {}
+  dashboards: []
+  x_axis: weeks_later
+  groupby: joined
+  metric: still_active
+  normalize_across: heatmap
+  linear_color_scheme: tropis_blue
+  show_values: true
+  show_percentage: false
+  y_axis_format: .0%
+  show_legend: false
+  sort_x_axis: alpha_asc
+  sort_y_axis: alpha_desc
+  row_limit: 2000
+  xscale_interval: 1
+  yscale_interval: 1
+  left_margin: 80
+  bottom_margin: auto
+  value_bounds:
+    - 0
+    - 1
+  y_axis_time_format: '%d %b %Y'
+  time_format: '%d %b %Y'
+query_context: null
+cache_timeout: null
+uuid: fdc1b224-720a-5b02-b4a3-9cf6c5dbb693
+version: 1.0.0
+dataset_uuid: 61734029-11ec-535f-b599-81f1a0b2dbb1
