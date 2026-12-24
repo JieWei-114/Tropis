@@ -29,6 +29,18 @@ const quantity = (text = '0') => {
 };
 const mi = (bytes) => `${Math.ceil(bytes / UNITS.Mi)}Mi`;
 
+const here = dirname(fileURLToPath(import.meta.url));
+// The tools the cluster lets run beside our own images.
+const TOOLS = [
+  .../\[([^\]]*)\]/
+    .exec(
+      readFileSync(join(here, 'cluster/known-images.yaml'), 'utf8').split(
+        'name: tools',
+      )[1],
+    )[1]
+    .matchAll(/'([^']+)'/g),
+].map(([, name]) => name);
+
 const problems = [];
 const configs = {};
 
@@ -94,6 +106,19 @@ function check(env, objects) {
       spec: c.spec.jobTemplate.spec.template.spec,
     })),
   ];
+
+  // An image the cluster's policy does not know is refused there, at the first
+  // nightly run of a job for example.
+  for (const w of workloads) {
+    for (const c of [...w.spec.containers, ...(w.spec.initContainers ?? [])]) {
+      const image = c.image.replace(/[:@].*$/, '');
+      if (!image.startsWith('ghcr.io/tropis/') && !TOOLS.includes(image)) {
+        problems.push(
+          `${env}: ${w.name} runs ${image}, which cluster/known-images.yaml does not allow`,
+        );
+      }
+    }
+  }
 
   const total = (kind, resource) =>
     workloads.reduce(
@@ -170,10 +195,7 @@ for (const key of ['KEYSPACE_ENV', 'PULSAR_NAMESPACE', 'CORS_ORIGIN']) {
 }
 
 // The pool defaults above are the backend's.
-const env = join(
-  dirname(fileURLToPath(import.meta.url)),
-  '../../apps/backend/src/config/env',
-);
+const env = join(here, '../../apps/backend/src/config/env');
 const schema = ['domain.env.ts', 'integration.env.ts']
   .map((f) => readFileSync(join(env, f), 'utf8'))
   .join('\n');

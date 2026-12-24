@@ -492,6 +492,7 @@ git checkout infra/k8s/overlays/staging/kustomization.yaml
 | `infra/k8s/overlays/prod/gateway.yaml`       | `yourdomain.com`, `www.`, `app.`, `api.`, `rpc.`, `admin-rpc.` hostnames (each listener's `hostname`), and the `clientCIDRs` of the `admin-rpc` SecurityPolicy: the office or VPN egress addresses in place of `10.0.0.0/8`; staging: `overlays/staging/gateway.yaml` |
 | `infra/k8s/overlays/prod/kustomization.yaml` | `CORS_ORIGIN=https://app.yourdomain.com`, `helm-config` (its `VITE_TENANT_ID` too) and `harbor-config`                                                                                                                                                                |
 | `infra/k8s/overlays/staging/*.yaml`          | `staging.yourdomain.com`, `site.staging.yourdomain.com`, `api.staging.yourdomain.com`, `rpc.staging.yourdomain.com`, `admin-rpc.staging.yourdomain.com`, `CORS_ORIGIN`, `helm-config`, `harbor-config`, OAuth callback URLs                                           |
+| `infra/k8s/cluster/*-images.yaml`            | `tropis/tropis`, with the repository's owner and name ([Signed images](#signed-images))                                                                                                                                                                               |
 | `infra/k8s/base/backend/config.env`          | Datastore endpoints, `CORS_ORIGIN`, `OAUTH_TENANT_ID`, `GOOGLE_CALLBACK_URL` / `GITHUB_CALLBACK_URL` ([Production configuration](#production-configuration))                                                                                                          |
 | `infra/k8s/components/external-secrets/`     | Vault address (and `caProvider` for a private CA), Kubernetes-auth role names ([Secrets in production](#secrets-in-production))                                                                                                                                       |
 | `infra/argocd/*.yaml`                        | Repo URL `https://github.com/tropis/tropis.git`                                                                                                                                                                                                                       |
@@ -647,6 +648,34 @@ the namespace at addresses the base cannot know; tighten its `to:` with
 outside the cluster need their own allow-lists for the backend's egress
 addresses. On a CNI that does not enforce NetworkPolicy, none of these
 policies has any effect.
+
+### Signed images
+
+The deploy checks each image's provenance before it pins the digest
+([Tags and registry](#tags-and-registry)), but whoever holds the kubeconfig can
+apply something else. So the cluster checks too, as each pod is created in
+`tropis` and `tropis-staging`:
+
+| Policy (`infra/k8s/cluster/`) | Refuses                                                                                                                                | Checked by                    |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| `known-images.yaml`           | an image that is neither ours nor one of the five tools the backup and init steps use                                                  | Kubernetes                    |
+| `signed-images.yaml`          | one of ours named by tag, or without the provenance `ci.yml` signs on `master`: built elsewhere, from a branch, or by another workflow | [Kyverno](https://kyverno.io) |
+
+Once per cluster, with the placeholders replaced:
+
+```bash
+kubectl create -f https://github.com/kyverno/kyverno/releases/download/v1.20.0/install.yaml
+kubectl apply -f infra/k8s/cluster/known-images.yaml -f infra/k8s/cluster/signed-images.yaml
+```
+
+- Kyverno asks the registry and Sigstore, so it needs egress to both, and for a
+  private registry a pull secret in its namespace (`spec.credentials.secrets`).
+- When it cannot answer, no new pod of these namespaces starts; running ones
+  are left alone. In production run its admission controller with three
+  replicas. In an emergency, `kubectl delete imagevalidatingpolicy signed-images`
+  lifts the check; that needs cluster rights and is in the audit log.
+- An image pushed by hand ([Tags and registry](#tags-and-registry)) no longer
+  runs there.
 
 ### Autoscaling and disruption budgets
 
@@ -1304,6 +1333,7 @@ on purpose.
 | cert-manager                      | `--version` below (it issues the TLS certificates, `cluster-issuer: letsencrypt-prod`) | v1.22.0                                                                              |
 | KEDA                              | the same                                                                               | v2.21.2                                                                              |
 | Argo Rollouts                     | the same                                                                               | v1.11.0                                                                              |
+| Kyverno                           | the same                                                                               | v1.20.0                                                                              |
 | Observability stack               | `infra/k8s/monitoring/install.sh`                                                      | see the script                                                                       |
 | Datastore operators / managed DBs | the provider                                                                           | per store                                                                            |
 

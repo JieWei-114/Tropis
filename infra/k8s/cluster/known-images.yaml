@@ -1,0 +1,50 @@
+# What may run in the application's namespaces at all: our images, and the
+# tools the backup and the init steps use. signed-images.yaml checks only the
+# images under our own path; without this one, an image from anywhere else
+# would pass it unasked. Kubernetes checks this itself, no add-on needed.
+#   kubectl apply -f infra/k8s/cluster/known-images.yaml
+#
+# ← replace ghcr.io/tropis/tropis/ with the repository's path.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: known-images
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      # `kubectl debug` puts a container into a running pod: the same rule.
+      - apiGroups: ['']
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods, pods/ephemeralcontainers]
+  variables:
+    - name: images
+      expression: >-
+        (object.spec.containers + object.spec.?initContainers.orValue([])
+        + object.spec.?ephemeralContainers.orValue([])).map(c, c.image)
+    # Up to the tag, so that a new version of a tool needs no change here.
+    - name: tools
+      expression: >-
+        ['amazon/aws-cli', 'busybox', 'curlimages/curl', 'mongo', 'postgres']
+  validations:
+    - expression: >-
+        variables.images.all(image, image.startsWith('ghcr.io/tropis/tropis/')
+        || variables.tools.exists(tool, image.startsWith(tool + ':') || image.startsWith(tool + '@')))
+      messageExpression: >-
+        'not an image that runs here (docs/deployment.md#signed-images): '
+        + variables.images.join(', ')
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: known-images
+spec:
+  policyName: known-images
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values: [tropis, tropis-staging]
