@@ -48,7 +48,10 @@ function requireReleaseEndpoints(): Plugin {
 export default defineConfig({
   plugins: [
     requireReleaseEndpoints(),
-    react(),
+    // The compiler memoizes components and hooks at build time, so a render
+    // costs what changed; useMemo and useCallback are for the identity of a
+    // value an effect depends on, not for speed.
+    react({ babel: { plugins: ['babel-plugin-react-compiler'] } }),
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',

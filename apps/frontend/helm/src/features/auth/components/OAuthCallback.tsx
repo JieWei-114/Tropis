@@ -5,8 +5,6 @@ import { errorMessage } from '../../../lib/error';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 
-export const OAUTH_CALLBACK_PATH = '/auth/callback';
-
 interface Props {
   onLogin: (token: string) => void;
   onCancel: () => void;
@@ -37,18 +35,15 @@ export function OAuthCallback({ onLogin, onCancel }: Props) {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    const code = takeCodeFromFragment();
-    if (!code) {
-      setError(t('auth.oauth.missingCode'));
-      return;
-    }
-    completeOAuthSignIn(code)
-      .then(() => {
-        const token = getToken();
-        if (token) onLogin(token);
-        else setError(t('auth.oauth.failed'));
-      })
-      .catch((err: unknown) => setError(errorMessage(err)));
+    const signIn = async () => {
+      const code = takeCodeFromFragment();
+      if (!code) throw new Error(t('auth.oauth.missingCode'));
+      await completeOAuthSignIn(code);
+      const token = getToken();
+      if (!token) throw new Error(t('auth.oauth.failed'));
+      onLogin(token);
+    };
+    signIn().catch((err: unknown) => setError(errorMessage(err)));
   }, [onLogin, t]);
 
   return (

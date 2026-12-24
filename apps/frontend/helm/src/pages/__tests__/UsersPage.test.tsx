@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { HelmetProvider } from 'react-helmet-async';
 import { MemoryRouter, useLocation } from 'react-router';
 import { UsersPage } from '../UsersPage';
 import { useAuthStore } from '../../state/zustand/authStore';
@@ -62,12 +61,10 @@ function Url() {
 }
 function open(path = '/users') {
   render(
-    <HelmetProvider>
-      <MemoryRouter initialEntries={[path]}>
-        <UsersPage />
-        <Url />
-      </MemoryRouter>
-    </HelmetProvider>,
+    <MemoryRouter initialEntries={[path]}>
+      <UsersPage />
+      <Url />
+    </MemoryRouter>,
   );
   return userEvent.setup();
 }

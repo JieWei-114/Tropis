@@ -29,6 +29,9 @@ const EVENT_TYPES: { type: EventType; labelKey: string }[] = [
   },
 ];
 
+const send = (type: EventType, userId: string) =>
+  fireEvent(type, userId, { source: 'dashboard', ts: Date.now() });
+
 interface Props {
   onEventFired: () => void;
 }
@@ -48,7 +51,7 @@ export function FireEventPanel({ onEventFired }: Props) {
       eventType: type,
     });
     try {
-      await fireEvent(type, userId, { source: 'dashboard', ts: Date.now() });
+      await send(type, userId);
       setLastSent(type);
       onEventFired();
     } catch (err) {

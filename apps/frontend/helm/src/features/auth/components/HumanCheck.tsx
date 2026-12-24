@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 /**
@@ -66,15 +66,12 @@ export function HumanCheck({ siteKey, action, onToken }: Props) {
   const { t } = useTranslation();
   const container = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
-  const report = useRef(onToken);
-  useEffect(() => {
-    report.current = onToken;
-  });
+  const report = useEffectEvent(onToken);
 
   useEffect(() => {
     let widget: string | undefined;
     let gone = false;
-    report.current(null);
+    report(null);
     loadTurnstile().then(
       (api) => {
         if (gone || !container.current) return;
@@ -83,12 +80,12 @@ export function HumanCheck({ siteKey, action, onToken }: Props) {
           action,
           callback: (token) => {
             setFailed(false);
-            report.current(token);
+            report(token);
           },
-          'expired-callback': () => report.current(null),
+          'expired-callback': () => report(null),
           'error-callback': () => {
             setFailed(true);
-            report.current(null);
+            report(null);
             return true; // handled: Turnstile does not log it as uncaught
           },
         });
