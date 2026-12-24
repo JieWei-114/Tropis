@@ -42,7 +42,7 @@ if [ ! -f "$JAR" ]; then
     docker run --rm \
       -v "$(pwd)":/workspace \
       -w /workspace \
-      maven:3.9-eclipse-temurin-11 \
+      maven:3.9-eclipse-temurin-17 \
       mvn clean package -q -DskipTests
   fi
   echo ">>> JAR built: $JAR"

@@ -23,7 +23,7 @@ jobs:
 
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
-          java-version: 11
+          java-version: 17
           distribution: temurin
           cache: maven
 
@@ -44,7 +44,7 @@ jobs:
 
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
-          java-version: 11
+          java-version: 17
           distribution: temurin
           cache: maven
           # Its own cache: this job resolves fewer artifacts than the test job,

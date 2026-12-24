@@ -6,13 +6,12 @@ import dev.tropis.flink.models.AppEvent;
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
 import org.apache.flink.connector.jdbc.JdbcConnectionOptions;
 import org.apache.flink.connector.jdbc.JdbcExecutionOptions;
-import org.apache.flink.connector.jdbc.JdbcSink;
+import org.apache.flink.connector.jdbc.core.datastream.sink.JdbcSink;
 import org.apache.flink.connector.pulsar.source.PulsarSource;
 import org.apache.flink.connector.pulsar.source.PulsarSourceBuilder;
 import org.apache.flink.connector.pulsar.source.enumerator.cursor.StartCursor;
 import org.apache.flink.streaming.api.datastream.DataStream;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
-import org.apache.flink.streaming.api.functions.sink.SinkFunction;
 import org.apache.pulsar.client.impl.auth.AuthenticationToken;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -60,7 +59,7 @@ public class PulsarToClickHouseJob {
         DataStream<AppEvent> events =
                 env.fromSource(source(config), WatermarkStrategy.noWatermarks(), "Pulsar: app-events");
 
-        validEvents(events).addSink(clickHouseSink(config)).name("ClickHouse: " + config.chTable);
+        validEvents(events).sinkTo(clickHouseSink(config)).name("ClickHouse: " + config.chTable);
 
         LOG.info("event=flink.analytics.job-submitted env={} topic={} subscription={} table={}",
                 config.env, config.pulsarTopic, config.subscriptionName(), config.chTable);
@@ -87,25 +86,26 @@ public class PulsarToClickHouseJob {
         return events.filter(new AppEventFilter()).name("filter: type and envelope tenant");
     }
 
-    private static SinkFunction<AppEvent> clickHouseSink(JobConfig config) {
-        return JdbcSink.sink(
-                "INSERT INTO " + config.chTable + " "
-                        + "(tenant_id, event_id, event_type, user_id, payload, ts) "
-                        + "VALUES (?, ?, ?, ?, ?, ?)",
-                (stmt, event) -> {
-                    stmt.setString(1, event.getTenantId());
-                    stmt.setString(2, event.getEventId());
-                    stmt.setString(3, event.getEventType());
-                    stmt.setString(4, event.getUserId());
-                    stmt.setString(5, event.getPayload());
-                    stmt.setLong(6, event.getTimestamp());
-                },
-                JdbcExecutionOptions.builder()
+    private static JdbcSink<AppEvent> clickHouseSink(JobConfig config) {
+        return JdbcSink.<AppEvent>builder()
+                .withQueryStatement(
+                        "INSERT INTO " + config.chTable + " "
+                                + "(tenant_id, event_id, event_type, user_id, payload, ts) "
+                                + "VALUES (?, ?, ?, ?, ?, ?)",
+                        (stmt, event) -> {
+                            stmt.setString(1, event.getTenantId());
+                            stmt.setString(2, event.getEventId());
+                            stmt.setString(3, event.getEventType());
+                            stmt.setString(4, event.getUserId());
+                            stmt.setString(5, event.getPayload());
+                            stmt.setLong(6, event.getTimestamp());
+                        })
+                .withExecutionOptions(JdbcExecutionOptions.builder()
                         .withBatchSize(500)          // flush every 500 rows
                         .withBatchIntervalMs(1_000)  // or every 1 s
                         .withMaxRetries(3)
-                        .build(),
-                new JdbcConnectionOptions.JdbcConnectionOptionsBuilder()
+                        .build())
+                .buildAtLeastOnce(new JdbcConnectionOptions.JdbcConnectionOptionsBuilder()
                         .withUrl(config.chUrl)
                         .withDriverName("com.clickhouse.jdbc.ClickHouseDriver")
                         .withUsername(config.chUser)

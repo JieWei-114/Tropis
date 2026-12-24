@@ -10,12 +10,10 @@
   <packaging>jar</packaging>
 
   <properties>
-    <java.version>11</java.version>
-    <maven.compiler.source>11</maven.compiler.source>
-    <maven.compiler.target>11</maven.compiler.target>
-    <flink.version>1.18.1</flink.version>
-    <flink.connector.pulsar.version>4.1.0-1.18</flink.connector.pulsar.version>
-    <flink.connector.jdbc.version>3.1.2-1.18</flink.connector.jdbc.version>
+    <maven.compiler.release>17</maven.compiler.release>
+    <flink.version>1.20.6</flink.version>
+    <flink.connector.pulsar.version>4.2.0-1.20</flink.connector.pulsar.version>
+    <flink.connector.jdbc.version>3.4.0-1.20</flink.connector.jdbc.version>
     <clickhouse.jdbc.version>0.6.3</clickhouse.jdbc.version>
     <jackson.version>2.18.12</jackson.version>
     <!-- The event contracts (proto/events/v1): the runtime and the protoc the
@@ -25,10 +23,9 @@
 
   <!-- Versions of transitive dependencies the shaded jar ships, raised past
        known advisories (the audit job in ci.yml scans the runtime scope).
-       flink-connector-pulsar 4.1.0-1.18 resolves pulsar-client-all 3.0.0,
-       which brings BouncyCastle 1.69 (jdk15on, end of life); the 3.0.x patch
-       line moved to the maintained jdk18on artifacts. 3.0.5 is the last with
-       the method the connector calls (ConnectorLinkageTest). Drop these pins when
+       flink-connector-pulsar 4.2.0-1.20 is built with pulsar-client-all 3.0.5,
+       the last with a method it calls (ConnectorLinkageTest); that client brings
+       an older BouncyCastle. Drop these pins when
        the connector itself resolves versions at or above them. -->
   <dependencyManagement>
     <dependencies>
@@ -97,10 +94,12 @@
       </exclusions>
     </dependency>
 
-    <!-- ── JDBC connector + ClickHouse driver ────────────────────── -->
+    <!-- ── JDBC connector + ClickHouse driver ──────────────────────
+         core only: the umbrella artifact adds a dialect per database, and
+         ClickHouse has none (the driver class is named instead). -->
     <dependency>
       <groupId>org.apache.flink</groupId>
-      <artifactId>flink-connector-jdbc</artifactId>
+      <artifactId>flink-connector-jdbc-core</artifactId>
       <version>${flink.connector.jdbc.version}</version>
     </dependency>
     <dependency>

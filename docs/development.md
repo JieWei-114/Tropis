@@ -515,7 +515,7 @@ Run the backend with `STREAM_ENGINE=flink`, so the Node
 ```bash
 bash services/flink/submit-job.sh   # build (local mvn, or a Maven container when mvn is missing) and submit
 make -C services/flink submit       # the same with a local mvn
-make -C services/flink test         # unit and MiniCluster tests (JDK 11)
+make -C services/flink test         # unit and MiniCluster tests (JDK 17)
 make -C services/flink logs         # follow the TaskManager log
 ```
 

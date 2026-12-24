@@ -256,7 +256,7 @@ services:
   # ── Flink JobManager ───────────────────────────────────────────────
   flink-jobmanager:
     profiles: ['stream']
-    image: flink:1.18-scala_2.12-java11
+    image: flink:1.20.6-java17
     container_name: tropis_flink_jm
     ports:
       - '127.0.0.1:8081:8081' # Flink Web UI → http://localhost:8081
@@ -280,7 +280,7 @@ services:
   # ── Flink TaskManager ──────────────────────────────────────────────
   flink-taskmanager:
     profiles: ['stream']
-    image: flink:1.18-scala_2.12-java11
+    image: flink:1.20.6-java17
     container_name: tropis_flink_tm
     depends_on:
       flink-jobmanager:
