@@ -1,5 +1,5 @@
 /**
- * The Mongo migration runner (scripts/mongo-migrate.ts) against a real
+ * The Mongo migration runner (infrastructure/migrations) against a real
  * MongoDB: every step applies once and in order, a re-run changes nothing,
  * nothing is dropped, and the boot check fails until the migrations ran.
  */
@@ -9,12 +9,12 @@ import {
   StartedMongoDBContainer,
 } from '@testcontainers/mongodb';
 import {
-  ensureIndex,
   loadMigrations,
   migrationStatus,
   MIGRATIONS_COLLECTION,
   runMongoMigrations,
-} from '../../scripts/lib/mongo-migrations';
+} from '../../src/infrastructure/migrations/adapters/mongo-migrations';
+import { ensureIndex } from '../../src/infrastructure/migrations/mongo-step';
 import {
   assertIndexes,
   MissingIndexError,
@@ -40,7 +40,7 @@ import {
   CREDENTIALS_COLLECTION,
   CREDENTIALS_PROVIDER_INDEX,
 } from '../../src/foundation/identity/constants/credentials.indexes';
-import { dropUserCredentialFields } from '../../scripts/lib/user-credentials';
+import { dropUserCredentialFields } from '../../src/foundation/identity/migrations/user-credentials';
 import { describeWithDocker } from '../support/docker';
 
 jest.setTimeout(240_000);

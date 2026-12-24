@@ -35,7 +35,7 @@ export function mongooseOptions(config: ConfigService) {
     // the caller's own last write).
     writeConcern: { w: 'majority' as const },
     readPreference: 'primary' as const,
-    // Indexes are built by the Mongo migrations (migrations-mongo/); only a
+    // Indexes are built by the Mongo migrations (migrations/mongo/); only a
     // local stack builds them at boot. Repositories assert the ones they
     // depend on (infrastructure/documents/indexes.ts).
     autoIndex: nodeEnv === 'development' || nodeEnv === 'test',

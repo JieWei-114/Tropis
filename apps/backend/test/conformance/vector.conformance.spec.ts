@@ -20,7 +20,7 @@ const BACKEND = resolve(__dirname, '../..');
 
 /**
  * The pgvector engine against a database whose schema comes only from
- * apps/backend/migrations, as in a deployment; and against an unmigrated
+ * infrastructure/vector/migrations, as in a deployment; and against an unmigrated
  * database, where the engine must stay schema-neutral and report down.
  */
 describeWithDocker('Vector conformance (pgvector)')(
@@ -69,7 +69,7 @@ describeWithDocker('Vector conformance (pgvector)')(
             'node_modules/node-pg-migrate/bin/node-pg-migrate.js',
           ),
           '-m',
-          'migrations',
+          'src/infrastructure/vector/migrations/postgres',
           'up',
         ],
         {

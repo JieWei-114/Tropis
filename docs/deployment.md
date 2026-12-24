@@ -82,7 +82,7 @@ needs the pnpm workspace or the shared `proto/` directory.
 The backend's roles and their ports are listed once, in `apps/backend/roles.json`: the bundler, the architecture rules, the CI image matrix, the deploy's rollout and rollback and the image pins all read it, so adding or renaming a role is that file plus its `src/roles/<name>/` directory.
 
 ```bash
-for r in public admin internal realtime worker scheduler; do
+for r in public admin internal realtime worker scheduler migrate; do
   docker build -f apps/backend/Dockerfile --target role --build-arg ROLE=$r -t tropis/backend-$r:local .
 done
 docker build -f apps/frontend/helm/Dockerfile    -t tropis/helm:local .
@@ -225,7 +225,7 @@ runner copy and git is also why CI deploys and Argo CD self-heal conflict
 Manual build and push:
 
 ```bash
-for r in public admin internal realtime worker scheduler; do
+for r in public admin internal realtime worker scheduler migrate; do
   docker build -f apps/backend/Dockerfile --target role --build-arg ROLE=$r -t ghcr.io/<owner>/<repo>/backend-$r:v1.2.3 .
   docker push ghcr.io/<owner>/<repo>/backend-$r:v1.2.3
 done
@@ -268,7 +268,7 @@ kubectl get nodes                                  # wait for Ready
 make up                                            # host datastores (Mongo replica set initiated)
 
 # kind has its own image store: build on the host, then load explicitly
-ROLES="public admin internal realtime worker scheduler"
+ROLES="public admin internal realtime worker scheduler migrate"
 for r in $ROLES; do docker build -f apps/backend/Dockerfile --target role --build-arg ROLE=$r -t tropis/backend-$r:local .; done
 docker build -f apps/frontend/helm/Dockerfile   -t tropis/helm:local .
 docker build -f apps/frontend/harbor/Dockerfile -t tropis/harbor:local .
@@ -778,7 +778,7 @@ only the newest is kept.
 3. It pins the images in `infra/k8s/overlays/prod` and sets `SERVICE_VERSION`
    (on the runner only, not committed).
 4. It rolls out in waves (`.github/scripts/rollout.sh`), each waiting for its
-   Deployments (180 s each) before the next: config and keys; worker; scheduler,
+   Deployments (180 s each) before the next: config and keys; the migrations; worker; scheduler,
    internal, admin and realtime; public; helm and harbor; routes. Consumers go
    first because an older one would acknowledge and drop an event type it does not
    know. The order is the `argocd.argoproj.io/sync-wave` in the manifests, so
@@ -832,34 +832,24 @@ To watch or decide by hand, with the `kubectl argo rollouts` plugin:
 
 ### Before a rollout
 
-The pipeline applies manifests only: it runs no migration Job and touches no
-data. These steps are the operator's, against the target environment, before
-`kubectl apply` or the Argo CD sync of a release that needs them.
+The schema needs no step of its own: every deploy runs the `backend-migrate`
+Job after the configuration and before the first new pod, and a failed one ends
+the deploy there, with the old release still serving ([Migrations](#migrations)).
+The rest is the operator's, against the target environment.
 
-1. **PostgreSQL migrations.** The manifests contain no migration Job or
-   initContainer, and the backend neither runs them nor creates any table at
-   startup (it only verifies the schema and reports `vector` as `down` until it
-   matches), so run them from a machine that reaches the database; they are
-   forward-compatible
-   ([Rollback](#2-database-forward-compatible-migrations-only)), so the running
-   release keeps working on the schema they produce:
+1. **The migration accounts.** Vault holds `MIGRATE_MONGODB_URI`,
+   `MIGRATE_POSTGRES_PASSWORD` and `MIGRATE_CLICKHOUSE_PASSWORD`: accounts that
+   may create and alter, which no serving role is given. Their user names come
+   from the ConfigMap (`POSTGRES_USER`, `CLICKHOUSE_USER`), unless
+   the environment's Secret sets others.
 
-   ```bash
-   DATABASE_URL=postgres://<user>:<password>@<host>:5432/<db> pnpm --filter @tropis/backend migrate:up
-   ```
-
-2. **MongoDB migrations.** Indexes are built by ordered, idempotent,
-   non-destructive steps in `apps/backend/migrations-mongo/` (each recorded in
-   `schema_migrations`; never a drop), not by the app: outside development
-   and test Mongoose's `autoIndex` is off, and the backend refuses to start
-   when a unique index it relies on is missing (`assertIndexes`,
-   `infrastructure/documents/indexes.ts`). A step that finds data it cannot
-   index (two live users with one provider identity) stops and names the
-   rows. Run them before the release that needs them (`migrate:mongo:status`
-   lists what is pending):
+2. **Steps by hand.** `backend-migrate`'s log names a migration it left to an
+   operator, and why (today `0004-tracking-retention`, which deletes old rows).
+   Run it with the image of the release, when what it deletes may go:
 
    ```bash
-   MONGODB_URI='<production uri>' pnpm --filter @tropis/backend migrate:mongo
+   node dist/role/main.js status                       # applied, pending, by hand
+   node dist/role/main.js up 0004-tracking-retention
    ```
 
 3. **Pulsar namespace.** Topics live in `PULSAR_NAMESPACE`, one per
@@ -1249,23 +1239,23 @@ database, rotate every partner key. Rotating one partner's key needs no rollout
 
 Local defaults are for development only. Before production:
 
-| Item                                                  | Local                                           | Production                                                                                                                                                                                                                                                                                                                 |
-| ----------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NODE_ENV`                                            | `development`                                   | `production`: disables Swagger (`/api/docs`) and switches Pino from pretty to JSON logs; Bull Board is never served by a deployed role                                                                                                                                                                                     |
-| `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEYS`, `AUTH_HMAC_KEY` | dev values in `.env.example`                    | A set per environment from `make auth-keys`, in Vault                                                                                                                                                                                                                                                                      |
-| `CORS_ORIGIN`                                         | `http://localhost:5173`                         | Comma-separated web origins; the first is used for OAuth redirects. Native origins are always appended ([Native origins and CORS](#native-origins-and-cors))                                                                                                                                                               |
-| MongoDB                                               | Single-node replica set                         | 3-node replica set or Atlas ([Production MongoDB](#production-mongodb))                                                                                                                                                                                                                                                    |
-| Redis                                                 | No password                                     | `REDIS_TLS=true` with `REDIS_USERNAME` (an ACL user) and `REDIS_PASSWORD`; the certificate is always verified, against `REDIS_TLS_CA` (PEM) when set. The job queues use the same settings                                                                                                                                 |
-| PostgreSQL                                            | `POSTGRES_SSL=false`                            | `POSTGRES_SSL=true`. The driver then uses TLS and always verifies the server certificate, against `POSTGRES_SSL_CA` (PEM) when set or the system roots otherwise. Migrations own the schema                                                                                                                                |
-| Temporal                                              | `TEMPORAL_TLS=false`                            | `TEMPORAL_TLS=true`, verified against `TEMPORAL_TLS_CA` (PEM) when set; `TEMPORAL_API_KEY` for Temporal Cloud (refused without TLS)                                                                                                                                                                                        |
-| ClickHouse tenant fence                               | Loaded with the init scripts                    | Run `infra/clickhouse/row-policies.sql` before the backend that relies on it, as a user granted `CREATE ROW POLICY`; the backend's own user needs no such grant                                                                                                                                                            |
-| Object storage                                        | MinIO (`pgsty/minio`, `S3_USE_SSL=false`)       | A managed S3 service (AWS S3, Cloudflare R2, GCS in S3 mode) through the same S3-protocol adapter (`OBJECTS_ADAPTER=s3`, `S3_ENDPOINT` set to the provider, `S3_USE_SSL=true`). No MinIO server runs in production: MinIO publishes no official images, so the `pgsty/minio` build serves local development and tests only |
-| SMTP                                                  | Mailpit                                         | A real provider via `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`                                                                                                                                                                                                                                            |
-| Vault                                                 | Dev mode                                        | Production mode, HA, auto-unseal                                                                                                                                                                                                                                                                                           |
-| gRPC reflection                                       | Auto-enabled outside production                 | Off unless `GRPC_REFLECTION=true`; leave it unset (reflection exposes the full schema)                                                                                                                                                                                                                                     |
-| Logs                                                  | Pino pretty-print                               | JSON to stdout; the OTel collector agents (a DaemonSet) ship them to Loki ([Observability in Kubernetes](#observability-in-kubernetes))                                                                                                                                                                                    |
-| Traces                                                | Jaeger via the OTel collector                   | OTLP to the collector gateway (`otel-gateway.monitoring`), which hands them to the sampler (`otel-sampler`) and that to Tempo                                                                                                                                                                                              |
-| Metrics, alerts                                       | Prometheus on `infra/prometheus/prometheus.yml` | Prometheus and Alertmanager in `monitoring`, on `infra/prometheus/prometheus-k8s.yml` and both rule files (installed by `infra/k8s/monitoring/install.sh`)                                                                                                                                                                 |
+| Item                                                  | Local                                                 | Production                                                                                                                                                                                                                                                                                                                 |
+| ----------------------------------------------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                                            | `development`                                         | `production`: disables Swagger (`/api/docs`) and switches Pino from pretty to JSON logs; Bull Board is never served by a deployed role                                                                                                                                                                                     |
+| `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEYS`, `AUTH_HMAC_KEY` | dev values in `.env.example`                          | A set per environment from `make auth-keys`, in Vault                                                                                                                                                                                                                                                                      |
+| `CORS_ORIGIN`                                         | `http://localhost:5173`                               | Comma-separated web origins; the first is used for OAuth redirects. Native origins are always appended ([Native origins and CORS](#native-origins-and-cors))                                                                                                                                                               |
+| MongoDB                                               | Single-node replica set                               | 3-node replica set or Atlas ([Production MongoDB](#production-mongodb))                                                                                                                                                                                                                                                    |
+| Redis                                                 | No password                                           | `REDIS_TLS=true` with `REDIS_USERNAME` (an ACL user) and `REDIS_PASSWORD`; the certificate is always verified, against `REDIS_TLS_CA` (PEM) when set. The job queues use the same settings                                                                                                                                 |
+| PostgreSQL                                            | `POSTGRES_SSL=false`                                  | `POSTGRES_SSL=true`. The driver then uses TLS and always verifies the server certificate, against `POSTGRES_SSL_CA` (PEM) when set or the system roots otherwise. Migrations own the schema                                                                                                                                |
+| Temporal                                              | `TEMPORAL_TLS=false`                                  | `TEMPORAL_TLS=true`, verified against `TEMPORAL_TLS_CA` (PEM) when set; `TEMPORAL_API_KEY` for Temporal Cloud (refused without TLS)                                                                                                                                                                                        |
+| ClickHouse tenant fence                               | Migration `0006-tenant-row-policies` (`make migrate`) | The same, by the `backend-migrate` Job, whose account needs `CREATE ROW POLICY`; the backend's own user needs no such grant                                                                                                                                                                                                |
+| Object storage                                        | MinIO (`pgsty/minio`, `S3_USE_SSL=false`)             | A managed S3 service (AWS S3, Cloudflare R2, GCS in S3 mode) through the same S3-protocol adapter (`OBJECTS_ADAPTER=s3`, `S3_ENDPOINT` set to the provider, `S3_USE_SSL=true`). No MinIO server runs in production: MinIO publishes no official images, so the `pgsty/minio` build serves local development and tests only |
+| SMTP                                                  | Mailpit                                               | A real provider via `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`                                                                                                                                                                                                                                            |
+| Vault                                                 | Dev mode                                              | Production mode, HA, auto-unseal                                                                                                                                                                                                                                                                                           |
+| gRPC reflection                                       | Auto-enabled outside production                       | Off unless `GRPC_REFLECTION=true`; leave it unset (reflection exposes the full schema)                                                                                                                                                                                                                                     |
+| Logs                                                  | Pino pretty-print                                     | JSON to stdout; the OTel collector agents (a DaemonSet) ship them to Loki ([Observability in Kubernetes](#observability-in-kubernetes))                                                                                                                                                                                    |
+| Traces                                                | Jaeger via the OTel collector                         | OTLP to the collector gateway (`otel-gateway.monitoring`), which hands them to the sampler (`otel-sampler`) and that to Tempo                                                                                                                                                                                              |
+| Metrics, alerts                                       | Prometheus on `infra/prometheus/prometheus.yml`       | Prometheus and Alertmanager in `monitoring`, on `infra/prometheus/prometheus-k8s.yml` and both rule files (installed by `infra/k8s/monitoring/install.sh`)                                                                                                                                                                 |
 
 The base ConfigMap (`backend-config`, generated from `infra/k8s/base/backend/config.env` with a content-hash name, so `kubectl rollout undo` also returns the previous config) sets `PORT`,
 `RPC_PUBLIC_PORT`, `RPC_ADMIN_PORT`, `RPC_INTERNAL_PORT`, `OPS_PORT`, `NODE_ENV`, `LOG_LEVEL`,
@@ -1501,13 +1491,25 @@ An application rollback is only safe because of the next two rules.
 
 ### 2. Database: forward-compatible migrations only
 
-PostgreSQL migrations live in `apps/backend/migrations/` (node-pg-migrate;
-`pnpm --filter @tropis/backend migrate:up` / `migrate:down`, or `make migrate`).
+<a id="migrations"></a>
+A migration lives with the code that owns the table, in
+`<owner>/migrations/{mongo,postgres,clickhouse}/`, and one command applies them
+all (`make migrate`; in a cluster the `backend-migrate` Job). Each store records
+what it has had, so a run applies only what is new
+([development.md](development.md#migrations)).
 
-- **Additive within a release**: add columns, tables and indexes; never drop or rename in the release that stops using them.
-- **Two-phase renames**: release N adds the new column and dual-writes; N+1 backfills and switches reads; N+2 drops the old column.
-- **Every migration has a working `down`**: `rollout undo` steps the code back, and the schema needs to be able to step back too.
-- **The previous app version must run correctly on the new schema.** That makes `rollout undo` a one-liner instead of an incident.
+A deploy goes forward only. Going back takes the application back and leaves
+the schema, so a schema change that takes something away comes in two releases:
+
+| Release | Name     | What it does                                                                      |
+| ------- | -------- | --------------------------------------------------------------------------------- |
+| N       | expand   | Adds the column, table or index. The code writes the old and the new              |
+| N + 1   | contract | Once no pod of N − 1 is left and no rollback to it is wanted, removes the old one |
+
+CI holds both halves. A migration that drops, renames or deletes must say why in
+a `contract: …` or `by-hand: …` line, or a unit test fails. And when a pull request changes
+a migration, the end-to-end job runs the **previous** version's backend tests on
+the new schema: that is the state of a rollout halfway, and after a rollback.
 
 ### 3. Events
 
@@ -1530,7 +1532,7 @@ MONGODB_URI='<uri>' pnpm --filter @tropis/backend contract:drop-user-event-store
 
 It refuses (exit 1) while the newest event is less than 24 hours old, and
 reports without dropping unless `--confirm` is given. It is a script, not a
-migration, because migrations only ever create. Nothing reads the store, so
+migration, because it needs the release before it to be gone. Nothing reads the store, so
 no backup is needed for the application; the nightly backups already hold
 it for their 14 days.
 
@@ -1562,8 +1564,8 @@ a change here and in the setting named, nothing else.
 | Object storage                  | uploaded avatars                                    | until the user is erased                                                                                                                                                                                               | [Personal data](#personal-data)                                                       |
 | MongoDB `outbox`                | events to publish                                   | open rows until dispatched; dispatched and skipped rows 7 days                                                                                                                                                         | TTL index on `expireAt`, `OUTBOX_RETENTION_DAYS`                                      |
 | MongoDB `notification_ledger`   | which notification was sent under which key         | 90 days                                                                                                                                                                                                                | TTL index on `expireAt`, `NOTIFICATION_LEDGER_RETENTION_DAYS`                         |
-| ClickHouse `analytics`, `audit` | events, audit trail                                 | 2 years                                                                                                                                                                                                                | table `TTL` (`infra/clickhouse/init-*.sql`, `migrations/003-retention.sql`)           |
-| ClickHouse `tracking`           | product behaviour                                   | 13 months                                                                                                                                                                                                              | table `TTL` (`migrations/004-tracking-retention.sql`)                                 |
+| ClickHouse `analytics`, `audit` | events, audit trail                                 | 2 years                                                                                                                                                                                                                | table `TTL` (`infra/clickhouse/init-*.sql`, `0003-retention`)                         |
+| ClickHouse `tracking`           | product behaviour                                   | 13 months                                                                                                                                                                                                              | table `TTL` (`0004-tracking-retention`)                                               |
 | Pulsar                          | domain events                                       | acknowledged 3 days; unacknowledged up to the 20 GB backlog quota; `-DLQ` topics until an operator drains them                                                                                                         | namespace retention and backlog quota ([Before a rollout](#before-a-rollout), step 3) |
 | Redis state                     | revocations, sessions, locks, dedup, counters, jobs | each key's TTL (a revocation lives as long as its token); finished jobs by count                                                                                                                                       | key TTLs; BullMQ `removeOnComplete` / `removeOnFail`                                  |
 | BullMQ `dead-letter`            | jobs that exhausted their retries                   | 14 days                                                                                                                                                                                                                | `DEAD_LETTER_RETENTION` (`infrastructure/jobs/jobs.registry.ts`)                      |
@@ -1578,8 +1580,8 @@ Both deletions are irreversible, so neither starts by itself:
   environment's ConfigMap to turn the daily anonymization on (the scheduler
   enqueues it at 04:00 UTC; a worker runs it tenant by tenant and logs
   `user.deleted-users-anonymized` per tenant). Unset, it does nothing.
-- **Tracking history**: apply `infra/clickhouse/migrations/004-tracking-retention.sql`
-  by hand; from then on parts older than 13 months are dropped as they merge.
+- **Tracking history**: apply `0004-tracking-retention` by hand
+  ([Before a rollout](#before-a-rollout)); from then on parts older than 13 months are dropped as they merge.
 
 Both periods were chosen as conservative defaults (2026-12-22) and still
 need a legal confirmation before they are switched on in production.
@@ -1736,7 +1738,7 @@ result written in the on-call log (the time taken is the real RTO):
 - [ ] Every tenant registered and active in the tenant directory, including the console's (`VITE_TENANT_ID`) and `OAUTH_TENANT_ID` ([Before a rollout](#before-a-rollout))
 - [ ] An operator account promoted, and an admin in each tenant that needs one ([Before a rollout](#before-a-rollout))
 - [ ] `admin-rpc.` open only to the office or VPN: `clientCIDRs` of the `admin-rpc` SecurityPolicy set, and a call from outside them refused ([Gateway](#gateway))
-- [ ] PostgreSQL and MongoDB migrations applied to the target databases before the rollout ([Before a rollout](#before-a-rollout))
+- [ ] The `MIGRATE_*` accounts are in Vault ([Before a rollout](#before-a-rollout))
 - [ ] The environment's Pulsar namespace created (`PULSAR_NAMESPACE`)
 - [ ] `SERVICE_CALLER_TOKENS` set, each caller with its tenants and methods: in production backend-internal does not start on the shared `SERVICE_TOKEN` alone
 - [ ] `API_KEY_SEAL_KEY` in Vault (`make auth-keys` prints one); partner keys issued per tenant ([API keys](api-conventions.md#api-keys))

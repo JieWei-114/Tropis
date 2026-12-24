@@ -32,7 +32,7 @@ COMPOSE_ONESHOTS := mongo-rs-reconfig|vault-init
 COMPOSE_WAIT_TIMEOUT ?= 300
 
 .DEFAULT_GOAL := help
-.PHONY: help install dev up up-core up-all up-graph up-kafka up-stream up-keys up-obs up-tools down logs test test-int test-e2e test-visual load-test lint build seed promote-admin promote-operator policy tenant-create api-key-create migrate migrate-mongo proto backup restore rust-build rust-test android desktop pulsar-tail pulsar-send auth-keys realtime-listen outbox-status outbox-dead outbox-redrive outbox-skip jobs-dlq jobs-dlq-replay messaging-dlq messaging-dlq-redrive projection-rebuild sdk-repl symbolicate wf-demo k8s k8s-ui
+.PHONY: help install dev up up-core up-all up-graph up-kafka up-stream up-keys up-obs up-tools down logs test test-int test-e2e test-visual load-test lint build seed promote-admin promote-operator policy tenant-create api-key-create migrate proto backup restore rust-build rust-test android desktop pulsar-tail pulsar-send auth-keys realtime-listen outbox-status outbox-dead outbox-redrive outbox-skip jobs-dlq jobs-dlq-replay messaging-dlq messaging-dlq-redrive projection-rebuild sdk-repl symbolicate wf-demo k8s k8s-ui
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -104,8 +104,7 @@ test-e2e: ## Full-stack E2E: compose up + backend + frontend preview + Playwrigh
 	$(COMPOSE) $(BACKEND_PROFILES) up -d --wait --wait-timeout $(COMPOSE_WAIT_TIMEOUT) \
 	  $$($(COMPOSE) $(BACKEND_PROFILES) config --services | grep -vxE '$(COMPOSE_ONESHOTS)'); \
 	test -f apps/backend/.env || cp apps/backend/.env.example apps/backend/.env; \
-	pnpm --filter @tropis/backend migrate:up; \
-	pnpm --filter @tropis/backend migrate:mongo; \
+	pnpm --filter @tropis/backend migrate; \
 	pnpm --filter @tropis/backend test:e2e; \
 	pnpm --filter @tropis/backend build; \
 	pnpm --filter @tropis/helm build; \
@@ -255,11 +254,8 @@ desktop: ## Build the Tauri desktop app (.app/.dmg/.exe/.deb under apps/desktop/
 	# --no-bundle so `pnpm -r build` does not need per-OS installer tooling.
 	pnpm --filter @tropis/desktop run bundle
 
-migrate: ## Run PostgreSQL migrations up (node-pg-migrate)
-	pnpm --filter @tropis/backend migrate:up
-
-migrate-mongo: ## Apply the pending MongoDB migrations (indexes; apps/backend/migrations-mongo)
-	pnpm --filter @tropis/backend migrate:mongo
+migrate: ## Bring MongoDB, PostgreSQL and ClickHouse to the current schema (STATUS=1 only lists)
+	pnpm --filter @tropis/backend migrate $(if $(STATUS),status)
 
 backup: ## Dump MongoDB + PostgreSQL + ClickHouse to ./backups/<timestamp>/ (see infra/backup/backup.sh)
 	./infra/backup/backup.sh

@@ -9,7 +9,7 @@
  */
 import mongoose from 'mongoose';
 import { withDb } from './lib/db';
-import { dropUserCredentialFields } from './lib/user-credentials';
+import { dropUserCredentialFields } from '../src/foundation/identity/migrations/user-credentials';
 
 async function main(): Promise<void> {
   const confirm = process.argv.includes('--confirm');

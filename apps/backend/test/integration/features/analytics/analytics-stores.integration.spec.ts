@@ -1,6 +1,6 @@
 /**
  * The analytics feature against real stores: its stats and per-minute SQL
- * against ClickHouse built from infra/clickhouse/init-analytics.sql
+ * against ClickHouse built from features/analytics/migrations/clickhouse
  * (duplicates from at-least-once writers count once), and the event log
  * index that keeps CreateEvent idempotent, built by the Mongo migrations.
  */
@@ -20,7 +20,7 @@ import {
   assertIndexes,
   MissingIndexError,
 } from '../../../../src/infrastructure/documents/indexes';
-import { runMongoMigrations } from '../../../../scripts/lib/mongo-migrations';
+import { runMongoMigrations } from '../../../../src/infrastructure/migrations/adapters/mongo-migrations';
 import { AnalyticsRepository } from '../../../../src/features/analytics/repositories/analytics.repository';
 import { EventLogRepository } from '../../../../src/features/analytics/repositories/event-log.repository';
 import { EVENT_LOG_REQUIRED_INDEXES } from '../../../../src/features/analytics/constants/analytics.indexes';
@@ -41,7 +41,7 @@ jest.setTimeout(240_000);
 const PASSWORD = 'analytics';
 const INIT = join(
   __dirname,
-  '../../../../../../infra/clickhouse/init-analytics.sql',
+  '../../../../src/features/analytics/migrations/clickhouse/0000-analytics-tables.sql',
 );
 
 describeWithDocker('Analytics stores')('Analytics stores', () => {

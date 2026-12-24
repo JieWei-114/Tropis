@@ -1,0 +1,59 @@
+# backend-migrate: brings the databases to the schema of this release, then
+# ends (apps/backend/src/roles/migrate). In a wave of its own, after the
+# configuration and before the first new pod: when it fails, the release stops
+# there and the old one keeps running, on a schema that only gained things.
+#
+# A hook, since a Job cannot be changed once it exists: Argo CD, like
+# .github/scripts/rollout.sh, removes the last one and starts the new. Not a
+# PreSync hook: that runs before the ConfigMap and the Secret it reads.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: backend-migrate
+  namespace: tropis
+  labels:
+    app: backend-migrate
+    component: backend
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: '1'
+spec:
+  # Every step can run again, so a lost connection is worth a retry.
+  backoffLimit: 3
+  # Within the deploy job's own limit, with the rollout still to come.
+  activeDeadlineSeconds: 1800
+  template:
+    metadata:
+      labels:
+        app: backend-migrate
+        component: backend
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: backend
+          image: ghcr.io/tropis/backend-migrate:latest # docker build --target role --build-arg ROLE=migrate
+          envFrom:
+            - configMapRef:
+                name: backend-config
+            - secretRef:
+                name: backend-migrate-secret
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: '50m'
+              memory: '128Mi'
+            limits:
+              memory: '512Mi'

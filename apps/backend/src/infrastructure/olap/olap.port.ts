@@ -15,7 +15,7 @@ import type { HealthCheckable } from '../capability';
  *     string literals. That check reads text, so it cannot see an `OR 1 = 1`
  *     or an unfiltered UNION branch; the fence is the database's: the query
  *     carries the tenant as the setting OLAP_TENANT_SETTING, and a row policy
- *     on every tenant table (infra/clickhouse/row-policies.sql) then shows
+ *     on every tenant table (migrations/clickhouse/0006) then shows
  *     that tenant's rows only.
  *   - insertGlobal() / queryGlobal() are the explicit opt-out for tables
  *     without tenant data and platform-scope rows. They run only inside

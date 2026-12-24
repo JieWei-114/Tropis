@@ -105,6 +105,11 @@ function check(env, objects) {
       pods: 1,
       spec: c.spec.jobTemplate.spec.template.spec,
     })),
+    ...of('Job').map((j) => ({
+      name: j.metadata.name,
+      pods: 1,
+      spec: j.spec.template.spec,
+    })),
   ];
 
   // An image the cluster's policy does not know is refused there, at the first

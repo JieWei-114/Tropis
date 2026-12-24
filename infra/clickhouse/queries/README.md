@@ -1,7 +1,7 @@
 # ClickHouse analytics query reference
 
 Reference SQL against the tracking table `logs.user_behavior_v2`
-(schema: [`../init-tracking.sql`](../init-tracking.sql)). Event names are the
+(schema: [`0000-tracking-tables.sql`](../../../apps/backend/src/features/tracking/migrations/clickhouse/0000-tracking-tables.sql)). Event names are the
 registered tracking names from `packages/shared/src/events/tracking-events.ts`
 — see [docs/tracking-plan.md](../../../docs/tracking-plan.md).
 

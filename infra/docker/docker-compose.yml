@@ -116,10 +116,6 @@ services:
       - '127.0.0.1:9000:9000' # Native binary protocol
     volumes:
       - clickhouse_data:/var/lib/clickhouse
-      - ../clickhouse/init-analytics.sql:/docker-entrypoint-initdb.d/01-analytics.sql:ro
-      - ../clickhouse/init-tracking.sql:/docker-entrypoint-initdb.d/03-tracking.sql:ro
-      - ../clickhouse/init-audit.sql:/docker-entrypoint-initdb.d/04-audit.sql:ro
-      - ../clickhouse/row-policies.sql:/docker-entrypoint-initdb.d/05-row-policies.sql:ro
     environment:
       CLICKHOUSE_DB: logs
       CLICKHOUSE_USER: default

@@ -41,6 +41,8 @@ images:
     newTag: set-by-deploy
   - name: ghcr.io/tropis/backend-scheduler
     newTag: set-by-deploy
+  - name: ghcr.io/tropis/backend-migrate
+    newTag: set-by-deploy
   - name: ghcr.io/tropis/helm
     newTag: set-by-deploy
   - name: ghcr.io/tropis/harbor
@@ -111,7 +113,7 @@ patches:
       metadata:
         name: any
         annotations:
-          argocd.argoproj.io/sync-wave: '5'
+          argocd.argoproj.io/sync-wave: '6'
   # HPA targets (hpa.yaml) carry no replica count, so an apply never resets
   # the HPA's choice. The base keeps one for clusters without an HPA.
   # backend-public runs in a Rollout (components/canary).

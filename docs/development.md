@@ -36,8 +36,7 @@ git clone <this-repo> && cd <repo>
 nvm use                                        # Node 22 from .nvmrc
 make install                                   # pnpm install + creates apps/backend/.env and apps/frontend/helm/.env from the examples
 make up                                        # core + every profile the backend needs (first run pulls images)
-make migrate                                   # PostgreSQL schema (vector_embeddings); until it runs, `vector` reports down
-make migrate-mongo                             # MongoDB indexes (development also builds them at boot)
+make migrate                                   # the schema of MongoDB, PostgreSQL and ClickHouse
 make dev                                       # backend, every role in one process (:3100 REST/WS, :50051/:50071/:50061 RPC, :9464 ops) + helm (:5173), watch mode
 # second terminal, once the backend is up:
 make seed                                      # tenant dev + admin@example.com (admin) + operator@example.com (operator) + 20 demo users (role: member) + ~50 analytics events
@@ -93,8 +92,7 @@ Next: [architecture.md](architecture.md) (what you just started),
 | `make promote-operator EMAIL=<email>`                                                  | the same for `operator`, the platform's role: every tenant and the dead work                                                                                                                                                                                                      |
 | `make policy`                                                                          | test the authorization policy and compile it into the backend (needs Docker) — see [Authorization policy](#authorization-policy)                                                                                                                                                  |
 | `make tenant-create ID=<id> NAME=<name> [SELF_SIGNUP=true] [STATUS=active\|suspended]` | register or update a tenant through the admin RPC, as an operator; `BOOTSTRAP=true` writes the first one to MongoDB — see [Adding a tenant](#adding-a-tenant)                                                                                                                     |
-| `make migrate`                                                                         | PostgreSQL migrations up — see [PostgreSQL migrations](#postgresql-migrations)                                                                                                                                                                                                    |
-| `make migrate-mongo`                                                                   | MongoDB migrations (indexes) up — see [MongoDB migrations](#mongodb-migrations)                                                                                                                                                                                                   |
+| `make migrate`                                                                         | Brings all three databases to the current schema (`STATUS=1` only lists): [Migrations](#migrations)                                                                                                                                                                               |
 | `make test` / `test-int` / `test-e2e`                                                  | unit / integration / full-stack E2E — see [testing.md](testing.md)                                                                                                                                                                                                                |
 | `make load-test`                                                                       | k6 scenarios in Docker against `localhost:3100` — see [testing.md](testing.md)                                                                                                                                                                                                    |
 | `make lint` / `make build`                                                             | `pnpm -r lint` / `pnpm -r build`                                                                                                                                                                                                                                                  |
@@ -394,7 +392,7 @@ LIMIT 5;
 no login. Register a server with host `postgres`, port `5432`, user `tropis`,
 password `tropis_dev_password`.
 
-Schema tooling: [PostgreSQL migrations](#postgresql-migrations).
+Schema tooling: [Migrations](#migrations).
 
 ### MongoDB
 
@@ -446,7 +444,7 @@ docker exec -it tropis_clickhouse clickhouse-client \
   --query "SELECT * FROM logs.analytics_events_v2 FINAL LIMIT 10"
 ```
 
-Tables come from the init scripts — see [ClickHouse tables](#clickhouse-tables).
+Tables come from the [migrations](#migrations).
 **CH-UI** (http://localhost:8124) connects from the browser, so use
 `http://localhost:8123` with user `default`. **Metabase** (http://localhost:3200)
 asks for its own setup on first visit.
@@ -759,7 +757,7 @@ no default; `.env.example` has dev values, `make auth-keys` prints a new set). V
 | `AEROSPIKE_HOSTS`                                                                                    | `localhost:3000`                                                                | comma-separated `host:port` list, read by `aerospike-connection.module.ts` when `KV_ADAPTER=aerospike`                                                                                                                                                                                                                                |
 | `POSTGRES_HOST` / `_PORT` / `_USER` / `_PASSWORD` / `_DB` / `_SSL`                                   | `localhost` / `5432` / `tropis` / `tropis_dev_password` / `tropis` / `false`    | Vault dynamic credentials replace user/password when available                                                                                                                                                                                                                                                                        |
 | `POSTGRES_SSL_CA`                                                                                    | empty                                                                           | PEM of the CA behind the server certificate (with `POSTGRES_SSL=true`); TLS always verifies the certificate, against the system roots when unset                                                                                                                                                                                      |
-| `DATABASE_URL` _(outside schema)_                                                                    | `postgres://tropis:tropis_dev_password@localhost:5432/tropis` in the example    | read only by node-pg-migrate (`make migrate`), not by the backend                                                                                                                                                                                                                                                                     |
+| `DATABASE_URL` _(outside schema)_                                                                    | `postgres://tropis:tropis_dev_password@localhost:5432/tropis` in the example    | read only by `migrate:pg`, not by the backend                                                                                                                                                                                                                                                                                         |
 | `POSTGRES_CREDENTIALS`                                                                               | `static`                                                                        | `static` uses `POSTGRES_USER` / `POSTGRES_PASSWORD`; `vault` leases them from the Vault database engine (role `tropis-app`), fails boot when it cannot, renews them after a third of the lease and retires pool connections by then. Never falls back from one to the other                                                           |
 | `POSTGRES_POOL_MAX` / `POSTGRES_CONNECTION_TIMEOUT_MS`                                               | `20` / `1000`                                                                   | pool size, and how long a query waits for a pooled connection before it fails                                                                                                                                                                                                                                                         |
 | `POSTGRES_STATEMENT_TIMEOUT_MS` / `POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT_MS`                          | `10000` / `10000`                                                               | server-side `statement_timeout` and `idle_in_transaction_session_timeout` of every pool connection                                                                                                                                                                                                                                    |
@@ -909,116 +907,56 @@ seeder, `promote-admin`, `promote-operator` and the dev tools use `TENANT_ID` (`
 so by default they all meet in one tenant. OAuth sign-ins land in
 `OAUTH_TENANT_ID`.
 
-### PostgreSQL migrations
+### Migrations
 
-Tooling is node-pg-migrate (`apps/backend/.node-pg-migraterc`): files in
-`apps/backend/migrations/`, JavaScript, timestamp-prefixed, connection from
-`DATABASE_URL` (read from `apps/backend/.env`, set in the example).
-Migrations are the only source of tables, grants and policies:
-
-| Migration                                | Creates                                                                                                                |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `1700000000000_initial-schema.js`        | the pgvector extension and `vector_embeddings` (384 dimensions, IVFFlat cosine index)                                  |
-| `1700000000001_tenancy.js`               | the `tropis_tenant_scope` role and grants, row-level security on `vector_embeddings`                                   |
-| `1700000000002_drop-tenants-registry.js` | drops the relational `tenants` table: the tenant directory lives in MongoDB                                            |
-| `1700000000003_hnsw-vector-index.js`     | replaces the IVFFlat index with HNSW (built `CONCURRENTLY` before the old one is dropped); needs pgvector 0.8 or newer |
+One command brings MongoDB, PostgreSQL and ClickHouse to the current schema.
+It applies what each store has not had yet, in order, and is safe to run again:
 
 ```bash
-make migrate                                                      # up
-pnpm --filter @tropis/backend migrate:down                        # roll back the last one
-pnpm --filter @tropis/backend migrate:create my-change-name       # new migration file
+make migrate                # apply what is pending
+make migrate STATUS=1       # list it, change nothing
 ```
 
-`infra/postgres/init.sql` runs once on the first start of an empty volume, as
-the superuser, and provides only what a migration user may lack the privilege
-to create: the `vector` extension and the `tropis_tenant_scope` role, granted
-to the connecting user. The backend never changes the schema, so its runtime
-user needs no DDL privilege and replicas cannot race on it: at startup and on
-every health check until it matches, the pgvector adapter verifies that
-`vector_embeddings` exists with the 384-dimension `embedding` column, forced
-row-level security and the `tenant_isolation` policy, and that pgvector is 0.8 or
-newer; until then it logs `vector.schema-missing` as an error and reports
-`vector` as `down` with the missing piece and `run the relational migrations
-(make migrate)`. `vector` is not a readiness dependency of any role, so the
-role stays ready and lists it in `degraded`; it turns `up` without a restart
-once `make migrate` has run. `make test-e2e` runs the migrations itself.
-Rollback rules for production:
-[deployment.md](deployment.md).
+A migration lives beside the code that owns the table, so removing a feature
+removes them too. The runner (`src/infrastructure/migrations/`) collects them:
 
-### MongoDB migrations
+| Store      | Folder                           | Written as                                       | Recorded in              |
+| ---------- | -------------------------------- | ------------------------------------------------ | ------------------------ |
+| MongoDB    | `<owner>/migrations/mongo/`      | TypeScript: `export default { description, up }` | `schema_migrations`      |
+| PostgreSQL | `<owner>/migrations/postgres/`   | JavaScript for node-pg-migrate                   | `pgmigrations`           |
+| ClickHouse | `<owner>/migrations/clickhouse/` | SQL, each statement ended by `;`                 | `logs.schema_migrations` |
 
-Every MongoDB index is declared once, with the query it serves, in the
-owning module (`foundation/user/constants/user.indexes.ts`,
-`infrastructure/outbox/outbox.indexes.ts`,
-`foundation/notification/constants/notification.indexes.ts`). The schema
-reads that declaration, so development and test build the indexes at boot
-(`autoIndex`); everywhere else a step in `apps/backend/migrations-mongo/`
-builds them (`scripts/mongo-migrate.ts`):
+To write one, name it `<UTC time>-<what-it-does>` (`20261224093000-add-plan.ts`):
+the name orders it among all owners. It must be safe to run again, since a crash
+can come before the record, and must leave what the running release reads
+([expand and contract](deployment.md#migrations)). For PostgreSQL,
+`pnpm --filter @tropis/backend migrate:pg create <name>` writes the file and
+`migrate:pg down` rolls the last one back.
 
-| Step                          | Builds                                                                                                   |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `0001-user-indexes.ts`        | unique live email and provider identity per tenant, the list index, the unique create idempotency key    |
-| `0002-outbox.ts`              | the outbox head, status and retention indexes, the heads' `dueAt` index; an expiry for old terminal rows |
-| `0003-notification-ledger.ts` | the notification ledger's unique key and retention                                                       |
+A ClickHouse file can open with directives:
 
-```bash
-make migrate-mongo                                                # up
-pnpm --filter @tropis/backend migrate:mongo:status                # applied and pending steps
-```
+| Line                        | Meaning                                                               |
+| --------------------------- | --------------------------------------------------------------------- |
+| `-- only-if-table: <table>` | Only installs that have this old table need it; others just record it |
+| `-- by-hand: <why>`         | A deploy leaves it alone; an operator names it: `migrate up <name>`   |
 
-Steps run in number order, each once per database (recorded in
-`schema_migrations`), and each is safe to run again: it creates what is
-missing, keeps an equivalent index under another name, and never drops an
-index or a document; an index of the same name but another shape stops it.
-A new step gets the next number; a step that needs data fixed first (two
-live users sharing a provider identity) names the rows and stops. A
-repository whose correctness depends on a unique index asserts it at boot
-(`assertIndexes`), so a deployment that skipped the migrations does not
-start. `make test-e2e` and CI run them; the integration suite tests the
-runner (`test/integration/mongo-migrations.integration.spec.ts`).
+What each store checks at startup:
 
-### ClickHouse tables
-
-`infra/clickhouse/init-analytics.sql`, `init-tracking.sql`, `init-audit.sql` and `row-policies.sql` are mounted into the container and run on the **first**
-start with an empty volume. To apply them again:
-
-```bash
-docker exec -i tropis_clickhouse clickhouse-client < infra/clickhouse/init-analytics.sql
-docker exec -i tropis_clickhouse clickhouse-client < infra/clickhouse/init-tracking.sql
-docker exec -i tropis_clickhouse clickhouse-client < infra/clickhouse/init-audit.sql
-docker exec -i tropis_clickhouse clickhouse-client --multiquery < infra/clickhouse/row-policies.sql
-```
-
-`row-policies.sql` is the tenant fence
-([architecture.md](architecture.md#multi-tenancy)): run it on every volume created
-before it existed.
-
-The event tables deduplicate by `event_id`, so query them with `FINAL`
-([architecture.md](architecture.md#clickhouse-deduplication)). A volume created
-before they existed gets them from
-`infra/clickhouse/migrations/002-dedup-by-event-id.sql` (safe to re-run; it
-copies the old tables in and drops nothing):
-
-```bash
-docker exec -i tropis_clickhouse clickhouse-client --multiquery < infra/clickhouse/migrations/002-dedup-by-event-id.sql
-docker exec -i tropis_clickhouse clickhouse-client --multiquery < infra/clickhouse/migrations/003-retention.sql
-docker exec -i tropis_clickhouse clickhouse-client --multiquery < infra/clickhouse/migrations/005-audit-caller.sql
-```
-
-`003-retention.sql` gives those tables the two-year TTL the init scripts
-carry (metadata only: expired monthly parts are dropped as they merge).
-`005-audit-caller.sql` adds `caller` to `logs.audit_log`; without it ClickHouse
-refuses every audit row.
-
-A volume from before multi-tenancy (its `logs.analytics_events` has no
-`tenant_id`) runs `infra/clickhouse/migrations/001-add-tenant-id.sql` first:
-one metadata-only `ADD COLUMN IF NOT EXISTS` with `DEFAULT 'default'`, so the
-old rows read as the default tenant and 002 can copy `tenant_id`. It rewrites
-no row and is a no-op once the column exists; on a volume created from the
-current init scripts it stops with `UNKNOWN_TABLE` and changes nothing. The
-tenant-first sort key comes from the `_v2` tables 002 creates. Both scripts
-are re-run against a throwaway ClickHouse in
-`test/integration/clickhouse-migrations.integration.spec.ts`.
+- **MongoDB**: every index is declared once, with the query it serves, in the
+  owning module. Development and test build them at boot (`autoIndex`), other
+  environments only by migration. A repository that depends on a unique index
+  asserts it (`assertIndexes`), so without the migrations the backend does not
+  start. A migration that finds data it cannot index names the rows and stops.
+- **PostgreSQL**: `infra/postgres/init.sql` runs once on an empty volume, as the
+  superuser, and provides only what a migration account may lack the privilege
+  for: the `vector` extension and the `tropis_tenant_scope` role. The pgvector
+  adapter then checks the table, its row-level security and the pgvector
+  version (0.8 or newer); until they match, `vector` is `down` and names what is
+  missing. It turns `up` without a restart.
+- **ClickHouse**: the event tables deduplicate by `event_id`, so query them with
+  `FINAL` ([architecture.md](architecture.md#clickhouse-deduplication)), and
+  `0006-tenant-row-policies` fences every tenant table
+  ([architecture.md](architecture.md#multi-tenancy)).
 
 ## Troubleshooting
 

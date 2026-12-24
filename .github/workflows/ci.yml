@@ -971,11 +971,27 @@ jobs:
       - name: Copy env
         run: cp apps/backend/.env.example apps/backend/.env
 
-      - name: Apply PostgreSQL migrations
-        run: pnpm --filter @tropis/backend migrate:up
+      - name: Migrate the databases
+        run: pnpm --filter @tropis/backend migrate
 
-      - name: Apply MongoDB migrations
-        run: pnpm --filter @tropis/backend migrate:mongo
+      # In a rollout, and after a rollback, the release before runs on this
+      # one's schema. So its own tests must pass on it.
+      - name: Run the previous version's tests on the new schema
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          git fetch --depth=1 origin "$BASE"
+          if git diff --quiet "$BASE" HEAD -- 'apps/backend/**/migrations/**'; then
+            echo "No migration changed."
+            exit 0
+          fi
+          previous="$RUNNER_TEMP/previous"
+          git worktree add --detach "$previous" "$BASE"
+          cp "$previous/apps/backend/.env.example" "$previous/apps/backend/.env"
+          cd "$previous"
+          pnpm install --frozen-lockfile
+          pnpm -w build:packages
+          pnpm --filter @tropis/backend test:e2e
 
       - name: Run backend E2E tests
         run: pnpm --filter @tropis/backend test:e2e

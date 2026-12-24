@@ -9,7 +9,7 @@ import type { OlapPort } from '../olap.port';
 export interface OlapConformanceTarget extends ConformanceTarget<OlapPort> {
   /**
    * Columns tenant_id String, id String, n Int64; sorting key (tenant_id, id);
-   * under the tenant_fence row policy of infra/clickhouse/row-policies.sql.
+   * under the tenant_fence row policy of migrations/clickhouse/0006.
    */
   table: string;
   /** Same columns, sorting key (id, tenant_id). */

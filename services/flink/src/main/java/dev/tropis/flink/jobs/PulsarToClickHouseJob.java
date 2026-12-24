@@ -20,7 +20,7 @@ import org.slf4j.LoggerFactory;
  *
  * Delivery is at-least-once (checkpoints every 10 s): a restart replays the
  * rows since the last checkpoint. The table deduplicates by event_id
- * (ReplacingMergeTree, read with FINAL; infra/clickhouse/init-analytics.sql),
+ * (ReplacingMergeTree, read with FINAL; the backend's analytics migrations),
  * so a replay never changes a count. In steady state one engine writes the
  * table: run this job with the backend's STREAM_ENGINE=flink, so the Node
  * AnalyticsProcessor does not subscribe. The dedup makes the overlap of a

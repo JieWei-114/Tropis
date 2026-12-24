@@ -47,7 +47,7 @@ export const ANALYTICS_EVENT_SEEN = defineKey({
 });
 
 /**
- * ReplacingMergeTree keyed on event_id (infra/clickhouse/init-analytics.sql):
+ * ReplacingMergeTree keyed on event_id (migrations/clickhouse):
  * read it with FINAL so a replayed row not merged yet counts once.
  */
 export const ANALYTICS_EVENTS_TABLE = 'logs.analytics_events_v2';

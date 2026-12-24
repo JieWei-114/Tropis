@@ -8,6 +8,8 @@ import rego.v1
 
 pod := input.spec.template.spec if input.kind == "Deployment"
 
+pod := input.spec.template.spec if input.kind == "Job"
+
 pod := input.spec.jobTemplate.spec.template.spec if input.kind == "CronJob"
 
 name := sprintf("%s/%s", [input.kind, input.metadata.name])

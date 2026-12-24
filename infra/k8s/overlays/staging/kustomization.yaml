@@ -50,6 +50,8 @@ images:
     newTag: set-by-deploy
   - name: ghcr.io/tropis/backend-scheduler
     newTag: set-by-deploy
+  - name: ghcr.io/tropis/backend-migrate
+    newTag: set-by-deploy
   - name: ghcr.io/tropis/helm
     newTag: set-by-deploy
   - name: ghcr.io/tropis/harbor
@@ -115,7 +117,7 @@ patches:
       metadata:
         name: any
         annotations:
-          argocd.argoproj.io/sync-wave: '5'
+          argocd.argoproj.io/sync-wave: '6'
   # Staging's own Vault role, so it never reads prod's secrets (its Vault
   # path is set once, by the replacement below).
   - target:

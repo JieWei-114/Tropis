@@ -23,6 +23,13 @@ case "$*" in
     echo "wait $name" >>"$work/log"
     [[ "$name" != "${FAIL:-}" ]]
     ;;
+  *"get job/"*)
+    name="${4#job/}"
+    echo "job $name" >>"$work/log"
+    type=Complete
+    [[ "$name" != "${FAIL:-}" ]] || type=Failed
+    jq -n --arg type "$type" '{status: {conditions: [{type: $type, status: "True"}]}}'
+    ;;
   *"get deployment/"*) printf 7 ;;
   *"get rollouts.argoproj.io/"*)
     name="${4#rollouts.argoproj.io/}"
@@ -55,11 +62,12 @@ before() {
 }
 
 run
-before "apply Service/backend-svc" "apply Deployment/backend-worker"
+before "apply Service/backend-svc" "apply Job/backend-migrate"
+before "job backend-migrate" "apply Deployment/backend-worker"
 before "wait backend-worker" "apply Deployment/backend-public"
 before "canary backend-public Healthy" "apply Deployment/helm"
 before "wait helm" "apply HTTPRoute/app"
-echo "ok: a release goes consumers, API, clients, routes"
+echo "ok: a release goes schema, consumers, API, clients, routes"
 
 # Every object the overlay renders is applied, once.
 diff <(kubectl kustomize "$root/infra/k8s/overlays/prod" | yq ea -o=json '[.]' |
@@ -67,10 +75,15 @@ diff <(kubectl kustomize "$root/infra/k8s/overlays/prod" | yq ea -o=json '[.]' |
 echo "ok: nothing is left out"
 
 run --reverse
+[[ -z "$(line 'apply Job/backend-migrate')" ]] || { echo "FAIL: the way back migrates" >&2; exit 1; }
 before "apply Service/backend-svc" "wait backend-public"
 before "wait helm" "apply Deployment/backend-public"
 before "wait backend-public" "apply Deployment/backend-worker"
 echo "ok: the way back is the other way round, its config still first"
+
+if FAIL=backend-migrate run 2>/dev/null; then echo "FAIL: a failed migration must fail the rollout" >&2; exit 1; fi
+[[ -z "$(line 'apply Deployment/backend-worker')" ]] || { echo "FAIL: the worker was touched" >&2; exit 1; }
+echo "ok: a failed migration stops the rollout before any pod"
 
 if FAIL=backend-worker run; then echo "FAIL: a role that is not up must fail the rollout" >&2; exit 1; fi
 [[ -z "$(line 'apply Deployment/backend-public')" ]] || { echo "FAIL: public was touched" >&2; exit 1; }

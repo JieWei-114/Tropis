@@ -35,6 +35,9 @@ images:
   - name: ghcr.io/tropis/backend-scheduler
     newName: tropis/backend-scheduler
     newTag: local
+  - name: ghcr.io/tropis/backend-migrate
+    newName: tropis/backend-migrate
+    newTag: local
   - name: ghcr.io/tropis/helm
     newName: tropis/helm
     newTag: local

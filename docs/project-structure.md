@@ -128,7 +128,7 @@ per-minute counts), written through the outbox, projected into OLAP by
 `AnalyticsProcessor` (or the Flink job), pushed live to the console.
 
 - **Owns:** Mongo collection `eventlogs` (indexes built by
-  `apps/backend/migrations-mongo/0004-event-log-indexes.ts`); outbox topic `analytics-events`
+  `migrations/mongo/0004-event-log-indexes.ts`); outbox topic `analytics-events`
   (type `analytics.event.recorded`); ClickHouse `logs.analytics_events_v2` and
   `logs.analytics_minutely_v2_agg`; keys (capability:module:name)
   `cache:analytics:stats`, `dedup:analytics:event-seen`; subscriptions `analytics-processor-sub`,
@@ -138,11 +138,11 @@ per-minute counts), written through the outbox, projected into OLAP by
   `AnalyticsApiModule` from `roles/public/public.module.ts` and
   `AnalyticsWorkerModule` from `roles/worker/worker.module.ts`; delete
   `proto/analytics/` and run `make proto` (drops `src/gen/analytics` and the
-  SDK client); delete `migrations-mongo/0004-event-log-indexes.ts` (its
-  record in `schema_migrations` can stay); remove the analytics calls from `packages/sdk/src/api.ts`, and
+  SDK client) (the records of its migrations
+  can stay); remove the analytics calls from `packages/sdk/src/api.ts`, and
   helm `features/analytics/`, `pages/AnalyticsPage.tsx` and its route; then
   the data: the Mongo
-  collection, the ClickHouse tables (`infra/clickhouse/init-analytics.sql`)
+  collection, the ClickHouse tables (`migrations/clickhouse/`)
   and the Pulsar topic.
 - **Remaining coupling:** `ANALYTICS_EVENT_TYPES` and
   `EVENT_TYPES.ANALYTICS_EVENT_RECORDED` in `@tropis/shared` (helm and the SDK
@@ -168,7 +168,7 @@ OLAP by `TrackingProcessor`; `TrackingService/GetInsights` reads it.
   `proto/tracking/` and run `make proto`; remove the insights call from
   `packages/sdk/src/api.ts`, the tracker (`packages/sdk/src/tracking/`, helm
   `lib/tracking.ts` and its calls) and helm `features/behavior/` with its use
-  in `pages/AnalyticsPage.tsx`; then the ClickHouse table (`infra/clickhouse/init-tracking.sql`) and the topic.
+  in `pages/AnalyticsPage.tsx`; then the ClickHouse table (`apps/backend/src/features/tracking/migrations/clickhouse/0000-tracking-tables.sql`) and the topic.
 - **Remaining coupling:** `TRACKING_EVENTS` in `@tropis/shared` and
   [tracking-plan.md](tracking-plan.md); it authorizes insights against the
   `analytics` resource; the `tracking-analytics` Grafana dashboard; the

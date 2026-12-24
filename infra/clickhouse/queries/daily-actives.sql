@@ -1,5 +1,5 @@
 -- Daily actives: unique visitors (anonymous_id) and unique signed-in users
--- per day, last 30 days. Table: logs.user_behavior_v2 (see ../init-tracking.sql)
+-- per day, last 30 days. Table: logs.user_behavior_v2 (see README.md)
 
 -- TENANT SCOPE: set this to the tenant you are analysing. logs.user_behavior_v2
 -- is multi-tenant and tenant_id is its leading key column, so leaving the

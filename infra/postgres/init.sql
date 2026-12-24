@@ -1,6 +1,6 @@
 -- Runs once on a fresh compose volume, as the superuser. It only provides
 -- what a migration user may lack the privilege to create; every table, grant
--- and policy comes from apps/backend/migrations (make migrate).
+-- and policy comes from the migrations (make migrate).
 CREATE EXTENSION IF NOT EXISTS vector;
 
 DO $$ BEGIN

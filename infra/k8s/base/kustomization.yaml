@@ -5,11 +5,12 @@ kind: Kustomization
 # reads it, and so does .github/scripts/rollout.sh for the pipeline, so both
 # deploy the same way. A wave starts once the Deployments before it are up:
 #   0  config, Services, policies, secrets; keys
-#   1  worker: a consumer must know an event type before anyone publishes it
-#   2  scheduler, internal, admin, realtime
-#   3  public
-#   4  helm, harbor: a client may call an API that only the new backend has
-#   5  routes (overlays): never at a Service with no pod behind it
+#   1  migrate: the schema, before the code that needs it
+#   2  worker: a consumer must know an event type before anyone publishes it
+#   3  scheduler, internal, admin, realtime
+#   4  public
+#   5  helm, harbor: a client may call an API that only the new backend has
+#   6  routes (overlays): never at a Service with no pod behind it
 resources:
   - namespace.yaml
   - networkpolicy.yaml
@@ -21,6 +22,7 @@ resources:
   - backend/deployment-realtime.yaml
   - backend/deployment-worker.yaml
   - backend/deployment-scheduler.yaml
+  - backend/job-migrate.yaml
   - backend/service.yaml
   # No Secret here: the base never carries secret values. The dev
   # and local-kind overlays add placeholder ones; staging and prod sync

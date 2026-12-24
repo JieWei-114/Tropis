@@ -6,7 +6,7 @@ metadata:
   labels:
     app: harbor
   annotations:
-    argocd.argoproj.io/sync-wave: '4'
+    argocd.argoproj.io/sync-wave: '5'
     # Restarts the pods when the Secret below changes.
     reloader.stakater.com/auto: 'true'
 spec:
