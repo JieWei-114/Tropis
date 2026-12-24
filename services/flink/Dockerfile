@@ -1,7 +1,7 @@
 # The Flink jobs with the Flink they run on, for Kubernetes (data/k8s). One
 # image for every job: the FlinkDeployment names the class.
 #   docker build -f services/flink/Dockerfile .
-FROM maven:3.9-eclipse-temurin-17 AS build
+FROM maven:3.10.2-eclipse-temurin-27 AS build
 WORKDIR /src
 COPY proto proto
 COPY services/flink services/flink
