@@ -32,7 +32,7 @@ export class CreateUserDto {
 
   @ApiPropertyOptional({
     description:
-      'Unique caller-supplied key — duplicate requests within 24 h return the original response',
+      'Unique caller-supplied key: a request sent again with it answers with the user it made',
   })
   @IsOptional()
   @IsString()

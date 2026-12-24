@@ -2,8 +2,8 @@
 --
 -- WHEN
 -- Before the backend release that writes the column: ClickHouse refuses a
--- row with a column the table does not have, and a refused audit entry is
--- logged (audit.insert-failed) and lost. Older backends keep working after it.
+-- row with a column the table does not have, and refused audit entries end in
+-- the dead-letter topic. Older backends keep working after it.
 --
 -- WHAT
 -- One metadata-only ALTER. Rows written before it read as '', as does every

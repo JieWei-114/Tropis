@@ -27,7 +27,7 @@ const OLD: ApiKey = {
 describe('ApiKeyService', () => {
   const tx = {};
   const repo = {
-    count: jest.fn(),
+    countLive: jest.fn(),
     create: jest.fn(),
     findOwn: jest.fn(),
     replace: jest.fn(),
@@ -49,7 +49,7 @@ describe('ApiKeyService', () => {
   beforeEach(() => {
     jest.useFakeTimers({ now: NOW });
     jest.resetAllMocks();
-    repo.count.mockResolvedValue(0);
+    repo.countLive.mockResolvedValue(0);
     repo.create.mockImplementation((tenantId: string, doc: object) =>
       Promise.resolve({ ...doc, tenantId }),
     );
@@ -84,7 +84,7 @@ describe('ApiKeyService', () => {
   });
 
   it('refuses one key more than a tenant may hold', async () => {
-    repo.count.mockResolvedValue(API_KEYS_PER_TENANT_MAX);
+    repo.countLive.mockResolvedValue(API_KEYS_PER_TENANT_MAX);
     await expect(
       service.create(
         ACME,

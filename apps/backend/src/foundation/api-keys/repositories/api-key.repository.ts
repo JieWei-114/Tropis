@@ -10,6 +10,12 @@ import { sessionOf } from '../../../infrastructure/documents/transaction';
 import { API_KEY_TENANT_INDEX } from '../constants/api-key.indexes';
 import { ApiKey } from '../schemas/api-key.schema';
 
+/** Neither revoked nor expired, as apiKeyStatus() reads one key. */
+const live = (now: Date) => ({
+  revokedAt: null,
+  $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }],
+});
+
 @Injectable()
 export class ApiKeyRepository
   extends TenantScopedRepository<ApiKey>
@@ -31,16 +37,21 @@ export class ApiKeyRepository
     return runGlobal(() => this.model.findById(id).lean<ApiKey>().exec());
   }
 
-  async list(tenantId: TenantId, limit: number): Promise<ApiKey[]> {
-    return this.find(tenantId)
+  listLive(tenantId: TenantId, now: Date): Promise<ApiKey[]> {
+    return this.find(tenantId, live(now)).lean<ApiKey[]>().exec();
+  }
+
+  /** The latest keys that were revoked or have expired. */
+  listEnded(tenantId: TenantId, now: Date, limit: number): Promise<ApiKey[]> {
+    return this.find(tenantId, { $nor: [live(now)] })
       .sort({ createdAt: -1 })
       .limit(limit)
       .lean<ApiKey[]>()
       .exec();
   }
 
-  count(tenantId: TenantId): Promise<number> {
-    return this.countDocuments(tenantId).exec();
+  countLive(tenantId: TenantId, now: Date): Promise<number> {
+    return this.countDocuments(tenantId, live(now)).exec();
   }
 
   findOwn(tenantId: TenantId, id: string): Promise<ApiKey | null> {
@@ -72,9 +83,8 @@ export class ApiKeyRepository
       tenantId,
       {
         _id: id,
-        revokedAt: null,
         replacedBy: null,
-        $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }],
+        ...live(now),
       },
       { $set: { replacedBy, expiresAt } },
       { session: sessionOf(tx) },

@@ -18,7 +18,9 @@ export interface OnboardingResult {
 
 const { sendFollowUpEmail } = proxyActivities<OnboardingActivityFns>({
   startToCloseTimeout: '1 minute',
-  retry: { maximumAttempts: 5, initialInterval: '2s' },
+  // Waits out a mail or database outage of up to a day.
+  scheduleToCloseTimeout: '24 hours',
+  retry: { initialInterval: '2s', maximumInterval: '5 minutes' },
 });
 
 /**

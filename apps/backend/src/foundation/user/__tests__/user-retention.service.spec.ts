@@ -24,7 +24,7 @@ describe('UserRetentionService', () => {
   // Decided default: anonymizing is irreversible, so it runs only where a
   // period has been set on purpose.
   it('touches nothing while DELETED_USER_RETENTION_DAYS is unset', async () => {
-    await expect(service(undefined).anonymizeExpired(now)).resolves.toBe(0);
+    await expect(service(undefined).anonymizeExpired({ now })).resolves.toBe(0);
     expect(tenants.listIds).not.toHaveBeenCalled();
     expect(users.idsToErase).not.toHaveBeenCalled();
   });
@@ -39,7 +39,7 @@ describe('UserRetentionService', () => {
       .mockResolvedValueOnce(['g1']); // globex
 
     // Act
-    const total = await service(30).anonymizeExpired(now);
+    const total = await service(30).anonymizeExpired({ now });
 
     // Assert
     expect(total).toBe(ANONYMIZE_BATCH + 2);
@@ -53,5 +53,21 @@ describe('UserRetentionService', () => {
     expect(erasure.erase).toHaveBeenCalledTimes(ANONYMIZE_BATCH + 2);
     expect(erasure.erase).toHaveBeenCalledWith('acme', 'a-last');
     expect(erasure.erase).toHaveBeenLastCalledWith('globex', 'g1');
+  });
+
+  // Reproduces the gap: past its timeout the run went on beside its retry.
+  it('stops between two accounts once its job is aborted', async () => {
+    const abort = new AbortController();
+    tenants.listIds.mockResolvedValue(['acme'] as TenantId[]);
+    users.idsToErase.mockResolvedValue(['a1', 'a2']);
+    erasure.erase.mockImplementation(() => {
+      abort.abort(new Error('timed out'));
+      return Promise.resolve();
+    });
+
+    await expect(
+      service(30).anonymizeExpired({ now, signal: abort.signal }),
+    ).rejects.toThrow('timed out');
+    expect(erasure.erase).toHaveBeenCalledTimes(1);
   });
 });

@@ -76,3 +76,6 @@ export const TRACKING_INSIGHTS_CACHE_TTL_SEC = 60;
  * not scan the tenant's whole history.
  */
 export const TRACKING_RECENT_FIRST_DAYS = 1;
+
+/** How far a client's clock may run ahead before its event times are not used. */
+export const TRACKING_CLOCK_AHEAD_MAX_MS = 24 * 60 * 60 * 1000;

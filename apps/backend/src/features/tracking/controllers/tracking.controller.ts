@@ -3,6 +3,7 @@ import { Throttle } from '@nestjs/throttler';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Public } from '../../../transport/http/decorators/public.decorator';
 import { RequireSignature } from '../../../transport/http/decorators/require-signature.decorator';
+import { API_KEY_QUOTA_MAX } from '../../../transport/pipeline/quotas';
 import { TrackingService } from '../services/tracking.service';
 import { TrackBatchDto } from '../dto/track-event.dto';
 import { TenantContext } from '../../../kernel/tenant/tenant.context';
@@ -58,7 +59,9 @@ export class TrackingController {
   @RequireSignature('tracking:write')
   @Post('secure')
   @HttpCode(HttpStatus.ACCEPTED)
-  @Throttle({ default: { limit: 600, ttl: 60_000 } })
+  // A partner calls from one address with the quota of its key: the count per
+  // address only bounds calls that name no valid key.
+  @Throttle({ default: { limit: API_KEY_QUOTA_MAX, ttl: 60_000 } })
   @ApiOperation({
     summary:
       'Signed server-to-server event ingest (HMAC request signing — docs/api-conventions.md).',

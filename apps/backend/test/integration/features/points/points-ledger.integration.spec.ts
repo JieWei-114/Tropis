@@ -140,6 +140,24 @@ describeWithDocker('Points ledger (integration)')(
       await expect(balance()).resolves.toBe(10);
     });
 
+    // Reproduces the gap: a key used again for another amount answered with
+    // the first entry, as if the new one had been made.
+    it('refuses a request key used again for something else', async () => {
+      const once = command({ idempotencyKey: 'k-other' });
+      const first = await ledger.grant(once, 40, 'reward');
+      await expect(ledger.grant(once, 50, 'reward')).rejects.toMatchObject({
+        code: 'CONFLICT',
+      });
+      await expect(ledger.spend(once, 40, 'reward')).rejects.toMatchObject({
+        code: 'CONFLICT',
+      });
+      const undo = command({ idempotencyKey: 'k-undo' });
+      const undone = await ledger.reverse(undo, first.event.seq);
+      expect((await ledger.reverse(undo, first.event.seq)).event.seq).toBe(
+        undone.event.seq,
+      );
+    });
+
     it('answers the same with, without and past snapshots, and page by page', async () => {
       for (let i = 1; i <= 120; i++) {
         await ledger.grant(command(), i, 'reward');

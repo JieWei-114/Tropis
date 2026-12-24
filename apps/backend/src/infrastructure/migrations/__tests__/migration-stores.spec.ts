@@ -106,6 +106,8 @@ describe('ensureIndex', () => {
 });
 
 describe('ClickHouse migrations', () => {
+  const RECORD = 'logs.schema_migrations';
+
   /** A server with these tables, and with every migration but `pending` applied. */
   async function storeWith(pending: string[], tables: string[] = []) {
     const applied = new Set(
@@ -116,12 +118,18 @@ describe('ClickHouse migrations', () => {
     const ran: string[] = [];
     const answer = (query: string): unknown[] => {
       const table = /^EXISTS TABLE (\S+)/.exec(query)?.[1];
-      if (table) return [{ result: tables.includes(table) ? 1 : 0 }];
+      if (table) {
+        return [{ result: [RECORD, ...tables].includes(table) ? 1 : 0 }];
+      }
       return [...applied].map((id) => ({ id }));
     };
     jest.mocked(createClient).mockReturnValue({
-      command: ({ query }: { query: string }) =>
-        Promise.resolve(ran.push(query)),
+      command: ({ query }: { query: string }) => {
+        // Not what `up` makes for its own record.
+        const own = query.includes(RECORD) || query.endsWith('EXISTS logs');
+        if (!own) ran.push(query);
+        return Promise.resolve();
+      },
       query: ({ query }: { query: string }) =>
         Promise.resolve({ json: () => Promise.resolve(answer(query)) }),
       insert: ({ values }: { values: { id: string }[] }) =>
@@ -133,7 +141,6 @@ describe('ClickHouse migrations', () => {
       username: 'migrate',
       password: '',
     });
-    ran.length = 0; // its own record table
     return { store, ran, applied };
   }
 

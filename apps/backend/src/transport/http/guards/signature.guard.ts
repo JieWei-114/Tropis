@@ -77,7 +77,7 @@ const routeOf = (request: Request): string =>
  *      tenant (403)                           → TENANT_MISMATCH
  *   8. the key's tenant is registered and
  *      active (404 / 403)                     → TENANT_NOT_FOUND / TENANT_INACTIVE
- *   9. nonce never seen (dedup claim, 300 s)  → NONCE_REUSED
+ *   9. nonce never seen (dedup claim)         → NONCE_REUSED
  *
  *  10. within the key's quota and its tenant's
  *      (429 with Retry-After)                 → RATE_LIMITED
@@ -130,12 +130,10 @@ export class SignatureGuard implements CanActivate {
 
     // 2. Timestamp window — rejects replays outside ±300 s even if the dedup
     //    store has already expired the nonce.
-    const ts = Number(timestamp);
+    //    Digits only, as the keys service reads it: Number() also takes 1.7e9.
+    const ts = /^\d+$/.test(timestamp) ? Number(timestamp) : NaN;
     const nowSecs = Math.floor(Date.now() / 1000);
-    if (
-      !Number.isInteger(ts) ||
-      Math.abs(nowSecs - ts) > SIGNATURE_MAX_SKEW_SECONDS
-    ) {
+    if (!(Math.abs(nowSecs - ts) <= SIGNATURE_MAX_SKEW_SECONDS)) {
       throw this.unauthorized(
         ERROR_CODES.SIGNATURE_EXPIRED,
         `X-Timestamp outside the ±${SIGNATURE_MAX_SKEW_SECONDS}s window`,
@@ -227,9 +225,9 @@ export class SignatureGuard implements CanActivate {
             limit: key.requestsPerMinute ?? this.defaultQuota,
             windowSeconds: 60,
           },
-          this.tenantHit(tenantId),
         ],
         { 'api_key.id': id, 'tenant.id': tenantId },
+        this.tenantHit(tenantId),
       );
     } catch (err) {
       usageMetrics.apiClientRequest(id, route, 'limited');

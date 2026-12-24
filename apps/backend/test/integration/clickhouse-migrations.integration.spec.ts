@@ -85,7 +85,6 @@ describeWithDocker('ClickHouse migrations')('ClickHouse migrations', () => {
     await ch.command({ query: 'DROP DATABASE IF EXISTS logs SYNC' });
   });
 
-  /** Opened after the test made its tables: opening creates the record. */
   async function open(): Promise<void> {
     store = await clickhouseMigrations({
       url: `http://${container.host}:${container.port(8123)}`,
@@ -102,6 +101,17 @@ describeWithDocker('ClickHouse migrations')('ClickHouse migrations', () => {
     user_id: 'u1',
     payload: '{}',
     ts: Date.now(),
+  });
+
+  // Reproduces the gap: asking for the status made the database and the table.
+  it('tells the status of an empty server without changing it', async () => {
+    await open();
+    const { applied, pending } = await store.status();
+    expect(applied).toEqual([]);
+    expect(pending.length).toBeGreaterThan(0);
+    expect(
+      await rows(`SELECT name FROM system.databases WHERE name = 'logs'`),
+    ).toEqual([]);
   });
 
   it('sets up an empty server, with every tenant table fenced', async () => {

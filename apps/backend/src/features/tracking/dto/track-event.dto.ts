@@ -3,7 +3,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
-  IsNumber,
+  IsInt,
   IsObject,
   IsOptional,
   IsString,
@@ -85,8 +85,10 @@ export class TrackEventDto {
   // Range-checked because it is client-supplied and lands in DateTime64(3): an
   // SDK sending seconds rather than ms produces rows dated 1970, which every
   // `now() - INTERVAL n DAY` query ignores — accepted, stored, invisible.
+  // One from the future is not refused, or a wrong clock would cost the whole
+  // batch: TrackingService takes the time it arrived instead.
   @ApiProperty({ example: 1735689600000, description: 'Client epoch ms' })
-  @IsNumber()
+  @IsInt()
   @Min(TIMESTAMP_MIN_MS)
   timestamp: number;
 }

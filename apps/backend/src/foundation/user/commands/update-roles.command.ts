@@ -14,10 +14,10 @@ import { OutboxService } from '../../../infrastructure/outbox/outbox.service';
 import {
   USER_ERROR_CODES,
   USER_EVENTS,
-  USER_PROFILE_CACHE,
   USER_TOPIC,
 } from '../constants/user.constants';
 import { UserRole } from '../constants/user.enums';
+import { forgetProfile } from './forget-profile';
 import { UserRepository } from '../repositories/user.repository';
 import type { UserDocument } from '../schemas/user.schema';
 
@@ -97,9 +97,7 @@ export class UpdateRolesHandler implements ICommandHandler<
       return user;
     });
 
-    await this.cache
-      .del(USER_PROFILE_CACHE.forTenant(tenant, cmd.id))
-      .catch(() => undefined);
+    await forgetProfile(this.cache, tenant, cmd.id);
     return updated.roles ?? [];
   }
 }

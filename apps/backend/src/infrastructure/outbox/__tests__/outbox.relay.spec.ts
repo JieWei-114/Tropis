@@ -379,6 +379,39 @@ describe('OutboxRelay', () => {
     }
   });
 
+  // Reproduces the gap: while the broker was down the heartbeat stopped too,
+  // so the alert for a stuck relay fired beside the one for the broker.
+  it('keeps its heartbeat while only the broker is down', async () => {
+    outbox.add('a');
+    broker.publish.mockRejectedValue(
+      new CapabilityUnavailableError('messaging'),
+    );
+    await relayWith(new InMemoryOutboxLeases()).relay();
+    expect(gauge.set).toHaveBeenCalledTimes(1);
+  });
+
+  // Reproduces the gap: an empty poll called the broker recovered, so the
+  // backoff began again from the start at the next event.
+  it('takes the broker for back only once it has answered', async () => {
+    const row = outbox.add('a');
+    broker.publish.mockRejectedValue(
+      new CapabilityUnavailableError('messaging'),
+    );
+    const relay = relayWith(new InMemoryOutboxLeases());
+    const paused = () =>
+      (relay as unknown as { brokerDownPolls: number }).brokerDownPolls;
+    await relay.relay();
+
+    row.status = OutboxStatus.DISPATCHED; // nothing is due
+    await relay.relay();
+    expect(paused()).toBe(1);
+
+    outbox.add('b');
+    broker.publish.mockResolvedValue(undefined);
+    await relay.relay();
+    expect(paused()).toBe(0);
+  });
+
   it('moves a row the broker rejects to DEAD at once', async () => {
     outbox.add('a');
     broker.publish.mockRejectedValueOnce(

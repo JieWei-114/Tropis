@@ -40,7 +40,7 @@ const EMAIL_POLICY: RateLimitPolicy = {
  *     which on its own resets the per-IP counter.
  * When a failure brings a counter to its threshold, a lockout marker is set
  * in kv for the rest of that window; either marker ⇒ 429 before the password
- * is checked. A successful login clears the markers.
+ * is checked. A successful login starts the email+IP counter over.
  *
  * Every store failure fails OPEN — an unavailable store must not lock
  * everyone out. The per-email counter's DoS risk (an attacker locking a
@@ -62,15 +62,19 @@ export class LoginLockoutService implements CredentialAttempts {
     ip: string,
   ): Promise<void> {
     const normalized = email.toLowerCase();
-    const [ipLocked, emailLocked] = await Promise.all([
-      this.isMarked(
-        LOGIN_LOCKOUT_KEY.forTenant(tenantId, 'ip', normalized, ip),
-      ),
-      this.isMarked(LOGIN_LOCKOUT_KEY.forTenant(tenantId, 'email', normalized)),
-    ]);
-    if (ipLocked || emailLocked) {
+    const left = Math.max(
+      ...(await Promise.all([
+        this.secondsLeft(
+          LOGIN_LOCKOUT_KEY.forTenant(tenantId, 'ip', normalized, ip),
+        ),
+        this.secondsLeft(
+          LOGIN_LOCKOUT_KEY.forTenant(tenantId, 'email', normalized),
+        ),
+      ])),
+    );
+    if (left > 0) {
       throw new AppError('AUTH_LOGIN_LOCKED', {
-        metadata: { retryAfterSeconds: String(LOCKOUT_WINDOW_S) },
+        metadata: { retryAfterSeconds: String(left) },
       });
     }
   }
@@ -101,17 +105,15 @@ export class LoginLockoutService implements CredentialAttempts {
     ]);
   }
 
-  /** Clears both lockout markers after a successful login. */
+  /**
+   * After a successful login: the typos before it no longer count. Only for
+   * this email and IP; the counter across all IPs may hold someone else's
+   * attack on the account, which its owner signing in does not end.
+   */
   async reset(tenantId: TenantId, email: string, ip: string): Promise<void> {
-    const normalized = email.toLowerCase();
-    await Promise.all([
-      this.kv
-        .del(LOGIN_LOCKOUT_KEY.forTenant(tenantId, 'ip', normalized, ip))
-        .catch(() => false),
-      this.kv
-        .del(LOGIN_LOCKOUT_KEY.forTenant(tenantId, 'email', normalized))
-        .catch(() => false),
-    ]);
+    await this.rateLimit
+      .reset(LOGIN_IP_RATE_LIMIT.forTenant(tenantId, email.toLowerCase(), ip))
+      .catch(() => undefined); // it expires with its window
   }
 
   /**
@@ -146,8 +148,15 @@ export class LoginLockoutService implements CredentialAttempts {
     }
   }
 
-  private isMarked(key: KvKey): Promise<boolean> {
-    return this.kv.exists(key).catch(() => false);
+  /** Until a marker ends; 0 when there is none. It holds the time it ends. */
+  private async secondsLeft(marker: KvKey): Promise<number> {
+    try {
+      const endsAt = await this.kv.get<number>(marker);
+      if (endsAt === undefined) return 0;
+      return Math.max(1, Math.ceil((endsAt - Date.now()) / 1000));
+    } catch {
+      return 0; // fail open — see class doc
+    }
   }
 
   private async countFailure(
@@ -158,8 +167,9 @@ export class LoginLockoutService implements CredentialAttempts {
     try {
       const result = await this.rateLimit.hit(counter, policy);
       if (result.remaining === 0) {
-        await this.kv.set(marker, true, {
-          ttlSeconds: Math.max(1, result.resetSeconds),
+        const ttlSeconds = Math.max(1, result.resetSeconds);
+        await this.kv.set(marker, Date.now() + ttlSeconds * 1000, {
+          ttlSeconds,
         });
       }
     } catch {

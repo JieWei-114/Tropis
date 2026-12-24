@@ -69,6 +69,15 @@ describe('LogoutActorGuard', () => {
     expect(req.user).toEqual({ tenantId: ACME, userId: 'owner-of-body-rt' });
   });
 
+  it('lets the logout go on when the token cannot be checked', async () => {
+    auth.refreshTokenOwner.mockRejectedValue(new Error('keys service down'));
+    const req: Record<string, unknown> = {
+      headers: { cookie: `${REFRESH_COOKIE}=rt` },
+    };
+    await expect(guard.canActivate(contextFor(req))).resolves.toBe(true);
+    expect(req.user).toBeUndefined();
+  });
+
   it('ignores a body token on the cookie endpoint and never rejects', async () => {
     const req: Record<string, unknown> = {
       headers: {},

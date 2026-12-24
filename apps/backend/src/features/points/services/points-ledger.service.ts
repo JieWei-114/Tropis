@@ -102,7 +102,8 @@ export class PointsLedgerService {
     points: number,
     reason: PointsReason,
   ): Promise<IPointsEntry> {
-    return this.append(command, () => ({ type: 'granted', points, reason }));
+    const body = { type: 'granted', points, reason } as const;
+    return this.append(command, body, () => body);
   }
 
   spend(
@@ -110,13 +111,15 @@ export class PointsLedgerService {
     points: number,
     reason: PointsReason,
   ): Promise<IPointsEntry> {
-    return this.append(command, () => ({ type: 'spent', points, reason }));
+    const body = { type: 'spent', points, reason } as const;
+    return this.append(command, body, () => body);
   }
 
   /** Takes entry `seq` back by an opposite one. */
   reverse(command: IPointsCommand, seq: number): Promise<IPointsEntry> {
     const { tenantId, userId } = command;
-    return this.append(command, async (account) => {
+    const request = { type: 'reversed', entry: seq };
+    return this.append(command, request, async (account) => {
       const [entry] = await this.events.range(tenantId, userId, seq, seq);
       if (!entry) throw new AppError('NOT_FOUND', { detail: 'No such entry' });
       return reversalOf(account, upcast(entry));
@@ -130,6 +133,8 @@ export class PointsLedgerService {
    */
   private async append(
     command: IPointsCommand,
+    /** What was asked for, as the entry records it. */
+    request: Partial<Record<string, unknown>>,
     decide: (
       account: PointsAccount,
     ) => PointsEventBody | Promise<PointsEventBody>,
@@ -141,7 +146,14 @@ export class PointsLedgerService {
     }
     for (let attempt = 1; attempt <= APPEND_ATTEMPTS; attempt++) {
       const made = await this.events.findByRequest(tenantId, userId, requestId);
-      if (made) return this.entry(tenantId, made);
+      if (made) {
+        if (!sameRequest(made, request)) {
+          throw new AppError('CONFLICT', {
+            detail: 'This idempotency key was used for another entry',
+          });
+        }
+        return this.entry(tenantId, made);
+      }
 
       const before = await this.replay(tenantId, userId);
       const body = await decide(before);
@@ -233,6 +245,15 @@ export class PointsLedgerService {
       );
     }
   }
+}
+
+/** Whether `made` is what `request` asks for, and not another use of its key. */
+function sameRequest(
+  made: PointsEventDoc,
+  request: Partial<Record<string, unknown>>,
+): boolean {
+  const stored: Record<string, unknown> = { ...upcast(made) };
+  return Object.entries(request).every(([k, v]) => stored[k] === v);
 }
 
 function toEntry(

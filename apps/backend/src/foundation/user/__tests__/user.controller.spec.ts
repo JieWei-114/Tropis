@@ -12,7 +12,7 @@ const FOREIGN_ID = 'bbbbbbbbbbbbbbbbbbbbbbbb';
 
 describe('UserController avatars', () => {
   let userService: { findById: jest.Mock };
-  let objects: { put: jest.Mock; presignedGet: jest.Mock };
+  let objects: { put: jest.Mock; presignedGet: jest.Mock; newest: jest.Mock };
   let controller: UserController;
   const PNG = Buffer.from([
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0,
@@ -35,6 +35,7 @@ describe('UserController avatars', () => {
     objects = {
       put: jest.fn().mockResolvedValue({ bucket: 'b', key: 'k' }),
       presignedGet: jest.fn().mockResolvedValue('http://signed'),
+      newest: jest.fn().mockResolvedValue(null),
     };
     const tenantCtx = { tenant: TENANT } as unknown as TenantContext;
     controller = new UserController(
@@ -129,6 +130,25 @@ describe('UserController avatars', () => {
         contentDisposition: expect.stringMatching(/^attachment/) as unknown,
       }),
     );
+  });
+
+  // Reproduces the gap: only who had just uploaded a picture knew its key, so
+  // the console lost it on the next page.
+  it('finds the latest picture by the person alone, or says there is none', async () => {
+    await expect(controller.getAvatarUrl(OWN_ID)).resolves.toEqual({
+      url: null,
+      objectName: null,
+    });
+    const objectName = `avatars/${OWN_ID}/new.png`;
+    objects.newest.mockResolvedValue(objectName);
+    await expect(controller.getAvatarUrl(OWN_ID)).resolves.toEqual({
+      url: 'http://signed',
+      objectName,
+    });
+    expect(objects.newest).toHaveBeenCalledWith(TENANT, `avatars/${OWN_ID}/`);
+    await expect(controller.getAvatarUrl(FOREIGN_ID)).rejects.toMatchObject({
+      code: 'USER_NOT_FOUND',
+    });
   });
 
   // Express parses `?key=a&key=b` as an array and `?key[x]=a` as an object:

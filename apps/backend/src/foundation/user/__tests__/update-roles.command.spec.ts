@@ -59,6 +59,13 @@ describe('UpdateRolesHandler', () => {
     );
   });
 
+  it('answers with the change although the cached profile stays', async () => {
+    cache.del.mockRejectedValue(new Error('cache down'));
+    await expect(
+      handler.execute(new UpdateRolesCommand(ID, [UserRole.EDITOR])),
+    ).resolves.toEqual([UserRole.EDITOR]);
+  });
+
   // Reproduces the gap: a role change wrote no event, so search, graph and
   // every other projection kept the old roles, and nothing recorded it.
   it('writes the new roles and their event in one transaction, and drops the cached profile', async () => {

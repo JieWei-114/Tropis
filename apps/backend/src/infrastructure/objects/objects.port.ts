@@ -69,6 +69,11 @@ export interface ObjectsPort extends HealthCheckable {
     expirySeconds: number,
     options?: PresignedGetOptions,
   ): Promise<string>;
+  /**
+   * The key stored last among those that start with `prefix`, which ends in
+   * `/`; null when there is none. Lists them all, so for small folders only.
+   */
+  newest(tenantId: TenantId, prefix: string): Promise<string | null>;
   /** Removes the tenant's `key`; removing an absent key succeeds. */
   delete(tenantId: TenantId, key: string): Promise<void>;
   /**

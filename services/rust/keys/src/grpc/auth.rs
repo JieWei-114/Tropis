@@ -24,7 +24,8 @@ pub const SERVICE_TOKEN_HEADER: &str = "x-service-token";
 pub enum Caller {
     /// `KEYS_SERVICE_TOKEN`: the role people sign in through.
     SignIn,
-    /// `KEYS_ADMIN_TOKEN`: the role that issues partner API keys.
+    /// `KEYS_ADMIN_TOKEN`: the role that issues partner API keys and keeps the
+    /// points ledger, whose notes have a data key per person.
     Admin,
 }
 

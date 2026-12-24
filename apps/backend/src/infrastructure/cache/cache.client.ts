@@ -6,6 +6,7 @@ import {
   type CapabilityHealth,
 } from '../capability';
 import { randomUUID } from 'crypto';
+import type { CachePort, CacheDriver } from './cache.port';
 import {
   decodeCacheValue,
   encodeCacheLease,
@@ -22,8 +23,6 @@ export const CACHE_TTL_JITTER = 0.1;
 export function jitteredTtl(ttlSeconds: number, random = Math.random): number {
   return ttlSeconds + Math.floor(ttlSeconds * CACHE_TTL_JITTER * random());
 }
-import type { CachePort, CacheDriver } from './cache.port';
-
 /** CachePort over any CacheDriver: codec, TTL checks and single-flight. */
 export class CacheClient implements CachePort {
   private readonly logger = createLogger('cache');
@@ -41,7 +40,13 @@ export class CacheClient implements CachePort {
   }
 
   async del(key: CacheKey): Promise<void> {
-    await this.driver.del(key);
+    try {
+      await this.driver.del(key);
+    } finally {
+      // A load under way read the value from before; whoever asks from now on
+      // gets a new one.
+      this.inflight.delete(key);
+    }
   }
 
   getOrLoad<T>(
@@ -58,7 +63,7 @@ export class CacheClient implements CachePort {
     if (pending) return pending as Promise<T>;
 
     const flight = this.load(key, ttlSeconds, loader).finally(() => {
-      this.inflight.delete(key);
+      if (this.inflight.get(key) === flight) this.inflight.delete(key);
     });
     this.inflight.set(key, flight);
     return flight;

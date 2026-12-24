@@ -189,4 +189,24 @@ describe('TrackingService', () => {
       expect(repo.getTopPages).toHaveBeenCalledTimes(3);
     });
   });
+
+  // Reproduces the gap: an event dated 2099 led every "recent" list until then.
+  it('takes the arrival time for an event from the far future', async () => {
+    const now = Date.now();
+    const [event] = batch().events;
+    const at = async (timestamp: number) => {
+      broker.publish.mockClear();
+      await service.ingest(toTenantId('tenant-a'), {
+        events: [{ ...event, timestamp }],
+      });
+      const [, , data] = broker.publish.mock.calls[0] as [
+        unknown,
+        unknown,
+        { events: { timestamp: unknown }[] },
+      ];
+      return Number(data.events[0].timestamp);
+    };
+    expect(await at(Date.UTC(2099, 0))).toBeLessThan(now + 60_000);
+    expect(await at(now + 3_600_000)).toBe(now + 3_600_000);
+  });
 });

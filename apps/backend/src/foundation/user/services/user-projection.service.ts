@@ -15,7 +15,10 @@ import type {
   RebuildableProjection,
   UserEffect,
 } from '../constants/user-effects.constants';
-import { REBUILD_CONCURRENCY } from '../constants/user-rebuild.constants';
+import {
+  REBUILD_CONCURRENCY,
+  REBUILD_WRITES_MAX,
+} from '../constants/user-rebuild.constants';
 import { USER_EVENTS, USER_PROFILE_CACHE } from '../constants/user.constants';
 import { UserRepository } from '../repositories/user.repository';
 import type { UserDocument } from '../schemas/user.schema';
@@ -101,12 +104,39 @@ export class UserProjectionService {
       await Promise.all(
         ids
           .slice(i, i + REBUILD_CONCURRENCY)
-          .map((id) =>
-            this.apply(projection, USER_EVENTS.UPDATED, tenantId, id),
-          ),
+          .map((id) => this.rebuildOne(projection, tenantId, id)),
       );
     }
     return ids;
+  }
+
+  /**
+   * Writes one user, and again when they changed meanwhile: an event handled
+   * between the read and the write has already stored the newer state, and no
+   * later event would put it back.
+   */
+  private async rebuildOne(
+    projection: RebuildableProjection,
+    tenantId: TenantId,
+    id: string,
+  ): Promise<void> {
+    let before = await this.stateOf(tenantId, id);
+    for (let write = 1; write <= REBUILD_WRITES_MAX; write += 1) {
+      await this.apply(projection, USER_EVENTS.UPDATED, tenantId, id);
+      const now = await this.stateOf(tenantId, id);
+      if (now === before) return;
+      before = now;
+    }
+    throw new Error(`User ${id} kept changing while it was rebuilt`);
+  }
+
+  /** When the user last changed; undefined once deleted. */
+  private async stateOf(
+    tenantId: TenantId,
+    id: string,
+  ): Promise<number | undefined> {
+    const user = await this.users.findById(tenantId, id);
+    return user ? (user.updatedAt?.getTime() ?? 0) : undefined;
   }
 
   private async run(

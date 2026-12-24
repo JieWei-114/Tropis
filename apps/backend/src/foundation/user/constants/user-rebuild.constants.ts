@@ -10,6 +10,9 @@ export const REBUILD_PAGE_SIZE = 200;
 /** Users rewritten at once, so live traffic keeps most of the store. */
 export const REBUILD_CONCURRENCY = 5;
 
+/** Writes of one user before the page is failed: they change all the time. */
+export const REBUILD_WRITES_MAX = 5;
+
 /**
  * Held while a page is written: forTenant(tenant, projection). Two rebuilds of
  * one tenant, or a timed-out attempt that is still running, take turns.

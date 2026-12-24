@@ -6,11 +6,11 @@ import {
   type DocumentsPort,
 } from '../../../infrastructure/documents/documents.port';
 import { CredentialsService } from '../../identity/services/credentials.service';
+import { forgetProfile } from './forget-profile';
 import { UserRepository } from '../repositories/user.repository';
 import {
   USER_ERROR_CODES,
   USER_EVENTS,
-  USER_PROFILE_CACHE,
   USER_TOPIC,
 } from '../constants/user.constants';
 import { OutboxService } from '../../../infrastructure/outbox/outbox.service';
@@ -76,7 +76,7 @@ export class DeleteUserHandler implements ICommandHandler<
 
     // Search/vector delete and a second cache purge are driven durably by
     // the broker consumer (UserProcessor) off the outbox row written above.
-    await this.cache.del(USER_PROFILE_CACHE.forTenant(tenant, cmd.id));
+    await forgetProfile(this.cache, tenant, cmd.id);
 
     return userEmail;
   }

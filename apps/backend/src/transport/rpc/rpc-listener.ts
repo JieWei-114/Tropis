@@ -126,22 +126,23 @@ export class RpcListener {
     socket.once('close', () => this.unrouted.delete(socket));
     socket.setTimeout(SNIFF_TIMEOUT_MS, () => socket.destroy());
 
+    let start: Buffer = Buffer.alloc(0);
     const sniff = () => {
       const chunk = socket.read() as Buffer | null;
-      if (chunk === null) {
+      if (chunk !== null) start = Buffer.concat([start, chunk]);
+      if (start.length < H2_PREFACE_START.length) {
         socket.once('readable', sniff);
         return;
       }
-      socket.unshift(chunk);
-      if (chunk.length < H2_PREFACE_START.length) {
-        socket.once('readable', sniff);
-        return;
-      }
+      // Given back once, when there is enough: unshift() fires 'readable' by
+      // itself, so giving back one byte to wait for the next would spin here
+      // and stop the whole process.
+      socket.unshift(start);
       socket.setTimeout(0);
       socket.off('error', onError);
       this.unrouted.delete(socket);
       const isH2 =
-        chunk.toString('latin1', 0, H2_PREFACE_START.length) ===
+        start.toString('latin1', 0, H2_PREFACE_START.length) ===
         H2_PREFACE_START;
       if (isH2) {
         this.h2.emit('connection', socket);

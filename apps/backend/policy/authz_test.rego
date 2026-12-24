@@ -93,7 +93,7 @@ test_only_operator_runs_the_platform if {
   every action in ["list", "read", "create", "update"] {
     only({"operator"}, "tenant", action)
   }
-  every action in ["list", "redrive", "skip"] {
+  every action in ["list", "redrive", "skip", "rebuild"] {
     only({"operator"}, "ops", action)
   }
 }

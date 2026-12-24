@@ -15,13 +15,13 @@ import {
 import { KEYED_HMAC } from '../../../infrastructure/crypto/keyed-hmac.port';
 import { createHash } from 'crypto';
 import { captureLogs } from '../../../kernel/observability/__tests__/harness';
+import { AppError } from '../../../kernel/errors';
 import { toTenantId } from '../../../kernel/keyspace';
 import { InMemoryKvAdapter } from '../../../infrastructure/kv/__tests__/in-memory-kv.adapter';
 import { KV } from '../../../infrastructure/kv/kv.port';
 import { AuthService } from '../services/auth.service';
 import { UserStatus } from '../../user/constants/user.enums';
 import { LoginLockoutService } from '../services/login-lockout.service';
-import { SessionService } from '../services/session.service';
 import {
   REFRESH_TOKEN_KEY,
   TOKEN_REVOKED_KEY,
@@ -62,7 +62,6 @@ describe('AuthService', () => {
     recordFailure: jest.Mock;
     reset: jest.Mock;
   };
-  let sessions: SessionService;
   let tenants: { find: jest.Mock };
   let credentials: ReturnType<typeof testCredentials>;
 
@@ -115,8 +114,6 @@ describe('AuthService', () => {
       reset: jest.fn().mockResolvedValue(undefined),
     };
 
-    // Real instance over the same in-memory kv.
-    sessions = new SessionService(kv);
     tenants = { find: jest.fn().mockResolvedValue(activeTenant()) };
     credentials = testCredentials();
     credentials.repository.findPasswordHash.mockImplementation(async () => {
@@ -134,13 +131,16 @@ describe('AuthService', () => {
         { provide: ConfigService, useValue: { getOrThrow: () => '15m' } },
         { provide: KV, useValue: kv },
         { provide: LoginLockoutService, useValue: lockout },
-        { provide: SessionService, useValue: sessions },
         { provide: TENANT_DIRECTORY, useValue: tenants },
         { provide: CredentialsService, useValue: credentials.service },
       ],
     }).compile();
 
     service = module.get(AuthService);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   describe('login', () => {
@@ -180,7 +180,7 @@ describe('AuthService', () => {
       },
     );
 
-    it('issues a token pair, records the session and clears the lockout', async () => {
+    it('issues a token pair and starts the lockout counter over', async () => {
       userService.findAccountByEmail.mockResolvedValue(
         asUserWithPassword({
           ...mockUserWithPassword,
@@ -188,7 +188,6 @@ describe('AuthService', () => {
           tokenVersion: 4,
         }),
       );
-      const createSession = jest.spyOn(sessions, 'create');
 
       const result = await service.login(
         TENANT,
@@ -219,12 +218,6 @@ describe('AuthService', () => {
       await expect(
         kv.exists(refreshKeyFor(tenantId, userId, tokenId)),
       ).resolves.toBe(true);
-      expect(createSession).toHaveBeenCalledWith(
-        TENANT,
-        'user-123',
-        'alice@example.com',
-        '10.0.0.1',
-      );
       expect(lockout.reset).toHaveBeenCalledWith(
         TENANT,
         'alice@example.com',
@@ -292,11 +285,10 @@ describe('AuthService', () => {
   });
 
   describe('logout / isBlacklisted', () => {
-    it('revokes the access token until it expires, the refresh token and the session', async () => {
+    it('revokes the access token until it expires, and the refresh token', async () => {
       const exp = Math.floor(Date.now() / 1000) + 60;
       await storeRefreshToken('user-123', 'tok-1');
       const set = jest.spyOn(kv, 'set');
-      const invalidate = jest.spyOn(sessions, 'invalidate');
 
       await service.logout(
         'jti-1',
@@ -320,7 +312,6 @@ describe('AuthService', () => {
       expect(refreshKeyFor('initech', 'user-123', 'tok-1')).toMatch(
         /:user-123:[0-9a-f]{64}$/,
       );
-      expect(invalidate).toHaveBeenCalledWith(TENANT, 'user-123');
     });
 
     it('does not blacklist an already-expired token', async () => {
@@ -375,8 +366,7 @@ describe('AuthService', () => {
       });
     });
 
-    it('rotates the token, issues a new pair and re-creates the session', async () => {
-      const createSession = jest.spyOn(sessions, 'create');
+    it('rotates the token and issues a new pair', async () => {
       await storeRefreshToken('user-123', 'tok-1');
       userService.findAccountById.mockResolvedValue(
         asUserWithPassword({
@@ -401,11 +391,6 @@ describe('AuthService', () => {
       );
       expect(result.accessToken).toBe('signed.jwt.token');
       expect(typeof result.refreshToken).toBe('string');
-      expect(createSession).toHaveBeenCalledWith(
-        TENANT,
-        'user-123',
-        'alice@example.com',
-      );
     });
 
     it('lets only one of two concurrent refreshes of the same token succeed', async () => {
@@ -427,6 +412,35 @@ describe('AuthService', () => {
       ]);
 
       expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    });
+
+    // Reproduces the gap: the old token was spent first, so a store or keys
+    // service that failed a moment later signed the user out.
+    it('keeps the session when the new pair cannot be made', async () => {
+      await storeRefreshToken('user-123', 'tok-1');
+      userService.findAccountById.mockResolvedValue(
+        asUserWithPassword(mockUserWithPassword),
+      );
+      jwtService.sign.mockRejectedValueOnce(new Error('keys service down'));
+      const token = await encodeRefreshToken('user-123', 'tok-1');
+
+      await expect(service.refresh(token)).rejects.toThrow('keys service down');
+      await expect(service.refresh(token)).resolves.toMatchObject({
+        accessToken: 'signed.jwt.token',
+      });
+    });
+
+    // Reproduces the gap: an outage of the keys service read as a forged
+    // token, and a 401 makes the client drop its session.
+    it('does not call a token forged when its signature could not be checked', async () => {
+      const token = await encodeRefreshToken('user-123', 'tok-1');
+      const down = new AppError('SERVICE_UNAVAILABLE');
+      jest.spyOn(hmac, 'verify').mockRejectedValue(down);
+
+      await expect(service.refresh(token)).rejects.toBe(down);
+      await expect(service.logout(undefined, undefined, token)).rejects.toBe(
+        down,
+      );
     });
 
     // Reproduces the suspension bypass: refresh never checked the account

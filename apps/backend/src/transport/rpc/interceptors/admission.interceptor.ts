@@ -61,13 +61,13 @@ export interface AdmissionOptions {
  * answered calls. Health Check and reflection bypass it, so a saturated pod
  * still answers its probes.
  *
- * Streams (health Watch, reflection) are not unary calls and hold a
+ * Streams (health Watch, reflection, WatchOnboarding) are not unary calls and hold a
  * connection until one side ends them, so they get limits of their own
  * (admitStream): how many one listener and one client address hold open,
  * and how long one lives. Without them anyone could open Watch streams on
  * the public listener, without a token, until the pod ran out of memory or
  * file descriptors. The lifetime also bounds how long a stream outlives the
- * credentials it was opened with, once a stream method takes a token.
+ * credentials it was opened with.
  */
 export function admissionInterceptor(options: AdmissionOptions): Interceptor {
   const capMs = options.deadlineCapMs ?? RPC_DEADLINE_CAP_MS;

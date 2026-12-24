@@ -82,6 +82,14 @@ export function describeRateLimitPort(
       expect((await limiter.hit(key, policy)).allowed).toBe(true);
     });
 
+    it('starts over after a reset', async () => {
+      const key = PROD_LOGIN.forTenant(TENANT_A, uniqueId());
+      const policy = { limit: 1, windowSeconds: 30 };
+      await limiter.hit(key, policy);
+      await limiter.reset(key);
+      expect((await limiter.hit(key, policy)).allowed).toBe(true);
+    });
+
     it('isolates tenants and environments', async () => {
       const id = uniqueId();
       const policy = { limit: 1, windowSeconds: 30 };

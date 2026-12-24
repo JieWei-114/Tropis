@@ -36,7 +36,6 @@ import {
 import { RedisContainer, StartedRedisContainer } from '@testcontainers/redis';
 import { AuthService } from '../../src/foundation/auth/services/auth.service';
 import { LoginLockoutService } from '../../src/foundation/auth/services/login-lockout.service';
-import { SessionService } from '../../src/foundation/auth/services/session.service';
 import { TokenVerifierService } from '../../src/foundation/auth/services/token-verifier.service';
 import { TENANT_DIRECTORY } from '../../src/kernel/tenant/tenant-directory.port';
 import { UserStatus } from '../../src/foundation/user/constants/user.enums';
@@ -140,7 +139,6 @@ describeWithDocker('AuthService (integration)')(
           { provide: TOKEN_SIGNER, useFactory: testTokenSigner },
           { provide: TOKEN_KEYS, useFactory: testTokenKeys },
           { provide: KEYED_HMAC, useFactory: testKeyedHmac },
-          SessionService,
           {
             provide: TENANT_DIRECTORY,
             useValue: {

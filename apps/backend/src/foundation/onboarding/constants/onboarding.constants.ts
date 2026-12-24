@@ -8,10 +8,10 @@ export const ONBOARDING_QUEUE = 'user-onboarding';
 export const ONBOARDING_ID_PREFIX = 'onboarding-';
 
 /**
- * Execution timeout beyond the follow-up delay: covers the email activity's
- * attempts (five, a minute each, with backoff between them).
+ * Execution timeout beyond the follow-up delay: longer than the day the email
+ * activity may be retried for, so a run that gives up ends with the reason.
  */
-export const ONBOARDING_TIMEOUT_MARGIN_MS = 15 * 60 * 1000;
+export const ONBOARDING_TIMEOUT_MARGIN_MS = 25 * 60 * 60 * 1000;
 
 /** How often a watched run is looked up. */
 export const ONBOARDING_WATCH_INTERVAL_MS = 1_000;

@@ -29,7 +29,8 @@ describe('PrincipalQuotaGuard', () => {
     await expect(guard.canActivate(ada)).rejects.toMatchObject({
       code: 'RATE_LIMITED',
     });
-    // Ada's refused call counted too, so the tenant's three are used up.
+    // Reproduces the gap: Ada's refused calls used up what is left for Bob.
+    await expect(guard.canActivate(bob)).resolves.toBe(true);
     await expect(guard.canActivate(bob)).rejects.toMatchObject({
       code: 'RATE_LIMITED',
       metadata: { retryAfterSeconds: '60' },

@@ -68,6 +68,9 @@ export class RealtimeEventsController {
     @Headers('last-event-id') lastEventId?: string,
   ): Promise<void> {
     await assertFeatureOn(this.flags, 'event-stream', principal.tenantId);
+    // Gone while it was let in: 'close' has already fired, and what is taken
+    // from here on would never be given back.
+    if (res.destroyed) return;
     let subscription: FeedSubscription | undefined;
     let connection: OpenConnection | undefined = undefined;
     let heartbeat: NodeJS.Timeout | undefined = undefined;

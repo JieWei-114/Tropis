@@ -25,8 +25,8 @@ interface HttpAuditRequest {
 /**
  * Writes an audit entry for every HTTP handler marked with @Audited('action').
  * Captures actor (the authenticated req.user), tenant, resource, outcome and
- * trace id, then fire-and-forget inserts into ClickHouse logs.audit_log via
- * AuditLogService, so audit failures never affect the request.
+ * trace id and hands them to AuditLogService, which queues the entry through
+ * the outbox; a failure there is logged and never affects the request.
  *
  * RPC handlers are audited by the RpcServer's audit interceptor
  * (transport/rpc/interceptors/audit.interceptor.ts), which writes the

@@ -145,7 +145,7 @@ export class UserRpcController implements Omit<
     }
     dto.status = req.status as UserStatus;
     if (req.password) dto.password = req.password;
-    if (req.age) dto.age = req.age;
+    dto.age = req.age; // 0 clears it: this replaces the whole user
     return toRpcUser(
       await this.userService.update(req.id, dto, {
         userId: caller.sub,

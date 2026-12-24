@@ -93,6 +93,19 @@ export function describeObjectsPort(
       );
     });
 
+    it('names what was stored last under a prefix, for its tenant only', async () => {
+      const folder = `conformance/${randomUUID()}/`;
+      const body = Buffer.from('x');
+      expect(await port.newest(A, folder)).toBeNull();
+      // Named against the order of time; stores keep whole seconds.
+      for (const name of ['b.png', 'a.png']) {
+        await port.put(A, folder + name, body, body.length);
+        await new Promise((r) => setTimeout(r, 1_100));
+      }
+      await port.put(B, `${folder}c.png`, body, body.length);
+      expect(await port.newest(A, folder)).toBe(`${folder}a.png`);
+    });
+
     it('deletes everything under a prefix, and nothing beside it', async () => {
       const id = randomUUID();
       const body = Buffer.from('x');

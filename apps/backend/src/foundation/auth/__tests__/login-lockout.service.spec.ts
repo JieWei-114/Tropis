@@ -79,18 +79,42 @@ describe('LoginLockoutService', () => {
     });
   });
 
-  it('lifts an active lockout on reset', async () => {
-    await fail(LOCKOUT_MAX_ATTEMPTS);
+  // Reproduces the gap: four typos, a login and one more typo locked the user.
+  it('starts over after a successful login, for that IP only', async () => {
+    await fail(LOCKOUT_MAX_ATTEMPTS - 1);
     await service.reset(T, EMAIL, IP);
+    await fail(1);
     await expect(
       service.assertNotLocked(T, EMAIL, IP),
     ).resolves.toBeUndefined();
+
+    // Someone else's attempts on the account still count.
+    for (let i = 0; i < LOCKOUT_EMAIL_MAX - LOCKOUT_MAX_ATTEMPTS; i++) {
+      await service.recordFailure(T, EMAIL, `10.0.0.${i}`);
+    }
+    await expect(service.assertNotLocked(T, EMAIL, IP)).rejects.toMatchObject({
+      code: 'AUTH_LOGIN_LOCKED',
+    });
+  });
+
+  // Reproduces the gap: it always said 15 minutes.
+  it('says how much of the lockout is left', async () => {
+    jest.useFakeTimers();
+    try {
+      await fail(LOCKOUT_MAX_ATTEMPTS);
+      jest.advanceTimersByTime((LOCKOUT_WINDOW_S - 60) * 1000);
+      await expect(service.assertNotLocked(T, EMAIL, IP)).rejects.toMatchObject(
+        { metadata: { retryAfterSeconds: '60' } },
+      );
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('fails open when a store is down', async () => {
     await fail(LOCKOUT_MAX_ATTEMPTS);
-    jest.spyOn(kv, 'exists').mockRejectedValue(new Error('down'));
-    jest.spyOn(kv, 'del').mockRejectedValue(new Error('down'));
+    jest.spyOn(kv, 'get').mockRejectedValue(new Error('down'));
+    jest.spyOn(rateLimit, 'reset').mockRejectedValue(new Error('down'));
     jest.spyOn(rateLimit, 'hit').mockRejectedValue(new Error('down'));
 
     await expect(

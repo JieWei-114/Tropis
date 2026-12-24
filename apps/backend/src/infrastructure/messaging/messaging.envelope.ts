@@ -32,7 +32,7 @@ export const tenantOf = (properties: Record<string, string>): string =>
   properties[`${EVENT_ATTRIBUTE_PREFIX}tenantid`] ?? '';
 
 /**
- * Wraps and unwraps the event envelope (packages/shared/src/events) and
+ * Wraps and unwraps the event envelope (packages/contracts-events/src/envelope.ts) and
  * carries W3C Trace Context across the broker. Every adapter publishes and
  * consumes through these two functions, so the wire format and the tracing
  * are the same whichever broker MESSAGING selects.

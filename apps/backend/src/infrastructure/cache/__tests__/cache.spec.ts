@@ -54,6 +54,31 @@ describe('CacheClient degradation', () => {
   });
 });
 
+describe('CacheClient.del', () => {
+  // Reproduces the gap: a read after an update joined the load begun before
+  // it, and answered with the old value.
+  it('lets nobody join a load that began before it', async () => {
+    const cache = new CacheClient(new InMemoryCacheDriver());
+    let finish!: (value: string) => void;
+    const first = cache.getOrLoad(
+      KEY,
+      10,
+      () => new Promise<string>((r) => (finish = r)),
+    );
+    await new Promise((r) => setImmediate(r));
+
+    await cache.del(KEY);
+    const second = cache.getOrLoad(KEY, 10, () => Promise.resolve('new'));
+
+    await expect(second).resolves.toBe('new');
+    finish('old');
+    await expect(first).resolves.toBe('old');
+    await expect(
+      cache.getOrLoad(KEY, 10, () => Promise.resolve('new')),
+    ).resolves.toBe('new');
+  });
+});
+
 describe('jitteredTtl', () => {
   it('adds up to a tenth of the TTL, never less than the TTL', () => {
     expect(jitteredTtl(300, () => 0)).toBe(300);

@@ -33,6 +33,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** Documents per round trip when the sweep walks rows or heads. */
 const REPAIR_BATCH = 500;
 
+/** How often settling a head starts over because the head has changed. */
+const SETTLE_ATTEMPTS = 3;
+
 /** The backoff before attempt `attempts + 1`: exponential, ±25 % jitter. */
 export function retryDelayMs(attempts: number, random = Math.random): number {
   const base = RETRY_BACKOFF_BASE_MS * Math.pow(2, attempts - 1);
@@ -209,23 +212,27 @@ export class OutboxService {
 
   /**
    * Re-derives an aggregate's head from its rows, after the relay worked on
-   * it (the caller holds its lease): retired when no row is open and none
-   * was written since, otherwise due when its head row is.
+   * it: retired when no row is open and none was written since, otherwise due
+   * when its head row is. Both only while the head is still the one read: the
+   * caller may have lost its lease meanwhile, and a head put back for a row
+   * another relay has finished would hold the aggregate for good. A head that
+   * keeps changing stays due and is settled after the next poll.
    */
   async settleHead(aggregateId: string): Promise<void> {
-    const head = await this.headModel.findById(aggregateId).lean().exec();
-    const row = await this.headOf(aggregateId);
-    if (!row) {
-      if (head) {
-        await this.headModel.deleteOne({ _id: aggregateId, v: head.v });
-      }
-      return;
+    for (let attempt = 0; attempt < SETTLE_ATTEMPTS; attempt += 1) {
+      const head = await this.headModel.findById(aggregateId).lean().exec();
+      if (!head) return; // the sweep restores one that a row still needs
+      const row = await this.headOf(aggregateId);
+      const same = { _id: aggregateId, v: head.v, dueAt: head.dueAt };
+      const settled = row
+        ? (
+            await this.headModel.updateOne(same, {
+              $set: { dueAt: dueAtOf(row) },
+            })
+          ).matchedCount
+        : (await this.headModel.deleteOne(same)).deletedCount;
+      if (settled > 0) return;
     }
-    await this.headModel.updateOne(
-      { _id: aggregateId },
-      { $set: { dueAt: dueAtOf(row) } },
-      { upsert: true },
-    );
   }
 
   /**
