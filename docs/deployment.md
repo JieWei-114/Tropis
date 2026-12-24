@@ -981,7 +981,9 @@ backend against the previous release.
 
 Optional, and apart from the application: its own namespace (`tropis-data`), its
 own Argo CD project and its own releases, so neither can break the other's
-deploy. Each layer keeps its manifests beside its files (`data/<layer>/k8s.yaml`,
+deploy. Unread events are the one thing between them: before you remove the lake,
+or leave it off for days, drop its Pulsar subscription
+([TrackingBacklogNearQuota](runbooks.md#trackingbacklognearquota)). Each layer keeps its manifests beside its files (`data/<layer>/k8s.yaml`,
 the Flink jobs in `services/flink/k8s`); `data/k8s` puts them together. Kafka,
 PostgreSQL, ClickHouse and S3 are outside the cluster, as for the application.
 
@@ -1012,19 +1014,27 @@ and has no manifests: its images are amd64 only and its last release is of 2024.
 
 **Installing it**
 
-1. Kafka with `cdc.tropis.outbox` allowed, three PostgreSQL databases (Polaris's
+1. Kafka with `cdc.tropis.outbox` allowed and a login for all four clients (the
+   registry, Debezium, the topic Job, `OutboxToLakeJob`), three PostgreSQL databases (Polaris's
    with `data/polaris/schema.sql` run in it), and two buckets: the lake's, and one
    for the state of the Flink jobs, where nothing may expire files.
 2. Vault: every key named in `data/k8s/overlays/prod/external-secret.yaml` at
    `secret/tropis-data`, and the role `tropis-data-eso` (`infra/vault/policy.hcl`).
    `LAKE_PERSON_KEY` makes people's ids unreadable in the lake: another value
    later, and nobody in the old rows can be found or erased.
-3. Addresses in `data/k8s/overlays/prod` (`config.env`, `flink.yaml`), and the
+   `KAFKA_SASL_JAAS_CONFIG` is Kafka's own line for the login, such as
+   `org.apache.kafka.common.security.scram.ScramLoginModule required username="…" password="…";`,
+   and `SUPERSET_CLICKHOUSE_URI` where the dashboards read,
+   `clickhousedb://<user>:<password>@<host>:8443/gold?secure=true`.
+3. Addresses in `data/k8s/overlays/prod` (`config.env`, `flink.yaml`; without a
+   Kafka login `KAFKA_SECURITY_PROTOCOL=PLAINTEXT` and its port), and the
    images: CI publishes `lake-airflow`, `lake-spark`, `lake-superset` and
    `lake-flink` as `sha-<commit>` when a change touches them. Name one with
    `kustomize edit set image` in a pull request; that is the release.
 4. `kubectl apply -f infra/argocd/data-platform.yaml`: the Flink operator (once per
-   cluster, a project of its own) and the platform.
+   cluster, a project of its own) and the platform. The two wait for each other the
+   first time and try again by themselves. The platform comes up in waves: settings
+   and secrets, Polaris's realm, the services, the tables, then the jobs.
 
 **Upgrading a job.** The operator stops the old version with a savepoint and
 starts the new one from it. Tested in kind with 400 events written while a job
@@ -1720,7 +1730,7 @@ a change here and in the setting named, nothing else.
 | MongoDB `notification_ledger`          | which notification was sent under which key         | 90 days                                                                                                                                                                                                                | TTL index on `expireAt`, `NOTIFICATION_LEDGER_RETENTION_DAYS`                         |
 | ClickHouse `analytics`, `audit`        | events, audit trail                                 | 2 years                                                                                                                                                                                                                | table `TTL` (the `0000-*` migrations, `0003-retention`)                               |
 | ClickHouse `tracking`                  | product behaviour                                   | 13 months                                                                                                                                                                                                              | table `TTL` (`0004-tracking-retention`)                                               |
-| Kafka `cdc.tropis.outbox`              | outbox rows, without names and emails               | 7 days                                                                                                                                                                                                                 | topic retention (`cdc-topics`)                                                        |
+| Kafka `cdc.tropis.outbox`              | outbox rows, without names and emails               | up to 8 days: 7, and Kafka deletes a day at a time                                                                                                                                                                     | topic retention (`cdc-topics`)                                                        |
 | Lake, behaviour events                 | bronze and silver                                   | 13 months, and 7 days of earlier versions of a table                                                                                                                                                                   | `lake_maintain`, nightly (`data/spark/lake.py`)                                       |
 | Lake, domain events                    | bronze and silver                                   | 2 years, and 7 days of earlier versions                                                                                                                                                                                | `lake_maintain`                                                                       |
 | Lake, gold, and its copy in ClickHouse | counts, about nobody                                | no limit                                                                                                                                                                                                               | built anew each hour                                                                  |
@@ -1754,26 +1764,29 @@ who asks). MongoDB is cleaned in one transaction with the event
 `identity.user.erased`; every other store has a consumer of that event, which
 is redelivered until it succeeds.
 
-| Store                                   | About a person                            | On deletion        | On erasure                                                                                        | By                           |
-| --------------------------------------- | ----------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------- | ---------------------------- |
-| MongoDB `users`                         | name, email, age, roles                   | hidden             | name, email, age removed; id, roles and dates kept                                                | `UserErasureService`         |
-| MongoDB `credentials`                   | password hash, provider identity          | disabled           | deleted                                                                                           | `UserErasureService`         |
-| Object storage `avatars/<userId>/`      | pictures                                  | kept               | deleted                                                                                           | `user-avatars-sub`           |
-| ClickHouse `user_behavior_v2`           | pages, clicks, user agent, browser id     | kept               | deleted, with the signed-out events of the same browsers                                          | `tracking-user-erasure-sub`  |
-| ClickHouse `analytics_events_v2`        | recorded events and their payload         | kept               | deleted                                                                                           | `analytics-user-erasure-sub` |
-| MongoDB `eventlogs`                     | the same events                           | kept               | deleted                                                                                           | `analytics-user-erasure-sub` |
-| MongoDB `points_events`                 | points given and used, with a note        | kept               | the key of the notes deleted, so they cannot be read; id and amounts kept, so totals still add up | `points-user-erasure-sub`    |
-| Elasticsearch, pgvector, Redis cache    | name, email, profile vector               | deleted            | deleted again (a restored store)                                                                  | `UserProjectionService`      |
-| Neo4j                                   | user id, who invited whom                 | membership deleted | ids kept, so invitation chains stay whole                                                         | `membership-graph-sub`       |
-| Lake, `tracking_events`                 | what they did, under a pseudonym          | kept               | deleted, with the signed-out events of the same browsers, and every older snapshot with them      | `lake_maintain`              |
-| Lake, `domain_events`, `users`          | roles, status, actions, under a pseudonym | kept               | deleted but for the event that says so; "invited by them" becomes `erased`                        | `lake_maintain`              |
-| ClickHouse `audit_log`                  | who did what, by id                       | kept               | kept for its 2 years: the record that access, and this erasure, happened                          | table `TTL`                  |
-| Outbox, Pulsar, Kafka, BullMQ, Temporal | ids; the events of 3 days                 | kept               | gone by their retention above                                                                     | retention                    |
-| Backups                                 | all of the above                          | kept               | gone after 14 days                                                                                | the backup job               |
-| Logs, traces                            | ids; emails as a keyed hash               | kept               | gone by their retention                                                                           | the LGTM stack               |
+| Store                                   | About a person                            | On deletion        | On erasure                                                                                           | By                           |
+| --------------------------------------- | ----------------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------- | ---------------------------- |
+| MongoDB `users`                         | name, email, age, roles                   | hidden             | name, email, age removed; id, roles and dates kept                                                   | `UserErasureService`         |
+| MongoDB `credentials`                   | password hash, provider identity          | disabled           | deleted                                                                                              | `UserErasureService`         |
+| Object storage `avatars/<userId>/`      | pictures                                  | kept               | deleted                                                                                              | `user-avatars-sub`           |
+| ClickHouse `user_behavior_v2`           | pages, clicks, user agent, browser id     | kept               | deleted, with the signed-out events of the same browsers; rows the lake put back, by `lake_maintain` | `tracking-user-erasure-sub`  |
+| ClickHouse `analytics_events_v2`        | recorded events and their payload         | kept               | deleted; rows the lake put back, by `lake_maintain`                                                  | `analytics-user-erasure-sub` |
+| MongoDB `eventlogs`                     | the same events                           | kept               | deleted                                                                                              | `analytics-user-erasure-sub` |
+| MongoDB `points_events`                 | points given and used, with a note        | kept               | the key of the notes deleted, so they cannot be read; id and amounts kept, so totals still add up    | `points-user-erasure-sub`    |
+| Elasticsearch, pgvector, Redis cache    | name, email, profile vector               | deleted            | deleted again (a restored store)                                                                     | `UserProjectionService`      |
+| Neo4j                                   | user id, who invited whom                 | membership deleted | ids kept, so invitation chains stay whole                                                            | `membership-graph-sub`       |
+| Lake, `tracking_events`                 | what they did, under a pseudonym          | kept               | deleted, with the signed-out events of the same browsers, and every older snapshot with them         | `lake_maintain`              |
+| Lake, `domain_events`, `users`          | roles, status, actions, under a pseudonym | kept               | deleted but for the event that says so; "invited by them" becomes `erased`                           | `lake_maintain`              |
+| ClickHouse `audit_log`                  | who did what, by id                       | kept               | kept for its 2 years: the record that access, and this erasure, happened                             | table `TTL`                  |
+| Outbox, Pulsar, Kafka, BullMQ, Temporal | ids; the events of 3 days                 | kept               | gone by their retention above                                                                        | retention                    |
+| Backups                                 | all of the above                          | kept               | gone after 14 days                                                                                   | the backup job               |
+| Logs, traces                            | ids; emails as a keyed hash               | kept               | gone by their retention                                                                              | the LGTM stack               |
 
-So a person's data is gone from the running stores within minutes of an
-erasure (longer only while a store is down) and from the backups 14 days later.
+So a person's data is gone from the application's stores within minutes of an
+erasure (longer only while a store is down), from the lake and what it put back
+into ClickHouse after the next night's `lake_maintain` (03:00 UTC), from the
+queues when their retention is over (Kafka the last, up to 8 days), and from the
+backups 14 days later.
 An erasure that keeps failing shows as lag on its subscription. A feature that
 starts to store something about a person adds a row here and a consumer
 (`@OnUserErased`, `infrastructure/messaging/user-erasure.ts`).

@@ -1,6 +1,7 @@
 -- Devices by the day they were first seen, and how far each has come since.
 -- A later step counts only with the ones before it, so no step exceeds the
--- last. A device is new after a sign-out, when the tracker drops its id.
+-- last. A device is new after a sign-out, when the tracker drops its id;
+-- a 'poll.answer' has an id of its own that is no device's.
 with devices as (
     select
         tenant_id,
@@ -9,6 +10,7 @@ with devices as (
         min(received_at) filter (where event_name = 'user.register') as registered_at,
         max(received_at) filter (where event_name = 'user.login') as signed_in_at
     from {{ ref('tracking_events') }}
+    where event_name <> 'poll.answer'
     group by 1, 2
 )
 select

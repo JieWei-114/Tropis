@@ -99,6 +99,14 @@ class OutboxRowsTest {
     }
 
     @Test
+    void masksTheEmailsInWhatAClientFilledIn() {
+        rows.write(row("analytics.event.recorded", "\"eventId\":\"a\",\"metadata\":{\"to\":\"ada@example.com\",\"n\":1}"),
+                collector);
+
+        assertEquals("{\"eventId\":\"a\",\"metadata\":{\"to\":\"[email]\",\"n\":1}}", out.get(0).getString(4).toString());
+    }
+
+    @Test
     void countsAndSkipsWhatItCannotWrite() {
         rows.write("not json", collector);
         rows.write("null", collector);

@@ -64,7 +64,8 @@ jobs:
       - name: Start it with the dashboards
         if: matrix.image == 'lake-superset'
         run: |
-          docker run -d --name superset -e SUPERSET_SECRET_KEY=ci -e SUPERSET_ADMIN=admin -e SUPERSET_ADMIN_PASSWORD=ci "$LOCAL_IMAGE"
+          docker run -d --name superset -e SUPERSET_SECRET_KEY=ci -e SUPERSET_ADMIN=admin -e SUPERSET_ADMIN_PASSWORD=ci \
+            -e SUPERSET_CLICKHOUSE_URI=clickhousedb://ci@ci:8123/gold "$LOCAL_IMAGE"
           for _ in $(seq 60); do
             docker exec superset curl -sf http://localhost:8088/health && exit 0
             sleep 2

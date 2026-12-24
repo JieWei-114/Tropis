@@ -8,8 +8,14 @@
 
   New is what is in a file written since the last run, not what has a recent
   event time: rows that arrive days late, after an outage, are old by their own
-  clock and would never be picked up. The hour of overlap costs a lookup; the
-  anti-join keeps it from adding a row twice.
+  clock and would never be picked up. A file is written a while before its
+  commit shows it, hence the hour of overlap: whoever writes to bronze commits
+  within it (backfill.py). The anti-join keeps it from adding a row twice.
+
+  A merge and not an insert, though it never has a row to update: Trino checks
+  a merge against what was committed since it began and refuses it. When dbt is
+  killed, its insert runs on in Trino for minutes, and the retry would add the
+  same rows beside it.
 #}
 {% macro each_event_once(relation, order_by) %}
 with arrived as (

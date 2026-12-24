@@ -4,20 +4,39 @@ past its retention, and join the small files streaming leaves behind.
 A delete in Iceberg writes a new snapshot; the old files stay, readable with
 FOR VERSION AS OF, until the snapshots naming them expire. So when a person was
 erased, every older snapshot goes at once; otherwise a week of history stays to
-look back at or roll back to.
+look back at or roll back to. That a table owes this is written on the table
+itself (ERASING): the run that deleted may die before it gets there.
 """
 
 import time
+import uuid
 from datetime import datetime, timedelta, timezone
 
 from pyspark.errors import PySparkException
 
-from lake import ERASED, RETENTION, session
+from lake import ERASED, RETENTION, clickhouse, session
 
 HISTORY = timedelta(days=7)
 # Files no snapshot names. Not younger ones: a running job's next commit may.
 ORPHAN_AGE = timedelta(days=3)
 ATTEMPTS = 6
+ERASING = "tropis.erasing"
+# What a Flink job writes on its snapshots, to know what it committed last.
+FLINKS_PLACE = ("flink.job-id", "flink.operator-id", "flink.max-committed-checkpoint-id")
+
+# What user_behavior_v2 takes for an id, and rebuild_clickhouse.py puts there.
+UUID = "t.event_id RLIKE '^[0-9a-fA-F-]{36}$'"
+# The rows rebuild_clickhouse.py may have put back into ClickHouse, by the name
+# they have there. They came back without a user, so the application's own
+# erasure does not find them.
+PUT_BACK = {
+    "lake.silver.tracking_events": ("logs.user_behavior_v2", "t.event_id", UUID),
+    "lake.silver.domain_events": (
+        "logs.analytics_events_v2",
+        "get_json_object(t.data, '$.eventId')",
+        "t.event_type = 'analytics.event.recorded'",
+    ),
+}
 
 
 def tables(spark) -> dict[str, tuple[str, str]]:
@@ -55,17 +74,72 @@ def erase(spark) -> dict[str, int]:
                           WHERE d.tenant_id = t.tenant_id AND d.anonymous_id = t.anonymous_id))"""
         else:
             theirs = f"t.event_type <> '{ERASED}' AND {theirs}"
-        deleted[table] = delete(spark, table, theirs)
+        # There first: once the lake has forgotten the rows, nobody knows their ids.
+        if table in PUT_BACK:
+            erase_from_clickhouse(spark, table, theirs)
+        deleted[table] = delete(spark, table, theirs, erasing=True)
         if table.endswith("domain_events"):
             # Whom they invited stays; that it was them does not.
             invited = """get_json_object(t.data, '$.invitedBy') IN (SELECT person FROM erased)"""
             found = spark.sql(f"SELECT count(*) FROM {table} t WHERE {invited}").first()[0]
             if found:
+                owe_history(spark, table)
                 commit(spark, f"""
                     UPDATE {table} t
                     SET data = replace(data, get_json_object(data, '$.invitedBy'), 'erased') WHERE {invited}""")
             deleted[table] += found
     return deleted
+
+
+def erase_from_clickhouse(spark, table: str, theirs: str) -> None:
+    there, event_id, which = PUT_BACK[table]
+    rows = spark.sql(f"""
+        SELECT t.tenant_id, collect_list({event_id}) AS ids FROM {table} t
+        WHERE ({theirs}) AND {which} GROUP BY t.tenant_id""").collect()
+    for tenant, ids in rows:
+        for start in range(0, len(ids), 2000):  # ClickHouse reads a statement of up to 256 KB
+            listed = ",".join(quoted(i) for i in ids[start : start + 2000])
+            clickhouse(spark, "SELECT 1 AS done", first=f"""
+                ALTER TABLE {there} DELETE WHERE tenant_id = {quoted(tenant)} AND event_id IN ({listed})
+                SETTINGS mutations_sync = 2""").collect()
+
+
+def quoted(text: str) -> str:
+    """As ClickHouse reads it: both the tenant and an event's id came from outside."""
+    return "'" + text.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+def owe_history(spark, table: str) -> None:
+    spark.sql(f"ALTER TABLE {table} SET TBLPROPERTIES ('{ERASING}' = '{uuid.uuid4()}')")
+
+
+def owed_history(spark, table: str) -> str | None:
+    return {p.key: p.value for p in spark.sql(f"SHOW TBLPROPERTIES {table}").collect()}.get(ERASING)
+
+
+def keep_flinks_place(spark, table: str, before: str) -> None:
+    """Passes on what a Flink job reads from its last snapshot, before that expires.
+
+    A job that starts again looks there for the last checkpoint it committed.
+    Finding none, it commits that checkpoint once more, from files it deleted
+    after the first time, and never gets past it. So a snapshot without rows
+    takes the answer over.
+    """
+    flinks = f"""
+        SELECT snapshot_id, committed_at < TIMESTAMP '{before}' AS expires, summary FROM {table}.snapshots
+        WHERE summary['{FLINKS_PLACE[-1]}'] IS NOT NULL ORDER BY committed_at DESC LIMIT 2"""
+    last = spark.sql(flinks).first()
+    while last and last.expires:
+        conf = {f"spark.sql.iceberg.snapshot-property.{key}": last.summary[key] for key in FLINKS_PLACE}
+        for key, value in conf.items():
+            spark.conf.set(key, value)
+        spark.sql(f"INSERT INTO {table} SELECT * FROM {table} WHERE false")
+        for key in conf:
+            spark.conf.unset(key)
+        # Flink may have committed in between, and the older answer lies on top.
+        ours, *below = spark.sql(flinks).collect()
+        passed = ours.summary.get("engine-name") != "spark" or not below or below[0].snapshot_id == last.snapshot_id
+        last = None if passed else below[0]
 
 
 def commit(spark, statement: str):
@@ -84,12 +158,19 @@ def commit(spark, statement: str):
             time.sleep(attempt * 2)
 
 
-def delete(spark, table: str, condition: str) -> int:
+def delete(spark, table: str, condition: str, erasing: bool = False) -> int:
     # Counted first: a delete that finds nothing would still commit a snapshot.
     found = spark.sql(f"SELECT count(*) FROM {table} t WHERE {condition}").first()[0]
     if found:
+        if erasing:
+            owe_history(spark, table)
         commit(spark, f"DELETE FROM {table} t WHERE {condition}")
     return found
+
+
+def newest(spark, table: str) -> datetime:
+    millis = spark.sql(f"SELECT unix_millis(max(committed_at)) FROM {table}.snapshots").first()[0]
+    return datetime.fromtimestamp(millis / 1000, timezone.utc)
 
 
 def main() -> None:
@@ -106,14 +187,20 @@ def main() -> None:
         name = table.removeprefix("lake.")
         # Deletes rewrote whole files (copy-on-write); this joins the rest.
         files = commit(spark, f"CALL lake.system.rewrite_data_files(table => '{name}')").first()
-        if erased[table]:
+        owed = owed_history(spark, table)
+        if owed:
             # The manifest that says a file was deleted still holds the file's
             # lowest and highest `person`; a new one lists only what is there.
             commit(spark, f"CALL lake.system.rewrite_manifests(table => '{name}')")
-        before = now + timedelta(days=1) if erased[table] else now - HISTORY
+        # What others commit from here on names nobody who was erased.
+        before = f"{newest(spark, table) if owed else now - HISTORY:%Y-%m-%d %H:%M:%S.%f} UTC"
+        keep_flinks_place(spark, table, before)
         commit(spark, f"""
             CALL lake.system.expire_snapshots(
-                table => '{name}', older_than => TIMESTAMP '{before:%Y-%m-%d %H:%M:%S} UTC', retain_last => 1)""")
+                table => '{name}', older_than => TIMESTAMP '{before}', retain_last => 1)""")
+        # Another erasure may have begun meanwhile (rebuild_clickhouse.py): still owed.
+        if owed and owed_history(spark, table) == owed:
+            spark.sql(f"ALTER TABLE {table} UNSET TBLPROPERTIES ('{ERASING}')")
         spark.sql(f"""
             CALL lake.system.remove_orphan_files(
                 table => '{name}', older_than => TIMESTAMP '{now - ORPHAN_AGE:%Y-%m-%d %H:%M:%S} UTC',

@@ -49,15 +49,20 @@ public class TrackingToLakeJob {
                         Lake.required(settings, "LAKE_PERSON_KEY"))),
                 WatermarkStrategy.noWatermarks(), "Pulsar: tracking-events").uid("tracking-source");
         IcebergSink.forRowData(rows).table(table).tableLoader(tables).uidSuffix("tracking").append();
-        Lineage.report(settings, "TrackingToLakeJob", Lake.required(settings, "PULSAR_URL"), "tracking-events", "tracking_events");
+        Lineage.report(settings, "TrackingToLakeJob", Lake.required(settings, "PULSAR_URL"), topic(settings), "tracking_events");
         env.execute("TrackingToLakeJob-" + name);
+    }
+
+    /** The backend publishes into its environment's namespace, `tropis/prod` for example. */
+    static String topic(Map<String, String> settings) {
+        return "persistent://" + Lake.required(settings, "PULSAR_NAMESPACE") + "/tracking-events";
     }
 
     private static PulsarSource<RowData> source(Map<String, String> settings, String name, TrackingRows rows) {
         PulsarSourceBuilder<RowData> source = PulsarSource.<RowData>builder()
                 .setServiceUrl(Lake.required(settings, "PULSAR_URL"))
                 .setAdminUrl(Lake.required(settings, "PULSAR_ADMIN_URL"))
-                .setTopics("persistent://public/default/tracking-events")
+                .setTopics(topic(settings))
                 // Used only when the subscription is created.
                 .setStartCursor(StartCursor.earliest())
                 .setDeserializationSchema(rows)

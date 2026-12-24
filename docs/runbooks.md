@@ -328,7 +328,9 @@ room; otherwise fix the slowness.
 
 ## Data platform
 
-Nothing here wakes anybody: the application serves its users without the lake.
+Nothing here wakes anybody: the application serves its users without the lake,
+as long as Pulsar has room for what the lake has not read
+([TrackingBacklogNearQuota](#trackingbacklognearquota)).
 Grafana's **Data Platform** has the numbers of every rule below. In a cluster,
 `kubectl -n tropis-data` before the commands; on this machine `docker exec` or
 the ports in [development.md](development.md#the-lake).
@@ -341,24 +343,40 @@ by Pulsar, `domain_events` by Debezium and Kafka.
 still. If neither fires, the job runs and is too slow: _Busy_ in the Flink UI.
 **Fix**: the part that stands still; for one that is slow, more `parallelism`
 (`services/flink/k8s/jobs.yaml`). Nothing is lost while the topic keeps the
-events: Pulsar until they are read, Kafka for 7 days.
+events: Kafka for 7 days, Pulsar until they are read or its backlog is full.
+
+### TrackingBacklogNearQuota
+
+**Means**: a subscription of `tracking-events` left more than half of its 20 GB
+quota unread. At the end of it the broker holds the producers, and the
+application can no longer take tracking events.
+**Check**: `pulsar-admin topics stats persistent://<namespace>/tracking-events`:
+`msgBacklog` names the subscription. `flink-tracking-lake-<env>` is the lake's.
+**Fix**: what stops its reader (`LakeJobStalled`). If the lake is to stay off, or
+the topic fills faster than you can mend it, drop the subscription:
+`pulsar-admin topics unsubscribe -f -s flink-tracking-lake-production persistent://tropis/prod/tracking-events`.
+The job makes a new one when it is back; `lake_backfill` brings the days between.
 
 ### GoldStale
 
 **Means**: `lake_models` did not finish: the dashboards show old numbers.
-**Check**: Airflow → `lake_models` → the red task's log. `bronze_is_private`
-holds the models back on purpose when personal data arrived in bronze.
-**Fix**: what the log names, then _Clear_ the task. Personal data in bronze: stop
-the job that writes it, correct `OutboxRows` or the tracker, delete the rows.
+**Check**: Airflow → `lake_models` → the red task's log.
+**Fix**: what the log names, then _Clear_ the task.
 
 ### LakeRunFailed
 
 **Means**: the last finished run of the schedule in `dag` failed, retries included.
 **Check**: its log in Airflow. `lake_reconcile` failing is not a fault of the
-run: the lake and ClickHouse counted a day differently, and the log has the days
-(or `TABLE_NOT_FOUND`: `make migrate` has not run).
+run. `compare_with_clickhouse`: the lake and ClickHouse counted a day
+differently, and the log has the days (or `TABLE_NOT_FOUND`: `make migrate` has
+not run). `bronze_is_private`: an email or a plain user id is in bronze, and the
+log has the table, the column and how many.
 **Fix**: _Clear_ the task when the cause is gone. For a day ClickHouse lacks,
-`lake_rebuild_clickhouse`; for one the lake lacks, `lake_backfill`.
+`lake_rebuild_clickhouse`; for one the lake lacks, `lake_backfill`, which takes it
+from ClickHouse, or within 7 days the outbox once more (`CdcNearOplogEnd`), which
+has every event and not only the recorded ones. Personal data: correct what let it
+in (`Emails` or `OutboxRows` in `services/flink`), then delete the rows from the
+bronze and the silver table; silver would not notice by itself.
 `lake_maintain` erases the people who asked for it, and has its deadline.
 
 ### LakeSmallFiles
@@ -399,6 +417,10 @@ exporter, which has no numbers of it.
 job's _Exceptions_ and _Checkpoints_ in the Flink UI.
 **Fix**: the exception. The operator starts a failed job again by itself, from its
 last checkpoint; on this machine `JOB=<name> services/flink/submit-job.sh` does.
+One that was down for more than 3 days may not come back: `lake_maintain` has
+removed files its checkpoint names (`FileNotFoundException`). Start it without
+its state, `upgradeMode: stateless` for one sync: it goes on where its
+subscription or consumer group stands, and silver drops what comes twice.
 
 ### LakeNotWatched
 

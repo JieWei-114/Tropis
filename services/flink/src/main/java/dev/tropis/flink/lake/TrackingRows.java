@@ -26,8 +26,8 @@ import java.io.IOException;
 /**
  * Turns a message of `tracking-events` (one browser's batch) into rows of
  * bronze.tracking_events, one per event, in the column order of
- * data/lake/bronze.sql. The user id becomes a PersonKey here, before anything
- * is written.
+ * data/lake/bronze.sql. The user id becomes a PersonKey here, and email
+ * addresses are masked, before anything is written.
  *
  * What can never be written is counted, logged and skipped, not thrown: see
  * AppEventDeserializer for why.
@@ -102,11 +102,11 @@ public class TrackingRows implements PulsarDeserializationSchema<RowData> {
                     text(e.getAnonymousId()),
                     text(person.of(tenant, e.getUserId())),
                     text(e.getSessionId()),
-                    text(e.getPage()),
-                    text(e.getReferrer()),
-                    text(e.getUserAgent()),
-                    text(e.getScreen()),
-                    text(props == null || props.isNull() ? "{}" : props.toString()),
+                    text(Emails.mask(e.getPage())),
+                    text(Emails.mask(e.getReferrer())),
+                    text(Emails.mask(e.getUserAgent())),
+                    text(Emails.mask(e.getScreen())),
+                    text(props == null || props.isNull() ? "{}" : Emails.mask(props).toString()),
                     TimestampData.fromEpochMillis((long) e.getTimestamp()),
                     TimestampData.fromEpochMillis((long) e.getReceivedAt())));
         }

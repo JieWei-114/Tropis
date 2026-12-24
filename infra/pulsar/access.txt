@@ -18,8 +18,9 @@ analytics-events         admin   produce
 audit-events             worker  produce,consume
 audit-events             admin   produce
 
-# STREAM_ENGINE=flink (services/flink).
+# STREAM_ENGINE=flink, and the lake (services/flink).
 analytics-events         flink   consume
+tracking-events          flink   consume
 
 # Dead letters: the worker sets them aside, an operator lists them and sends
 # them again through the admin API (hence `produce` for admin above).

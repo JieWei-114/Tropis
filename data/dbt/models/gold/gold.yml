@@ -30,6 +30,36 @@ models:
       - each_once: { arguments: { columns: [tenant_id, day, event] } }
 
 unit_tests:
+  - name: a_poll_answer_is_no_device
+    model: daily_active_users
+    given:
+      - input: ref('tracking_events')
+        rows:
+          - {
+              tenant_id: acme,
+              anonymous_id: d1,
+              event_name: page.view,
+              person: p1,
+              session_id: s1,
+              received_at: 2026-01-05 10:00:00 UTC,
+            }
+          - {
+              tenant_id: acme,
+              anonymous_id: r1,
+              event_name: poll.answer,
+              session_id: r2,
+              received_at: 2026-01-05 10:01:00 UTC,
+            }
+    expect:
+      rows:
+        - {
+            tenant_id: acme,
+            day: 2026-01-05,
+            signed_in_people: 1,
+            devices: 1,
+            sessions: 1,
+          }
+
   - name: a_step_counts_only_after_the_step_before_it
     model: signup_funnel
     given:
@@ -66,6 +96,13 @@ unit_tests:
               anonymous_id: d2,
               event_name: user.login,
               received_at: 2026-01-05 11:01:00 UTC,
+            }
+          # Not a device: a poll answer has ids of its own.
+          - {
+              tenant_id: acme,
+              anonymous_id: r1,
+              event_name: poll.answer,
+              received_at: 2026-01-05 11:30:00 UTC,
             }
           # Registered, never came back.
           - {

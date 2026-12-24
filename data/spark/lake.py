@@ -20,6 +20,10 @@ RETENTION = {
     "lake.silver.domain_events": ("event_time", "2 YEARS"),
 }
 ERASED = "identity.user.erased"
+# The same as Emails in services/flink. Here it reads printed JSON, where a match
+# must not begin inside an escape: \nada@example.com would lose its n.
+EMAIL = r"(?<!\\(?:u[0-9a-fA-F]{0,3})?)[A-Za-z0-9._%+-]{1,64}(?:@|%40)(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}"
+MASK = "[email]"
 
 
 def session(name: str) -> SparkSession:
@@ -36,8 +40,10 @@ def person_key(tenant_id: str, user_id: str) -> str | None:
     return hmac.new(key, tenant_id.encode() + b"\0" + user_id.encode(), hashlib.sha256).hexdigest()
 
 
-def clickhouse(spark: SparkSession, query: str):
-    return spark.read.format("jdbc").options(**clickhouse_options()).option("query", query).load()
+def clickhouse(spark: SparkSession, query: str, first: str = ""):
+    """`first` is a statement ClickHouse runs before the query."""
+    options = clickhouse_options() | ({"sessionInitStatement": first} if first else {})
+    return spark.read.format("jdbc").options(**options).option("query", query).load()
 
 
 def clickhouse_options() -> dict:

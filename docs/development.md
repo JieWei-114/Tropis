@@ -583,8 +583,9 @@ Rows appear with the next checkpoint, 10 s apart here and 60 s by default
 stop Trino when nobody asks it anything.
 
 `make up-orchestration` adds Airflow: `lake_models` builds the models each
-hour; each night `lake_reconcile` compares the lake with ClickHouse and
-`lake_maintain` deletes erased people and what is past its retention. By hand,
+hour; each night `lake_maintain` deletes erased people and what is past its
+retention, and `lake_reconcile` after it compares the lake with ClickHouse and
+looks for personal data in bronze. By hand,
 with the versions of `data/dbt/requirements.txt` installed:
 
 ```bash
@@ -592,9 +593,10 @@ cd data/dbt && DBT_PROFILES_DIR=. dbt build --exclude tag:reconcile
 ```
 
 Two more DAGs run by hand with a range of days: `lake_backfill` brings what
-ClickHouse kept from before the lake, `lake_rebuild_clickhouse` gives
+ClickHouse has and the lake does not, `lake_rebuild_clickhouse` gives
 ClickHouse back what it lost. The proof that an erased person is in no file of
-the lake, against the running stack (it ends the tables' history):
+the lake, against the running stack with ClickHouse migrated (it ends the tables'
+history):
 
 ```bash
 docker exec -e S3_URL=http://seaweedfs:8333 -e AWS_REGION=us-east-1 \

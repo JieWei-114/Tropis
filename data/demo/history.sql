@@ -1,6 +1,8 @@
 -- Sixty made-up days for the lake (Trino SQL), so its models and dashboards
 -- have something to show. Three tenants, `demo-*`; nobody in it is real.
--- The same ids each time it runs on the same day: silver keeps each once.
+-- The same ids each time it runs on the same day: silver keeps each once. On
+-- another day they are other rows: delete the three tenants first, as
+-- data/tour.sh does.
 --
 -- Everything random comes from a hash of what it is about, so a person who
 -- came back on Tuesday came back in every table.

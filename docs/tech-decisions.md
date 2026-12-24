@@ -290,7 +290,7 @@ Answers two questions for every engine: which list is the current one of this ta
 
 ### Changes: Debezium, Kafka and Apicurio
 
-MongoDB writes each change into a diary (the oplog) for its replicas. Debezium reads along as if it were one, and puts each change into Kafka, which keeps it for 7 days; Apicurio keeps the shape of the messages and refuses a new one that old readers could not read.
+MongoDB writes each change into a diary (the oplog) for its replicas. Debezium reads along as if it were one, and puts each change into Kafka, which keeps it for a week; Apicurio keeps the shape of the messages and refuses a new one that old readers could not read.
 
 - **Without it**: the app sends its changes twice, to its database and to the lake, and one day only one of the two arrives.
 - **Use when**: another system needs every change of a database, and the app should not know about it.
@@ -338,15 +338,15 @@ Each table is one `SELECT` in a file. dbt finds out which reads which, builds th
 
 ### Watching bronze: Great Expectations
 
-Asks of what arrived whether it is plausible, before anything is built on it.
+Asks of what arrived whether it is plausible.
 
-- **Without it**: a tracker that broke on Friday is a dip in a chart on Monday, and an email in the wrong field is in every table by then.
+- **Without it**: a tracker that broke on Friday is a dip in a chart on Monday, and an email that found a way past the jobs stays in every table.
 - **Use when**: data comes from outside, where nobody promises its shape.
 - **Not for**: whether a model is right; that is what dbt's tests ask.
 - **Instead of**: Soda, much the same, with its better half behind a licence; dbt tests alone, which see single rows and not a tenant that went silent.
-- **Here**: `data/quality/bronze_checks.py`. Personal data stops the models; a silent tenant is news and stops nothing.
-- **Watch**: `LakeRunFailed` for `lake_models`.
-- **Try it**: http://localhost:8088/dags/lake_models → `bronze_is_private` → its log.
+- **Here**: `data/quality/bronze_checks.py`. Personal data in bronze fails the night's `lake_reconcile`; a silent tenant is news. Neither holds back the models: what one client sends must not stop the numbers of all.
+- **Watch**: `LakeRunFailed` for `lake_reconcile`.
+- **Try it**: http://localhost:8088/dags/lake_reconcile → `bronze_is_private` → its log.
 
 ### Schedule: Apache Airflow
 
@@ -401,14 +401,16 @@ Charts and dashboards on SQL, for people who do not write any.
 - **Tracking comes from the bus, not from Debezium.** It is published straight to Pulsar and never passes the outbox, so there is no database change to capture. `TrackingToLakeJob` reads `tracking-events` on a subscription of its own.
 - **Domain events come from the outbox, not from the bus.** The relay stops an aggregate at an event it cannot publish; history should not have that gap. The chain is outbox → Debezium → Kafka → `OutboxToLakeJob` → `bronze.domain_events`.
 - **Whole outbox rows, not Debezium's outbox event router.** The router makes a schema from each payload and stopped the connector at the first event shaped unlike the one before (tried with 3.8).
-- **Personal data is taken off twice.** Debezium's `field.exclude.list` drops it before Kafka stores it, and `OutboxRows` writes only fields it lists. `OutboxRowsTest` reads the proto contracts: a new field fails the build until someone says what it is. User ids do stay in Kafka, for its 7 days.
+- **Personal data is taken off twice.** Debezium's `field.exclude.list` drops it before Kafka stores it, and `OutboxRows` writes only fields it lists. `OutboxRowsTest` reads the proto contracts: a new field fails the build until someone says what it is. Free text that a client sends (a page's address, `props`, analytics `metadata`) can hold an email anywhere, so the jobs write `[email]` over each one they see. User ids do stay in Kafka, for a week.
 - **Bronze is append-only; silver removes duplicates.** A job submitted anew reads again from its subscription, so a row can be there twice, and Iceberg has no primary key that would refuse it. An upsert sink could, at the price of a delete file per commit that every reader then has to apply.
-- **New rows are found by when their file was written,** not by the event's time: rows that arrive days late, after an outage, are old by their own clock.
+- **New rows are found by when their file was written,** not by the event's time: rows that arrive days late, after an outage, are old by their own clock. A file is seen only once it is committed, so silver looks an hour back, and `lake_backfill` commits each day by itself.
+- **Silver merges, though its rows never change.** A dbt that was killed leaves its statement running in Trino. Two plain inserts would both commit and leave every row twice; of two merges, Iceberg refuses the later one.
 - **Gold is copied into ClickHouse,** so dashboards need no Trino, and nothing in the app reads the lake. A request that needed it would wait seconds and fail when it is off.
 - **No name and no email enters the lake.** A person is an HMAC of tenant and user id (`PersonKey`), made before anything is written. The table contracts are `data/lake/*.sql`.
 - **Lineage is a help, not a dependency.** A report is given up after 2 s and never fails a run. The Flink jobs report themselves, once, because OpenLineage's Flink listener names an Iceberg table by its S3 path and dbt by its name in Trino: the graph would break in two at bronze.
-- **Erasure reaches the files.** A delete in Iceberg hides rows; the old files stay readable until their snapshots expire. So `lake_maintain` ends the history of a table it erased from, and `data/spark/tests/erasure_test.py` opens every file in the bucket to show that nobody is left in one.
-- **ClickHouse can be rebuilt from the lake, without its user ids.** The lake does not know them, and under a pseudonym an erasure would not find the row.
+- **Erasure reaches the files.** A delete in Iceberg hides rows; the old files stay readable until their snapshots expire. So `lake_maintain` ends the history of a table it erased from (it notes the debt on the table before the delete, so a run that dies in between leaves it to the next), and `data/spark/tests/erasure_test.py` opens every file in the bucket to show that nobody is left in one.
+- **ClickHouse can be rebuilt from the lake, without its user ids.** The lake does not know them, and under a pseudonym an erasure would not find the row. The lake does know each row's event id, so when it erases a person it deletes those rows from ClickHouse too.
+- **An expired snapshot takes a Flink job's place with it.** The job reads from the table's snapshots what it committed last; finding nothing, it would commit its last checkpoint again, from files that are gone, and never start. So `lake_maintain` writes that answer onto an empty snapshot before the old ones go.
 
 ## Tracking (user behavior instrumentation)
 

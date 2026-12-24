@@ -45,6 +45,25 @@ spec:
                 configMapKeyRef:
                   name: data-config
                   key: KAFKA_BROKERS
+            # How it signs in, to a listener that asks.
+            - name: APICURIO_KAFKA_COMMON_SECURITY_PROTOCOL
+              valueFrom:
+                configMapKeyRef:
+                  name: data-config
+                  key: KAFKA_SECURITY_PROTOCOL
+            - name: APICURIO_KAFKA_COMMON_SASL_MECHANISM
+              valueFrom:
+                configMapKeyRef:
+                  name: data-config
+                  key: KAFKA_SASL_MECHANISM
+            - name: APICURIO_KAFKA_COMMON_SASL_JAAS_CONFIG
+              valueFrom:
+                secretKeyRef:
+                  name: schema-registry-secret
+                  key: KAFKA_SASL_JAAS_CONFIG
+            # Apicurio turns the check of the broker's name off unless told.
+            - name: APICURIO_KAFKA_COMMON_SSL_ENDPOINT_IDENTIFICATION_ALGORITHM
+              value: https
           startupProbe:
             httpGet:
               path: /health/live
@@ -142,6 +161,53 @@ spec:
                 configMapKeyRef:
                   name: data-config
                   key: KAFKA_BROKERS
+            # How it signs in, to a listener that asks: the worker, and what it writes
+            # and reads with, are three clients.
+            - name: CONNECT_SECURITY_PROTOCOL
+              valueFrom:
+                configMapKeyRef:
+                  name: data-config
+                  key: KAFKA_SECURITY_PROTOCOL
+            - name: CONNECT_SASL_MECHANISM
+              valueFrom:
+                configMapKeyRef:
+                  name: data-config
+                  key: KAFKA_SASL_MECHANISM
+            - name: CONNECT_SASL_JAAS_CONFIG
+              valueFrom:
+                secretKeyRef:
+                  name: debezium-secret
+                  key: KAFKA_SASL_JAAS_CONFIG
+            - name: CONNECT_PRODUCER_SECURITY_PROTOCOL
+              valueFrom:
+                configMapKeyRef:
+                  name: data-config
+                  key: KAFKA_SECURITY_PROTOCOL
+            - name: CONNECT_PRODUCER_SASL_MECHANISM
+              valueFrom:
+                configMapKeyRef:
+                  name: data-config
+                  key: KAFKA_SASL_MECHANISM
+            - name: CONNECT_PRODUCER_SASL_JAAS_CONFIG
+              valueFrom:
+                secretKeyRef:
+                  name: debezium-secret
+                  key: KAFKA_SASL_JAAS_CONFIG
+            - name: CONNECT_CONSUMER_SECURITY_PROTOCOL
+              valueFrom:
+                configMapKeyRef:
+                  name: data-config
+                  key: KAFKA_SECURITY_PROTOCOL
+            - name: CONNECT_CONSUMER_SASL_MECHANISM
+              valueFrom:
+                configMapKeyRef:
+                  name: data-config
+                  key: KAFKA_SASL_MECHANISM
+            - name: CONNECT_CONSUMER_SASL_JAAS_CONFIG
+              valueFrom:
+                secretKeyRef:
+                  name: debezium-secret
+                  key: KAFKA_SASL_JAAS_CONFIG
             # Other workers and the leader's REST calls find it here.
             - name: HOST_NAME
               valueFrom:
@@ -272,17 +338,33 @@ spec:
         # Made ahead of Debezium, which would create it with the first event:
         # until then OutboxToLakeJob fails on a topic that is not there. One
         # partition keeps the order; kept as long as the outbox keeps its rows.
+        # Kafka deletes whole segments, so one spans a day: by default it is
+        # seven, and a quiet topic would keep a row for two weeks.
         - name: topic
           image: apache/kafka:3.8.0
           command: [sh, -c]
           args:
-            - >-
-              /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$KAFKA_BROKERS"
-              --create --if-not-exists --topic cdc.tropis.outbox --partitions 1
-              --replication-factor "$CDC_TOPIC_REPLICAS" --config retention.ms=604800000
+            - |
+              set -eu
+              umask 077
+              printf '%s\n' "security.protocol=$KAFKA_SECURITY_PROTOCOL" \
+                "sasl.mechanism=$KAFKA_SASL_MECHANISM" \
+                "sasl.jaas.config=$KAFKA_SASL_JAAS_CONFIG" > /tmp/client.properties
+              set -- --bootstrap-server "$KAFKA_BROKERS" --command-config /tmp/client.properties
+              cd /opt/kafka/bin
+              ./kafka-topics.sh "$@" --create --if-not-exists --topic cdc.tropis.outbox \
+                --partitions 1 --replication-factor "$CDC_TOPIC_REPLICAS"
+              # Apart, so a topic that is there already gets them too.
+              ./kafka-configs.sh "$@" --alter --topic cdc.tropis.outbox \
+                --add-config retention.ms=604800000,segment.ms=86400000
           env:
             - name: LOG_DIR
               value: /tmp
+            - name: KAFKA_SASL_JAAS_CONFIG
+              valueFrom:
+                secretKeyRef:
+                  name: debezium-secret
+                  key: KAFKA_SASL_JAAS_CONFIG
           envFrom:
             - configMapRef:
                 name: data-config

@@ -1,8 +1,10 @@
 """python -m unittest discover data/watch/tests"""
 
+import os
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 import lake_metrics  # noqa: E402
@@ -34,6 +36,21 @@ class LakeMetricsTest(unittest.TestCase):
         self.assertIn('lake_source_up{source="b"} 1\n', page)
         self.assertIn('lake_table_files{table="t"} 3\n', page)
         self.assertIn("lake_cdc_running 1\n", page)
+
+    @mock.patch.dict(os.environ, WATCH_MONGODB_URI="mongodb://none")
+    def test_a_dead_trino_is_not_blamed_on_mongodb(self):
+        client = mock.MagicMock()
+        client.__enter__.return_value = client
+        client.local["oplog.rs"].find_one.return_value = {"ts": mock.Mock(time=7)}
+        client.tropis.outbox.find_one.return_value = None
+        with (
+            mock.patch.object(lake_metrics, "MongoClient", return_value=client),
+            mock.patch.object(lake_metrics, "sql", side_effect=ConnectionError),
+            self.assertLogs("lake_metrics", "WARNING"),
+        ):
+            page = lake_metrics.collect({"mongodb": lake_metrics.mongodb})
+        self.assertIn('lake_source_up{source="mongodb"} 1\n', page)
+        self.assertIn("lake_oplog_newest_timestamp_seconds 7\n", page)
 
 
 if __name__ == "__main__":

@@ -84,6 +84,20 @@ class TrackingRowsTest {
     }
 
     @Test
+    void masksTheEmailsAClientPutsIntoItsEvents() {
+        String event = "{\"eventId\":\"1\",\"eventName\":\"page.view\",\"tenantId\":\"acme\","
+                + "\"page\":\"/reset?email=ada%40example.com&x=1\",\"referrer\":\"/npm/react@18.2.0/index.js\","
+                + "\"props\":{\"note\":\"to\\nada@example.com\",\"ada@example.com\":[1,\"a.b+c@mail.example.org\"]}}";
+
+        rows.deserialize(TestMessages.message("{\"events\":[" + event + "]}", "acme"), collector);
+
+        RowData row = out.get(0);
+        assertEquals("/reset?email=[email]&x=1", row.getString(6).toString());
+        assertEquals("/npm/react@18.2.0/index.js", row.getString(7).toString(), "a version is no address");
+        assertEquals("{\"note\":\"to\\n[email]\",\"[email]\":[1,\"[email]\"]}", row.getString(10).toString());
+    }
+
+    @Test
     void tellsPeopleApartByTenantAndRefusesAWeakKey() {
         PersonKey person = new PersonKey(KEY);
         assertNotEquals(person.of("ab", "c"), person.of("a", "bc"));

@@ -42,6 +42,8 @@ public class OutboxRows extends RichFlatMapFunction<GenericRecord, RowData> impl
     enum Rule {
         /** Written as it is. */
         KEEP,
+        /** What a client filled in: written without the email addresses in it. */
+        CLIENT,
         /** A user id: written as its PersonKey. */
         PERSON,
         /** A user id that is whom the row is about: the column `person`. */
@@ -66,7 +68,7 @@ public class OutboxRows extends RichFlatMapFunction<GenericRecord, RowData> impl
                     "userId", Rule.SUBJECT, "tenantId", Rule.COLUMN),
             "analytics.event.recorded", Map.of(
                     "userId", Rule.SUBJECT, "tenantId", Rule.COLUMN, "eventId", Rule.KEEP,
-                    "eventType", Rule.KEEP, "metadata", Rule.KEEP, "timestamp", Rule.KEEP),
+                    "eventType", Rule.KEEP, "metadata", Rule.CLIENT, "timestamp", Rule.KEEP),
             "audit.entry.recorded", Map.of(
                     "actorUserId", Rule.SUBJECT, "action", Rule.KEEP, "caller", Rule.KEEP,
                     "resource", Rule.NEVER, // the whole URL, query included
@@ -155,6 +157,7 @@ public class OutboxRows extends RichFlatMapFunction<GenericRecord, RowData> impl
             Map.Entry<String, JsonNode> field = it.next();
             Rule rule = rules.getOrDefault(field.getKey(), Rule.NEVER);
             if (rule == Rule.KEEP) data.set(field.getKey(), field.getValue());
+            if (rule == Rule.CLIENT) data.set(field.getKey(), Emails.mask(field.getValue()));
             if (rule == Rule.PERSON) data.put(field.getKey(), person.of(scope, field.getValue().asText()));
             if (rule == Rule.SUBJECT) subject = person.of(scope, field.getValue().asText());
         }

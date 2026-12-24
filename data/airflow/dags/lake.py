@@ -1,4 +1,4 @@
-"""The lake's schedule: build the models each hour, reconcile and tidy up each day.
+"""The lake's schedule: build the models each hour, tidy up and reconcile each night.
 
 Airflow runs the data's pipelines; the app's own processes stay in Temporal
 (docs/tech-decisions.md).
@@ -7,7 +7,7 @@ Airflow runs the data's pipelines; the app's own processes stay in Temporal
 from datetime import datetime, timedelta
 
 from airflow.providers.standard.operators.bash import BashOperator
-from airflow.sdk import DAG, Param
+from airflow.sdk import DAG, Asset, Param
 
 # dbt-ol is dbt that also reports which table was made from which, when lineage
 # is collected; it calls the `dbt` it finds on the path, and reports the way
@@ -28,14 +28,14 @@ common = {
     # What the models read is what is there now: running a missed hour again
     # would build the same thing twice.
     "catchup": False,
-    # Two runs at once would add the same new rows to silver.
+    # Of two runs at once Iceberg refuses the later one's commits.
     "max_active_runs": 1,
     "tags": ["lake"],
 }
 
 with DAG(
     "lake_models",
-    description="Check what arrived in bronze, then build and test silver and gold",
+    description="Build and test silver and gold, and ask whether what arrived is plausible",
     schedule="@hourly",
     default_args={
         "retries": 2,
@@ -44,19 +44,12 @@ with DAG(
     },
     **common,
 ):
-    BashOperator(task_id="bronze_is_private", bash_command=CHECK + "private") >> BashOperator(
-        task_id="build_models", bash_command=DBT + "build --exclude tag:reconcile"
-    )
+    BashOperator(task_id="build_models", bash_command=DBT + "build --exclude tag:reconcile")
     BashOperator(task_id="bronze_is_plausible", bash_command=CHECK + "plausible")
 
-with DAG(
-    "lake_reconcile",
-    description="Does the lake hold the same events as ClickHouse, for the days that are over?",
-    schedule="30 2 * * *",
-    default_args={"execution_timeout": timedelta(minutes=30)},
-    **common,
-):
-    BashOperator(task_id="compare_with_clickhouse", bash_command=DBT + "test --select tag:reconcile")
+# ClickHouse forgets an erased person within minutes and the lake at night: the
+# two are compared once it has.
+maintained = Asset("lake_maintained")
 
 with DAG(
     "lake_maintain",
@@ -69,11 +62,26 @@ with DAG(
     },
     **common,
 ):
-    BashOperator(task_id="maintain", bash_command=SPARK + "maintain.py")
+    BashOperator(task_id="maintain", bash_command=SPARK + "maintain.py", outlets=[maintained])
+
+with DAG(
+    "lake_reconcile",
+    description="Does the lake hold the same events as ClickHouse, for the days that are over, and name nobody?",
+    schedule=[maintained],
+    default_args={
+        # Somebody may have been erased a moment ago, from only one of the two yet.
+        "retries": 2,
+        "retry_delay": timedelta(minutes=10),
+        "execution_timeout": timedelta(minutes=30),
+    },
+    **common,
+):
+    BashOperator(task_id="compare_with_clickhouse", bash_command=DBT + "test --select tag:reconcile")
+    BashOperator(task_id="bronze_is_private", bash_command=CHECK + "private")
 
 # By hand, with a range of days: {"first": "2026-01-01", "until": "2026-02-01"}.
 for name, script, description in (
-    ("lake_backfill", "backfill.py", "Bring behaviour events from ClickHouse into the lake"),
+    ("lake_backfill", "backfill.py", "Bring the lake the events only ClickHouse has"),
     ("lake_rebuild_clickhouse", "rebuild_clickhouse.py", "Give ClickHouse back the events it lost"),
 ):
     with DAG(

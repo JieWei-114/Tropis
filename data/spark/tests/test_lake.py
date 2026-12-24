@@ -1,13 +1,14 @@
 """python -m unittest discover data/spark/tests"""
 
 import os
+import re
 import sys
 import unittest
 from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from lake import person_key  # noqa: E402
+from lake import EMAIL, MASK, person_key  # noqa: E402
 
 
 class PersonKeyTest(unittest.TestCase):
@@ -24,6 +25,21 @@ class PersonKeyTest(unittest.TestCase):
     def test_refuses_a_key_that_can_be_guessed(self):
         with self.assertRaises(ValueError):
             person_key("acme", "u-1")
+
+
+class EmailTest(unittest.TestCase):
+    def test_masks_an_address_in_printed_json_and_leaves_the_json_whole(self):
+        # Python wants a look-behind of one width; Java, which runs EMAIL, does not.
+        rest = EMAIL.removeprefix(r"(?<!\\(?:u[0-9a-fA-F]{0,3})?)")
+        self.assertNotEqual(rest, EMAIL)
+        pattern = r"(?<!\\)(?<!\\u)(?<!\\u.)(?<!\\u..)(?<!\\u...)" + rest
+        for text, masked in {
+            r'{"q":"ada@example.com, bob%40example.co.uk"}': r'{"q":"[email], [email]"}',
+            r'{"q":"a line\nada@example.com"}': r'{"q":"a line\n[email]"}',
+            r'{"q":"\u00e9ada@example.com"}': r'{"q":"\u00e9[email]"}',
+            "/npm/react@18.2.0/index.js": "/npm/react@18.2.0/index.js",
+        }.items():
+            self.assertEqual(re.sub(pattern, MASK, text), masked)
 
 
 if __name__ == "__main__":

@@ -3,7 +3,8 @@
 # say of themselves (job `flink`).
 #
 # What it promises: bronze within 5 minutes of its source, gold within 75.
-# Nothing here pages: the application does not need the lake to serve anyone.
+# Nothing here pages: the application does not need the lake to serve anyone
+# (but see TrackingBacklogNearQuota).
 # The rules for something missing ask first whether the platform runs at all,
 # so an installation without it stays quiet.
 groups:
@@ -17,7 +18,23 @@ groups:
         annotations:
           runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#lakebehind'
           summary: 'The lake is behind on {{ $labels.table }}'
-          description: 'The source has rows {{ $value | humanizeDuration }} newer than the newest in lake.bronze.{{ $labels.table }}. Nothing is lost while the topic keeps the events (Kafka: 7 days).'
+          description: 'The source has rows {{ $value | humanizeDuration }} newer than the newest in lake.bronze.{{ $labels.table }}. Nothing is lost while the topic keeps the events (Kafka: 7 days; Pulsar: until its backlog is full, see TrackingBacklogNearQuota).'
+
+      # The one way the lake can stop the application: its subscription counts
+      # towards the quota (infra/pulsar/setup.sh), and at the end of that the
+      # broker holds whoever publishes. The limit is below 0 where none is set.
+      - alert: TrackingBacklogNearQuota
+        expr: |
+          max by (namespace, topic) (pulsar_storage_backlog_size{job="pulsar", topic=~".*/tracking-events(-partition-.+)?"})
+            / (max by (namespace, topic) (pulsar_storage_backlog_quota_limit{job="pulsar"}) > 0)
+            > 0.5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#trackingbacklognearquota'
+          summary: 'Tracking events fill their backlog quota'
+          description: '{{ $labels.topic }} is at {{ $value | humanizePercentage }}. When it is full, Pulsar takes no more events and tracking fails for everybody.'
 
       - alert: GoldStale
         expr: time() - lake_table_built_timestamp_seconds{job="lake"} > 75 * 60
