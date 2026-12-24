@@ -139,7 +139,8 @@ export class BullmqJobsAdapter implements JobsPort, OnApplicationShutdown {
 
   health(): Promise<CapabilityHealth> {
     return probeCapability('bullmq', async () => {
-      await (await this.queues.get(QUEUE_DLQ).client).ping();
+      // One small read: BullMQ's client type has no ping.
+      await this.queues.get(QUEUE_DLQ).isPaused();
     });
   }
 

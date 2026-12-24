@@ -37,7 +37,7 @@
     "eslint": "^9.18.0",
     "eslint-config-next": "^15.1.6",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "jsdom": "^22.1.0",
+    "jsdom": "^31.3.0",
     "typescript": "^5.7.3",
     "vite": "^6.4.6",
     "vitest": "^4.1.12"

@@ -18,7 +18,7 @@
     <iceberg.version>1.12.0</iceberg.version>
     <hadoop.version>3.4.3</hadoop.version>
     <clickhouse.jdbc.version>0.6.3</clickhouse.jdbc.version>
-    <jackson.version>2.18.12</jackson.version>
+    <jackson.version>2.23.1</jackson.version>
     <!-- The event contracts (proto/events/v1): the runtime and the protoc the
          plugin below generates the Java classes with, one version. -->
     <protobuf.version>4.37.1</protobuf.version>
@@ -82,6 +82,15 @@
         <groupId>org.xerial.snappy</groupId>
         <artifactId>snappy-java</artifactId>
         <version>1.1.10.9</version>
+      </dependency>
+      <!-- One version of every JUnit part: Flink's test tools bring an older
+           vintage engine that the newer platform cannot load. -->
+      <dependency>
+        <groupId>org.junit</groupId>
+        <artifactId>junit-bom</artifactId>
+        <version>5.14.5</version>
+        <type>pom</type>
+        <scope>import</scope>
       </dependency>
     </dependencies>
   </dependencyManagement>
@@ -214,7 +223,7 @@
     <dependency>
       <groupId>ch.qos.logback</groupId>
       <artifactId>logback-classic</artifactId>
-      <version>1.5.38</version>
+      <version>1.6.10</version>
     </dependency>
 
     <!-- ── Test ──────────────────────────────────────────────────── -->
@@ -227,7 +236,6 @@
     <dependency>
       <groupId>org.junit.jupiter</groupId>
       <artifactId>junit-jupiter</artifactId>
-      <version>5.10.1</version>
       <scope>test</scope>
     </dependency>
   </dependencies>
@@ -268,7 +276,7 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-shade-plugin</artifactId>
-        <version>3.5.1</version>
+        <version>3.6.2</version>
         <executions>
           <execution>
             <phase>package</phase>

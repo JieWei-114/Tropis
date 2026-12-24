@@ -4,6 +4,6 @@
 # (services/rust/keys/Dockerfile, `FROM rust:<same version>`) compile with
 # one compiler. Bump it together with that FROM line.
 [toolchain]
-channel = "1.97"
+channel = "1.100"
 components = ["rustfmt", "clippy"]
 profile = "minimal"

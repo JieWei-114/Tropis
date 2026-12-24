@@ -64,6 +64,7 @@ updates:
         update-types: ['version-update:semver-major']
 
   # ── Docker base images (backend, helm, harbor, keys, data platform) ────────────
+  # No major versions: Node, Python and the JDK stay on their LTS line.
   - package-ecosystem: docker
     directory: /apps/backend
     schedule:
@@ -71,6 +72,9 @@ updates:
       day: monday
       time: '09:00'
     open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: docker
     directory: /apps/frontend/helm
     schedule:
@@ -78,6 +82,9 @@ updates:
       day: monday
       time: '09:00'
     open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: docker
     directory: /apps/frontend/harbor
     schedule:
@@ -85,6 +92,9 @@ updates:
       day: monday
       time: '09:00'
     open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: docker
     directory: /apps/backend/policy
     schedule:
@@ -92,6 +102,9 @@ updates:
       day: monday
       time: '09:00'
     open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: docker
     directory: /services/rust/keys
     schedule:
@@ -99,6 +112,9 @@ updates:
       day: monday
       time: '09:00'
     open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: docker
     directory: /data/airflow
     schedule:
@@ -106,6 +122,9 @@ updates:
       day: monday
       time: '09:00'
     open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: docker
     directory: /data/spark
     schedule:
@@ -113,6 +132,9 @@ updates:
       day: monday
       time: '09:00'
     open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: docker
     directory: /data/superset
     schedule:
@@ -120,6 +142,9 @@ updates:
       day: monday
       time: '09:00'
     open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: docker
     directory: /services/flink
     schedule:
@@ -127,3 +152,6 @@ updates:
       day: monday
       time: '09:00'
     open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']

@@ -47,10 +47,10 @@ jobs:
             echo "::notice::NPM_TOKEN secret not set — skipping npm publish. Add the secret (and remove 'private: true' from packages/sdk/package.json) to enable."
           fi
 
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: steps.npm-token.outputs.present == 'true'
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.npm-token.outputs.present == 'true'
         with:
           node-version: 22
