@@ -108,15 +108,23 @@ export function describeCachePort(
       // A load that read the record before an update finished after the
       // update's del() and wrote the old record back for the whole TTL.
       const key = PROD_ITEM.forTenant(TENANT_A, uniqueId());
+      // Signals, not sleeps: on a slow store the loader may start late, and
+      // then it rightly reads the new version.
       let version = 1;
+      let markStarted!: () => void;
+      const started = new Promise<void>((resolve) => (markStarted = resolve));
+      let finishLoad!: () => void;
+      const finish = new Promise<void>((resolve) => (finishLoad = resolve));
       const loading = cache.getOrLoad(key, 30, async () => {
         const read = version;
-        await sleep(100);
+        markStarted();
+        await finish;
         return { version: read };
       });
-      await sleep(20);
+      await started;
       version = 2;
       await cache.del(key);
+      finishLoad();
       expect(await loading).toEqual({ version: 1 });
       expect(await cache.get(key)).toBeUndefined();
       expect(
