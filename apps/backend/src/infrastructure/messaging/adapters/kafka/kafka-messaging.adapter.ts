@@ -163,7 +163,9 @@ export class KafkaMessagingAdapter
   implements MessagingAdapter, OnModuleDestroy
 {
   private readonly logger = createLogger('messaging');
+  /** The producer's and the admin's client. */
   private readonly kafka: Kafka;
+  private readonly newClient: () => Kafka;
   private readonly redelivery: RedeliveryOptions;
   private readonly handlerTimeoutMs?: number;
   private readonly concurrency: number;
@@ -173,12 +175,14 @@ export class KafkaMessagingAdapter
   private readonly subscriptions = new Set<MessageSubscription>();
 
   constructor(options: KafkaMessagingOptions) {
-    this.kafka = new Kafka({
-      clientId: options.clientId,
-      brokers: options.brokers,
-      logLevel: logLevel.WARN,
-      logCreator: kafkaLogCreator,
-    });
+    this.newClient = () =>
+      new Kafka({
+        clientId: options.clientId,
+        brokers: options.brokers,
+        logLevel: logLevel.WARN,
+        logCreator: kafkaLogCreator,
+      });
+    this.kafka = this.newClient();
     this.redelivery = options.redelivery ?? DEFAULT_REDELIVERY;
     this.handlerTimeoutMs = options.handlerTimeoutMs;
     this.concurrency = options.concurrency ?? DEFAULT_CONSUMER_CONCURRENCY;
@@ -226,7 +230,12 @@ export class KafkaMessagingAdapter
 
     await this.pinNewGroupToEnd(deadLetterSubscription(subscription), dlqTopic);
 
-    const consumer = this.kafka.consumer({ groupId: subscription });
+    // A client of its own. kafkajs keeps the committed offsets of a group once
+    // per client, and a member that joins empties them: a second member of the
+    // same group in this process made the first one crash ("Cannot read
+    // properties of undefined") and its messages come twice. The client holds
+    // no connection; each consumer opens its own either way.
+    const consumer = this.newClient().consumer({ groupId: subscription });
     const labels = consumerLabels(
       'kafka',
       destinationName(topic),
