@@ -1,2 +1,3 @@
 dbt-core==1.12.0
 dbt-trino==1.12.0
+openlineage-dbt==1.56.0

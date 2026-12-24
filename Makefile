@@ -32,7 +32,7 @@ COMPOSE_ONESHOTS := mongo-rs-reconfig|vault-init|polaris-bootstrap|polaris-init|
 COMPOSE_WAIT_TIMEOUT ?= 300
 
 .DEFAULT_GOAL := help
-.PHONY: help start install dev up up-wait up-core up-all up-graph up-kafka up-stream up-lakehouse up-orchestration up-keys up-obs up-tools down logs test test-int test-e2e test-visual load-test lint build seed promote-admin promote-operator policy tenant-create api-key-create migrate proto backup restore rust-build rust-test android desktop pulsar-tail pulsar-send auth-keys realtime-listen outbox-status outbox-dead outbox-redrive outbox-skip jobs-dlq jobs-dlq-replay messaging-dlq messaging-dlq-redrive projection-rebuild sdk-repl symbolicate wf-demo kind kind-open kind-down k8s k8s-ui
+.PHONY: help start install dev up up-wait up-core up-all up-graph up-kafka up-stream up-lakehouse up-orchestration up-lineage up-keys up-obs up-tools down logs test test-int test-e2e test-visual load-test lint build seed promote-admin promote-operator policy tenant-create api-key-create migrate proto backup restore rust-build rust-test android desktop pulsar-tail pulsar-send auth-keys realtime-listen outbox-status outbox-dead outbox-redrive outbox-skip jobs-dlq jobs-dlq-replay messaging-dlq messaging-dlq-redrive projection-rebuild sdk-repl symbolicate wf-demo kind kind-open kind-down k8s k8s-ui
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -76,6 +76,9 @@ up-lakehouse: ## Start core + the lake: Debezium, Kafka, Flink, Polaris, Trino, 
 
 up-orchestration: ## Start Airflow, the lake's schedule, beside make up-lakehouse (http://localhost:8088)
 	$(COMPOSE) --profile orchestration up -d --build
+
+up-lineage: ## The lake with Airflow and Marquez, which draws what was made from what (http://localhost:3300)
+	OPENLINEAGE_URL=http://marquez:5000 LINEAGE_OFF=false $(COMPOSE) --profile lakehouse --profile orchestration --profile lineage up -d --build
 
 up-keys: ## Build and start core + the Rust keys service (keys profile, :50052)
 	$(COMPOSE) --profile keys up -d --build

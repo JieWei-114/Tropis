@@ -9,8 +9,16 @@ from datetime import datetime, timedelta
 from airflow.providers.standard.operators.bash import BashOperator
 from airflow.sdk import DAG, Param
 
-DBT = "cd /opt/tropis/dbt && /home/airflow/dbt/bin/dbt --no-use-colors "
-
+# dbt-ol is dbt that also reports which table was made from which, when lineage
+# is collected; it calls the `dbt` it finds on the path, and reports the way
+# Airflow itself does.
+DBT = """
+cd /opt/tropis/dbt && export PATH="/home/airflow/dbt/bin:$PATH" dbt=dbt
+if [ -n "$OPENLINEAGE_URL" ]; then
+  export OPENLINEAGE__TRANSPORT="$AIRFLOW__OPENLINEAGE__TRANSPORT" dbt=dbt-ol
+  unset OPENLINEAGE_URL
+fi
+"$dbt" """
 CHECK = "/home/airflow/quality/bin/python /opt/tropis/quality/bronze_checks.py "
 
 SPARK = "/home/airflow/spark/bin/python /opt/tropis/spark/"

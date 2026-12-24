@@ -283,6 +283,7 @@ services:
       LAKE_FLINK_SECRET: flink_dev_secret
       LAKE_PERSON_KEY: dev-only-lake-person-key-change-me-32chars
       LAKE_CHECKPOINT_MS: 10000
+      OPENLINEAGE_URL: '${OPENLINEAGE_URL:-}'
       # OutboxToLakeJob
       KAFKA_BROKERS: kafka:19092
       SCHEMA_REGISTRY_URL: http://schema-registry:8080
@@ -634,6 +635,7 @@ services:
     image: tropis-spark
     container_name: tropis_spark
     environment:
+      OPENLINEAGE_URL: '${OPENLINEAGE_URL:-}'
       POLARIS_URL: http://polaris:8181
       LAKE_SPARK_SECRET: spark_dev_secret
       S3_URL: http://seaweedfs:8333
@@ -682,6 +684,13 @@ services:
       DO_NOT_TRACK: '1'
       GX_ANALYTICS_ENABLED: 'false'
       SPARK_REMOTE: sc://spark:15002
+      # Lineage is a help, not a dependency: with Marquez down a report is given
+      # up after 2 s. The client's own retries would hold a run for minutes.
+      OPENLINEAGE_URL: '${OPENLINEAGE_URL:-}'
+      AIRFLOW__OPENLINEAGE__TRANSPORT: '{"type":"http","url":"${OPENLINEAGE_URL:-}","timeout":2,"retry":{"total":0}}'
+      OPENLINEAGE_NAMESPACE: dbt
+      AIRFLOW__OPENLINEAGE__NAMESPACE: airflow
+      AIRFLOW__OPENLINEAGE__DISABLED: '${LINEAGE_OFF:-true}'
       LAKE_PERSON_KEY: dev-only-lake-person-key-change-me-32chars
       CLICKHOUSE_JDBC_URL: jdbc:clickhouse://clickhouse:8123/
       CLICKHOUSE_USER: default
@@ -700,6 +709,66 @@ services:
       timeout: 5s
       retries: 30
     mem_limit: 2560m
+    restart: unless-stopped
+
+  # ── Marquez (lineage: which table was made from which) ─────────────
+  # Airflow, dbt, Spark and Flink report to it when OPENLINEAGE_URL is set, as
+  # `make up-lineage` does. Its images are amd64 only (the last release is of
+  # 2024), so an Apple chip runs them emulated.
+  marquez-db:
+    profiles: ['lineage']
+    image: postgres:14-alpine
+    container_name: tropis_marquez_db
+    environment:
+      POSTGRES_USER: marquez
+      POSTGRES_PASSWORD: marquez # fixed in the image's development config
+      POSTGRES_DB: marquez
+    volumes:
+      - marquez_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U marquez -d marquez']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  marquez:
+    profiles: ['lineage']
+    image: marquezproject/marquez:0.51.1
+    platform: linux/amd64
+    container_name: tropis_marquez
+    depends_on:
+      marquez-db:
+        condition: service_healthy
+    environment:
+      MARQUEZ_PORT: 5000
+      MARQUEZ_ADMIN_PORT: 5001
+      POSTGRES_HOST: marquez-db
+      POSTGRES_PORT: 5432
+      SEARCH_ENABLED: 'false' # its search wants an OpenSearch of its own
+    healthcheck:
+      test: ['CMD-SHELL', 'bash -c "</dev/tcp/localhost/5000"']
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    mem_limit: 1g
+    restart: unless-stopped
+
+  marquez-web:
+    profiles: ['lineage']
+    image: marquezproject/marquez-web:0.51.1
+    platform: linux/amd64
+    container_name: tropis_marquez_web
+    depends_on:
+      marquez:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:3300:3000' # http://localhost:3300
+    environment:
+      MARQUEZ_HOST: marquez
+      MARQUEZ_PORT: 5000
+      WEB_PORT: 3000
+    mem_limit: 512m
     restart: unless-stopped
 
   # ── Change data capture: MongoDB's outbox into Kafka ───────────────
@@ -793,6 +862,8 @@ services:
         condition: service_healthy
     environment:
       CONNECT_URL: http://debezium:8083
+      OPENLINEAGE_URL: '${OPENLINEAGE_URL:-}'
+      KAFKA_BROKERS: kafka:19092
       SCHEMA_REGISTRY_URL: http://schema-registry:8080
     volumes:
       - ../../data/debezium:/debezium:ro
@@ -1077,6 +1148,7 @@ volumes:
   es_data:
   seaweedfs_data:
   polaris_data:
+  marquez_data:
   airflow_data:
   prometheus_data:
   grafana_data:

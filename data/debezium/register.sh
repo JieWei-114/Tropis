@@ -35,3 +35,16 @@ until curl -s "$CONNECT_URL/connectors/outbox/status" | grep -q '"tasks":\[{[^}]
   sleep 1
 done
 echo "outbox connector running"
+
+# Lineage, where somebody collects it: the outbox fills the topic.
+if [ -n "${OPENLINEAGE_URL:-}" ]; then
+  curl -s -m 5 -o /dev/null "$OPENLINEAGE_URL/api/v1/lineage" -H 'Content-Type: application/json' -d "{
+    \"eventType\":\"COMPLETE\",\"eventTime\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",
+    \"producer\":\"https://github.com/JieWei-114/Tropis/tree/master/data/debezium\",
+    \"schemaURL\":\"https://openlineage.io/spec/2-0-2/OpenLineage.json#/\$defs/RunEvent\",
+    \"run\":{\"runId\":\"$(cat /proc/sys/kernel/random/uuid)\"},
+    \"job\":{\"namespace\":\"debezium\",\"name\":\"outbox\"},
+    \"inputs\":[{\"namespace\":\"mongodb://mongodb:27017\",\"name\":\"tropis.outbox\"}],
+    \"outputs\":[{\"namespace\":\"kafka://$KAFKA_BROKERS\",\"name\":\"cdc.tropis.outbox\"}]}" ||
+    echo 'lineage not reported' >&2
+fi

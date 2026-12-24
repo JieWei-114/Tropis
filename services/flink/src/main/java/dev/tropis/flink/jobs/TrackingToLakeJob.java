@@ -1,6 +1,7 @@
 package dev.tropis.flink.jobs;
 
 import dev.tropis.flink.lake.Lake;
+import dev.tropis.flink.lake.Lineage;
 import dev.tropis.flink.lake.TrackingRows;
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
 import org.apache.flink.api.java.utils.ParameterTool;
@@ -48,6 +49,7 @@ public class TrackingToLakeJob {
                         Lake.required(settings, "LAKE_PERSON_KEY"))),
                 WatermarkStrategy.noWatermarks(), "Pulsar: tracking-events").uid("tracking-source");
         IcebergSink.forRowData(rows).table(table).tableLoader(tables).uidSuffix("tracking").append();
+        Lineage.report(settings, "TrackingToLakeJob", Lake.required(settings, "PULSAR_URL"), "tracking-events", "tracking_events");
         env.execute("TrackingToLakeJob-" + name);
     }
 

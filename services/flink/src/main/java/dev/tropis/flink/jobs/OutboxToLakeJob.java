@@ -1,6 +1,7 @@
 package dev.tropis.flink.jobs;
 
 import dev.tropis.flink.lake.Lake;
+import dev.tropis.flink.lake.Lineage;
 import dev.tropis.flink.lake.OutboxRows;
 import org.apache.avro.generic.GenericRecord;
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
@@ -55,6 +56,7 @@ public class OutboxToLakeJob {
                 .flatMap(new OutboxRows(FlinkSchemaUtil.convert(table.schema()),
                         Lake.required(settings, "LAKE_PERSON_KEY"))).uid("outbox-rows").name("Outbox rows");
         IcebergSink.forRowData(rows).table(table).tableLoader(tables).uidSuffix("outbox").append();
+        Lineage.report(settings, "OutboxToLakeJob", "kafka://" + Lake.required(settings, "KAFKA_BROKERS"), TOPIC, "domain_events");
         env.execute("OutboxToLakeJob-" + name);
     }
 }
