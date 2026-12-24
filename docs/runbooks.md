@@ -1,7 +1,7 @@
 # Runbooks
 
-What to do when an alert fires. Every rule in `infra/prometheus/alerts.yml`,
-`slo.yml` and `alerts-k8s.yml` links here through its `runbook_url`, and CI fails when a
+What to do when an alert fires. Every rule in `infra/prometheus`
+(`alerts.yml`, `slo.yml`, `alerts-k8s.yml`, `alerts-data.yml`) links here through its `runbook_url`, and CI fails when a
 rule has no section below (`infra/prometheus/check-runbooks.mjs`).
 
 Each entry: what the alert means, where to look first, how to fix it. The
@@ -22,15 +22,17 @@ Shared first steps for anything on the backend:
 What the product promises, measured by `infra/prometheus/slo.yml` over 30
 days. The part that may go wrong is the error budget.
 
-| Objective          | Promise                                                              | Error budget |
-| ------------------ | -------------------------------------------------------------------- | ------------ |
-| `api-availability` | 99.9 % of API calls do not fail on our side                          | 0.1 %        |
-| `api-latency`      | 99 % of API calls answer within 0.5 s                                | 1 %          |
-| `event-freshness`  | 99 % of messages reach their consumer within 30 s                    | 1 %          |
-| `console-loading`  | 75 % of page loads show their main content within 2.5 s (LCP)        | 25 %         |
-| `console-response` | On 75 % of pages every click and key is answered within 200 ms (INP) | 25 %         |
-| `console-errors`   | 99 % of page loads see no error                                      | 1 %          |
-| `console-live`     | 99 % of the minutes somebody looks at live data it is live           | 1 %          |
+| Objective          | Promise                                                                | Error budget |
+| ------------------ | ---------------------------------------------------------------------- | ------------ |
+| `api-availability` | 99.9 % of API calls do not fail on our side                            | 0.1 %        |
+| `api-latency`      | 99 % of API calls answer within 0.5 s                                  | 1 %          |
+| `event-freshness`  | 99 % of messages reach their consumer within 30 s                      | 1 %          |
+| `console-loading`  | 75 % of page loads show their main content within 2.5 s (LCP)          | 25 %         |
+| `console-response` | On 75 % of pages every click and key is answered within 200 ms (INP)   | 25 %         |
+| `console-errors`   | 99 % of page loads see no error                                        | 1 %          |
+| `console-live`     | 99 % of the minutes somebody looks at live data it is live             | 1 %          |
+| `lake-bronze`      | 99 % of the minutes the lake is less than 5 minutes behind its sources | 1 %          |
+| `lake-gold`        | 99 % of the minutes no gold table is older than 75 minutes             | 1 %          |
 
 The `console-` objectives are what browsers report (`VITE_OTLP_URL`; without it
 they have no data). A browser that cannot reach the gateway reports nothing, so
@@ -320,6 +322,86 @@ limit if the usage is legitimate.
 request).
 **Fix**: raise `maxReplicas` in `overlays/<env>/hpa.yaml` if the nodes have
 room; otherwise fix the slowness.
+
+## Data platform
+
+Nothing here wakes anybody: the application serves its users without the lake.
+Grafana's **Data Platform** has the numbers of every rule below. In a cluster,
+`kubectl -n tropis-data` before the commands; on this machine `docker exec` or
+the ports in [development.md](development.md#the-lake).
+
+### LakeBehind
+
+**Means**: rows wait between their source and the lake. `tracking_events` comes
+by Pulsar, `domain_events` by Debezium and Kafka.
+**Check**: `LakeJobStalled` and `CdcNotRunning` name the part if one stands
+still. If neither fires, the job runs and is too slow: _Busy_ in the Flink UI.
+**Fix**: the part that stands still; for one that is slow, more `parallelism`
+(`services/flink/k8s/jobs.yaml`). Nothing is lost while the topic keeps the
+events: Pulsar until they are read, Kafka for 7 days.
+
+### GoldStale
+
+**Means**: `lake_models` did not finish: the dashboards show old numbers.
+**Check**: Airflow → `lake_models` → the red task's log. `bronze_is_private`
+holds the models back on purpose when personal data arrived in bronze.
+**Fix**: what the log names, then _Clear_ the task. Personal data in bronze: stop
+the job that writes it, correct `OutboxRows` or the tracker, delete the rows.
+
+### LakeRunFailed
+
+**Means**: the last finished run of the schedule in `dag` failed, retries included.
+**Check**: its log in Airflow. `lake_reconcile` failing is not a fault of the
+run: the lake and ClickHouse counted a day differently, and the log has the days
+(or `TABLE_NOT_FOUND`: `make migrate` has not run).
+**Fix**: _Clear_ the task when the cause is gone. For a day ClickHouse lacks,
+`lake_rebuild_clickhouse`; for one the lake lacks, `lake_backfill`.
+`lake_maintain` erases the people who asked for it, and has its deadline.
+
+### LakeSmallFiles
+
+**Means**: the night's `lake_maintain` does not join the files checkpoints write.
+**Check**: its last run; Spark's memory (`ContainerOOMKilled`).
+**Fix**: run it by hand; what it did not reach in one night it does in the next.
+
+### CdcNearOplogEnd
+
+**Means**: Debezium reads slower than MongoDB forgets. Past the end it cannot go on.
+**Check**: `CdcNotRunning`; Kafka reachable; a burst of writes in MongoDB.
+**Fix**: gain time first, on MongoDB:
+`db.adminCommand({ replSetResizeOplog: 1, minRetentionHours: 72 })`. If the place is
+lost already, begin anew: on `connectors/outbox`, `PUT stop`, `DELETE offsets`,
+`PUT resume`. It reads every row the outbox still has and then goes on; silver drops
+what it had already. `lake_reconcile` names the days that lack events after that.
+
+### CdcNotRunning
+
+**Means**: the outbox connector or its task is not `RUNNING`.
+**Check**: `curl -s debezium:8083/connectors/outbox/status`: `trace` has the reason.
+**Fix**: the reason, then
+`curl -X POST 'debezium:8083/connectors/outbox/restart?includeTasks=true'`. It goes on
+from where it was.
+
+### LakeSourceUnanswered
+
+**Means**: `source` (trino, debezium, mongodb, airflow) did not answer the
+exporter, which has no numbers of it.
+**Check**: the log of `lake-metrics` (`event=lake.source-failed`), then that service.
+**Fix**: that service, or the network policy or password it was refused by.
+
+### LakeJobStalled
+
+**Means**: a Flink job completes no checkpoint, or is gone.
+**Check**: `kubectl get flinkdeployment` (its state and last error), the
+job's _Exceptions_ and _Checkpoints_ in the Flink UI.
+**Fix**: the exception. The operator starts a failed job again by itself, from its
+last checkpoint; on this machine `JOB=<name> services/flink/submit-job.sh` does.
+
+### LakeNotWatched
+
+**Means**: Prometheus gets no numbers from `lake-metrics` or a Flink pod.
+**Check**: the pod, and that the network policy still lets `monitoring` in.
+**Fix**: restart it; it keeps nothing.
 
 ## Backups
 

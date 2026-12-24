@@ -76,9 +76,9 @@ jobs:
       - name: Check the alert rules
         run: |
           docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/etc/prometheus:ro" \
-            "$PROMETHEUS_IMAGE" check rules /etc/prometheus/alerts.yml /etc/prometheus/alerts-k8s.yml /etc/prometheus/slo.yml
+            "$PROMETHEUS_IMAGE" check rules /etc/prometheus/alerts.yml /etc/prometheus/alerts-k8s.yml /etc/prometheus/alerts-data.yml /etc/prometheus/slo.yml
           docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/etc/prometheus:ro" \
-            "$PROMETHEUS_IMAGE" test rules /etc/prometheus/slo.test.yml
+            "$PROMETHEUS_IMAGE" test rules /etc/prometheus/slo.test.yml /etc/prometheus/alerts-data.test.yml
 
       # Who gets woken: production's critical alerts page, staging's never do.
       - name: Check where alerts go

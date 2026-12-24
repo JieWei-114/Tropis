@@ -1,7 +1,7 @@
 # prometheus-community/prometheus: Prometheus, Alertmanager and
 # kube-state-metrics for the cluster (D-14 metrics and alerting).
 # The Prometheus config and both rule files are the repository's own
-# (infra/prometheus/prometheus-k8s.yml, alerts.yml, alerts-k8s.yml): install.sh
+# (infra/prometheus/prometheus-k8s.yml, alerts*.yml, slo.yml): install.sh
 # puts them in the ConfigMap `prometheus-config`, which the server reads
 # instead of the chart's, so the Compose stack and the cluster share one set
 # of rules.

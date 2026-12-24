@@ -140,27 +140,38 @@ which is enough for `make dev`, login and the users page. A plain
 `docker compose up -d` (`make up-core`, `pnpm docker:up`) starts core only, and
 the backend does not boot on core alone.
 
-| Profile         | Start with              | Services (compose service names)                                                                                                                                                                                                    |
-| --------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| _(core)_        | `make up-core`          | `mongodb`, `mongo-rs-reconfig` (one-shot), `redis`, `pulsar`, `mailpit`                                                                                                                                                             |
-| `relational`    | `make up`               | `postgres`                                                                                                                                                                                                                          |
-| `search`        | `make up`               | `elasticsearch`                                                                                                                                                                                                                     |
-| `olap`          | `make up`               | `clickhouse`                                                                                                                                                                                                                        |
-| `objects`       | `make up`               | `seaweedfs`                                                                                                                                                                                                                         |
-| `workflow`      | `make up`               | `temporal`, `postgresql-temporal`                                                                                                                                                                                                   |
-| `secrets`       | `make up`               | `vault`, `vault-init` (one-shot)                                                                                                                                                                                                    |
-| `kv-scale`      | `make up`               | `aerospike`                                                                                                                                                                                                                         |
-| `graph`         | `make up-graph`         | `neo4j`; the backend uses it with `GRAPH_ADAPTER=neo4j` (membership projection)                                                                                                                                                     |
-| `kafka`         | `make up-kafka`         | `kafka`                                                                                                                                                                                                                             |
-| `stream`        | `make up-stream`        | `flink-jobmanager`, `flink-taskmanager`; the job owns OLAP writes only with `STREAM_ENGINE=flink` ([Flink](#flink))                                                                                                                 |
-| `lakehouse`     | `make up-lakehouse`     | `polaris`, `polaris-db`, `trino`, `seaweedfs`, `clickhouse`, `flink-*`, `kafka`, `schema-registry`, `debezium`; one-shots `polaris-bootstrap`, `polaris-init`, `lake-tables`, `cdc-topics`, `debezium-init` ([the lake](#the-lake)) |
-| `orchestration` | `make up-orchestration` | `airflow`, `airflow-db`, `spark`; its tasks need the `lakehouse` profile                                                                                                                                                            |
-| `lineage`       | `make up-lineage`       | `marquez`, `marquez-web`, `marquez-db`; the command starts the `lakehouse` and `orchestration` profiles too and makes them report                                                                                                   |
-| `keys`          | `make up-keys`          | `keys` (Rust gRPC, holds the private keys; used with `KEYS_ADAPTER=native`) — see [services/rust/keys/README.md](../services/rust/keys/README.md)                                                                                   |
-| `observability` | `make up-obs`           | `otel-collector`, `jaeger`, `loki`, `prometheus`, `alertmanager`, `grafana`                                                                                                                                                         |
-| `tools`         | `make up-tools`         | `grpcui`, `pulsar-manager`, `redisinsight`, `mongo-express`, `pgadmin`, `kibana`, `clickhouse-ui`, `superset`, `temporal-ui`, `dozzle`                                                                                              |
+| Profile         | Start with              | Services (compose service names)                                                                                                                                                                                                    | Memory       |
+| --------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| _(core)_        | `make up-core`          | `mongodb`, `mongo-rs-reconfig` (one-shot), `redis`, `pulsar`, `mailpit`                                                                                                                                                             | 0.5–1.1 GB   |
+| `relational`    | `make up`               | `postgres`                                                                                                                                                                                                                          | 0.1          |
+| `search`        | `make up`               | `elasticsearch`                                                                                                                                                                                                                     | 1.0          |
+| `olap`          | `make up`               | `clickhouse`                                                                                                                                                                                                                        | 0.7–1        |
+| `objects`       | `make up`               | `seaweedfs`                                                                                                                                                                                                                         | 0.4          |
+| `workflow`      | `make up`               | `temporal`, `postgresql-temporal`                                                                                                                                                                                                   | 0.5          |
+| `secrets`       | `make up`               | `vault`, `vault-init` (one-shot)                                                                                                                                                                                                    | 0.3          |
+| `kv-scale`      | `make up`               | `aerospike`                                                                                                                                                                                                                         | 0.3          |
+| `graph`         | `make up-graph`         | `neo4j`; the backend uses it with `GRAPH_ADAPTER=neo4j` (membership projection)                                                                                                                                                     | 0.5          |
+| `kafka`         | `make up-kafka`         | `kafka`                                                                                                                                                                                                                             | 0.5          |
+| `stream`        | `make up-stream`        | `flink-jobmanager`, `flink-taskmanager`; the job owns OLAP writes only with `STREAM_ENGINE=flink` ([Flink](#flink))                                                                                                                 | 2.2          |
+| `lakehouse`     | `make up-lakehouse`     | `polaris`, `polaris-db`, `trino`, `seaweedfs`, `clickhouse`, `flink-*`, `kafka`, `schema-registry`, `debezium`; one-shots `polaris-bootstrap`, `polaris-init`, `lake-tables`, `cdc-topics`, `debezium-init` ([the lake](#the-lake)) | 7            |
+| `orchestration` | `make up-orchestration` | `airflow`, `airflow-db`, `spark`, `lake-metrics`; its tasks need the `lakehouse` profile                                                                                                                                            | 1.5, a run 3 |
+| `lineage`       | `make up-lineage`       | `marquez`, `marquez-web`, `marquez-db`; the command starts the `lakehouse` and `orchestration` profiles too and makes them report                                                                                                   | 0.6          |
+| `keys`          | `make up-keys`          | `keys` (Rust gRPC, holds the private keys; used with `KEYS_ADAPTER=native`) — see [services/rust/keys/README.md](../services/rust/keys/README.md)                                                                                   | < 0.1        |
+| `observability` | `make up-obs`           | `otel-collector`, `jaeger`, `loki`, `prometheus`, `alertmanager`, `grafana`                                                                                                                                                         | 0.6          |
+| `tools`         | `make up-tools`         | `grpcui`, `pulsar-manager`, `redisinsight`, `mongo-express`, `pgadmin`, `kibana`, `clickhouse-ui`, `superset`, `temporal-ui`, `dozzle`                                                                                              | 2.2          |
 
-- `make up-all` enables every profile.
+- Memory is what the containers used at rest, in GB (Docker Desktop on an M-series
+  Mac). Give Docker about a third more than the sum, and the machine as much again
+  as Docker for the editor, browser and `make dev`:
+
+  | To run                                        | At rest | Docker | Machine |
+  | --------------------------------------------- | ------- | ------ | ------- |
+  | `make up`: every feature of the app           | 5       | 8      | 16      |
+  | `make up-lakehouse`                           | 8       | 11     | 24      |
+  | … and `make up-orchestration`, one of the UIs | 10      | 14     | 32      |
+  | `make up-all`                                 | 17      | 24     | 48      |
+
+- `make up-all` enables every profile; on 32 GB start the ones you need.
 - Images are pinned to explicit versions (only the `tools` UIs follow
   `latest`), so a fresh clone runs what the repo was tested with. SeaweedFS is a
   local and test stand-in only: production object storage is managed S3
@@ -482,7 +493,7 @@ All three are in the `observability` profile (`make up-obs`).
   (`host.docker.internal:9464/metrics`, the ops port, job `nestjs`), the OTel Collector
   (`:8888`, `:8889`) and the Pulsar broker (`pulsar:8080/metrics`, job `pulsar`).
   Try the query `tropis_outbox_backlog_rows`.
-- **Alert rules** load from `infra/prometheus/alerts.yml`: instance down, no
+- **Alert rules** of the lake are in `alerts-data.yml`, the rest load from `infra/prometheus/alerts.yml`: instance down, no
   backend scraped at all (`BackendNotScraped`),
   event-loop lag, heap against its V8 limit (`HeapNearLimit`, from
   `tropis_process_heap_limit_bytes`), auth-failure spikes and rate limiting
@@ -502,9 +513,10 @@ All three are in the `observability` profile (`make up-obs`).
   replace it with a real webhook to receive notifications.
 - **Grafana** (http://localhost:3101, `admin` / `admin`) auto-provisions its
   datasources (Prometheus, Jaeger, Loki, ClickHouse via the
-  `grafana-clickhouse-datasource` plugin) and two dashboards from
+  `grafana-clickhouse-datasource` plugin) and three dashboards from
   `infra/grafana/dashboards/`: **Backend Overview** (ends with a
-  _Reliability: Outbox & Dead Letters_ row) and **Tracking & Analytics (ClickHouse)**.
+  _Reliability: Outbox & Dead Letters_ row) , **Tracking & Analytics (ClickHouse)** and
+  **Data Platform** (how fresh the lake is; filled while `make up-lakehouse` runs).
 - **Jaeger** (http://localhost:16686) shows the backend's traces under the
   service name `tropis-backend` (`OTEL_SERVICE_NAME`). `src/tracing.ts` loads
   the Node auto-instrumentations (HTTP, MongoDB, Redis and the rest); how the
@@ -561,8 +573,8 @@ SELECT count(*) FROM tracking_events FOR VERSION AS OF <snapshot_id>;  -- the ta
 ```
 
 Rows appear with the next checkpoint, 10 s apart here and 60 s by default
-(`LAKE_CHECKPOINT_MS`). The profile takes about 8 GB of Docker memory, core
-included; stop Trino when nobody asks it anything.
+(`LAKE_CHECKPOINT_MS`). It is the biggest profile ([memory](#compose-profiles)):
+stop Trino when nobody asks it anything.
 
 `make up-orchestration` adds Airflow: `lake_models` builds the models each
 hour; each night `lake_reconcile` compares the lake with ClickHouse and
@@ -1055,7 +1067,8 @@ service names resolve only inside the compose network).
 Elasticsearch, Pulsar, ClickHouse and Flink are memory-hungry. Symptoms: exit
 code 137 (OOM-killed), Elasticsearch stuck initialising, a Pulsar restart loop.
 
-- Give Docker Desktop at least 8 GB; 10–12 GB is comfortable for `make up-all`.
+- Give Docker Desktop at least 8 GB; what each profile takes:
+  [Compose profiles](#compose-profiles).
 - Start only what you need: `make up` instead of `make up-all`.
 - Elasticsearch on Linux may need `sudo sysctl -w vm.max_map_count=262144`.
 - Find the culprit: `docker compose -f infra/docker/docker-compose.yml ps`, then

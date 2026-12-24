@@ -1,0 +1,84 @@
+# How fresh the lake is, for Prometheus (infra/prometheus/alerts-data.yml).
+# Its MongoDB user reads two things and writes nothing: `read` on the `local`
+# database (the oplog) and `find` on tropis.outbox.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lake-metrics
+  labels:
+    app: lake-metrics
+  annotations:
+    reloader.stakater.com/auto: 'true'
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: lake-metrics
+  template:
+    metadata:
+      labels:
+        app: lake-metrics
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 50000
+        runAsGroup: 50000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: lake-metrics
+          image: ghcr.io/tropis/lake-airflow:latest
+          command:
+            - /home/airflow/quality/bin/python
+            - /opt/tropis/watch/lake_metrics.py
+          ports:
+            - name: metrics
+              containerPort: 9465
+          envFrom:
+            - secretRef:
+                name: lake-metrics-secret
+          env:
+            - name: TRINO_HOST
+              value: trino
+            - name: TRINO_PORT
+              value: '8080'
+            - name: CONNECT_URL
+              value: http://debezium:8083
+            - name: AIRFLOW_URL
+              value: http://airflow:8080
+            - name: PYTHONDONTWRITEBYTECODE
+              value: '1'
+          # 503 once its numbers are old, so one that hangs is restarted.
+          startupProbe:
+            httpGet:
+              path: /
+              port: metrics
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /
+              port: metrics
+            periodSeconds: 15
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /
+              port: metrics
+            periodSeconds: 60
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]

@@ -1,1 +1,2 @@
 great-expectations[trino]==1.25.0
+pymongo==4.20.3

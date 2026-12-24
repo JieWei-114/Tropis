@@ -16,6 +16,7 @@ resources:
   - ../../spark
   - ../../airflow
   - ../../superset
+  - ../../watch
   - ../../../services/flink/k8s
 
 configMapGenerator:
