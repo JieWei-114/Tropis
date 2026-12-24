@@ -27,7 +27,7 @@ export const TRACKING_MAX_FIELD_LEN = 1024;
 
 /**
  * OLAP destination table: a ReplacingMergeTree keyed on event_id
- * (infra/clickhouse/init-tracking.sql), so every read uses FINAL and a
+ * (migrations/clickhouse), so every read uses FINAL and a
  * duplicate not merged yet counts once.
  */
 export const TRACKING_TABLE = 'logs.user_behavior_v2';

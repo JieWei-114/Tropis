@@ -39,7 +39,7 @@ export class EventLog {
 export const EventLogSchema = SchemaFactory.createForClass(EventLog);
 EventLogSchema.plugin(tenantScopePlugin);
 // Each index is declared, with the query it serves, in analytics.indexes.ts;
-// the Mongo migrations build them (migrations-mongo/0004-event-log-indexes.ts).
+// the Mongo migrations build them (migrations/mongo/0004-event-log-indexes.ts).
 for (const spec of EVENT_LOG_INDEXES) {
   EventLogSchema.index({ ...spec.key }, indexOptions(spec));
 }

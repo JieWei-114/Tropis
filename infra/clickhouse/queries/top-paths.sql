@@ -1,6 +1,6 @@
 -- Top navigation paths: the ordered sequence of pages viewed per session,
 -- ranked by how many sessions followed that exact sequence (last 30 days).
--- Table: logs.user_behavior_v2 (see ../init-tracking.sql)
+-- Table: logs.user_behavior_v2 (see README.md)
 --
 -- Only 'page.view' events; sequences capped at the first 10 pages to keep
 -- cardinality sane. groupArray preserves ORDER BY inside the subquery.

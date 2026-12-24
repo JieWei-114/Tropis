@@ -70,7 +70,7 @@ function schemaProblem(row: SchemaRow | undefined): string | undefined {
  * RelationalPort.withTenant(), so the database itself admits only the
  * tenant's rows; the explicit tenant_id predicates stay for the index.
  *
- * The engine never changes the schema: apps/backend/migrations is the single
+ * The engine never changes the schema: infrastructure/vector/migrations is the single
  * schema source, so the runtime user needs no DDL privilege and two replicas
  * never race on a migration. Init and health verify the migrated table, its
  * embedding width and its row-level security, and report `down` naming the

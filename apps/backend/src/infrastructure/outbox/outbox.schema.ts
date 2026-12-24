@@ -140,7 +140,7 @@ export class Outbox {
 
 export const OutboxSchema = SchemaFactory.createForClass(Outbox);
 // Each index is declared, with the query it serves, in outbox.indexes.ts;
-// the Mongo migrations build them (migrations-mongo/0002-outbox.ts).
+// the Mongo migrations build them (migrations/mongo/0002-outbox.ts).
 for (const spec of OUTBOX_INDEXES) {
   OutboxSchema.index({ ...spec.key }, indexOptions(spec));
 }

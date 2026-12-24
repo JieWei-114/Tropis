@@ -1,6 +1,6 @@
 /**
  * The tracking insights SQL against ClickHouse built from
- * infra/clickhouse/init-tracking.sql: duplicates count once, the recent read
+ * features/tracking/migrations/clickhouse: duplicates count once, the recent read
  * widens past its first day only when that day is empty, and the funnel
  * counts every step from one scan.
  */
@@ -27,7 +27,7 @@ jest.setTimeout(240_000);
 const PASSWORD = 'tracking';
 const INIT = join(
   __dirname,
-  '../../../../../../infra/clickhouse/init-tracking.sql',
+  '../../../../src/features/tracking/migrations/clickhouse/0000-tracking-tables.sql',
 );
 const DAY = 86_400_000;
 

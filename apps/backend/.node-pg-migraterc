@@ -1,6 +1,6 @@
 {
   "database-url-var": "DATABASE_URL",
-  "migrations-dir": "migrations",
+  "migrations-dir": "src/infrastructure/vector/migrations/postgres",
   "migration-file-language": "js",
   "timestamp": true
 }

@@ -86,7 +86,7 @@ UserSchema.plugin(tenantScopePlugin);
 
 // Every index is declared in constants/user.indexes.ts, with the query it
 // serves; tenantId leads each key because the tenant fence adds it to every
-// filter. The migrations build them (migrations-mongo/0001-user-indexes.ts)
+// filter. The migrations build them (migrations/mongo/0001-user-indexes.ts)
 // and UserRepository refuses to boot without the unique ones.
 for (const spec of USER_INDEXES) {
   UserSchema.index({ ...spec.key }, indexOptions(spec));

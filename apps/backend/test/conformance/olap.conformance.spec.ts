@@ -22,11 +22,14 @@ function tenantFence(table: string): string {
   const [first] =
     /CREATE ROW POLICY[^;]*/.exec(
       readFileSync(
-        join(__dirname, '../../../../infra/clickhouse/row-policies.sql'),
+        join(
+          __dirname,
+          '../../src/infrastructure/olap/migrations/clickhouse/0006-tenant-row-policies.sql',
+        ),
         'utf8',
       ),
     ) ?? [];
-  if (!first) throw new Error('row-policies.sql creates no policy');
+  if (!first) throw new Error('0006-tenant-row-policies.sql creates no policy');
   return first.replace(/ON logs\.\w+/, `ON ${table}`);
 }
 

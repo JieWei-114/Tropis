@@ -1,5 +1,5 @@
 {
-  "$comment": "The backend's deployable roles, read by everything that lists them: the bundler (esbuild.config.mjs), the architecture rules (.dependency-cruiser.cjs, which derives each role's limits from `inbound`, `background` and `crons`), the image build (Dockerfile ARG ROLE, the CI matrix) and the deploy (rollout, rollback, image pins). Adding or renaming a role is a change here and a src/roles/<name>/ directory. inbound: http (REST controllers), rpc-public, rpc-admin, rpc-internal, realtime (event streams and WebSocket gateways, on an HTTP listener). background: consumers, job and workflow workers, the outbox relay. crons: *.schedule.ts triggers. ports: what the image listens on (documentation; the env vars set them).",
+  "$comment": "The backend's deployable roles, read by everything that lists them: the bundler (esbuild.config.mjs), the architecture rules (.dependency-cruiser.cjs, which derives each role's limits from `inbound`, `background` and `crons`), the image build (Dockerfile ARG ROLE, the CI matrix) and the deploy (rollout, rollback, image pins). Adding or renaming a role is a change here and a src/roles/<name>/ directory. inbound: http (REST controllers), rpc-public, rpc-admin, rpc-internal, realtime (event streams and WebSocket gateways, on an HTTP listener). background: consumers, job and workflow workers, the outbox relay. crons: *.schedule.ts triggers. job: runs to its end before a rollout, as a Kubernetes Job, instead of serving. ports: what the image listens on (documentation; the env vars set them).",
   "roles": {
     "public": {
       "inbound": ["http", "rpc-public"],
@@ -36,6 +36,13 @@
       "background": false,
       "crons": true,
       "ports": [9464]
+    },
+    "migrate": {
+      "job": true,
+      "inbound": [],
+      "background": false,
+      "crons": false,
+      "ports": []
     }
   }
 }

@@ -1,8 +1,8 @@
 import { build } from 'esbuild';
-import { readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, readdir, rm, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { isBuiltin } from 'node:module';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 /**
  * One bundle per role: dist/<role>/main.js, built from the tsc output in
@@ -39,7 +39,28 @@ async function workflowEntries(dir = 'dist') {
   return entries;
 }
 
+/**
+ * The migrations of every owner (<owner>/migrations/<store>/), brought together
+ * beside the migrate bundle, which reads them by path
+ * (infrastructure/migrations/migration-files.ts).
+ */
+async function migrationFiles(root, store, extension) {
+  return (
+    (await readdir(root, { recursive: true }))
+      .filter((path) => path.endsWith(extension))
+      .filter((path) => dirname(path).endsWith(join('migrations', store)))
+      // Not what an earlier build put together.
+      .filter((path) => !path.startsWith('migrate'))
+      .map((path) => join(root, path))
+  );
+}
+
+const mongoSteps = (await migrationFiles('dist', 'mongo', '.js')).map(
+  (path) => [`migrations/mongo/${basename(path, '.js')}`, path],
+);
+
 const EXTRA_ENTRIES = {
+  migrate: Object.fromEntries(mongoSteps),
   worker: {
     ...(await workflowEntries()),
     'temporal-interceptors':
@@ -68,6 +89,16 @@ for (const role of ROLES) {
     logLevel: 'warning',
     metafile: true,
   });
+  if (role === 'migrate') {
+    for (const [store, extension] of [
+      ['clickhouse', '.sql'],
+      ['postgres', '.js'],
+    ]) {
+      for (const path of await migrationFiles('src', store, extension)) {
+        await cp(path, `${outdir}/migrations/${store}/${basename(path)}`);
+      }
+    }
+  }
   const packages = Object.values(metafile.outputs)
     .flatMap((output) => output.imports)
     .filter(({ external, path }) => external && !/^\.|^node:/.test(path))

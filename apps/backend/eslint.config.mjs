@@ -129,4 +129,12 @@ export default tseslint.config(
       'no-restricted-imports': ['error', { paths: LOGGER_IMPORTS }],
     },
   },
+  {
+    // The migrate job has no Nest app either, and changes collections, not
+    // models.
+    files: ['src/infrastructure/migrations/adapters/**'],
+    rules: {
+      'no-restricted-imports': ['error', { paths: LOGGER_IMPORTS }],
+    },
+  },
 );

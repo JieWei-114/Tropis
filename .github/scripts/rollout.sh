@@ -9,7 +9,12 @@
 #   rollout.sh <overlay dir> --reverse   back to an earlier release: wave 0
 #                                        (its config) first, then the highest
 #                                        wave down, so no new publisher
-#                                        outlives the consumers that know it
+#                                        outlives the consumers that know it;
+#                                        without its Jobs, since a migration
+#                                        only adds and the old release runs on
+#                                        the new schema
+#
+# A Job is run again, whatever is left of the last one, and waited for.
 #
 # A role that runs in an Argo Rollout (components/canary) is waited for until
 # its canary has passed; one that failed has gone back by then, and fails here.
@@ -53,10 +58,43 @@ waves=$(jq -r --arg reverse "$reverse" '
   | if $reverse == "--reverse" then map(select(. <= 0)) + (map(select(. > 0)) | reverse) else . end
   | .[]' <<<"$objects")
 
+if [[ "$reverse" == "--reverse" ]]; then
+  objects=$(jq -c 'map(select(.kind != "Job"))' <<<"$objects")
+fi
+
+# `kubectl wait` watches one condition, and would sit out its timeout on a Job
+# that has failed.
+wait_for_job() { # <namespace> <name>
+  local ended deadline=$((SECONDS + ${JOB_TIMEOUT:-1900}))
+  while ((SECONDS < deadline)); do
+    ended=$(kubectl -n "$1" get "job/$2" -o json |
+      jq -r '[.status.conditions[]? | select(.status == "True" and (.type == "Complete" or .type == "Failed")) | .type] | first // ""')
+    case "$ended" in
+      Complete) echo "job $2 is done"; return ;;
+      Failed)
+        kubectl -n "$1" logs "job/$2" --tail=50 >&2 || true
+        echo "job $2 failed" >&2
+        return 1 ;;
+    esac
+    sleep "${JOB_POLL:-3}"
+  done
+  echo "job $2 did not end in time" >&2
+  return 1
+}
+
 for wave in $waves; do
   items=$(jq -c --argjson wave "$wave" 'map(select(.wave == $wave) | del(.wave))' <<<"$objects")
   echo "── wave $wave: $(jq -r 'map(.kind + "/" + .metadata.name) | join(" ")' <<<"$items")"
+  jobs=$(jq -r '.[] | select(.kind == "Job") | .metadata.namespace + " " + .metadata.name' <<<"$items")
+  while read -r namespace name; do
+    [[ -n "$name" ]] || continue
+    kubectl -n "$namespace" delete job "$name" --ignore-not-found </dev/null
+  done <<<"$jobs"
   jq '{apiVersion: "v1", kind: "List", items: .}' <<<"$items" | kubectl apply -f -
+  while read -r namespace name; do
+    [[ -n "$name" ]] || continue
+    wait_for_job "$namespace" "$name" </dev/null
+  done <<<"$jobs"
   deployments=$(jq -r '.[] | select(.kind == "Deployment") | .metadata.namespace + " " + .metadata.name' <<<"$items")
   while read -r namespace name; do
     [[ -n "$name" ]] || continue

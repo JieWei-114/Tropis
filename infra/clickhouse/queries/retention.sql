@@ -1,6 +1,6 @@
 -- 7-day retention: of users first-seen active on day 0, how many came back
 -- on each of the following 7 days. Uses the retention() aggregate.
--- Table: logs.user_behavior_v2 (see ../init-tracking.sql)
+-- Table: logs.user_behavior_v2 (see README.md)
 --
 -- "Active" = any tracking event. Cohort day 0 is 7 days ago; change the
 -- anchor date to shift the cohort.

@@ -7,7 +7,7 @@ import { runGlobal } from '../../kernel/tenant/tenant.context';
  * declares it once (its `constants/`), and three places read that one
  * declaration: the schema (`Schema.index(spec.key, indexOptions(spec))`, so
  * development and tests build it through autoIndex), the Mongo migration
- * that creates it everywhere else (apps/backend/migrations-mongo), and the
+ * that creates it everywhere else (migrations/mongo), and the
  * boot check (assertIndexes).
  */
 export interface IndexSpec {
@@ -73,7 +73,7 @@ export class MissingIndexError extends Error {
   constructor(collection: string, missing: readonly IndexSpec[]) {
     super(
       `${collection} is missing ${missing.map((m) => m.name).join(', ')}; ` +
-        'run the Mongo migrations (pnpm --filter @tropis/backend migrate:mongo)',
+        'run the migrations (make migrate)',
     );
     this.name = 'MissingIndexError';
   }

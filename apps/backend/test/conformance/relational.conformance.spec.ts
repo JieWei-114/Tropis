@@ -37,7 +37,7 @@ const connect = (
  * The relational port against a real Postgres, as a superuser (which
  * bypasses RLS unless withTenant switches role) and as an ordinary owner role
  * like a deployment's application user; then the migrations in
- * apps/backend/migrations on an empty database.
+ * infrastructure/vector/migrations on an empty database.
  */
 describeWithDocker('Relational conformance (postgres)')(
   'Relational conformance (postgres)',
@@ -123,7 +123,7 @@ describeWithDocker('Relational conformance (postgres)')(
               'node_modules/node-pg-migrate/bin/node-pg-migrate.js',
             ),
             '-m',
-            'migrations',
+            'src/infrastructure/vector/migrations/postgres',
             ...args,
           ],
           {

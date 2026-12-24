@@ -1,5 +1,5 @@
 -- Funnel: page.view → nav.click → user.login  (windowFunnel, 30-min window)
--- Table: logs.user_behavior_v2 (see ../init-tracking.sql)
+-- Table: logs.user_behavior_v2 (see README.md)
 -- Event names come from packages/shared TRACKING_EVENTS (docs/tracking-plan.md).
 --
 -- windowFunnel returns, per user, the deepest consecutive step reached

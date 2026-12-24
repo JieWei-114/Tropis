@@ -2,7 +2,7 @@
 -- Joins 'experiment.exposed' exposures against a conversion event
 -- (default: 'user.login') for the same anonymous_id, converting only if the
 -- conversion happened AFTER first exposure. See docs/tracking-plan.md →
--- Experiments. Table: logs.user_behavior_v2 (../init-tracking.sql)
+-- Experiments. Table: logs.user_behavior_v2 (see README.md)
 --
 -- Parameters to edit: experiment name ('new-onboarding') and the
 -- conversion event name ('user.login').
