@@ -1,0 +1,122 @@
+# What every change goes through: format, docs, licences, secrets, CodeQL.
+# Called by ci.yml, which decides when it runs.
+name: CI — Repository
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  # ── Formatting ─────────────────────────────────────────────────────
+  # Enforced here as well as in the pre-commit hook: the hook only sees staged
+  # files in the paths it is configured for, so drift in anything else — infra
+  # YAML, docs, JS configs — is otherwise invisible.
+  format:
+    name: Format — prettier
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check formatting
+        run: npx prettier --check .
+
+      # Every path the docs name exists (moved or deleted files leave stale
+      # references that only this notices).
+      - name: Paths named in the docs exist
+        run: node .github/scripts/check-doc-paths.mjs
+
+  # ── Dependency license compliance ──────────────────────────────────
+  # Fails if any (non-private) dependency ships under GPL-3.0/AGPL-3.0 —
+  # copyleft licenses incompatible with proprietary distribution.
+  licenses:
+    name: Dependency license check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check dependency licenses
+        run: npx license-checker-rseidelsohn --summary --excludePrivatePackages --failOn 'GPL-3.0;AGPL-3.0'
+
+  # ── Secret scanning ────────────────────────────────────────────────
+  # Scans every commit in the PR for accidentally committed secrets
+  # (API keys, JWTs, DB passwords, private keys).
+  # Gitleaks is free and open-source — no external service needed.
+  secrets:
+    name: Secret scanning — Gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0 # full history so Gitleaks can diff against base branch
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Required when the repository belongs to an organization.
+          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+
+  # ── SAST ───────────────────────────────────────────────────────────
+  # CodeQL analyses TypeScript source for security vulnerabilities —
+  # injection flaws, prototype pollution, insecure deserialization, etc.
+  # Free via GitHub. Findings appear in the Security tab and block the check.
+  codeql:
+    name: SAST — CodeQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      security-events: write
+      actions: read
+      contents: read
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Initialise CodeQL
+        uses: github/codeql-action/init@1190a975f95ce23525efb6a3fc21ea29567c1b52 # v3.38.2
+        with:
+          languages: javascript-typescript
+          queries: security-and-quality
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Autobuild
+        uses: github/codeql-action/autobuild@1190a975f95ce23525efb6a3fc21ea29567c1b52 # v3.38.2
+
+      - name: Run CodeQL analysis
+        uses: github/codeql-action/analyze@1190a975f95ce23525efb6a3fc21ea29567c1b52 # v3.38.2

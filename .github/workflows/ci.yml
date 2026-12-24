@@ -18,386 +18,90 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # ── Backend ────────────────────────────────────────────────────────
-  backend:
-    name: Backend — lint, test, build
+  # ── What to run ────────────────────────────────────────────────────
+  # A pull request runs what its files need (.github/scripts/changed-areas.sh);
+  # master and release tags always run everything.
+  changes:
+    name: What changed
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: apps/backend
-
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.areas.outputs.backend }}
+      contracts: ${{ steps.areas.outputs.contracts }}
+      helm: ${{ steps.areas.outputs.helm }}
+      harbor: ${{ steps.areas.outputs.harbor }}
+      rust: ${{ steps.areas.outputs.rust }}
+      flink: ${{ steps.areas.outputs.flink }}
+      infra: ${{ steps.areas.outputs.infra }}
+      deploy: ${{ steps.areas.outputs.deploy }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-        working-directory: .
-
-      # The backend imports @tropis/shared and the contract packages, whose
-      # entry points resolve from their gitignored dist/, so a clean runner
-      # must build them before the type check.
-      - name: Build workspace packages
-        run: pnpm -w build:packages
-        working-directory: .
-
-      - name: Lint
-        run: pnpm lint
-
-      - name: Architecture check (dependency-cruiser)
-        run: pnpm lint:arch
-
-      - name: Type check
-        run: pnpm exec tsc --noEmit
-
-      - name: Unit tests with coverage
-        run: pnpm test --coverage
-
-      - name: Upload coverage report
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
-        with:
-          name: backend-coverage
-          path: apps/backend/coverage/
-
-      - name: Dependency audit
-        run: pnpm audit --prod --audit-level=critical
-
-      - name: Build
-        run: pnpm build
-
-  # ── Backend integration tests ──────────────────────────────────────
-  # Testcontainers spins up real MongoDB (single-node replica set) and
-  # Redis containers per suite — Docker is available natively on
-  # ubuntu-latest runners, no compose stack needed.
-  integration:
-    name: Backend — integration tests (Testcontainers)
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    needs: backend
-
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build workspace packages
-        run: pnpm -w build:packages
-
-      # The keys conformance suite spawns target/debug/keys and
-      # skips when it is missing.
-      - name: Install protoc (tonic-prost-build shells out to it)
-        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
-
-      # The channel comes from rust-toolchain.toml, the one source of the
-      # Rust version (the keys Dockerfile's FROM line matches it).
-      - name: Read the Rust toolchain version
-        id: rust
-        run: echo "toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
-
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
-        with:
-          toolchain: ${{ steps.rust.outputs.toolchain }}
-
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
-        with:
-          workspaces: .
-
-      - name: Build the keys service
-        run: cargo build --locked -p keys
-
-      - name: Run integration tests
-        run: pnpm --filter @tropis/backend test:int
-        timeout-minutes: 20
-
-  # ── Frontend: helm (admin console) ─────────────────────────────────
-  frontend:
-    name: Frontend helm — lint, type check, test, build
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: apps/frontend/helm
-
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-        working-directory: .
-
-      # Frontend imports constants from @tropis/shared (and the SDK the error
-      # catalog), whose types resolve from dist/
-      - name: Build workspace packages
-        run: pnpm -w build:packages
-        working-directory: .
-
-      - name: Lint
-        run: pnpm lint
-
-      - name: Architecture check (dependency-cruiser)
-        run: pnpm lint:arch
-
-      - name: Type check
-        run: pnpm exec tsc --noEmit
-
-      - name: Unit tests with coverage
-        run: pnpm test:coverage
-
-      - name: Upload coverage report
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
-        with:
-          name: frontend-coverage
-          path: apps/frontend/helm/coverage/
-
-      - name: Dependency audit
-        run: pnpm audit --prod --audit-level=critical
-
-      - name: Build
-        run: pnpm build
-
-      # What a first visit downloads, gzipped.
-      - name: Bundle size budget
-        run: node scripts/check-bundle-size.mjs
-
-  # ── Frontend: every helm screen against its committed picture ──────
-  # The backend is the one in the page (dev:mock), the browser the one in
-  # Playwright's image, so a picture taken on a laptop matches.
-  visual:
-    name: Frontend helm — screenshots
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build workspace packages
-        run: pnpm -w build:packages
-
-      - name: Compare the screens
-        run: ./e2e/visual/run.sh
-
-      # Shows the expected, the actual and the difference of each picture.
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: failure()
-        with:
-          name: visual-report
-          path: e2e/report-visual/
-
-  # ── Frontend: harbor (public Next.js site) ─────────────────────────
-  harbor:
-    name: Frontend harbor — lint, arch, type check, test, build
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: apps/frontend/harbor
-
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-        working-directory: .
-
-      - name: Lint
-        run: pnpm lint
-
-      - name: Architecture check (dependency-cruiser)
-        run: pnpm lint:arch
-
-      - name: Type check
-        run: pnpm typecheck
-
-      - name: Unit tests
-        run: pnpm test
-
-      - name: Build
-        run: pnpm build
-
-      # What the built server answers: policies, addresses, a clean stop.
-      - name: Check the served pages
-        run: pnpm check:served
-
-  # ── Desktop shell (Tauri v2) ───────────────────────────────────────
-  # Compiles the Tauri shell at apps/desktop/src-tauri against the built
-  # frontend. `--no-bundle` skips installer packaging (dmg/deb/AppImage) —
-  # a full compile is enough to catch regressions and keeps the job fast.
-  # An Android scaffold-check job is deliberately NOT added: `cap sync`
-  # alone is near-trivial (asset copy) and a real Gradle build needs the
-  # Android SDK — poor signal per CI minute. See docs/deployment.md#native-distribution.
-  desktop:
-    name: Desktop — Tauri build (no bundle)
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    needs: frontend
-
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - name: Install Tauri v2 system dependencies (webkit2gtk etc.)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file \
-            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
-
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 22
-          cache: pnpm
-
-      # The channel comes from rust-toolchain.toml, the one source of the
-      # Rust version (the keys Dockerfile's FROM line matches it).
-      - name: Read the Rust toolchain version
-        id: rust
-        run: echo "toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
-
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
-        with:
-          toolchain: ${{ steps.rust.outputs.toolchain }}
-
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
-        with:
-          workspaces: apps/desktop/src-tauri
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build workspace packages
-        run: pnpm -w build:packages
-
-      # beforeBuildCommand runs `pnpm --filter @tropis/helm build` for us. A
-      # Tauri release build requires the VITE_* endpoints (vite.config.ts);
-      # this one only checks that the shell compiles and is never shipped,
-      # so it names the local dev stack explicitly.
-      - name: Tauri build (compile only)
+          fetch-depth: 2
+      - name: Test the script that decides
+        run: .github/scripts/changed-areas.test.sh
+      - id: areas
         env:
-          VITE_API_BASE_URL: http://localhost:3100
-          VITE_RPC_URL: http://localhost:50051
-          VITE_ADMIN_RPC_URL: http://localhost:50071
-          VITE_WS_URL: http://localhost:3100
-          VITE_SITE_URL: http://localhost:5173
-          VITE_TENANT_ID: dev
-        run: pnpm --filter @tropis/desktop exec tauri build --no-bundle -- --locked
-
-      - name: Test the shell and its release scripts
+          EVENT: ${{ github.event_name }}
         run: |
-          cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
-          pnpm --filter @tropis/desktop test
+          if [ "$EVENT" = pull_request ]; then
+            # The checkout is the merge of the pull request into its base.
+            git diff --name-only --no-renames HEAD^1 HEAD > changed.txt
+          else
+            echo everything > changed.txt
+          fi
+          .github/scripts/changed-areas.sh < changed.txt | tee -a "$GITHUB_OUTPUT"
 
-  # ── Rust services ──────────────────────────────────────────────────
-  # Rust services in the Cargo workspace at the repo root (members live under
-  # services/) — currently the keys service. Includes the shared HMAC test
-  # vector that must stay in sync with the TS backend guard and SDK signing
-  # suites. apps/desktop/src-tauri is its own workspace, built by `desktop`.
+  backend:
+    name: Backend
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    uses: ./.github/workflows/ci-backend.yml
+
+  contracts:
+    name: Contracts
+    needs: changes
+    if: needs.changes.outputs.contracts == 'true'
+    uses: ./.github/workflows/ci-contracts.yml
+
+  helm:
+    name: Console
+    needs: changes
+    if: needs.changes.outputs.helm == 'true'
+    uses: ./.github/workflows/ci-helm.yml
+
+  harbor:
+    name: Site
+    needs: changes
+    if: needs.changes.outputs.harbor == 'true'
+    uses: ./.github/workflows/ci-harbor.yml
+
   rust:
-    name: Rust — fmt, clippy, test (root Cargo workspace)
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    name: Rust
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    uses: ./.github/workflows/ci-rust.yml
 
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+  flink:
+    name: Flink
+    needs: changes
+    if: needs.changes.outputs.flink == 'true'
+    uses: ./.github/workflows/ci-flink.yml
 
-      - name: Install protoc (tonic-prost-build shells out to it)
-        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
+  infra:
+    name: Infra
+    needs: changes
+    if: needs.changes.outputs.infra == 'true'
+    uses: ./.github/workflows/ci-infra.yml
 
-      # The channel comes from rust-toolchain.toml, the one source of the
-      # Rust version (the keys Dockerfile's FROM line matches it).
-      - name: Read the Rust toolchain version
-        id: rust
-        run: echo "toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
-
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
-        with:
-          toolchain: ${{ steps.rust.outputs.toolchain }}
-          components: rustfmt, clippy
-
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
-        with:
-          workspaces: .
-
-      - name: Format check
-        run: cargo fmt --check
-
-      - name: Clippy
-        run: cargo clippy --locked --workspace --all-targets -- -D warnings
-
-      - name: Tests
-        run: cargo test --locked --workspace
-
-  # ── Rust dependency policy ─────────────────────────────────────────
-  # cargo-deny on both Cargo workspaces: RustSec advisories (vulnerable,
-  # unsound, unmaintained, yanked), licenses, banned/wildcard versions and
-  # allowed sources. Policy and commented exceptions: deny.toml in each
-  # workspace root. audit.yml runs the same check nightly.
-  rust-deny:
-    name: Rust — cargo deny (${{ matrix.workspace }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        workspace: [., apps/desktop/src-tauri]
-
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - name: Read the Rust toolchain version
-        id: rust
-        run: echo "toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
-
-      # cargo-deny reads the crate graph through `cargo metadata`.
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
-        with:
-          toolchain: ${{ steps.rust.outputs.toolchain }}
-
-      - name: Install cargo-deny
-        run: .github/scripts/install-audit-tools.sh cargo-deny
-
-      - name: cargo deny
-        working-directory: ${{ matrix.workspace }}
-        run: cargo-deny --locked check advisories bans licenses sources
+  repo:
+    name: Repository
+    uses: ./.github/workflows/ci-repo.yml
+    permissions:
+      contents: read
+      security-events: write # CodeQL results
+      actions: read
+    secrets: inherit # GITLEAKS_LICENSE
 
   # ── Docker images — build, scan, publish ──────────────────────────
   # Builds one backend image per role and scans each with Trivy (fails on
@@ -413,6 +117,8 @@ jobs:
     name: Backend roles
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    needs: changes
+    if: needs.changes.outputs.deploy == 'true' && !startsWith(github.ref, 'refs/tags/')
     outputs:
       roles: ${{ steps.roles.outputs.roles }}
     steps:
@@ -424,8 +130,7 @@ jobs:
     name: Docker — backend ${{ matrix.role }} build, scan, publish
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: [backend, backend-roles]
-    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    needs: backend-roles
     permissions:
       contents: read
       packages: write # push to GHCR
@@ -535,8 +240,8 @@ jobs:
     name: Docker — ${{ matrix.image }} build, scan, publish
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: [frontend, harbor, rust]
-    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    needs: changes
+    if: needs.changes.outputs.deploy == 'true' && !startsWith(github.ref, 'refs/tags/')
     permissions:
       contents: read
       packages: write # push to GHCR
@@ -715,319 +420,6 @@ jobs:
           name: playwright-report-kind
           path: e2e/report/
 
-  # ── Dependency license compliance ──────────────────────────────────
-  # Fails if any (non-private) dependency ships under GPL-3.0/AGPL-3.0 —
-  # copyleft licenses incompatible with proprietary distribution.
-  licenses:
-    name: Dependency license check
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Check dependency licenses
-        run: npx license-checker-rseidelsohn --summary --excludePrivatePackages --failOn 'GPL-3.0;AGPL-3.0'
-
-  # ── Shared package ─────────────────────────────────────────────────
-  shared:
-    name: Shared — type check, build
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: packages/shared
-
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-        working-directory: .
-
-      - name: Build
-        run: pnpm build
-
-      # The contract packages' own tests: the event golden vectors
-      # (proto/events/v1/testdata) encode to themselves, so the wire did not
-      # move; the error catalog is complete and consistent; the palette is
-      # readable in both themes.
-      - name: Test shared and contract packages
-        run: pnpm --filter @tropis/shared --filter @tropis/contracts-errors --filter @tropis/contracts-events --filter @tropis/design-tokens test
-        working-directory: .
-
-  # ── Authorization policy ───────────────────────────────────────────
-  # The Rego policy decides every authorization, so its tests run on every
-  # change, on the OPA version policy/Dockerfile pins. The backend evaluates
-  # the WebAssembly module compiled from it; compiling again must give the
-  # committed module, or the rules that ship are not the rules reviewed.
-  policy:
-    name: Policy — OPA check, test, compiled module
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - name: Check, test and compile the policy
-        run: apps/backend/policy/build.sh
-
-      - name: The committed module is the compiled policy
-        run: |
-          git diff --exit-code -- apps/backend/src/infrastructure/policy ||
-            { echo "::error::run \`make policy\` and commit the result"; exit 1; }
-
-  # ── Infrastructure manifests ───────────────────────────────────────
-  # Renders every Kustomize entry point, validates the Prometheus rules and
-  # both scrape configs, and resolves the compose file, so a manifest that
-  # no longer builds fails here instead of during a deploy.
-  infra:
-    name: Infra — kustomize, promtool, compose
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      # Same Prometheus version as the compose stack (prom/prometheus:v2.51.2),
-      # pinned by digest.
-      PROMETHEUS_IMAGE: prom/prometheus@sha256:4f6c47e39a9064028766e8c95890ed15690c30f00c4ba14e7ce6ae1ded0295b1
-      # The tools below, by digest: alertmanager v0.27.0 (Compose's), kubeconform v0.7.0, conftest v0.63.0.
-      ALERTMANAGER_IMAGE: prom/alertmanager@sha256:e13b6ed5cb929eeaee733479dce55e10eb3bc2e9c4586c705a4e8da41e5eacf5
-      KUBECONFORM_IMAGE: ghcr.io/yannh/kubeconform@sha256:85dbef6b4b312b99133decc9c6fc9495e9fc5f92293d4ff3b7e1b30f5611823c
-      CONFTEST_IMAGE: openpolicyagent/conftest@sha256:76c8968828cd7752d7c0b2a9347917791e2eced8dcdd0ca7309ff423e23d4836
-
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - name: Install kubectl
-        uses: azure/setup-kubectl@776406bce94f63e41d621b960d78ee25c8b76ede # v4.0.1
-
-      - name: Render every Kustomize entry point
-        run: |
-          mkdir -p "$RUNNER_TEMP/rendered"
-          for name in dev local-kind staging prod; do
-            kubectl kustomize "infra/k8s/overlays/$name" > "$RUNNER_TEMP/rendered/$name.yaml"
-          done
-          kubectl kustomize infra/k8s > /dev/null
-
-      # Rendering only proves the YAML merges. This reads every object against
-      # the API server's own schemas, and the custom resources (Gateway API,
-      # Envoy Gateway, External Secrets, Argo CD) against their CRDs', so a
-      # misspelt field fails here and not on the cluster.
-      - name: Check the manifests against their schemas
-        run: |
-          crds='https://raw.githubusercontent.com/datreeio/CRDs-catalog/949aa8790a8382b195262b7b0655f7c91989fb62/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
-          docker run --rm -v "$RUNNER_TEMP/rendered:/rendered:ro" -v "$PWD/infra:/infra:ro" \
-            "$KUBECONFORM_IMAGE" -strict -summary -kubernetes-version 1.30.0 \
-            -schema-location default -schema-location "$crds" \
-            /rendered /infra/argocd /infra/k8s/cluster
-
-      - name: Check staging and prod against the workload policy
-        run: |
-          conftest() { docker run --rm -v "$PWD/infra/policy:/policy:ro" -v "$RUNNER_TEMP/rendered:/rendered:ro" "$CONFTEST_IMAGE" "$@"; }
-          conftest verify --policy /policy
-          conftest test --policy /policy /rendered/staging.yaml /rendered/prod.yaml
-
-      - name: Everything fits at full scale, staging shares nothing with prod, local routes are theirs
-        run: |
-          cd "$RUNNER_TEMP/rendered"
-          for name in staging prod local-kind; do yq ea -o=json '[.]' < "$name.yaml" > "$name.json"; done
-          node "$GITHUB_WORKSPACE/infra/k8s/check-overlays.mjs" prod.json staging.json local-kind.json
-
-      - name: Test the rollout order and what a deploy sets
-        run: .github/scripts/rollout.test.sh
-
-      - name: Check the alert rules
-        run: |
-          docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/etc/prometheus:ro" \
-            "$PROMETHEUS_IMAGE" check rules /etc/prometheus/alerts.yml /etc/prometheus/alerts-k8s.yml /etc/prometheus/slo.yml
-          docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/etc/prometheus:ro" \
-            "$PROMETHEUS_IMAGE" test rules /etc/prometheus/slo.test.yml
-
-      # Who gets woken: production's critical alerts page, staging's never do.
-      - name: Check where alerts go
-        run: |
-          route() { docker run --rm --entrypoint amtool -v "$PWD/infra/prometheus/alertmanager.yml:/alertmanager.yml:ro" \
-            "$ALERTMANAGER_IMAGE" config routes test --config.file=/alertmanager.yml "$@"; }
-          [[ "$(route severity=critical namespace=tropis)" == page ]]
-          [[ "$(route severity=critical namespace=tropis-staging)" == slack ]]
-          [[ "$(route severity=warning namespace=tropis)" == slack ]]
-
-      - name: Every alert has its runbook
-        run: node infra/prometheus/check-runbooks.mjs
-
-      # The observability stack's Helm releases, rendered at their pinned
-      # versions with the repository's values (a chart with a values schema
-      # rejects an unknown key here).
-      - name: Render the monitoring stack
-        run: |
-          mkdir -p "$RUNNER_TEMP/monitoring"
-          docker run --rm --entrypoint bash -e TEMPLATE=/out -v "$PWD/infra:/infra:ro" \
-            -v "$RUNNER_TEMP/monitoring:/out" \
-            alpine/helm:3.16.4 /infra/k8s/monitoring/install.sh
-
-      # What the charts cannot know: a processor or an exporter the collector
-      # does not have, or a pipeline that names one nobody defined.
-      - name: Check the collectors' configs
-        run: |
-          cd "$RUNNER_TEMP/monitoring"
-          image="otel/opentelemetry-collector-contrib:$(grep -oP 'collector-contrib:\K[0-9.]+' otel-gateway.yaml | head -1)"
-          for name in otel-agent otel-gateway otel-sampler; do
-            yq 'select(.kind == "ConfigMap") | .data.relay | select(. != null)' "$name.yaml" > "$name.config.yaml"
-            docker run --rm -e MY_POD_IP=127.0.0.1 -e K8S_NODE_NAME=ci -v "$PWD:/configs:ro" "$image" validate --config "/configs/$name.config.yaml"
-          done
-
-      # prometheus-k8s.yml reads the in-cluster service account token and CA,
-      # and promtool checks that those files exist, so empty stand-ins are
-      # mounted where Kubernetes would put them.
-      - name: Check the Prometheus configs (compose and Kubernetes)
-        run: |
-          sa="$RUNNER_TEMP/serviceaccount"
-          mkdir -p "$sa" && touch "$sa/token" "$sa/ca.crt"
-          docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/etc/prometheus:ro" \
-            "$PROMETHEUS_IMAGE" check config /etc/prometheus/prometheus.yml
-          docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/etc/prometheus:ro" \
-            -v "$sa:/var/run/secrets/kubernetes.io/serviceaccount:ro" \
-            "$PROMETHEUS_IMAGE" check config /etc/prometheus/prometheus-k8s.yml
-
-      - name: Resolve the compose file
-        run: docker compose -f infra/docker/docker-compose.yml config --quiet
-
-  # ── Formatting ─────────────────────────────────────────────────────
-  # Enforced here as well as in the pre-commit hook: the hook only sees staged
-  # files in the paths it is configured for, so drift in anything else — infra
-  # YAML, docs, JS configs — is otherwise invisible.
-  format:
-    name: Format — prettier
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Check formatting
-        run: npx prettier --check .
-
-      # Every path the docs name exists (moved or deleted files leave stale
-      # references that only this notices).
-      - name: Paths named in the docs exist
-        run: node .github/scripts/check-doc-paths.mjs
-
-  # ── SDK ────────────────────────────────────────────────────────────
-  # Type-checks, builds and tests the SDK, so stale generated code or a
-  # broken client fails here rather than in an app build.
-  sdk:
-    name: SDK — type check, build, test
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: packages/sdk
-
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-        working-directory: .
-
-      # The SDK's types come from @tropis/shared and the error catalog, which
-      # resolve from their gitignored dist/.
-      - name: Build workspace packages
-        run: pnpm -w build:packages
-        working-directory: .
-
-      - name: Type check
-        run: npx tsc --noEmit
-
-      - name: Build
-        run: pnpm build
-
-      - name: Test
-        run: pnpm test
-
-  # ── Stream analytics (Flink job) ───────────────────────────────────
-  flink:
-    name: Stream analytics (Flink) — test
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: services/flink
-
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
-        with:
-          java-version: 11
-          distribution: temurin
-          cache: maven
-
-      # Unit and MiniCluster tests, then the shaded jar. Maven Central limits
-      # shared runners (429); .mvn/maven.config has Maven wait and try again.
-      - name: Test and package
-        run: mvn clean verify -q
-
-  # Known vulnerabilities in what the shaded jar ships (runtime scope), from
-  # OSV (no API key). audit.yml runs the same check nightly.
-  flink-audit:
-    name: Stream analytics (Flink) — dependency audit
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
-        with:
-          java-version: 11
-          distribution: temurin
-          cache: maven
-          # Its own cache: this job resolves fewer artifacts than the test job,
-          # and with one shared key the first to finish would save for both,
-          # leaving the test job to download its plugins on every run.
-          cache-dependency-path: |
-            services/flink/pom.xml
-            .github/scripts/audit-maven.sh
-
-      - name: Install osv-scanner
-        run: .github/scripts/install-audit-tools.sh osv-scanner
-
-      - name: Audit the runtime dependencies
-        run: .github/scripts/audit-maven.sh
-
   # ── E2E tests ──────────────────────────────────────────────────────
   # Mirrors `make test-e2e`: the backend profiles of the compose stack, the
   # PostgreSQL migrations, the backend e2e suite, then the `all` role
@@ -1037,7 +429,8 @@ jobs:
     name: E2E — full stack integration
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    needs: [backend, frontend, shared] # only run if all unit tests and builds pass
+    needs: changes
+    if: needs.changes.outputs.deploy == 'true'
     env:
       COMPOSE: docker compose -f infra/docker/docker-compose.yml --profile relational --profile search --profile olap --profile objects --profile workflow --profile secrets --profile kv-scale
       # Above the defaults, as in the Makefile: the suite signs in, registers and
@@ -1154,65 +547,6 @@ jobs:
         if: always()
         run: $COMPOSE down
 
-  # ── Secret scanning ────────────────────────────────────────────────
-  # Scans every commit in the PR for accidentally committed secrets
-  # (API keys, JWTs, DB passwords, private keys).
-  # Gitleaks is free and open-source — no external service needed.
-  secrets:
-    name: Secret scanning — Gitleaks
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          fetch-depth: 0 # full history so Gitleaks can diff against base branch
-
-      - name: Run Gitleaks
-        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Required when the repository belongs to an organization.
-          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
-
-  # ── SAST ───────────────────────────────────────────────────────────
-  # CodeQL analyses TypeScript source for security vulnerabilities —
-  # injection flaws, prototype pollution, insecure deserialization, etc.
-  # Free via GitHub. Findings appear in the Security tab and block the check.
-  codeql:
-    name: SAST — CodeQL
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      security-events: write
-      actions: read
-      contents: read
-
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - name: Initialise CodeQL
-        uses: github/codeql-action/init@1190a975f95ce23525efb6a3fc21ea29567c1b52 # v3.38.2
-        with:
-          languages: javascript-typescript
-          queries: security-and-quality
-
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Autobuild
-        uses: github/codeql-action/autobuild@1190a975f95ce23525efb6a3fc21ea29567c1b52 # v3.38.2
-
-      - name: Run CodeQL analysis
-        uses: github/codeql-action/analyze@1190a975f95ce23525efb6a3fc21ea29567c1b52 # v3.38.2
-
   # ── SonarCloud ─────────────────────────────────────────────────────
   # Code quality: smells, duplication, coverage trend, security hotspots.
   # Free for public repos. Requires SONAR_TOKEN secret in repo settings.
@@ -1221,7 +555,7 @@ jobs:
     name: Code quality — SonarCloud
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: [backend, frontend] # wait for both coverage reports to be uploaded
+    needs: [backend, helm] # their coverage reports
     # Exposes SONAR_TOKEN at job scope so the scan step can skip cleanly when
     # it isn't configured (a fresh fork has no token) instead of failing CI.
     env:
@@ -1261,111 +595,33 @@ jobs:
           # action defaulted this.
           SONAR_HOST_URL: https://sonarcloud.io
 
-  # ── Proto contracts ────────────────────────────────────────────────
-  proto:
-    name: Proto — buf lint & breaking
+  # ── The one answer ─────────────────────────────────────────────────
+  # Green when everything that had to run passed: the only check a branch rule
+  # needs to name, whatever jobs come and go.
+  gate:
+    name: CI passed
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    # buf is the SDK's pinned devDependency, the same binary `make proto` runs.
-    env:
-      BUF: packages/sdk/node_modules/.bin/buf
+    timeout-minutes: 5
+    if: always()
+    needs:
+      - changes
+      - backend
+      - contracts
+      - helm
+      - harbor
+      - rust
+      - flink
+      - infra
+      - repo
+      - backend-roles
+      - docker-backend
+      - docker
+      - kind
+      - e2e
+      - sonarcloud
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          fetch-depth: 0 # needed for buf breaking --against the base branch
-
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Lint protos
-        run: $BUF lint
-
-      - name: RPC names follow the AIP standard verbs
-        run: node .github/scripts/check-rpc-names.mjs
-
-      # The partner API's OpenAPI (docs/api/) is generated from the
-      # google.api.http annotations and committed; a proto change that moves
-      # it without regenerating fails here.
-      - name: Partner OpenAPI is in sync with the protos
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
         run: |
-          $BUF generate --template buf.gen.openapi.yaml
-          git diff --exit-code -- docs/api
-
-      # Against the branch the pull request targets. The checkout is detached
-      # at the merge commit, so the base branch is fetched as a local branch
-      # for buf's git input to resolve.
-      - name: Breaking change check
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/heads/${BASE_REF}"
-          $BUF breaking --against ".git#branch=${BASE_REF}"
-
-      # A push straight to master or develop (no pull request, so the check
-      # above never ran) is checked against the commit the branch pointed at
-      # before the push. A new branch (no previous commit) and a release tag
-      # (its commit was already checked on master) have nothing to compare.
-      - name: Breaking change check (push)
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/') && github.event.before != '0000000000000000000000000000000000000000'
-        env:
-          BEFORE: ${{ github.event.before }}
-        run: $BUF breaking --against ".git#ref=${BEFORE}"
-
-      # Codegen drift. `buf lint` says the protos are well formed; it says
-      # nothing about whether packages/sdk/src/gen was regenerated after they
-      # changed. A stale gen is invisible until something reads the new field
-      # at runtime and silently gets nothing, so prove it is in sync.
-      - name: Regenerate the SDK and backend types from the protos
-        run: $BUF generate
-
-      # git status (not git diff) also catches generated files that exist
-      # but were never committed, e.g. for a newly added proto.
-      - name: Fail if the committed generated code differs
-        run: |
-          changes=$(git status --porcelain -- packages/sdk/src/gen apps/backend/src/gen packages/contracts-events/src/gen)
-          if [ -n "$changes" ]; then echo "$changes"; exit 1; fi
-
-  # ── Lighthouse CI ──────────────────────────────────────────────────
-  # Scores Performance, Accessibility, Best Practices and SEO on the built
-  # helm frontend. Assertions are non-blocking ('warn'); thresholds live in
-  # apps/frontend/helm/.lighthouserc.json.
-  lighthouse:
-    name: Lighthouse CI — perf, a11y, best-practices, SEO
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    needs: [frontend]
-    defaults:
-      run:
-        working-directory: apps/frontend/helm
-
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-        working-directory: .
-
-      - name: Build workspace packages
-        run: pnpm -w build:packages
-        working-directory: .
-
-      - name: Build frontend
-        run: pnpm build
-
-      - name: Run Lighthouse CI
-        run: pnpm dlx @lhci/cli@0.14.0 autorun --config=.lighthouserc.json
+          jq -r 'to_entries[] | "\(.value.result)\t\(.key)"' <<<"$RESULTS"
+          jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<<"$RESULTS" >/dev/null

@@ -1,0 +1,137 @@
+# The backend: lint, architecture, unit and integration tests, the policy.
+# Called by ci.yml, which decides when it runs.
+name: CI — Backend
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  # ── Backend ────────────────────────────────────────────────────────
+  backend:
+    name: Backend — lint, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/backend
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+        working-directory: .
+
+      # The backend imports @tropis/shared and the contract packages, whose
+      # entry points resolve from their gitignored dist/, so a clean runner
+      # must build them before the type check.
+      - name: Build workspace packages
+        run: pnpm -w build:packages
+        working-directory: .
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Architecture check (dependency-cruiser)
+        run: pnpm lint:arch
+
+      - name: Type check
+        run: pnpm exec tsc --noEmit
+
+      - name: Unit tests with coverage
+        run: pnpm test --coverage
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: backend-coverage
+          path: apps/backend/coverage/
+
+      - name: Dependency audit
+        run: pnpm audit --prod --audit-level=critical
+
+      - name: Build
+        run: pnpm build
+
+  # ── Backend integration tests ──────────────────────────────────────
+  # Testcontainers spins up real MongoDB (single-node replica set) and
+  # Redis containers per suite — Docker is available natively on
+  # ubuntu-latest runners, no compose stack needed.
+  integration:
+    name: Backend — integration tests (Testcontainers)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace packages
+        run: pnpm -w build:packages
+
+      # The keys conformance suite spawns target/debug/keys and
+      # skips when it is missing.
+      - name: Install protoc (tonic-prost-build shells out to it)
+        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
+
+      # The channel comes from rust-toolchain.toml, the one source of the
+      # Rust version (the keys Dockerfile's FROM line matches it).
+      - name: Read the Rust toolchain version
+        id: rust
+        run: echo "toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          toolchain: ${{ steps.rust.outputs.toolchain }}
+
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: .
+
+      - name: Build the keys service
+        run: cargo build --locked -p keys
+
+      - name: Run integration tests
+        run: pnpm --filter @tropis/backend test:int
+        timeout-minutes: 20
+
+  # ── Authorization policy ───────────────────────────────────────────
+  # The Rego policy decides every authorization, so its tests run on every
+  # change, on the OPA version policy/Dockerfile pins. The backend evaluates
+  # the WebAssembly module compiled from it; compiling again must give the
+  # committed module, or the rules that ship are not the rules reviewed.
+  policy:
+    name: Policy — OPA check, test, compiled module
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Check, test and compile the policy
+        run: apps/backend/policy/build.sh
+
+      - name: The committed module is the compiled policy
+        run: |
+          git diff --exit-code -- apps/backend/src/infrastructure/policy ||
+            { echo "::error::run \`make policy\` and commit the result"; exit 1; }
