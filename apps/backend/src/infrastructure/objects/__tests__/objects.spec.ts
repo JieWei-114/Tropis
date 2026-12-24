@@ -1,3 +1,4 @@
+import { Readable } from 'stream';
 import { CapabilityDisabledError } from '../../capability';
 import { DisabledObjectsAdapter } from '../adapters/disabled/disabled-objects.adapter';
 import { S3ObjectsAdapter } from '../adapters/s3/s3-objects.adapter';
@@ -12,6 +13,8 @@ describe('S3ObjectsAdapter', () => {
     putObject: jest.fn().mockResolvedValue({ etag: 'abc' }),
     presignedGetObject: jest.fn().mockResolvedValue('http://signed'),
     removeObject: jest.fn().mockResolvedValue(undefined),
+    listObjectsV2: jest.fn(),
+    removeObjects: jest.fn(),
   };
   const adapter = new S3ObjectsAdapter(
     {
@@ -85,6 +88,26 @@ describe('S3ObjectsAdapter', () => {
   it.each(['../x', '/abs', 'a//b', ''])('rejects the key %p', async (key) => {
     await expect(adapter.presignedGet(T, key, 60)).rejects.toThrow(
       /Invalid object key/,
+    );
+  });
+
+  // S3 answers 200 and names the keys it kept: taken as success, a person's
+  // pictures would stay behind an erasure reported as done.
+  it('fails when the store kept some of the objects under a prefix', async () => {
+    client.listObjectsV2.mockReturnValue(
+      Readable.from([{ name: 't.acme/a/1' }, { name: 't.acme/a/2' }]),
+    );
+    client.removeObjects.mockResolvedValue([
+      null,
+      { Error: { Code: 'AccessDenied' } },
+    ]);
+    await expect(adapter.deletePrefix(T, 'a/')).rejects.toThrow(
+      '1 of 2 objects could not be deleted (AccessDenied)',
+    );
+    expect(client.listObjectsV2).toHaveBeenCalledWith(
+      'app-uploads',
+      't.acme/a/',
+      true,
     );
   });
 

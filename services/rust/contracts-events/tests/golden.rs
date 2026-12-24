@@ -4,7 +4,8 @@
 //! comes back as 42.0).
 
 use contracts_events::v1::{
-    AnalyticsEventRecorded, TrackingBatchReceived, UserCreated, UserDeleted, UserUpdated,
+    AnalyticsEventRecorded, TrackingBatchReceived, UserCreated, UserDeleted, UserErased,
+    UserUpdated,
 };
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
@@ -46,6 +47,7 @@ fn user_events_round_trip() {
     round_trips::<UserCreated>("identity.user.created");
     round_trips::<UserUpdated>("identity.user.updated");
     round_trips::<UserDeleted>("identity.user.deleted");
+    round_trips::<UserErased>("identity.user.erased");
 }
 
 #[test]

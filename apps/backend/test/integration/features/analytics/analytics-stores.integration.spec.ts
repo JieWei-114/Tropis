@@ -22,6 +22,7 @@ import {
 } from '../../../../src/infrastructure/documents/indexes';
 import { runMongoMigrations } from '../../../../scripts/lib/mongo-migrations';
 import { AnalyticsRepository } from '../../../../src/features/analytics/repositories/analytics.repository';
+import { EventLogRepository } from '../../../../src/features/analytics/repositories/event-log.repository';
 import { EVENT_LOG_REQUIRED_INDEXES } from '../../../../src/features/analytics/constants/analytics.indexes';
 import {
   EventLog,
@@ -133,9 +134,30 @@ describeWithDocker('Analytics stores')('Analytics stores', () => {
       const total = minutes.reduce((sum, m) => sum + m.count, 0);
       expect(total).toBe(3);
     });
+
+    // Reproduces A-165: nothing ever deleted these rows.
+    it("erases a user's events and leaves the counts", async () => {
+      const T = toTenantId('erasure');
+      const now = Date.now();
+      await repo.insertEvent(T, row('x1', 'page_view', now));
+      await repo.insertEvent(T, {
+        ...row('x2', 'page_view', now),
+        user_id: 'u2',
+      });
+
+      await repo.eraseUser(T, 'u1');
+
+      const result = await ch.query({
+        query: `SELECT event_id FROM logs.analytics_events_v2 WHERE tenant_id = 'erasure'`,
+        format: 'JSONEachRow',
+      });
+      expect(await result.json()).toEqual([{ event_id: 'x2' }]);
+      const minutes = await repo.getMinutelyStats(60, T);
+      expect(minutes.reduce((sum, m) => sum + m.count, 0)).toBe(2);
+    });
   });
 
-  describe('event log indexes', () => {
+  describe('event log', () => {
     let mongo: StartedMongoDBContainer;
     let conn: Connection;
 
@@ -188,6 +210,23 @@ describeWithDocker('Analytics stores')('Analytics stores', () => {
       await expect(
         events.insertOne({ ...doc, eventId: 'e', idempotencyKey: 'k1' }),
       ).rejects.toMatchObject({ code: 11000 });
+    });
+
+    it("erases a user's events in one tenant only", async () => {
+      const events = conn.db!.collection('eventlogs');
+      await events.deleteMany({});
+      const doc = { eventType: 'page_view', timestamp: 1 };
+      await events.insertMany([
+        { ...doc, tenantId: 'acme', userId: 'u1', eventId: 'a' },
+        { ...doc, tenantId: 'acme', userId: 'u2', eventId: 'b' },
+        { ...doc, tenantId: 'globex', userId: 'u1', eventId: 'c' },
+      ]);
+      const model = conn.model(EventLog.name, EventLogSchema);
+
+      await new EventLogRepository(model).eraseUser(toTenantId('acme'), 'u1');
+
+      const left = await events.find().sort({ eventId: 1 }).toArray();
+      expect(left.map((e) => e.eventId)).toEqual(['b', 'c']);
     });
   });
 });

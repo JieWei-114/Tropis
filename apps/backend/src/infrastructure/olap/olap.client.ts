@@ -57,6 +57,14 @@ function assertTenant(tenantId: TenantId): void {
   }
 }
 
+function assertTenantUnbound(params: OlapParams): void {
+  if (Object.prototype.hasOwnProperty.call(params, OLAP_TENANT_PARAM)) {
+    throw new OlapTenancyError(
+      `'${OLAP_TENANT_PARAM}' is bound by the OLAP port; do not pass it in params`,
+    );
+  }
+}
+
 /** OlapPort over any OlapEngine; the single place tenancy is enforced. */
 export class OlapClient implements OlapPort, OnApplicationShutdown {
   private readonly checkedTables = new Map<string, Promise<void>>();
@@ -94,16 +102,29 @@ export class OlapClient implements OlapPort, OnApplicationShutdown {
   ): Promise<T[]> {
     assertTenant(tenantId);
     assertTenantScopedSql(sql);
-    if (Object.prototype.hasOwnProperty.call(params, OLAP_TENANT_PARAM)) {
-      throw new OlapTenancyError(
-        `'${OLAP_TENANT_PARAM}' is bound by the OLAP port; do not pass it in params`,
-      );
-    }
+    assertTenantUnbound(params);
     return (await this.engine.query(
       sql,
       { ...params, [OLAP_TENANT_PARAM]: tenantId },
       tenantId,
     )) as T[];
+  }
+
+  async deleteRows(
+    tenantId: TenantId,
+    table: string,
+    predicate: string,
+    params: OlapParams,
+  ): Promise<void> {
+    assertTenant(tenantId);
+    assertTenantUnbound(params);
+    // The row policies do not fence a mutation, so the tenant is put beside
+    // the whole predicate, where no OR inside it can reach past it.
+    await this.engine.deleteRows(
+      table,
+      `${OLAP_TENANT_PARAM} = {${OLAP_TENANT_PARAM}:String} AND (${predicate})`,
+      { ...params, [OLAP_TENANT_PARAM]: tenantId },
+    );
   }
 
   async queryGlobal<T extends OlapRow = OlapRow>(

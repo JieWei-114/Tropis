@@ -106,7 +106,15 @@ export class CredentialsRepository
     ).exec();
   }
 
-  async purge(tenantId: TenantId, userId: string): Promise<void> {
-    await this.findOneAndDelete(tenantId, { _id: userId }).exec();
+  async purge(
+    tenantId: TenantId,
+    userId: string,
+    tx: DocumentsTransaction,
+  ): Promise<void> {
+    await this.findOneAndDelete(
+      tenantId,
+      { _id: userId },
+      { session: sessionOf(tx) },
+    ).exec();
   }
 }

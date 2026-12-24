@@ -867,8 +867,9 @@ data. These steps are the operator's, against the target environment, before
 
    Each effect of a user event has a `key_shared` subscription of its own;
    `user-processor-sub` keeps the search index. The new ones
-   (`user-similarity-sub`, `user-profile-cache-sub`, `user-welcome-email-sub`,
-   `user-onboarding-sub`) are created by the first new worker and start at the
+   (`user-similarity-sub`, `user-profile-cache-sub`, `user-avatars-sub`,
+   `user-welcome-email-sub`, `user-onboarding-sub`, and the features'
+   `tracking-user-erasure-sub` and `analytics-user-erasure-sub`) are created by the first new worker and start at the
    oldest event the topic still holds. During the rollout an old worker may
    apply the same event too; every effect is safe to repeat.
 
@@ -1082,7 +1083,7 @@ with credentials keeps working against an open Mongo.
 Enabling Elasticsearch or MinIO adds their credentials (`ELASTICSEARCH_PASSWORD`,
 `S3_ACCESS_KEY`, `S3_SECRET_KEY`) to the Secrets of the roles that use them, in
 both `overlays/dev/secret.yaml` and `components/external-secrets` (search:
-admin and worker; objects: public).
+admin and worker; objects: public and worker).
 
 ### Vault from the backend itself
 
@@ -1457,6 +1458,8 @@ a change here and in the setting named, nothing else.
 | Store                           | Data                                                | Kept                                                                                                                                                                                                                   | Enforced by                                                                           |
 | ------------------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | MongoDB `users`                 | accounts                                            | while live; a deleted account's personal data (email, name, password hash, age, OAuth identity) is removed `DELETED_USER_RETENTION_DAYS` after deletion (30 agreed), the document kept with its id for the audit trail | the daily `UserRetentionJob` (off until the variable is set)                          |
+| MongoDB `eventlogs`             | analytics events                                    | no limit; a user's go when the user is erased                                                                                                                                                                          | [Personal data](#personal-data)                                                       |
+| Object storage                  | uploaded avatars                                    | until the user is erased                                                                                                                                                                                               | [Personal data](#personal-data)                                                       |
 | MongoDB `outbox`                | events to publish                                   | open rows until dispatched; dispatched and skipped rows 7 days                                                                                                                                                         | TTL index on `expireAt`, `OUTBOX_RETENTION_DAYS`                                      |
 | MongoDB `notification_ledger`   | which notification was sent under which key         | 90 days                                                                                                                                                                                                                | TTL index on `expireAt`, `NOTIFICATION_LEDGER_RETENTION_DAYS`                         |
 | ClickHouse `analytics`, `audit` | events, audit trail                                 | 2 years                                                                                                                                                                                                                | table `TTL` (`infra/clickhouse/init-*.sql`, `migrations/003-retention.sql`)           |
@@ -1465,7 +1468,7 @@ a change here and in the setting named, nothing else.
 | Redis state                     | revocations, sessions, locks, dedup, counters, jobs | each key's TTL (a revocation lives as long as its token); finished jobs by count                                                                                                                                       | key TTLs; BullMQ `removeOnComplete` / `removeOnFail`                                  |
 | BullMQ `dead-letter`            | jobs that exhausted their retries                   | 14 days                                                                                                                                                                                                                | `DEAD_LETTER_RETENTION` (`infrastructure/jobs/jobs.registry.ts`)                      |
 | Redis cache                     | read cache                                          | each key's TTL (30 s to 5 min), or evicted first                                                                                                                                                                       | key TTLs, `allkeys-lru`                                                               |
-| Elasticsearch, pgvector         | user search index, similarity vectors               | as long as the user: a deletion removes them                                                                                                                                                                           | the user projection (`UserProjectionService.onDeleted`)                               |
+| Elasticsearch, pgvector         | user search index, similarity vectors               | as long as the user: a deletion removes them                                                                                                                                                                           | the user projection (`UserProjectionService`)                                         |
 | Backups                         | dumps of the stores above                           | 14 days                                                                                                                                                                                                                | the backup job ([Backups](#backups-and-disaster-recovery))                            |
 | Logs, traces, metrics           | telemetry                                           | see [Observability](#observability-in-kubernetes)                                                                                                                                                                      | the LGTM stack's retention settings                                                   |
 
@@ -1480,6 +1483,45 @@ Both deletions are irreversible, so neither starts by itself:
 
 Both periods were chosen as conservative defaults (2026-12-22) and still
 need a legal confirmation before they are switched on in production.
+
+### Personal data
+
+What each store holds about a person, and how it goes. Deleting a user
+(`DeleteUser`) can still be undone and only hides them; **erasing** cannot. It
+runs `DELETED_USER_RETENTION_DAYS` after the deletion, or at once when an admin
+calls `UserAdminService.PurgeUser` on a deleted user (the answer to a person
+who asks). MongoDB is cleaned in one transaction with the event
+`identity.user.erased`; every other store has a consumer of that event, which
+is redelivered until it succeeds.
+
+| Store                                | About a person                        | On deletion        | On erasure                                                               | By                           |
+| ------------------------------------ | ------------------------------------- | ------------------ | ------------------------------------------------------------------------ | ---------------------------- |
+| MongoDB `users`                      | name, email, age, roles               | hidden             | name, email, age removed; id, roles and dates kept                       | `UserErasureService`         |
+| MongoDB `credentials`                | password hash, provider identity      | disabled           | deleted                                                                  | `UserErasureService`         |
+| Object storage `avatars/<userId>/`   | pictures                              | kept               | deleted                                                                  | `user-avatars-sub`           |
+| ClickHouse `user_behavior_v2`        | pages, clicks, user agent, browser id | kept               | deleted, with the signed-out events of the same browsers                 | `tracking-user-erasure-sub`  |
+| ClickHouse `analytics_events_v2`     | recorded events and their payload     | kept               | deleted                                                                  | `analytics-user-erasure-sub` |
+| MongoDB `eventlogs`                  | the same events                       | kept               | deleted                                                                  | `analytics-user-erasure-sub` |
+| Elasticsearch, pgvector, Redis cache | name, email, profile vector           | deleted            | deleted again (a restored store)                                         | `UserProjectionService`      |
+| Neo4j                                | user id, who invited whom             | membership deleted | ids kept, so invitation chains stay whole                                | `membership-graph-sub`       |
+| ClickHouse `audit_log`               | who did what, by id                   | kept               | kept for its 2 years: the record that access, and this erasure, happened | table `TTL`                  |
+| Outbox, Pulsar, BullMQ, Temporal     | ids; the events of 3 days             | kept               | gone by their retention above                                            | retention                    |
+| Backups                              | all of the above                      | kept               | gone after 14 days                                                       | the backup job               |
+| Logs, traces                         | ids; emails as a keyed hash           | kept               | gone by their retention                                                  | the LGTM stack               |
+
+So a person's data is gone from the running stores within minutes of an
+erasure (longer only while a store is down) and from the backups 14 days later.
+An erasure that keeps failing shows as lag on its subscription. A feature that
+starts to store something about a person adds a row here and a consumer
+(`onUserErased`, `infrastructure/messaging/user-erasure.ts`).
+
+**After restoring any store from a backup**, erase again whoever was erased
+since that backup: the restored copy still holds them. List them from MongoDB
+(`db.users.find({ anonymizedAt: { $gt: ISODate('<backup time>') } }, { tenantId: 1 })`)
+or, when MongoDB itself was restored, from the audit log (action `user.purge`;
+the ones the retention job erased, it erases again), then call `PurgeUser` for
+each. Redriving a tracking or analytics dead-letter message older than an
+erasure needs the same.
 
 ## Backups and disaster recovery
 

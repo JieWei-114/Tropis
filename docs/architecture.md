@@ -264,6 +264,7 @@ Asynchronously:
      ├─ user-processor-sub      UserSearchService.index()       → SEARCH port, Elasticsearch index users
      ├─ user-similarity-sub     UserSimilarityService.upsert()  → VECTOR port, pgvector
      ├─ user-profile-cache-sub  CACHE.del(profile)
+     ├─ user-avatars-sub        on erased: OBJECTS.deletePrefix(avatars/<userId>/)
      ├─ user-welcome-email-sub  on created: NOTIFIER.queueEmail(welcome) → notification queue (jobId welcome-<userId>, sent once per ledger key; ids only, rendered at send time by notification's template)
      └─ user-onboarding-sub     on created: OnboardingService.start(tenantId, userId) → WORKFLOW.start(userOnboardingWorkflow, workflowId onboarding-<userId>,
                                 REJECT_DUPLICATE; already started = done), input ids only;

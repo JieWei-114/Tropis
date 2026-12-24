@@ -8,7 +8,7 @@ import {
 import type { ITrackingEvent } from '../interfaces/tracking.interface';
 import { TrackingRepository } from '../repositories/tracking.repository';
 
-/** The OLAP write and live nudge of a consumed tracking batch. */
+/** The OLAP write and live nudge of a consumed tracking batch, and an erased user's delete. */
 @Injectable()
 export class TrackingSinkService {
   private readonly logger = createLogger('tracking');
@@ -39,6 +39,11 @@ export class TrackingSinkService {
     this.logger.debug('batch-written', 'Tracking batch written', {
       'tracking.events': events.length,
     });
+  }
+
+  /** Deletes what a user did in the product, when their data is erased. */
+  erase(tenantId: TenantId, userId: string): Promise<void> {
+    return this.trackingRepo.eraseUser(tenantId, userId);
   }
 
   /**

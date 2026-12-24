@@ -16,6 +16,9 @@ export const TRACKING_INSIGHTS_RESOURCE = 'analytics';
 /** Subscription used by the in-process ClickHouse sink. */
 export const TRACKING_SUBSCRIPTION = 'tracking-processor-sub';
 
+/** Reads user-events: deletes an erased user's rows. */
+export const TRACKING_ERASURE_SUBSCRIPTION = 'tracking-user-erasure-sub';
+
 /** Maximum events accepted per ingest batch (POST /api/v1/track). */
 export const TRACKING_MAX_BATCH = 100;
 

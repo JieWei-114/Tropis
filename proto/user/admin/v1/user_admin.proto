@@ -22,6 +22,10 @@ service UserAdminService {
   // Writes the fields update_mask lists (AIP-134).
   rpc UpdateUser (UpdateUserRequest) returns (User);
   rpc DeleteUser (DeleteUserRequest) returns (DeleteUserResponse);
+  // Removes a deleted user's personal data now, from every store, instead of
+  // when the retention period ends: the answer to a person who asks for it.
+  // Cannot be undone. FAILED_PRECONDITION while the user is not deleted.
+  rpc PurgeUser (PurgeUserRequest) returns (PurgeUserResponse);
   // Replaces the user's roles and ends their sessions. The last admin of a
   // tenant cannot be demoted.
   rpc SetUserRoles (SetUserRolesRequest) returns (User);
@@ -104,6 +108,12 @@ message DeleteUserRequest {
 }
 
 message DeleteUserResponse {}
+
+message PurgeUserRequest {
+  string id = 1;
+}
+
+message PurgeUserResponse {}
 
 message SetUserRolesRequest {
   string id = 1;

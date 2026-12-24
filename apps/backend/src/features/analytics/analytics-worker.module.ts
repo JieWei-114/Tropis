@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MessagingModule } from '../../infrastructure/messaging/messaging.module';
 import { RealtimeModule } from '../../infrastructure/realtime/realtime.module';
 import { AnalyticsModule } from './analytics.module';
+import { AnalyticsErasureProcessor } from './processors/analytics-erasure.processor';
 import { AnalyticsProcessor } from './processors/analytics.processor';
 import { AnalyticsSinkService } from './services/analytics-sink.service';
 
@@ -12,6 +13,10 @@ import { AnalyticsSinkService } from './services/analytics-sink.service';
     MessagingModule.forRoot(),
     RealtimeModule.forRoot(),
   ],
-  providers: [AnalyticsSinkService, AnalyticsProcessor],
+  providers: [
+    AnalyticsSinkService,
+    AnalyticsProcessor,
+    AnalyticsErasureProcessor,
+  ],
 })
 export class AnalyticsWorkerModule {}

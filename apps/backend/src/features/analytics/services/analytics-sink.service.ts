@@ -8,6 +8,7 @@ import {
 import { ANALYTICS_LIVE_FEED_ROLES } from '../constants/analytics.constants';
 import type { IEventLog } from '../interfaces/analytics.interface';
 import { AnalyticsRepository } from '../repositories/analytics.repository';
+import { EventLogRepository } from '../repositories/event-log.repository';
 import type { JsonObject } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 
@@ -18,6 +19,7 @@ export class AnalyticsSinkService {
 
   constructor(
     private readonly analyticsRepo: AnalyticsRepository,
+    private readonly eventLog: EventLogRepository,
     @Inject(REALTIME) private readonly realtime: RealtimePort,
   ) {}
 
@@ -34,6 +36,12 @@ export class AnalyticsSinkService {
       'analytics.event_id': event.eventId,
       'analytics.event_type': event.eventType,
     });
+  }
+
+  /** Deletes the events recorded about a user, in both stores, when their data is erased. */
+  async erase(tenantId: TenantId, userId: string): Promise<void> {
+    await this.eventLog.eraseUser(tenantId, userId);
+    await this.analyticsRepo.eraseUser(tenantId, userId);
   }
 
   /** Cosmetic live-feed push; never throws, so a stored event is not redelivered. */

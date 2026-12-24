@@ -17,6 +17,9 @@ class RecordingEngine implements OlapEngine {
     this.queries.push({ sql, params });
     return Promise.resolve([{ ok: 1 }]);
   }
+  deleteRows() {
+    return Promise.resolve();
+  }
   key = ['tenant_id', 'ts'];
   sortingKeyCalls = 0;
   sortingKey(): Promise<string[]> {

@@ -63,3 +63,17 @@ message UserDeleted {
   // must not carry it into the broker and its dead letters.
   string email = 3 [deprecated = true];
 }
+
+// The personal data of a deleted user is gone from the user store, for good:
+// every other unit that keeps something about the person, by their id, deletes
+// it now. Published when the retention period after the deletion ends, or an
+// admin asks for it earlier (UserAdminService.PurgeUser).
+message UserErased {
+  option (event) = {
+    type: "identity.user.erased"
+    topic: "user-events"
+  };
+
+  string user_id = 1;
+  string tenant_id = 2;
+}

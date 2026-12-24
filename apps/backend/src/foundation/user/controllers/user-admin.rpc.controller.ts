@@ -10,6 +10,7 @@ import {
   UserAdminService,
   type CreateUserRequest,
   type DeleteUserRequest,
+  type PurgeUserRequest,
   type GetUserRequest,
   type ListOnboardingRequest,
   type ListOnboardingResponseSchema,
@@ -200,6 +201,14 @@ export class UserAdminRpcController implements ServiceImpl<
   ): Promise<Record<string, never>> {
     await this.assertManageable(ctx, req.id);
     await this.users.delete(req.id);
+    return {};
+  }
+
+  @Authorize(USER_RESOURCE, 'purge')
+  @Audited('user.purge')
+  @RpcValidate(FindByIdRpcDto)
+  async purgeUser(req: PurgeUserRequest): Promise<Record<string, never>> {
+    await this.users.erase(req.id);
     return {};
   }
 

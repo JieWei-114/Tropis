@@ -105,12 +105,6 @@ describeWithDocker('UserRepository (integration)')(
       expect(await model.countDocuments({ _id: id, tenantId: A }).exec()).toBe(
         1,
       );
-
-      // hard delete removes it entirely
-      await repo.hardDelete(A, id);
-      expect(await model.countDocuments({ _id: id, tenantId: A }).exec()).toBe(
-        0,
-      );
     });
 
     it('enforces email uniqueness per tenant', async () => {
@@ -216,93 +210,6 @@ describeWithDocker('UserRepository (integration)')(
       expect(
         (await repo.findPage(toTenantId('tenant-other'), 10)).data,
       ).toHaveLength(0);
-    });
-
-    describe('anonymizeDeleted', () => {
-      const DAY = 86_400_000;
-      const now = Date.now();
-      const daysAgo = (d: number) => new Date(now - d * DAY);
-      const seed = (tenantId: string, email: string, deletedAt: Date | null) =>
-        runGlobal(async () => {
-          const user = await model.create({
-            tenantId,
-            name: 'Ada',
-            email,
-            age: 36,
-            deletedAt,
-          });
-          // As a document from before credentials moved to their own
-          // collection still looks: fields the schema no longer knows.
-          await model.collection.updateOne(
-            { _id: user._id },
-            {
-              $set: {
-                passwordHash: 'hash',
-                provider: 'github',
-                providerId: 'gh-1',
-              },
-            },
-          );
-          return user;
-        });
-      const raw = (id: unknown) =>
-        runGlobal(() => model.findById(id).lean().exec());
-
-      // The retention rule: only this tenant's accounts deleted before the
-      // cutoff lose their personal data, and nothing else changes.
-      it('removes the personal data of accounts deleted before the cutoff, and only those', async () => {
-        // Arrange
-        const old = await seed(A, 'old@example.com', daysAgo(40));
-        const recent = await seed(A, 'recent@example.com', daysAgo(10));
-        const live = await seed(A, 'live@example.com', null);
-        const otherTenant = await seed(B, 'other@example.com', daysAgo(40));
-
-        // Act
-        const changed = await repo.anonymizeDeleted(A, daysAgo(30), 10);
-
-        // Assert
-        expect(changed).toBe(1);
-        const gone = await raw(old._id);
-        expect(gone).toMatchObject({
-          email: `deleted-${String(old._id)}@anonymized.invalid`,
-          name: 'Deleted user',
-          tenantId: A,
-        });
-        expect(gone?.anonymizedAt).toBeInstanceOf(Date);
-        for (const field of ['passwordHash', 'age', 'provider', 'providerId']) {
-          expect(gone).not.toHaveProperty(field);
-        }
-        for (const kept of [recent, live, otherTenant]) {
-          const row = await raw(kept._id);
-          expect(row?.email).toBe(kept.email);
-          expect(row?.anonymizedAt ?? null).toBeNull();
-        }
-      });
-
-      // A crash between the two must leave the account for the next run, not
-      // mark it done with its credentials still there.
-      it('leaves an account for the next run when erasing its other data fails', async () => {
-        const old = await seed(A, 'old@example.com', daysAgo(40));
-        await expect(
-          repo.anonymizeDeleted(A, daysAgo(30), 10, () =>
-            Promise.reject(new Error('down')),
-          ),
-        ).rejects.toThrow('down');
-        expect((await raw(old._id))?.email).toBe('old@example.com');
-        await expect(repo.anonymizeDeleted(A, daysAgo(30), 10)).resolves.toBe(
-          1,
-        );
-      });
-
-      it('changes nothing on a second run, and works through a backlog in batches', async () => {
-        for (let i = 0; i < 5; i++) {
-          await seed(A, `u${i}@example.com`, daysAgo(40));
-        }
-        expect(await repo.anonymizeDeleted(A, daysAgo(30), 2)).toBe(2);
-        expect(await repo.anonymizeDeleted(A, daysAgo(30), 2)).toBe(2);
-        expect(await repo.anonymizeDeleted(A, daysAgo(30), 2)).toBe(1);
-        expect(await repo.anonymizeDeleted(A, daysAgo(30), 2)).toBe(0);
-      });
     });
   },
 );

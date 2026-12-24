@@ -18,6 +18,10 @@ export class DisabledOlapAdapter implements OlapPort {
     return Promise.reject(new CapabilityDisabledError('olap', 'query'));
   }
 
+  deleteRows(): Promise<void> {
+    return Promise.reject(new CapabilityDisabledError('olap', 'deleteRows'));
+  }
+
   queryGlobal<T>(): Promise<T[]> {
     return Promise.reject(new CapabilityDisabledError('olap', 'queryGlobal'));
   }

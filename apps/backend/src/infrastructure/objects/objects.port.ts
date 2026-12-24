@@ -33,6 +33,12 @@ export function tenantObjectKey(tenantId: TenantId, key: string): string {
   return `t.${tenantId}/${key}`;
 }
 
+/** The bucket prefix of a tenant's folder, for deletePrefix: `t.<tenantId>/<prefix>`. */
+export function tenantObjectPrefix(tenantId: TenantId, prefix: string): string {
+  if (!prefix.endsWith('/')) throw new InvalidObjectKeyError(prefix);
+  return `${tenantObjectKey(tenantId, prefix.slice(0, -1))}/`;
+}
+
 export interface StoredObject {
   bucket: string;
   /** The caller's key, without the tenant prefix. */
@@ -65,6 +71,12 @@ export interface ObjectsPort extends HealthCheckable {
   ): Promise<string>;
   /** Removes the tenant's `key`; removing an absent key succeeds. */
   delete(tenantId: TenantId, key: string): Promise<void>;
+  /**
+   * Removes every object of the tenant whose key starts with `prefix`, which
+   * ends in `/` (so `avatars/1/` never takes `avatars/12/` along); returns
+   * how many. None there succeeds.
+   */
+  deletePrefix(tenantId: TenantId, prefix: string): Promise<number>;
 }
 
 /**

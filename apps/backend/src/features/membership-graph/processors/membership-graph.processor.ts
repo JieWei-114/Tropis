@@ -21,6 +21,7 @@ const PROJECTED: ReadonlySet<string> = new Set([
   EVENT_TYPES.USER_CREATED,
   EVENT_TYPES.USER_UPDATED,
   EVENT_TYPES.USER_DELETED,
+  EVENT_TYPES.USER_ERASED,
 ]);
 
 /**
@@ -140,7 +141,12 @@ export class MembershipGraphProcessor implements OnModuleInit, OnModuleDestroy {
     await this.consumer.once(
       MEMBERSHIP_GRAPH_EVENT_SEEN.global(envelope.id),
       async () => {
-        if (type === EVENT_TYPES.USER_DELETED) {
+        // Erased: the node holds the id only and was removed when the user was
+        // deleted; done again for a graph restored from a backup.
+        if (
+          type === EVENT_TYPES.USER_DELETED ||
+          type === EVENT_TYPES.USER_ERASED
+        ) {
           await this.membership.removeMember(tenantId, userId);
           this.logger.info('member-removed', 'Member removed from the graph', {
             ...fields,

@@ -4,6 +4,7 @@ import { testCredentials } from '../../identity/__tests__/test-credentials';
 import { NotFoundException } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { UserErasureService } from '../services/user-erasure.service';
 import { UserService } from '../services/user.service';
 import { AppError } from '../../../kernel/errors';
 import { UserRepository } from '../repositories/user.repository';
@@ -85,6 +86,7 @@ describe('UserService', () => {
         { provide: CACHE, useValue: cache },
         { provide: SignupPolicyService, useValue: signupPolicy },
         { provide: CredentialsService, useValue: credentials.service },
+        { provide: UserErasureService, useValue: { erase: jest.fn() } },
         { provide: CREDENTIAL_ATTEMPTS, useValue: attempts },
         // UserService reads the ambient tenant for every repository call.
         {

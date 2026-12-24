@@ -14,6 +14,8 @@ export const USER_EFFECTS = {
   'user-similarity': 'user-similarity-sub',
   /** Drops the cached profile. */
   'user-profile-cache': 'user-profile-cache-sub',
+  /** The uploaded pictures, on an erasure only. */
+  'user-avatars': 'user-avatars-sub',
   'user-welcome-email': 'user-welcome-email-sub',
   'user-onboarding': 'user-onboarding-sub',
 } as const;

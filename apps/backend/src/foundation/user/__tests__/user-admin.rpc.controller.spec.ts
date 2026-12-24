@@ -19,6 +19,7 @@ import {
 } from '../../auth/__tests__/token-fixtures';
 import {
   DeleteUserRequestSchema,
+  PurgeUserRequestSchema,
   GetUserRequestSchema,
   ListOnboardingRequestSchema,
   ListSimilarUsersRequestSchema,
@@ -69,6 +70,7 @@ describe('UserAdminRpcController', () => {
     | 'create'
     | 'update'
     | 'delete'
+    | 'erase'
     | 'updateRoles',
     jest.Mock
   >;
@@ -88,6 +90,7 @@ describe('UserAdminRpcController', () => {
       create: jest.fn().mockResolvedValue(user('new')),
       update: jest.fn((id: string) => Promise.resolve(user(id))),
       delete: jest.fn().mockResolvedValue(undefined),
+      erase: jest.fn().mockResolvedValue(undefined),
       updateRoles: jest.fn().mockResolvedValue(undefined),
     };
     directory = {
@@ -164,6 +167,11 @@ describe('UserAdminRpcController', () => {
       'deleteUser',
       (c) =>
         controller.deleteUser(create(DeleteUserRequestSchema, { id: 'u2' }), c),
+    ],
+    [
+      'purgeUser',
+      (c) =>
+        controller.purgeUser(create(PurgeUserRequestSchema, { id: 'u2' }), c),
     ],
     [
       'setUserRoles',
