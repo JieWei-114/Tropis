@@ -65,14 +65,18 @@ function check(env, objects) {
     }
   }
 
-  // Pods of a Deployment at its HPA's maximum, plus those a rolling update
+  // Pods of a Deployment at its autoscaler's maximum, plus those a rolling update
   // adds (maxSurge, 25 % rounded up unless it is recreated).
-  const maximum = new Map(
-    of('HorizontalPodAutoscaler').map((h) => [
+  const maximum = new Map([
+    ...of('HorizontalPodAutoscaler').map((h) => [
       h.spec.scaleTargetRef.name,
       h.spec.maxReplicas,
     ]),
-  );
+    ...of('ScaledObject').map((o) => [
+      o.spec.scaleTargetRef.name,
+      o.spec.maxReplicaCount,
+    ]),
+  ]);
   const workloads = [
     ...of('Deployment').map((d) => {
       const pods = maximum.get(d.metadata.name) ?? d.spec.replicas ?? 1;

@@ -1,4 +1,4 @@
-# CPU only. A Node process's resident memory (V8 heap plus the OTel
+# CPU, except for the worker. A Node process's resident memory (V8 heap plus the OTel
 # instrumentation) rarely shrinks after a peak, so a memory target would hold
 # the replica count at its high-water mark and never scale back down. Memory
 # pressure is alerted on instead (infra/prometheus/alerts.yml,
@@ -25,25 +25,48 @@ spec:
           type: Utilization
           averageUtilization: 70
 ---
-apiVersion: autoscaling/v2
-kind: HorizontalPodAutoscaler
+# The worker's load is what waits for it, not what it computes: a consumer that
+# waits on a database is slow at 10 % CPU. KEDA (docs/deployment.md) turns the
+# queue lengths Prometheus has into an HPA. The largest of the triggers wins.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
 metadata:
-  name: backend-worker-hpa
+  name: backend-worker
   namespace: tropis
 spec:
   scaleTargetRef:
-    apiVersion: apps/v1
-    kind: Deployment
     name: backend-worker
-  minReplicas: 3
-  maxReplicas: 10
-  metrics:
-    - type: Resource
-      resource:
-        name: cpu
-        target:
-          type: Utilization
-          averageUtilization: 70
+  minReplicaCount: 3
+  maxReplicaCount: 10
+  advanced:
+    horizontalPodAutoscalerConfig:
+      name: backend-worker-hpa
+  # Prometheus not answering must not shrink the worker in the middle of a
+  # backlog.
+  fallback:
+    failureThreshold: 3
+    replicas: 3
+    behavior: currentReplicasIfHigher
+  triggers:
+    # Unread messages of the live subscriptions, 200 to a pod: five pods at the
+    # 1,000 where PulsarConsumerBacklogGrowing would alert.
+    - type: prometheus
+      metadata:
+        serverAddress: http://prometheus-server.monitoring.svc.cluster.local
+        query: sum(pulsar_subscription_back_log{job="pulsar", topic=~"persistent://tropis/prod/.*", topic!~".*-DLQ"})
+        threshold: '200'
+    # Events the relay has not published yet. Every relay reports the same
+    # table, so the maximum, not the sum.
+    - type: prometheus
+      metadata:
+        serverAddress: http://prometheus-server.monitoring.svc.cluster.local
+        query: max(tropis_outbox_backlog_rows{job="nestjs", namespace="tropis", status="pending"})
+        threshold: '50'
+    # The jobs that do compute (exports, erasure).
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: '70'
 ---
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler

@@ -651,15 +651,15 @@ policies has any effect.
 
 `infra/k8s/overlays/prod/hpa.yaml`:
 
-| HPA                    | Target           | Min–max | Metrics  |
-| ---------------------- | ---------------- | ------- | -------- |
-| `backend-public-hpa`   | backend-public   | 3–10    | CPU 70 % |
-| `backend-worker-hpa`   | backend-worker   | 3–10    | CPU 70 % |
-| `backend-realtime-hpa` | backend-realtime | 2–10    | CPU 70 % |
-| `helm-hpa`             | helm             | 2–6     | CPU 70 % |
+| HPA                    | Target           | Min–max | Metrics                                                            |
+| ---------------------- | ---------------- | ------- | ------------------------------------------------------------------ |
+| `backend-public-hpa`   | backend-public   | 3–10    | CPU 70 %                                                           |
+| `backend-worker-hpa`   | backend-worker   | 3–10    | unread messages, 200 a pod; unpublished events, 50 a pod; CPU 70 % |
+| `backend-realtime-hpa` | backend-realtime | 2–10    | CPU 70 %                                                           |
+| `helm-hpa`             | helm             | 2–6     | CPU 70 %                                                           |
 
 harbor has no HPA. The HPA targets carry no `replicas` in the overlays
-([Overlays](#overlays)). The HPAs scale on CPU only: a Node process's resident
+([Overlays](#overlays)). None scales on memory: a Node process's resident
 memory (V8 heap plus the OTel instrumentation) rarely shrinks after a peak, so
 a memory target would hold the replica count at its high-water mark; memory
 is alerted on instead (`ContainerMemoryNearLimit`, `HeapNearLimit`).
@@ -667,6 +667,16 @@ Utilization is measured against the container `requests`, so set the requests
 from a step-load measurement on the target cluster and tune min/max from it
 (see [testing.md](testing.md#load-tests)); `HpaAtMaxReplicas` fires when an
 HPA has no room left. The cluster needs metrics-server.
+
+The worker's load is what waits for it: a consumer that waits on a database is
+slow at 10 % CPU. Its HPA is made by [KEDA](https://keda.sh) from a
+`ScaledObject`, whose triggers are the queue lengths in Prometheus. The largest
+one decides. When Prometheus does not answer, the worker keeps the pods it has.
+More pods help only as far as the subscription is shared out: a key-shared one
+keeps the messages of one key on one pod. The two thresholds are starting
+values; the right one is what a pod works off in the delay you accept, from a
+load test. BullMQ queues have no trigger: their jobs are few and long, and show
+up as CPU.
 
 backend-public, backend-admin, backend-internal, backend-realtime,
 backend-worker, helm and harbor each have a PodDisruptionBudget with `maxUnavailable: 1`, not `minAvailable: 1`:
@@ -1264,6 +1274,7 @@ on purpose.
 | External Secrets Operator         | `--version` in [Secrets in production](#external-secrets-operator--vault)              | chart 3.0.0 (API `external-secrets.io/v1`)                                           |
 | Stakater Reloader                 | the same                                                                               | chart 2.2.21                                                                         |
 | cert-manager                      | `--version` below (it issues the TLS certificates, `cluster-issuer: letsencrypt-prod`) | v1.22.0                                                                              |
+| KEDA                              | the same                                                                               | v2.21.2                                                                              |
 | Observability stack               | `infra/k8s/monitoring/install.sh`                                                      | see the script                                                                       |
 | Datastore operators / managed DBs | the provider                                                                           | per store                                                                            |
 
@@ -1275,6 +1286,13 @@ helm upgrade --install cert-manager jetstack/cert-manager --version v1.22.0 \
   -n cert-manager --create-namespace --set crds.enabled=true \
   --set config.apiVersion=controller.config.cert-manager.io/v1alpha1 \
   --set config.kind=ControllerConfiguration --set config.enableGatewayAPI=true
+```
+
+KEDA, with its CRDs (before the overlays, which hold a `ScaledObject`):
+
+```bash
+kubectl apply --server-side \
+  -f https://github.com/kedacore/keda/releases/download/v2.21.2/keda-2.21.2.yaml
 ```
 
 Policy:
