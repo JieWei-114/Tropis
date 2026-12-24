@@ -115,6 +115,7 @@
       "starting": "正在跳转…"
     },
     "restoreUnreachable": "暂时连不到服务器，正在重试，你的登入状态会保留。",
+    "humanCheckFailed": "真人验证无法载入。请允许 challenges.cloudflare.com，或重新载入页面。",
     "registeredSignInFailed": "帐号已建立，但自动登入失败（{{reason}}）。请登入继续。"
   },
   "users": {

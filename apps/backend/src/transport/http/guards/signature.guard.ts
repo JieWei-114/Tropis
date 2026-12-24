@@ -12,11 +12,20 @@ import {
   DEDUP,
   type DedupPort,
 } from '../../../infrastructure/dedup/dedup.port';
+import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
+import { usageMetrics } from '../../../kernel/observability/usage-metrics';
+import {
+  RATE_LIMIT,
+  type RateLimitPort,
+} from '../../../infrastructure/ratelimit/ratelimit.port';
+import { API_KEY_QUOTA_KEY, tenantQuota } from '../../pipeline/quotas';
+import { RateLimitGate } from '../../pipeline/rate-limit';
 import {
   API_KEY_DIRECTORY,
   apiKeyStatus,
   type ApiKeyDirectory,
+  type ApiKeyRecord,
   type ApiKeyScope,
 } from '../../../kernel/auth/api-key-directory.port';
 import {
@@ -48,6 +57,10 @@ export {
   computeSignature,
 } from '../../../infrastructure/crypto/signature.canonical';
 
+/** The route's template, never the raw path: it is a metric label. */
+const routeOf = (request: Request): string =>
+  (request.route as { path?: string } | undefined)?.path ?? 'unknown';
+
 /**
  * Validates HMAC-signed server-to-server requests (docs/api-conventions.md).
  * Applied per-route via @RequireSignature().
@@ -66,6 +79,9 @@ export {
  *      active (404 / 403)                     → TENANT_NOT_FOUND / TENANT_INACTIVE
  *   9. nonce never seen (dedup claim, 300 s)  → NONCE_REUSED
  *
+ *  10. within the key's quota and its tenant's
+ *      (429 with Retry-After)                 → RATE_LIMITED
+ *
  * The request then runs in the tenant the API key is bound to; an unsigned
  * header can never choose it.
  *
@@ -75,6 +91,10 @@ export {
  */
 @Injectable()
 export class SignatureGuard implements CanActivate {
+  private readonly quotaGate: RateLimitGate;
+  private readonly defaultQuota: number;
+  private readonly tenantHit: ReturnType<typeof tenantQuota>;
+
   constructor(
     @Inject(API_KEY_DIRECTORY) private readonly keys: ApiKeyDirectory,
     @Inject(REQUEST_SIGNATURES)
@@ -83,7 +103,13 @@ export class SignatureGuard implements CanActivate {
     @Inject(TENANT_DIRECTORY)
     private readonly tenants: Pick<TenantDirectory, 'find'>,
     private readonly reflector: Reflector,
-  ) {}
+    @Inject(RATE_LIMIT) rateLimit: RateLimitPort,
+    config: ConfigService,
+  ) {
+    this.quotaGate = new RateLimitGate(rateLimit, 'http');
+    this.defaultQuota = config.getOrThrow<number>('RATE_LIMIT_API_KEY');
+    this.tenantHit = tenantQuota(config);
+  }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context
@@ -181,10 +207,37 @@ export class SignatureGuard implements CanActivate {
       throw this.unauthorized(ERROR_CODES.NONCE_REUSED, 'Nonce already used');
     }
 
+    // 10. After the nonce: a captured request sent again and again must not
+    //     use up the partner's quota.
+    await this.checkQuota(key, routeOf(request));
+
     void this.keys.recordUse(key);
     request.tenantId = tenantId;
     request.tenantError = undefined;
     return true;
+  }
+
+  private async checkQuota(key: ApiKeyRecord, route: string): Promise<void> {
+    const { id, tenantId } = key;
+    try {
+      await this.quotaGate.check(
+        [
+          {
+            key: API_KEY_QUOTA_KEY.forTenant(tenantId, id),
+            limit: key.requestsPerMinute ?? this.defaultQuota,
+            windowSeconds: 60,
+          },
+          this.tenantHit(tenantId),
+        ],
+        { 'api_key.id': id, 'tenant.id': tenantId },
+      );
+    } catch (err) {
+      usageMetrics.apiClientRequest(id, route, 'limited');
+      usageMetrics.tenantRequest(tenantId, 'http', 'limited');
+      throw err;
+    }
+    usageMetrics.apiClientRequest(id, route, 'allowed');
+    usageMetrics.tenantRequest(tenantId, 'http', 'allowed');
   }
 
   private async findTenant(id: TenantId) {

@@ -23,6 +23,7 @@ import {
 } from '../../messaging.port';
 import {
   consumeEnveloped,
+  tenantOf,
   decodeIncoming,
   destinationName,
   publishEnveloped,
@@ -30,6 +31,7 @@ import {
 import { deliver, SubscriptionProgress } from '../../messaging.delivery';
 import {
   DEFAULT_CONSUMER_CONCURRENCY,
+  CONSUMER_WINDOW_FACTOR,
   KeyedLimiter,
 } from '../../messaging.concurrency';
 import { consumerLabels, consumerMetrics } from '../../messaging.metrics';
@@ -248,7 +250,11 @@ export class PulsarMessagingAdapter
       'messaging.consumer.group.name': subscription,
     };
     const closing = new AbortController();
-    const limiter = new KeyedLimiter(opts?.concurrency ?? this.concurrency);
+    const concurrency = opts?.concurrency ?? this.concurrency;
+    const limiter = new KeyedLimiter(
+      concurrency,
+      concurrency * CONSUMER_WINDOW_FACTOR,
+    );
     const progress = new SubscriptionProgress();
     let sequence = 0;
     const orderingKey = (msg: Pulsar.Message): string => {
@@ -322,16 +328,22 @@ export class PulsarMessagingAdapter
           reportStopped(err);
           return;
         }
-        const published = msg.getPublishTimestamp();
-        if (published > 0) {
-          metrics.lag.observe(
-            labels,
-            Math.max(0, (Date.now() - published) / 1000),
-          );
-        }
         metrics.inFlight.inc(labels);
         void limiter
-          .run(orderingKey(msg), () => settle(msg))
+          .run(
+            orderingKey(msg),
+            () => {
+              const published = msg.getPublishTimestamp();
+              if (published > 0) {
+                metrics.lag.observe(
+                  labels,
+                  Math.max(0, (Date.now() - published) / 1000),
+                );
+              }
+              return settle(msg);
+            },
+            tenantOf(msg.getProperties()),
+          )
           .catch((err: unknown) =>
             this.logger.warn(
               'ack-failed',

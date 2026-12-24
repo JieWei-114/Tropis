@@ -14,12 +14,14 @@ import {
 } from '../messaging.port';
 import {
   consumeEnveloped,
+  tenantOf,
   decodeIncoming,
   publishEnveloped,
 } from '../messaging.envelope';
 import { deliver } from '../messaging.delivery';
 import {
   DEFAULT_CONSUMER_CONCURRENCY,
+  CONSUMER_WINDOW_FACTOR,
   KeyedLimiter,
 } from '../messaging.concurrency';
 import { consumerLabels } from '../messaging.metrics';
@@ -130,6 +132,7 @@ export class InMemoryBroker implements MessagingAdapter {
       deadLetterSubscription(subscription),
     );
     const members = sub.members;
+    const concurrency = opts?.concurrency ?? DEFAULT_CONSUMER_CONCURRENCY;
     const member: Member = {
       handler,
       open: true,
@@ -141,7 +144,8 @@ export class InMemoryBroker implements MessagingAdapter {
             ? 'key'
             : 'stream',
       limiter: new KeyedLimiter(
-        opts?.concurrency ?? DEFAULT_CONSUMER_CONCURRENCY,
+        concurrency,
+        concurrency * CONSUMER_WINDOW_FACTOR,
       ),
       closing: new AbortController(),
     };
@@ -242,38 +246,42 @@ export class InMemoryBroker implements MessagingAdapter {
         : member.ordering === 'key'
           ? (delivery.key ?? '')
           : '';
-    void member.limiter.run(orderingKey, async () => {
-      const outcome = await deliver({
-        attempt: (signal) =>
-          consumeEnveloped(
-            'memory',
-            topic,
-            subscription,
-            delivery.data,
-            delivery.properties,
-            member.handler,
-            signal,
-          ),
-        redelivery: this.redelivery,
-        handlerTimeoutMs: this.handlerTimeoutMs,
-        closed: member.closing.signal,
-        labels: consumerLabels('memory', topic, subscription),
-        fields: { 'messaging.destination.name': topic },
-      });
-      if (outcome.kind === 'dead-letter') {
-        const { error, reason } = outcome;
-        this.route(deadLetterTopic(topic), {
-          ...delivery,
-          properties: {
-            ...delivery.properties,
-            'x-dlq-reason': reason,
-            'x-dlq-error': error instanceof Error ? error.message : 'unknown',
-          },
+    void member.limiter.run(
+      orderingKey,
+      async () => {
+        const outcome = await deliver({
+          attempt: (signal) =>
+            consumeEnveloped(
+              'memory',
+              topic,
+              subscription,
+              delivery.data,
+              delivery.properties,
+              member.handler,
+              signal,
+            ),
+          redelivery: this.redelivery,
+          handlerTimeoutMs: this.handlerTimeoutMs,
+          closed: member.closing.signal,
+          labels: consumerLabels('memory', topic, subscription),
+          fields: { 'messaging.destination.name': topic },
         });
-      } else if (outcome.kind === 'closed') {
-        // Left unsettled: like a broker, hand it to whoever is still open.
-        this.deliver(topic, subscription, sub, delivery);
-      }
-    });
+        if (outcome.kind === 'dead-letter') {
+          const { error, reason } = outcome;
+          this.route(deadLetterTopic(topic), {
+            ...delivery,
+            properties: {
+              ...delivery.properties,
+              'x-dlq-reason': reason,
+              'x-dlq-error': error instanceof Error ? error.message : 'unknown',
+            },
+          });
+        } else if (outcome.kind === 'closed') {
+          // Left unsettled: like a broker, hand it to whoever is still open.
+          this.deliver(topic, subscription, sub, delivery);
+        }
+      },
+      tenantOf(delivery.properties),
+    );
   }
 }

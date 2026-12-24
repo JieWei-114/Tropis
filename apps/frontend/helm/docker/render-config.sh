@@ -37,6 +37,14 @@ VITE_OTLP_URL="${VITE_OTLP_URL:-}"
 VITE_TRACES_SAMPLE_RATIO="${VITE_TRACES_SAMPLE_RATIO:-1}"
 check VITE_TRACES_SAMPLE_RATIO '^(0(\.[0-9]+)?|1(\.0+)?)$' 'a number from 0 to 1'
 
+# The human check on sign-up loads its script and frame from Cloudflare.
+VITE_TURNSTILE_SITE_KEY="${VITE_TURNSTILE_SITE_KEY:-}"
+challenge=
+if [ -n "$VITE_TURNSTILE_SITE_KEY" ]; then
+  check VITE_TURNSTILE_SITE_KEY '^[A-Za-z0-9_-]+$' 'a Turnstile site key'
+  challenge='https://challenges.cloudflare.com'
+fi
+
 origin() { printf '%s\n' "$1" | sed -E 's#^([a-z]+://[^/]+).*#\1#'; }
 connect="$(origin "$VITE_API_BASE_URL") $(origin "$VITE_RPC_URL") $(origin "$VITE_ADMIN_RPC_URL") $(origin "$VITE_WS_URL")"
 # The presence socket: the same origin, as a websocket.
@@ -48,11 +56,12 @@ mkdir -p "$out"
 {
   printf 'window.__TROPIS_CONFIG__ = {'
   comma=
-  for key in VITE_API_BASE_URL VITE_RPC_URL VITE_ADMIN_RPC_URL VITE_WS_URL VITE_SITE_URL VITE_TENANT_ID VITE_OTLP_URL VITE_TRACES_SAMPLE_RATIO; do
+  for key in VITE_API_BASE_URL VITE_RPC_URL VITE_ADMIN_RPC_URL VITE_WS_URL VITE_SITE_URL VITE_TENANT_ID VITE_OTLP_URL VITE_TRACES_SAMPLE_RATIO VITE_TURNSTILE_SITE_KEY; do
     eval "value=\$$key"
     printf '%s"%s":"%s"' "$comma" "$key" "$value"
     comma=,
   done
   printf '};\n'
 } >"$out/config.js"
-sed "s#__CSP_CONNECT_SRC__#$connect#g" "$template" >"$out/server.conf"
+sed -e "s#__CSP_CONNECT_SRC__#$connect#g" \
+  -e "s# *__CSP_CHALLENGE_SRC__#${challenge:+ $challenge}#g" "$template" >"$out/server.conf"

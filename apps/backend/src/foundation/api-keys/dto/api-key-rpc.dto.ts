@@ -15,6 +15,7 @@ import {
   API_KEY_EXPIRY_DAYS_MAX,
   API_KEY_NAME_MAX,
   API_KEY_OVERLAP_HOURS_MAX,
+  API_KEY_REQUESTS_PER_MINUTE_MAX,
 } from '../constants/api-key.constants';
 
 /** Request rules of tropis.apikey.admin.v1.ApiKeyAdminService. */
@@ -43,6 +44,11 @@ export class CreateApiKeyRpcDto {
   @Min(0)
   @Max(API_KEY_EXPIRY_DAYS_MAX)
   expiresInDays!: number;
+
+  @IsInt()
+  @Min(0)
+  @Max(API_KEY_REQUESTS_PER_MINUTE_MAX)
+  requestsPerMinute!: number;
 }
 
 export class RotateApiKeyRpcDto extends ApiKeyIdRequest {

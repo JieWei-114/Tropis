@@ -4,6 +4,7 @@ import {
   createEventEnvelope,
   envelopeFromProperties,
   envelopeToProperties,
+  EVENT_ATTRIBUTE_PREFIX,
   EVENT_BINARY_CONTENT_TYPE,
   EVENT_STRUCTURED_CONTENT_TYPE,
   EVENT_TYPES,
@@ -21,6 +22,14 @@ import { isTenantId, type TenantId } from '../../kernel/keyspace';
 import { parseTenantId, runInTenant } from '../../kernel/tenant/tenant.context';
 import type { MessageHandler, PublishOptions } from './messaging.port';
 import { consumerLabels, consumerMetrics } from './messaging.metrics';
+
+/**
+ * The tenant a message says it belongs to, '' for a platform event: enough to
+ * share the consumer's slots out by (messaging.concurrency.ts) before the
+ * message is decoded. Whether to believe it is decided when it is handled.
+ */
+export const tenantOf = (properties: Record<string, string>): string =>
+  properties[`${EVENT_ATTRIBUTE_PREFIX}tenantid`] ?? '';
 
 /**
  * Wraps and unwraps the event envelope (packages/shared/src/events) and

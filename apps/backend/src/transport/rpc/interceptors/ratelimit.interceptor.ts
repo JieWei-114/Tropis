@@ -1,6 +1,8 @@
 import type { DescMethod } from '@bufbuild/protobuf';
 import type { Interceptor } from '@connectrpc/connect';
 import { defineKey } from '../../../kernel/keyspace';
+import type { TenantId } from '../../../kernel/keyspace';
+import { usageMetrics } from '../../../kernel/observability/usage-metrics';
 import type { RateLimitPort } from '../../../infrastructure/ratelimit/ratelimit.port';
 import { RateLimitGate, type RateLimitHit } from '../../pipeline/rate-limit';
 import { clientAddress, RPC_CREDENTIALS } from '../rpc-authz.service';
@@ -23,7 +25,7 @@ export interface RpcThrottle {
 /**
  * What one rate-limit interceptor counts: `ip`, every call per client
  * address, placed before authentication; `user`, a call with a verified token
- * per user, placed after it (it needs the principal).
+ * per user and per tenant, placed after it (it needs the principal).
  */
 export type RpcThrottleScope = 'ip' | 'user';
 
@@ -33,7 +35,8 @@ export type RpcThrottleScope = 'ip' | 'user';
  * @Throttle({ <name>: {} }). Every call is counted per client address;
  * a call with a verified token is also counted per user, so neither many
  * accounts behind one address nor one account spread over many addresses
- * escapes a limit. Methods with no throttles (health, reflection) are not
+ * escapes a limit. With a token, the call also counts against its tenant's
+ * quota (pipeline/quotas.ts). Methods with no throttles (health, reflection) are not
  * counted.
  *
  * Two interceptors, one per scope, around authentication: verifying a token
@@ -51,6 +54,7 @@ export function rateLimitInterceptor(
   rateLimit: RateLimitPort,
   throttlesOf: (method: DescMethod) => readonly RpcThrottle[],
   scope: RpcThrottleScope,
+  tenantHit: (tenantId: TenantId) => RateLimitHit,
 ): Interceptor {
   const gate = new RateLimitGate(rateLimit, 'rpc');
   return (next) => async (req) => {
@@ -76,7 +80,19 @@ export function rateLimitInterceptor(
       limit: t.limit,
       windowSeconds: t.windowSeconds,
     }));
-    await gate.check(hits, { 'rpc.service': req.method.parent.typeName });
+    const fields = { 'rpc.service': req.method.parent.typeName };
+    if (!principal) {
+      await gate.check(hits, fields);
+      return next(req);
+    }
+    const { tenantId } = principal;
+    try {
+      await gate.check([...hits, tenantHit(tenantId)], fields);
+    } catch (err) {
+      usageMetrics.tenantRequest(tenantId, 'rpc', 'limited');
+      throw err;
+    }
+    usageMetrics.tenantRequest(tenantId, 'rpc', 'allowed');
     return next(req);
   };
 }

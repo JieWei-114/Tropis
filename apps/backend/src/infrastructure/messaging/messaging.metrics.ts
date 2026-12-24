@@ -50,18 +50,18 @@ export function consumerMetrics() {
       LABELS,
     ),
     /**
-     * Publish time to receive, per message. Its rise is the consumer falling
+     * Publish time to the start of handling, per message. Its rise is the consumer falling
      * behind the producers (backlog), seen from inside the process; the
      * broker's own backlog metrics count the messages not yet received.
      */
     lag: histogram(
       MESSAGING_LAG_METRIC,
-      'Seconds from publish to receive, per consumed message',
+      'Seconds from publish to the start of handling, per consumed message',
       LABELS,
       undefined,
       LAG_BUCKETS,
     ),
-    /** Messages received and not yet settled; at the concurrency limit the loop stops receiving. */
+    /** Messages received and not yet settled; at the window (CONSUMER_WINDOW_FACTOR) the loop stops receiving. */
     inFlight: gauge(
       MESSAGING_IN_FLIGHT_METRIC,
       'Messages a subscription has received and not yet settled',

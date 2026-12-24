@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file apikey/admin/v1/api_key_admin.proto.
  */
 export const file_apikey_admin_v1_api_key_admin: GenFile = /*@__PURE__*/
-  fileDesc("CiNhcGlrZXkvYWRtaW4vdjEvYXBpX2tleV9hZG1pbi5wcm90bxIWdHJvcGlzLmFwaWtleS5hZG1pbi52MSKtAgoGQXBpS2V5EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDgoGc2NvcGVzGAMgAygJEg4KBnN0YXR1cxgEIAEoCRISCgpjcmVhdGVkX2J5GAUgASgJEi4KCmNyZWF0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmV4cGlyZXNfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnJldm9rZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjAKDGxhc3RfdXNlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLcmVwbGFjZWRfYnkYCiABKAkiFAoSTGlzdEFwaUtleXNSZXF1ZXN0IkMKE0xpc3RBcGlLZXlzUmVzcG9uc2USLAoEa2V5cxgBIAMoCzIeLnRyb3Bpcy5hcGlrZXkuYWRtaW4udjEuQXBpS2V5IkwKE0NyZWF0ZUFwaUtleVJlcXVlc3QSDAoEbmFtZRgBIAEoCRIOCgZzY29wZXMYAiADKAkSFwoPZXhwaXJlc19pbl9kYXlzGAMgASgFIjgKE1JvdGF0ZUFwaUtleVJlcXVlc3QSCgoCaWQYASABKAkSFQoNb3ZlcmxhcF9ob3VycxgCIAEoBSIhChNSZXZva2VBcGlLZXlSZXF1ZXN0EgoKAmlkGAEgASgJIksKDElzc3VlZEFwaUtleRIrCgNrZXkYASABKAsyHi50cm9waXMuYXBpa2V5LmFkbWluLnYxLkFwaUtleRIOCgZzZWNyZXQYAiABKAkynwMKEkFwaUtleUFkbWluU2VydmljZRJmCgtMaXN0QXBpS2V5cxIqLnRyb3Bpcy5hcGlrZXkuYWRtaW4udjEuTGlzdEFwaUtleXNSZXF1ZXN0GisudHJvcGlzLmFwaWtleS5hZG1pbi52MS5MaXN0QXBpS2V5c1Jlc3BvbnNlEmEKDENyZWF0ZUFwaUtleRIrLnRyb3Bpcy5hcGlrZXkuYWRtaW4udjEuQ3JlYXRlQXBpS2V5UmVxdWVzdBokLnRyb3Bpcy5hcGlrZXkuYWRtaW4udjEuSXNzdWVkQXBpS2V5EmEKDFJvdGF0ZUFwaUtleRIrLnRyb3Bpcy5hcGlrZXkuYWRtaW4udjEuUm90YXRlQXBpS2V5UmVxdWVzdBokLnRyb3Bpcy5hcGlrZXkuYWRtaW4udjEuSXNzdWVkQXBpS2V5ElsKDFJldm9rZUFwaUtleRIrLnRyb3Bpcy5hcGlrZXkuYWRtaW4udjEuUmV2b2tlQXBpS2V5UmVxdWVzdBoeLnRyb3Bpcy5hcGlrZXkuYWRtaW4udjEuQXBpS2V5YgZwcm90bzM", [file_google_protobuf_timestamp]);
+  fileDesc("CiNhcGlrZXkvYWRtaW4vdjEvYXBpX2tleV9hZG1pbi5wcm90bxIWdHJvcGlzLmFwaWtleS5hZG1pbi52MSLKAgoGQXBpS2V5EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDgoGc2NvcGVzGAMgAygJEg4KBnN0YXR1cxgEIAEoCRISCgpjcmVhdGVkX2J5GAUgASgJEi4KCmNyZWF0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmV4cGlyZXNfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnJldm9rZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjAKDGxhc3RfdXNlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLcmVwbGFjZWRfYnkYCiABKAkSGwoTcmVxdWVzdHNfcGVyX21pbnV0ZRgLIAEoBSIUChJMaXN0QXBpS2V5c1JlcXVlc3QiQwoTTGlzdEFwaUtleXNSZXNwb25zZRIsCgRrZXlzGAEgAygLMh4udHJvcGlzLmFwaWtleS5hZG1pbi52MS5BcGlLZXkiaQoTQ3JlYXRlQXBpS2V5UmVxdWVzdBIMCgRuYW1lGAEgASgJEg4KBnNjb3BlcxgCIAMoCRIXCg9leHBpcmVzX2luX2RheXMYAyABKAUSGwoTcmVxdWVzdHNfcGVyX21pbnV0ZRgEIAEoBSI4ChNSb3RhdGVBcGlLZXlSZXF1ZXN0EgoKAmlkGAEgASgJEhUKDW92ZXJsYXBfaG91cnMYAiABKAUiIQoTUmV2b2tlQXBpS2V5UmVxdWVzdBIKCgJpZBgBIAEoCSJLCgxJc3N1ZWRBcGlLZXkSKwoDa2V5GAEgASgLMh4udHJvcGlzLmFwaWtleS5hZG1pbi52MS5BcGlLZXkSDgoGc2VjcmV0GAIgASgJMp8DChJBcGlLZXlBZG1pblNlcnZpY2USZgoLTGlzdEFwaUtleXMSKi50cm9waXMuYXBpa2V5LmFkbWluLnYxLkxpc3RBcGlLZXlzUmVxdWVzdBorLnRyb3Bpcy5hcGlrZXkuYWRtaW4udjEuTGlzdEFwaUtleXNSZXNwb25zZRJhCgxDcmVhdGVBcGlLZXkSKy50cm9waXMuYXBpa2V5LmFkbWluLnYxLkNyZWF0ZUFwaUtleVJlcXVlc3QaJC50cm9waXMuYXBpa2V5LmFkbWluLnYxLklzc3VlZEFwaUtleRJhCgxSb3RhdGVBcGlLZXkSKy50cm9waXMuYXBpa2V5LmFkbWluLnYxLlJvdGF0ZUFwaUtleVJlcXVlc3QaJC50cm9waXMuYXBpa2V5LmFkbWluLnYxLklzc3VlZEFwaUtleRJbCgxSZXZva2VBcGlLZXkSKy50cm9waXMuYXBpa2V5LmFkbWluLnYxLlJldm9rZUFwaUtleVJlcXVlc3QaHi50cm9waXMuYXBpa2V5LmFkbWluLnYxLkFwaUtleWIGcHJvdG8z", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message tropis.apikey.admin.v1.ApiKey
@@ -83,6 +83,14 @@ export type ApiKey = Message<"tropis.apikey.admin.v1.ApiKey"> & {
    * @generated from field: string replaced_by = 10;
    */
   replacedBy: string;
+
+  /**
+   * Signed calls allowed per minute; past it the partner gets 429 with
+   * Retry-After. 0: the deployment's default.
+   *
+   * @generated from field: int32 requests_per_minute = 11;
+   */
+  requestsPerMinute: number;
 };
 
 /**
@@ -142,6 +150,13 @@ export type CreateApiKeyRequest = Message<"tropis.apikey.admin.v1.CreateApiKeyRe
    * @generated from field: int32 expires_in_days = 3;
    */
   expiresInDays: number;
+
+  /**
+   * 0: the deployment's default
+   *
+   * @generated from field: int32 requests_per_minute = 4;
+   */
+  requestsPerMinute: number;
 };
 
 /**
@@ -245,7 +260,7 @@ export const ApiKeyAdminService: GenService<{
     output: typeof IssuedApiKeySchema;
   },
   /**
-   * Makes a successor with the same name and scopes; the old key keeps
+   * Makes a successor with the same name, scopes and quota; the old key keeps
    * working for the overlap, so the partner can switch without an outage.
    *
    * @generated from rpc tropis.apikey.admin.v1.ApiKeyAdminService.RotateApiKey

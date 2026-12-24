@@ -27,6 +27,8 @@ interface Env {
   VITE_OTLP_URL: string;
   /** Share of traces kept (0–1); the same as the backend's. */
   VITE_TRACES_SAMPLE_RATIO: number;
+  /** Turnstile site key (public) of the sign-up form; empty: no human check. */
+  VITE_TURNSTILE_SITE_KEY: string;
   /** What was built, e.g. a commit: `service.version` of its telemetry. */
   VITE_RELEASE: string;
 }
@@ -85,5 +87,6 @@ export const env: Env = {
   VITE_TRACES_SAMPLE_RATIO: ratio(
     optional(raw('VITE_TRACES_SAMPLE_RATIO'), '1'),
   ),
+  VITE_TURNSTILE_SITE_KEY: optional(raw('VITE_TURNSTILE_SITE_KEY'), ''),
   VITE_RELEASE: optional(import.meta.env.VITE_RELEASE, 'dev'),
 };

@@ -30,6 +30,7 @@ import { AuthorizationService } from '../../http/authz/authorization.service';
 import { UserSearchService } from '../../../foundation/user-directory/services/user-search.service';
 import { POLICY } from '../../../infrastructure/policy/policy.port';
 import { RATE_LIMIT } from '../../../infrastructure/ratelimit/ratelimit.port';
+import { HUMAN_CHECK } from '../../../infrastructure/human-check/human-check.port';
 import { InMemoryRateLimitAdapter } from '../../../infrastructure/ratelimit/__tests__/in-memory-ratelimit.adapter';
 import { LoginLockoutService } from '../../../foundation/auth/services/login-lockout.service';
 import { TenantContext } from '../../../kernel/tenant/tenant.context';
@@ -103,6 +104,7 @@ describe('RpcServer (live listeners)', () => {
   const auditLog = { record: jest.fn() };
   const policy = policyMock();
   const lockout = { assertRpcLoginAllowed: jest.fn() };
+  const humanCheck = { verify: jest.fn() };
   const authDomain = { loginAccessOnly: jest.fn() };
   let verifier: ReturnType<typeof testTokenVerifier>;
 
@@ -120,6 +122,7 @@ describe('RpcServer (live listeners)', () => {
     SERVICE_TOKEN,
     RATE_LIMIT_TTL_MS: 60_000,
     RATE_LIMIT_DEFAULT: 1000,
+    RATE_LIMIT_TENANT: 1000,
     RATE_LIMIT_AUTH: 1000,
     RATE_LIMIT_REFRESH: 1000,
   });
@@ -153,6 +156,7 @@ describe('RpcServer (live listeners)', () => {
         { provide: AuthDomainService, useValue: authDomain },
         { provide: TOKEN_VERIFIER, useValue: verifier.verifier },
         { provide: RATE_LIMIT, useValue: rateLimit },
+        { provide: HUMAN_CHECK, useValue: humanCheck },
         {
           provide: ConfigService,
           useValue: {
@@ -191,6 +195,7 @@ describe('RpcServer (live listeners)', () => {
   beforeEach(() => {
     jest.resetAllMocks();
     policy.decide.mockResolvedValue(ALLOWED);
+    humanCheck.verify.mockResolvedValue(true);
     lockout.assertRpcLoginAllowed.mockResolvedValue(undefined);
   });
 
@@ -822,6 +827,52 @@ describe('RpcServer (live listeners)', () => {
     });
   });
 
+  describe('human check', () => {
+    beforeEach(() => start(false));
+    const signUp = (token?: string) =>
+      createClient(UserServiceDesc, connect(ports.publicPort)).signUp(
+        { name: 'Alice', email: 'alice@example.com', password: 'password123' },
+        {
+          headers: {
+            'x-tenant-id': 'acme',
+            ...(token && { 'x-human-check': token }),
+          },
+        },
+      );
+
+    it('refuses a sign-up without proof of a person, before it reaches the handler', async () => {
+      humanCheck.verify.mockResolvedValue(false);
+
+      const err = await expectCode(signUp('forged'), Code.PermissionDenied);
+
+      expect(err.findDetails(ErrorInfoSchema)[0]).toMatchObject({
+        reason: 'HUMAN_CHECK_REQUIRED',
+      });
+      expect(humanCheck.verify).toHaveBeenCalledWith({
+        token: 'forged',
+        action: 'sign_up',
+        clientIp: expect.any(String) as unknown,
+      });
+      expect(userService.signUp).not.toHaveBeenCalled();
+    });
+
+    it('lets a sign-up through when the verifier cannot be reached', async () => {
+      humanCheck.verify.mockRejectedValue(new Error('timeout'));
+      userService.signUp.mockResolvedValue(mockUser);
+
+      await expect(signUp()).resolves.toMatchObject({ id: mockUser.id });
+    });
+
+    it('asks nothing of a method that is not marked', async () => {
+      authDomain.loginAccessOnly.mockResolvedValue('access-token');
+      await createClient(AuthService, connect(ports.publicPort)).login(
+        { email: 'a@example.com', password: 'x' },
+        { headers: { 'x-tenant-id': 'acme' } },
+      );
+      expect(humanCheck.verify).not.toHaveBeenCalled();
+    });
+  });
+
   describe('rate limits and limits', () => {
     beforeEach(() =>
       start(false, { RATE_LIMIT_DEFAULT: 3, RATE_LIMIT_AUTH: 2 }),
@@ -849,6 +900,26 @@ describe('RpcServer (live listeners)', () => {
       await expect(
         login({ 'x-forwarded-for': '203.0.113.9' }),
       ).resolves.toMatchObject({ accessToken: 'access-token' });
+    });
+
+    it("holds one tenant's users together to its quota, and no other tenant", async () => {
+      await server.stop();
+      await moduleRef.close();
+      await start(false, { RATE_LIMIT_TENANT: 2 });
+      userService.findById.mockResolvedValue(mockUser);
+      const client = createClient(UserServiceDesc, connect(ports.publicPort));
+      const me = (tenantId: string, sub: string) =>
+        client.getMe(
+          {},
+          {
+            headers: { authorization: `Bearer ${token({ tenantId, sub })}` },
+          },
+        );
+      await me('acme', 'u-1');
+      await me('acme', 'u-2');
+
+      await expectCode(me('acme', 'u-3'), Code.ResourceExhausted);
+      await expect(me('globex', 'u-1')).resolves.toBeDefined();
     });
 
     it('counts an authenticated caller per user across addresses', async () => {

@@ -10,6 +10,7 @@ import {
   startOAuthSignIn,
   type OAuthProvider,
 } from '../../../lib/api';
+import { env } from '../../../lib/env';
 import { errorMessage } from '../../../lib/error';
 import { tracker } from '../../../lib/tracking';
 import { useZodForm, optionalAgeString } from '../../../lib/forms';
@@ -18,6 +19,8 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+
+import { HumanCheck } from './HumanCheck';
 
 interface Props {
   onLogin: (token: string) => void;
@@ -64,6 +67,9 @@ export function LoginForm({ onLogin }: Props) {
   const [mode, setMode] = useState<Mode>('login');
   const [error, setError] = useState('');
   const [redirecting, setRedirecting] = useState(false);
+  const [humanToken, setHumanToken] = useState<string | null>(null);
+  const [challenge, setChallenge] = useState(0);
+  const siteKey = mode === 'register' ? env.VITE_TURNSTILE_SITE_KEY : '';
 
   // The SDK keeps a PKCE verifier for this tab and returns the provider
   // URL carrying its challenge; the callback trades the code with it. A
@@ -98,12 +104,21 @@ export function LoginForm({ onLogin }: Props) {
     setError('');
     try {
       if (mode === 'register') {
-        await signUp({
-          name,
-          email,
-          password,
-          age: age ? parseInt(age, 10) : undefined,
-        });
+        try {
+          await signUp(
+            {
+              name,
+              email,
+              password,
+              age: age ? parseInt(age, 10) : undefined,
+            },
+            ...(humanToken ? [{ humanCheckToken: humanToken }] : []),
+          );
+        } finally {
+          // Good for one call, whatever its answer.
+          setHumanToken(null);
+          setChallenge((n) => n + 1);
+        }
         tracker.track(TRACKING_EVENTS.USER_REGISTER.name);
         // Auto-login after successful registration. The account exists now,
         // so a failed login must not leave the register form up: submitting
@@ -262,7 +277,20 @@ export function LoginForm({ onLogin }: Props) {
             />
           </div>
 
-          <Button type="submit" className="w-full" disabled={isSubmitting}>
+          {siteKey && (
+            <HumanCheck
+              key={challenge}
+              siteKey={siteKey}
+              action="sign_up"
+              onToken={setHumanToken}
+            />
+          )}
+
+          <Button
+            type="submit"
+            className="w-full"
+            disabled={isSubmitting || (siteKey !== '' && !humanToken)}
+          >
             {isSubmitting
               ? mode === 'register'
                 ? t('auth.creatingAccount')

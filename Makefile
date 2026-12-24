@@ -156,9 +156,9 @@ pulsar-send: ## Publish a message: make pulsar-send TOPIC=<name> MSG='{"hello":"
 	@docker inspect -f '{{.State.Running}}' tropis_pulsar 2>/dev/null | grep -q true || { echo "Pulsar container (tropis_pulsar) is not running — start core infra first: make up"; exit 1; }
 	docker exec tropis_pulsar bin/pulsar-client produce -m '$(MSG)' "$(TOPIC)"
 
-api-key-create: ## Issue a partner API key: make api-key-create NAME=<partner> [SCOPES=tracking:write] [DAYS=<n>] (prints its secret once; needs `make dev` and `make seed`)
-	@test -n "$(NAME)" || { echo "Usage: make api-key-create NAME=<partner> [SCOPES=tracking:write] [DAYS=<n>]"; exit 1; }
-	@pnpm --silent --filter @tropis/backend api-key-create "$(NAME)" "$(or $(SCOPES),tracking:write)" "$(or $(DAYS),0)"
+api-key-create: ## Issue a partner API key: make api-key-create NAME=<partner> [SCOPES=tracking:write] [DAYS=<n>] [PER_MINUTE=<n>] (prints its secret once; needs `make dev` and `make seed`)
+	@test -n "$(NAME)" || { echo "Usage: make api-key-create NAME=<partner> [SCOPES=tracking:write] [DAYS=<n>] [PER_MINUTE=<n>]"; exit 1; }
+	@pnpm --silent --filter @tropis/backend api-key-create "$(NAME)" "$(or $(SCOPES),tracking:write)" "$(or $(DAYS),0)" "$(or $(PER_MINUTE),0)"
 
 auth-keys: ## Print a new set of private keys (JWT_PRIVATE_KEY, JWT_PUBLIC_KEYS, AUTH_HMAC_KEY, API_KEY_SEAL_KEY)
 	@pnpm --silent --filter @tropis/devtools auth-keys

@@ -18,6 +18,7 @@ import {
   type RpcServiceMetadata,
   type RpcTier,
 } from './rpc-service.decorator';
+import { HUMAN_CHECK_KEY } from './require-human-check.decorator';
 import type { RpcAuditTarget } from './interceptors/audit.interceptor';
 import { RPC_VALIDATE_KEY } from './rpc-validate.decorator';
 
@@ -48,6 +49,8 @@ export class RpcHandlerIndex {
   readonly auditTargets = new Map<DescMethod, RpcAuditTarget>();
   /** Named throttlers each method selects with @Throttle, beyond `default`. */
   readonly throttleNames = new Map<DescMethod, string[]>();
+  /** The human check each method asks for (@RequireHumanCheck). */
+  readonly humanChecks = new Map<DescMethod, string>();
   readonly validators = new Map<DescMethod, Type<object>>();
 
   constructor(
@@ -125,6 +128,11 @@ export class RpcHandlerIndex {
           name !== DEFAULT_THROTTLER && selectsThrottler([fn, owner], name),
       );
       if (selected.length > 0) this.throttleNames.set(method, selected);
+      const action = this.reflector.get<string | undefined>(
+        HUMAN_CHECK_KEY,
+        fn,
+      );
+      if (action) this.humanChecks.set(method, action);
       const dto = this.reflector.get<Type<object> | undefined>(
         RPC_VALIDATE_KEY,
         fn,

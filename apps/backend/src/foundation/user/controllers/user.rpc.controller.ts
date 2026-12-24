@@ -17,6 +17,7 @@ import type { IUserResponse } from '../interfaces/user.interface';
 import { UserService } from '../services/user.service';
 import { patchFromMask, patchFromSetFields } from '../transformers/user-patch';
 import { RpcService } from '../../../transport/rpc/rpc-service.decorator';
+import { RequireHumanCheck } from '../../../transport/rpc/require-human-check.decorator';
 import { RpcValidate } from '../../../transport/rpc/rpc-validate.decorator';
 import {
   RpcAuthzService,
@@ -79,6 +80,7 @@ export class UserRpcController implements Omit<
 
   // Its own per-IP and per-tenant limits apply (SignupPolicyService).
   @Public()
+  @RequireHumanCheck('sign_up')
   @Audited('user.sign_up')
   @RpcValidate(CreateUserRpcDto)
   async signUp(req: SignUpRequest, ctx: HandlerContext): Promise<UserResponse> {

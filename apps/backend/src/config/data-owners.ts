@@ -73,6 +73,7 @@ export const DATA_OWNERS = {
   // collection); the collections themselves belong to their units above.
   'infrastructure/vector': { sql: ['vector_embeddings'] },
   'transport/http': { keys: ['http', 'signature'] },
+  'transport/pipeline': { keys: ['edge'] },
   'transport/realtime': { keys: ['realtime'] },
   'transport/rpc': { keys: ['rpc'] },
 } as const satisfies Record<string, DataOwnership>;

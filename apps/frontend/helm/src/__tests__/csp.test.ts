@@ -95,7 +95,28 @@ describe('helm Content-Security-Policy', () => {
       ...ENDPOINTS,
       VITE_OTLP_URL: 'https://otlp.example.com/otlp',
       VITE_TRACES_SAMPLE_RATIO: '0.1',
+      VITE_TURNSTILE_SITE_KEY: '',
     });
+  });
+
+  it('allows the origin of the human check only where one is configured', () => {
+    const without = csp(start(ENDPOINTS).conf!);
+    const withKey = csp(
+      start({ ...ENDPOINTS, VITE_TURNSTILE_SITE_KEY: '0x4AAA_b-c' }).conf!,
+    );
+    expect(without).toHaveLength(withKey.length);
+    for (const policy of without) {
+      expect(policy).not.toMatch(/cloudflare|__CSP/);
+      expect(policy).toContain("frame-src 'self';");
+    }
+    for (const policy of withKey) {
+      expect(policy).toMatch(
+        /script-src 'self' 'sha256-[^']+' https:\/\/challenges\.cloudflare\.com;/,
+      );
+      expect(policy).toContain(
+        "frame-src 'self' https://challenges.cloudflare.com;",
+      );
+    }
   });
 
   // A console without its endpoints would call localhost.
@@ -115,6 +136,7 @@ describe('helm Content-Security-Policy', () => {
     ['VITE_RPC_URL', 'rpc.example.com'],
     ['VITE_TENANT_ID', '"};alert(1);//'],
     ['VITE_TRACES_SAMPLE_RATIO', '2'],
+    ['VITE_TURNSTILE_SITE_KEY', '"};alert(1);//'],
   ])('refuses a value that is not one: %s=%s', (key, value) => {
     expect(start({ ...ENDPOINTS, [key]: value }).error).toContain(key);
   });
