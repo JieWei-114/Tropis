@@ -1513,7 +1513,7 @@ So a person's data is gone from the running stores within minutes of an
 erasure (longer only while a store is down) and from the backups 14 days later.
 An erasure that keeps failing shows as lag on its subscription. A feature that
 starts to store something about a person adds a row here and a consumer
-(`onUserErased`, `infrastructure/messaging/user-erasure.ts`).
+(`@OnUserErased`, `infrastructure/messaging/user-erasure.ts`).
 
 **After restoring any store from a backup**, erase again whoever was erased
 since that backup: the restored copy still holds them. List them from MongoDB

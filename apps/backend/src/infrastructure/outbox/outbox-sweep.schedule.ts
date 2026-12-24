@@ -1,7 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { createLogger } from '../../kernel/observability/logger';
-import { runGlobal } from '../../kernel/tenant/tenant.context';
 import { JOBS, type JobsPort } from '../jobs/jobs.port';
 import { OUTBOX_SWEEP_JOB, QUEUE_OUTBOX_MAINTENANCE } from './outbox.constants';
 
@@ -21,13 +20,12 @@ export class OutboxSweepSchedule {
   async enqueue(): Promise<void> {
     const minute = Math.floor(Date.now() / MINUTE_MS);
     try {
-      await runGlobal(() =>
-        this.jobs.enqueue(
-          QUEUE_OUTBOX_MAINTENANCE,
-          OUTBOX_SWEEP_JOB,
-          {},
-          { jobId: `${OUTBOX_SWEEP_JOB}-${minute}` },
-        ),
+      await this.jobs.enqueue(
+        null,
+        QUEUE_OUTBOX_MAINTENANCE,
+        OUTBOX_SWEEP_JOB,
+        {},
+        { jobId: `${OUTBOX_SWEEP_JOB}-${minute}` },
       );
     } catch (err) {
       this.logger.warn(

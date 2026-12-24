@@ -93,15 +93,16 @@ describe('TrackingService', () => {
       await service.ingest(toTenantId('tenant-a'), batch());
 
       expect(broker.publish).toHaveBeenCalledTimes(1);
-      const [topic, payload, options] = broker.publish.mock.calls[0] as [
+      const [tenant, topic, payload, options] = broker.publish.mock
+        .calls[0] as [
+        string,
         string,
         { events: Record<string, unknown>[] },
         unknown,
       ];
       expect(topic).toBe('tracking-events');
-      expect(options).toMatchObject({
-        event: { tenantId: 'tenant-a' },
-      });
+      expect(tenant).toBe('tenant-a');
+      expect(options).toEqual({ event: { type: 'tracking.batch.received' } });
       expect(payload.events).toHaveLength(1);
       expect(payload.events[0]).toMatchObject({
         eventId: 'evt-1',

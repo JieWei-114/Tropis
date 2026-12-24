@@ -1,14 +1,8 @@
-import {
-  Inject,
-  Injectable,
-  type OnModuleDestroy,
-  type OnModuleInit,
-} from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { AuditEntryRecordedData } from '@tropis/contracts-events';
-import {
-  EventConsumer,
-  type ConsumerHandle,
-} from '../../infrastructure/messaging/event-consumer';
+import type { ConsumedEvent } from '../../infrastructure/messaging/event-decoder';
+import { EventHandler } from '../../infrastructure/messaging/event-handler.decorator';
+import { Idempotency } from '../../infrastructure/messaging/idempotency';
 import { OLAP, type OlapPort } from '../../infrastructure/olap/olap.port';
 import type { TenantId } from '../../kernel/keyspace';
 import { runGlobal } from '../../kernel/tenant/tenant.context';
@@ -27,36 +21,25 @@ import {
  * empty tenant_id.
  */
 @Injectable()
-export class AuditProcessor implements OnModuleInit, OnModuleDestroy {
-  private subscription: ConsumerHandle | null = null;
-
+export class AuditProcessor {
   constructor(
-    private readonly consumer: EventConsumer,
+    private readonly idempotency: Idempotency,
     @Inject(OLAP) private readonly olap: OlapPort,
   ) {}
 
-  onModuleInit(): void {
-    this.subscription = this.consumer.start<AuditEntryRecordedData>({
-      topic: AUDIT_TOPIC,
-      subscription: AUDIT_SUBSCRIPTION,
-      // Entries recorded before the first worker ran count too.
-      start: 'retained',
-      module: 'audit',
-      handle: ({ data, envelope, tenantId }) =>
-        this.store(envelope.id, data, tenantId),
-      handlePlatform: ({ data, envelope }) => this.store(envelope.id, data),
-    });
-  }
-
-  async onModuleDestroy(): Promise<void> {
-    await this.subscription?.close();
-  }
-
-  private async store(
-    eventId: string,
-    entry: AuditEntryRecordedData,
-    tenantId?: TenantId,
-  ): Promise<void> {
+  @EventHandler({
+    topic: AUDIT_TOPIC,
+    subscription: AUDIT_SUBSCRIPTION,
+    // Entries recorded before the first worker ran count too.
+    start: 'retained',
+    module: 'audit',
+    platform: true,
+  })
+  async store({
+    data: entry,
+    envelope,
+    tenantId,
+  }: ConsumedEvent<AuditEntryRecordedData, TenantId | null>): Promise<void> {
     const row = {
       timestamp: entry.timestamp,
       action: entry.action,
@@ -68,7 +51,7 @@ export class AuditProcessor implements OnModuleInit, OnModuleDestroy {
       error: entry.error ?? '',
       trace_id: entry.traceId ?? '',
     };
-    await this.consumer.once(AUDIT_ENTRY_WRITTEN.global(eventId), () =>
+    await this.idempotency.once(AUDIT_ENTRY_WRITTEN.global(envelope.id), () =>
       tenantId
         ? this.olap.insert(tenantId, AUDIT_LOG_TABLE, [row])
         : runGlobal(() =>

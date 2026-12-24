@@ -1,3 +1,4 @@
+import { toTenantId } from '../../../kernel/keyspace';
 import { register } from 'prom-client';
 import { consumeEnveloped, encodeOutgoing } from '../messaging.envelope';
 import {
@@ -14,7 +15,12 @@ async function value(name: string, subscription: string): Promise<number> {
 
 describe('consumer metrics', () => {
   it('counts processed and failed messages per subscription', async () => {
-    const out = encodeOutgoing('t', { n: 1 }, { event: { tenantId: 'acme' } });
+    const out = encodeOutgoing(
+      toTenantId('acme'),
+      't',
+      { n: 1 },
+      { event: {} },
+    );
     await consumeEnveloped(
       'memory',
       't',

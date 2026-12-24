@@ -3,6 +3,7 @@ import { AnalyticsWorkerModule } from '../../features/analytics/analytics-worker
 import { MembershipGraphWorkerModule } from '../../features/membership-graph/membership-graph-worker.module';
 import { TrackingWorkerModule } from '../../features/tracking/tracking-worker.module';
 import { AuditWorkerModule } from '../../common/audit/audit-worker.module';
+import { EventHandlersModule } from '../../infrastructure/messaging/event-handlers.module';
 import { JobsWorkersModule } from '../../infrastructure/jobs/jobs-workers.module';
 import { OutboxRelayModule } from '../../infrastructure/outbox/outbox-relay.module';
 import { WorkflowWorkerModule } from '../../infrastructure/workflow/workflow-worker.module';
@@ -18,6 +19,7 @@ import { CoreModule } from '../shared/core.module';
 @Module({
   imports: [
     CoreModule,
+    EventHandlersModule,
     JobsWorkersModule,
     OutboxRelayModule,
     AuditWorkerModule,

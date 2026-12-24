@@ -14,7 +14,7 @@ function cosineDistance(a: number[], b: number[]): number {
   return 1 - dot / Math.sqrt(na * nb);
 }
 
-/** Exact nearest-neighbour engine for unit tests of VectorClient callers. */
+/** Exact nearest-neighbour driver for unit tests of VectorClient callers. */
 export class InMemoryVectorDriver implements VectorDriver {
   private readonly items = new Map<
     string,

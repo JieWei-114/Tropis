@@ -8,7 +8,7 @@ import type { VectorPort } from '../vector.port';
 import { InMemoryVectorDriver } from './in-memory-vector.driver';
 import { axisVector, describeVectorPort } from './vector.conformance';
 
-describeVectorPort('VectorClient over in-memory engine', {
+describeVectorPort('VectorClient over in-memory driver', {
   make: () => new VectorClient(new InMemoryVectorDriver()),
 });
 
@@ -56,15 +56,15 @@ describe('PgvectorVectorDriver', () => {
     health: () => Promise.resolve({ status: 'up', adapter: 'test' }),
   } as unknown as RelationalPort;
   const acme = toTenantId('acme');
-  const engine = new PgvectorVectorDriver(db);
+  const driver = new PgvectorVectorDriver(db);
 
   beforeEach(() => (rows.length = 0));
 
   it('runs every statement in the tenant transaction and filters on tenant_id', async () => {
-    await engine.upsert(acme, 'users', 'a', axisVector(0), {});
-    await engine.get(acme, 'users', 'a');
-    await engine.similar(acme, 'users', axisVector(0), 5, []);
-    await engine.delete(acme, 'users', 'a');
+    await driver.upsert(acme, 'users', 'a', axisVector(0), {});
+    await driver.get(acme, 'users', 'a');
+    await driver.similar(acme, 'users', axisVector(0), 5, []);
+    await driver.delete(acme, 'users', 'a');
 
     const data = rows.filter((r) => !r.sql.startsWith('SET LOCAL'));
     expect(data).toHaveLength(4);
@@ -77,7 +77,7 @@ describe('PgvectorVectorDriver', () => {
 
   it('turns on iterative HNSW scans for the similarity query, in its transaction', async () => {
     // Filters applied after the index scan returned fewer than k rows.
-    await engine.similar(acme, 'users', axisVector(0), 5, []);
+    await driver.similar(acme, 'users', axisVector(0), 5, []);
     expect(
       rows.map((r) => r.sql.trim().split(/\s+/).slice(0, 3).join(' ')),
     ).toEqual(['SET LOCAL hnsw.iterative_scan', 'WITH nearest AS']);
@@ -85,7 +85,7 @@ describe('PgvectorVectorDriver', () => {
   });
 
   it('makes the tenant part of the upsert conflict target', async () => {
-    await engine.upsert(acme, 'users', 'a', axisVector(0), {});
+    await driver.upsert(acme, 'users', 'a', axisVector(0), {});
     expect(rows[0].sql).toContain('ON CONFLICT (tenant_id, collection, id)');
   });
 
@@ -109,11 +109,11 @@ describe('PgvectorVectorDriver', () => {
           Promise.reject(new Error('runtime DDL is not allowed')),
         health: () => Promise.resolve({ status: 'up', adapter: 'test' }),
       } as unknown as RelationalPort;
-      return { engine: new PgvectorVectorDriver(fake), statements };
+      return { driver: new PgvectorVectorDriver(fake), statements };
     };
 
     it('issues no DDL on init', async () => {
-      const { engine: e, statements } = engineOver(schemaRow);
+      const { driver: e, statements } = engineOver(schemaRow);
       await e.onModuleInit();
       expect(statements.length).toBeGreaterThan(0);
       for (const sql of statements) {
@@ -122,7 +122,7 @@ describe('PgvectorVectorDriver', () => {
     });
 
     it('reports up when the migrated table, width and RLS are present', async () => {
-      const { engine: e } = engineOver(schemaRow);
+      const { driver: e } = engineOver(schemaRow);
       await e.onModuleInit();
       await expect(e.health()).resolves.toEqual({
         status: 'up',
@@ -156,7 +156,7 @@ describe('PgvectorVectorDriver', () => {
     ])(
       'reports down naming the migration step when %s',
       async (_, row, why) => {
-        const { engine: e } = engineOver(row);
+        const { driver: e } = engineOver(row);
         await expect(e.onModuleInit()).resolves.toBeUndefined();
         const health = await e.health();
         expect(health.status).toBe('down');

@@ -3,15 +3,23 @@ import {
   CapabilityDisabledError,
   type CapabilityHealth,
 } from '../../../capability';
-import type { GraphPort, GraphRecord } from '../../graph.port';
+import type { GraphPort } from '../../graph.port';
 
 export class DisabledGraphAdapter implements GraphPort {
-  read<T extends GraphRecord>(): Promise<T[]> {
-    return Promise.reject(new CapabilityDisabledError('graph', 'read'));
+  merge(): Promise<boolean> {
+    return Promise.reject(new CapabilityDisabledError('graph', 'merge'));
   }
 
-  write<T extends GraphRecord>(): Promise<T[]> {
-    return Promise.reject(new CapabilityDisabledError('graph', 'write'));
+  removeNode(): Promise<void> {
+    return Promise.reject(new CapabilityDisabledError('graph', 'removeNode'));
+  }
+
+  neighbors(): Promise<string[]> {
+    return Promise.reject(new CapabilityDisabledError('graph', 'neighbors'));
+  }
+
+  path(): Promise<string[]> {
+    return Promise.reject(new CapabilityDisabledError('graph', 'path'));
   }
 
   mergeNode(): Promise<void> {

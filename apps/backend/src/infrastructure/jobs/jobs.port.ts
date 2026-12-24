@@ -1,3 +1,4 @@
+import type { TenantId } from '../../kernel/keyspace';
 import type { HealthCheckable } from '../capability';
 
 /**
@@ -5,8 +6,8 @@ import type { HealthCheckable } from '../capability';
  * through JOBS; consumers are providers marked @JobHandler(queue) that the
  * adapter runs. A job whose retries are exhausted moves to the dead-letter
  * queue when its queue is registered with `deadLetter: true`. Every job
- * carries its enqueuer's tenant or global scope and runs inside it
- * (job-tenant.ts); enqueueing without one fails with TENANT_REQUIRED.
+ * carries the tenant it was enqueued for, or that it belongs to none, and runs
+ * in that scope (job-tenant.ts).
  */
 export const JOBS = Symbol('JOBS');
 
@@ -62,8 +63,13 @@ export interface RedrivenJob {
 }
 
 export interface JobsPort extends HealthCheckable {
-  /** Adds a job; the queue's registered defaults apply under `options`. */
+  /**
+   * Adds a job for `tenantId`; null for one that belongs to no tenant
+   * (maintenance across them), which runs in the global scope. The queue's
+   * registered defaults apply under `options`.
+   */
   enqueue<T>(
+    tenantId: TenantId | null,
     queue: string,
     name: string,
     data: T,
@@ -84,6 +90,8 @@ export interface JobContext<T = unknown> {
   id: string | undefined;
   name: string;
   data: T;
+  /** The tenant the job was enqueued for; null when it belongs to none. */
+  tenantId: TenantId | null;
   /** Attempts already made before this one. */
   attemptsMade: number;
   /**

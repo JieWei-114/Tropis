@@ -198,10 +198,14 @@ export class BullmqWorkersService
           data: job.data as unknown,
           attemptsMade: job.attemptsMade,
         };
-        return processWithTrace(BULLMQ_SYSTEM, queue, attempt, (data) =>
-          withJobTimeout(queue, processing.timeoutMs, (signal) =>
-            handler.process({ ...attempt, data, signal }),
-          ),
+        return processWithTrace(
+          BULLMQ_SYSTEM,
+          queue,
+          attempt,
+          (data, tenantId) =>
+            withJobTimeout(queue, processing.timeoutMs, (signal) =>
+              handler.process({ ...attempt, data, tenantId, signal }),
+            ),
         ).catch(async (err: unknown) => {
           const kind = classifyFailure(err);
           // Retrying cannot fix a permanent failure: fail it now, and the

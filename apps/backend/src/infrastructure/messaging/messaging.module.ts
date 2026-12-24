@@ -10,9 +10,10 @@ import { DedupModule } from '../dedup/dedup.module';
 import { DisabledMessagingAdapter } from './adapters/disabled/disabled-messaging.adapter';
 import { KafkaMessagingAdapter } from './adapters/kafka/kafka-messaging.adapter';
 import { PulsarMessagingAdapter } from './adapters/pulsar/pulsar-messaging.adapter';
+import { ConsumerRuntime } from './consumer-runtime';
 import { ConsumersHealthIndicator } from './consumers.health';
 import { DEFAULT_CONSUMER_CONCURRENCY } from './messaging.concurrency';
-import { EventConsumer } from './event-consumer';
+import { Idempotency } from './idempotency';
 import { MessagingHealthIndicator } from './messaging.health';
 import {
   DEFAULT_REDELIVERY,
@@ -55,9 +56,10 @@ function concurrencyFrom(config: ConfigService): number {
 }
 
 /**
- * Provides MESSAGING (MessagingPort) and EventConsumer, adapter chosen by
- * MESSAGING_ADAPTER: `pulsar` (default) reuses PULSAR_CLIENT, which is
- * opened only when Pulsar is selected, with its topics in PULSAR_NAMESPACE; `kafka` owns its own kafkajs client
+ * Provides MESSAGING (MessagingPort) and what consumers are built from
+ * (ConsumerRuntime, Idempotency), adapter chosen by MESSAGING_ADAPTER:
+ * `pulsar` (default) reuses PULSAR_CLIENT, which is opened only when Pulsar is
+ * selected, with its topics in PULSAR_NAMESPACE; `kafka` owns its own kafkajs client
  * (KAFKA_BROKERS, KAFKA_CLIENT_ID); `disabled` rejects publish/subscribe.
  * Redelivery comes from MESSAGING_MAX_REDELIVERIES,
  * MESSAGING_REDELIVERY_DELAY_MS and MESSAGING_MAX_REDELIVERY_DELAY_MS,
@@ -105,7 +107,8 @@ export class MessagingModule {
       },
       imports: [DedupModule.forRoot()],
       exports: [
-        EventConsumer,
+        ConsumerRuntime,
+        Idempotency,
         MessagingHealthIndicator,
         ConsumersHealthIndicator,
       ],

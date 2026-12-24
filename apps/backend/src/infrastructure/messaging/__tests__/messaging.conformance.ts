@@ -1,3 +1,4 @@
+import { toTenantId } from '../../../kernel/keyspace';
 import {
   sleep,
   uniqueId,
@@ -85,8 +86,8 @@ export function describeMessagingPort(
       await subscribe(topic, 'reader', (data) => {
         received.push(data);
       });
-      await broker.publish(topic, { hello: 'world' });
-      await broker.publish(topic, Buffer.from([0, 1, 2]), {
+      await broker.publish(null, topic, { hello: 'world' });
+      await broker.publish(null, topic, Buffer.from([0, 1, 2]), {
         properties: { source: 'conformance' },
       });
       await waitFor(() => received.length === 2, timeout, 'two messages');
@@ -100,7 +101,7 @@ export function describeMessagingPort(
       await subscribe(topic, 'reader', () => {
         calls += 1;
       });
-      await broker.publish(topic, { n: 1 });
+      await broker.publish(null, topic, { n: 1 });
       await waitFor(() => calls === 1, timeout, 'first delivery');
       await sleep(redeliveryDelayMs * 2 + 500);
       expect(calls).toBe(1);
@@ -113,7 +114,7 @@ export function describeMessagingPort(
         seen.push(Date.now());
         if (seen.length === 1) throw new Error('transient');
       });
-      await broker.publish(topic, { n: 1 });
+      await broker.publish(null, topic, { n: 1 });
       await waitFor(
         () => seen.length === 2,
         timeout + redeliveryDelayMs * 2,
@@ -135,7 +136,7 @@ export function describeMessagingPort(
         attempts += 1;
         throw new Error('poison');
       });
-      await broker.publish(topic, { poison: true });
+      await broker.publish(null, topic, { poison: true });
       await waitFor(
         () => dead.length === 1,
         timeout + budgetMs,
@@ -155,7 +156,7 @@ export function describeMessagingPort(
         attempts += 1;
         throw new Error('poison');
       });
-      await broker.publish(topic, { kept: true });
+      await broker.publish(null, topic, { kept: true });
       await waitFor(
         () => attempts >= maxRedeliveries + 1,
         timeout + budgetMs,
@@ -195,9 +196,10 @@ export function describeMessagingPort(
         });
         for (const id of ['dead-1', 'dead-2']) {
           await broker.publish(
+            toTenantId('acme'),
             topic,
             { id },
-            { event: { id, type: 'conformance.dead', tenantId: 'acme' } },
+            { event: { id, type: 'conformance.dead' } },
           );
         }
         let listed = await broker.deadMessages(topic, 'broken', 10);
@@ -247,9 +249,10 @@ export function describeMessagingPort(
         await Promise.all(
           ids.map((id) =>
             broker.publish(
+              toTenantId('acme'),
               topic,
               { id },
-              { event: { id, type: 'conformance.dead', tenantId: 'acme' } },
+              { event: { id, type: 'conformance.dead' } },
             ),
           ),
         );
@@ -291,7 +294,7 @@ export function describeMessagingPort(
           seen.push(Date.now());
           if (seen.length <= 2) throw new Error('transient');
         });
-        await broker.publish(topic, { n: 1 });
+        await broker.publish(null, topic, { n: 1 });
         await waitFor(
           () => seen.length === 3,
           timeout + budgetMs,
@@ -314,7 +317,7 @@ export function describeMessagingPort(
         into.push(data.toString());
       };
       await subscribe(topic, 'existing', () => undefined);
-      await broker.publish(topic, { n: 1 });
+      await broker.publish(null, topic, { n: 1 });
       const retained: string[] = [];
       const fresh: string[] = [];
 
@@ -322,7 +325,7 @@ export function describeMessagingPort(
         start: 'retained',
       });
       await subscribe(topic, 'fresh', bodies(fresh));
-      await broker.publish(topic, { n: 2 });
+      await broker.publish(null, topic, { n: 2 });
 
       await waitFor(
         () => retained.length === 2 && fresh.length === 1,
@@ -349,7 +352,7 @@ export function describeMessagingPort(
       });
       const sent = Array.from({ length: 10 }, (_, i) => JSON.stringify({ i }));
       for (const m of sent)
-        await broker.publish(topic, JSON.parse(m) as object);
+        await broker.publish(null, topic, JSON.parse(m) as object);
       await waitFor(
         () => a.length === 10 && b1.length + b2.length === 10,
         timeout * 2,
@@ -374,7 +377,8 @@ export function describeMessagingPort(
       }
       const keys = ['k1', 'k2', 'k3', 'k4'];
       for (let i = 0; i < 5; i += 1) {
-        for (const k of keys) await broker.publish(topic, { k, i }, { key: k });
+        for (const k of keys)
+          await broker.publish(null, topic, { k, i }, { key: k });
       }
       await waitFor(
         () => seen[0].length + seen[1].length === 20,
@@ -414,7 +418,8 @@ export function describeMessagingPort(
       // Act
       const keys = ['k1', 'k2', 'k3'];
       for (let i = 0; i < 4; i += 1) {
-        for (const k of keys) await broker.publish(topic, { k, i }, { key: k });
+        for (const k of keys)
+          await broker.publish(null, topic, { k, i }, { key: k });
       }
       await waitFor(
         () => seen.length === 12,
@@ -441,7 +446,7 @@ export function describeMessagingPort(
         attempts += 1;
         throw new PoisonMessageError('cannot be handled');
       });
-      await broker.publish(topic, { poison: true });
+      await broker.publish(null, topic, { poison: true });
       await waitFor(() => dead.length === 1, timeout, 'dead-lettered poison');
       expect(attempts).toBe(1);
       expect(JSON.parse(dead[0].toString())).toEqual({ poison: true });
@@ -466,7 +471,7 @@ export function describeMessagingPort(
       });
 
       // Act
-      await broker.publish(topic, { during: 'outage' });
+      await broker.publish(null, topic, { during: 'outage' });
       const outageMs = Array.from({ length: outage }, (_, i) =>
         redeliveryDelay(target.redelivery, i),
       ).reduce((a, b) => a + b, 0);
@@ -486,7 +491,7 @@ export function describeMessagingPort(
         if (signals.length === 1) return new Promise<void>(() => {});
         handled += 1;
       });
-      await broker.publish(topic, { slow: true });
+      await broker.publish(null, topic, { slow: true });
       await waitFor(
         () => handled === 1,
         timeout + target.handlerTimeoutMs + redeliveryDelayMs * 2,
@@ -502,10 +507,10 @@ export function describeMessagingPort(
       const sub = await broker.subscribe(topic, 'reader', (d) => {
         received.push(d);
       });
-      await broker.publish(topic, { n: 1 });
+      await broker.publish(null, topic, { n: 1 });
       await waitFor(() => received.length === 1, timeout, 'first message');
       await sub.close();
-      await broker.publish(topic, { n: 2 });
+      await broker.publish(null, topic, { n: 2 });
       await sleep(1_000);
       expect(received).toHaveLength(1);
     });

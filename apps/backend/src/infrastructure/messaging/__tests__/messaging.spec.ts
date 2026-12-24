@@ -48,7 +48,7 @@ describe('DisabledMessagingAdapter', () => {
   it('rejects publish/subscribe and reports disabled', async () => {
     const broker = new DisabledMessagingAdapter();
     const port: MessagingPort = broker;
-    await expect(port.publish('t', {})).rejects.toBeInstanceOf(
+    await expect(port.publish(null, 't', {})).rejects.toBeInstanceOf(
       CapabilityDisabledError,
     );
     await expect(

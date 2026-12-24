@@ -1,3 +1,4 @@
+import type { TenantId } from '../../../../kernel/keyspace';
 import { OnModuleDestroy } from '@nestjs/common';
 import { AppError } from '../../../../kernel/errors';
 import { createLogger } from '../../../../kernel/observability/logger';
@@ -184,23 +185,31 @@ export class KafkaMessagingAdapter
   }
 
   async publish(
+    tenantId: TenantId | null,
     topic: string,
     payload: Buffer | object,
     opts?: PublishOptions,
   ): Promise<void> {
     const kafkaTopic = toKafkaTopic(topic);
-    await publishEnveloped('kafka', topic, payload, opts, async (message) => {
-      try {
-        await this.ensureTopics([kafkaTopic]);
-        await this.send(kafkaTopic, {
-          key: opts?.key ? Buffer.from(opts.key) : null,
-          value: message.data,
-          headers: message.properties,
-        });
-      } catch (err) {
-        throw kafkaFailure(err);
-      }
-    });
+    await publishEnveloped(
+      'kafka',
+      tenantId,
+      topic,
+      payload,
+      opts,
+      async (message) => {
+        try {
+          await this.ensureTopics([kafkaTopic]);
+          await this.send(kafkaTopic, {
+            key: opts?.key ? Buffer.from(opts.key) : null,
+            value: message.data,
+            headers: message.properties,
+          });
+        } catch (err) {
+          throw kafkaFailure(err);
+        }
+      },
+    );
   }
 
   async subscribe(

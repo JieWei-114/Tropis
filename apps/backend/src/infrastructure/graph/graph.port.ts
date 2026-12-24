@@ -2,21 +2,13 @@ import type { TenantId } from '../../kernel/keyspace';
 import type { HealthCheckable } from '../capability';
 
 /**
- * Graph — relationship traversal over openCypher. The port accepts only
- * portable openCypher (no vendor procedures), so Neo4j, Memgraph, FalkorDB or
- * Apache AGE stay adapter swaps.
+ * Graph — nodes, relationships and walks along them. The port has typed
+ * operations only; the query language stays in GraphClient, behind a
+ * GraphDriver, so another openCypher store (Memgraph, FalkorDB, Apache AGE) is
+ * a driver and no caller changes.
  *
- * Tenancy is enforced by the port:
- *   - every node and relationship written through mergeNode/mergeEdge
- *     carries a `tenantId` property, and node identity is (tenantId, id);
- *   - every query receives `$tenantId`, bound from the tenantId argument —
- *     callers cannot pass it in params;
- *   - a query whose text (outside comments and string literals) does not
- *     reference `$tenantId` is rejected with GraphTenancyError.
- * Convention for hand-written queries: constrain every node and relationship
- * pattern with `{tenantId: $tenantId}`, and set `tenantId: $tenantId` on
- * every CREATE/MERGE. The reference check cannot prove a query honours that,
- * so review hand-written Cypher against it.
+ * Every node and relationship carries its tenant and node identity is
+ * (tenantId, id), so an operation reaches the tenant it is given and no other.
  */
 export const GRAPH = Symbol('GRAPH');
 
@@ -39,19 +31,39 @@ export interface GraphRelationship {
   properties: Record<string, unknown>;
 }
 
+/** A node by what identifies it inside its tenant. */
+export interface GraphNodeRef {
+  label: string;
+  id: string;
+}
+
+/** Nodes and the relationships between them, written together. */
+export interface GraphChange {
+  /**
+   * Write nothing when this node was removed (removeNode). It is created with
+   * the rest when it does not exist yet.
+   */
+  unlessRemoved?: GraphNodeRef;
+  nodes: readonly (GraphNodeRef & { props?: GraphProperties })[];
+  /** `from` and `to` are nodes of this change. */
+  edges: readonly {
+    from: GraphNodeRef;
+    type: string;
+    to: GraphNodeRef;
+    props?: GraphProperties;
+  }[];
+}
+
+/** Which relationships of a node to follow: those it is the end of, or the start of. */
+export interface GraphStep {
+  type: string;
+  direction: 'in' | 'out';
+}
+
+/** The most relationships path() follows: each hop can multiply the work. */
+export const GRAPH_MAX_HOPS = 20;
+
 export interface GraphPort extends HealthCheckable {
-  /** Runs a read-only query in a read session. */
-  read<T extends GraphRecord = GraphRecord>(
-    tenantId: TenantId,
-    cypher: string,
-    params?: GraphParams,
-  ): Promise<T[]>;
-  /** Runs a query in a write session. */
-  write<T extends GraphRecord = GraphRecord>(
-    tenantId: TenantId,
-    cypher: string,
-    params?: GraphParams,
-  ): Promise<T[]>;
   /** Upserts node (label, tenantId, id) and merges `props` into it. */
   mergeNode(
     tenantId: TenantId,
@@ -73,6 +85,38 @@ export interface GraphPort extends HealthCheckable {
     toId: string,
     props?: GraphProperties,
   ): Promise<boolean>;
+  /**
+   * Upserts all of `change` or none of it, in one transaction. Resolves false
+   * when `unlessRemoved` held it back.
+   */
+  merge(tenantId: TenantId, change: GraphChange): Promise<boolean>;
+  /**
+   * Marks a node removed for good and drops its relationships of
+   * `edgeTypes`, either way; others stay, so a walk through it still works. A
+   * node never seen is created removed: a change for it that arrives late is
+   * still held back by `unlessRemoved`.
+   */
+  removeNode(
+    tenantId: TenantId,
+    node: GraphNodeRef,
+    edgeTypes: readonly string[],
+  ): Promise<void>;
+  /** Ids of the `label` nodes one step away, ordered by id. */
+  neighbors(
+    tenantId: TenantId,
+    node: GraphNodeRef,
+    step: GraphStep & { label: string },
+    page: { limit: number; offset?: number },
+  ): Promise<string[]>;
+  /**
+   * Ids along the longest walk from `node` over nodes of its own label, at
+   * most `maxHops` steps (1 to GRAPH_MAX_HOPS); nearest first, without `node`.
+   */
+  path(
+    tenantId: TenantId,
+    node: GraphNodeRef,
+    step: GraphStep & { maxHops: number },
+  ): Promise<string[]>;
   /**
    * Makes (tenantId, id) unique per label, idempotently. Without it a MERGE
    * scans every node of the label, and two concurrent MERGEs of the same key

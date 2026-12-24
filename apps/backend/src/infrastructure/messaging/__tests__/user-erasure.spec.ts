@@ -1,17 +1,27 @@
 import { EVENT_TYPES } from '@tropis/contracts-events';
 import { CapabilityDisabledError } from '../../capability';
 import { PoisonMessageError } from '../messaging.port';
-import { onUserErased } from '../user-erasure';
+import {
+  eraseUserOf,
+  OnUserErased,
+  type UserErasedEvent,
+} from '../user-erasure';
 import { consumerHarness } from './consumer-harness';
 
-describe('onUserErased', () => {
+describe('OnUserErased', () => {
   const erase = jest.fn();
+  class Unit {
+    @OnUserErased('test', 'test-sub')
+    handle(event: UserErasedEvent): Promise<void> {
+      return eraseUserOf(event, erase);
+    }
+  }
   let deliver: ReturnType<typeof consumerHarness>['deliver'];
 
   beforeEach(() => {
     erase.mockReset().mockResolvedValue(undefined);
     const h = consumerHarness();
-    onUserErased(h.consumer, 'test', 'test-sub', erase);
+    void h.register(new Unit());
     deliver = h.deliver;
   });
 

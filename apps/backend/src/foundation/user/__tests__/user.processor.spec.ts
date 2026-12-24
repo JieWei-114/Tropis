@@ -145,7 +145,7 @@ describe('UserProcessor', () => {
         new TenantContext(),
       ),
     );
-    new UserProcessor(h.consumer, projection).onModuleInit();
+    void h.register(new UserProcessor(h.idempotency, projection));
   });
 
   /** One delivery to one effect: `data` is the body, the envelope as the adapter builds it. */
@@ -294,7 +294,8 @@ describe('UserProcessor', () => {
   it('uses a BullMQ-safe deterministic jobId for the welcome email', async () => {
     await handle(created('user-42'));
 
-    const [queueName, , , opts] = jobs.enqueue.mock.calls[0] as [
+    const [, queueName, , , opts] = jobs.enqueue.mock.calls[0] as [
+      string,
       string,
       string,
       unknown,
@@ -448,7 +449,12 @@ describe('UserProcessor', () => {
 
     await handle(created());
 
-    const [, , data] = jobs.enqueue.mock.calls[0] as [string, string, object];
+    const [, , , data] = jobs.enqueue.mock.calls[0] as [
+      string,
+      string,
+      string,
+      object,
+    ];
     expect(data).toEqual({
       tenantId: expect.any(String) as unknown,
       userId: 'user-1',

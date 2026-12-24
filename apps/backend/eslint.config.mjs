@@ -105,6 +105,22 @@ export default tseslint.config(
     },
   },
   {
+    // A port takes its tenant as an argument (docs/architecture.md, store
+    // fences): one read from the ambient scope can be lost or be another's.
+    files: ['src/infrastructure/**'],
+    ignores: ['src/**/__tests__/**'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'ImportSpecifier[imported.name=/^(currentTenant|requireTenant|TenantContext)$/]',
+          message: 'Take the TenantId as an argument.',
+        },
+      ],
+    },
+  },
+  {
     // One-off CLI scripts print to the terminal and, with no Nest app to
     // inject models, open their own Mongo connection (scripts/lib/db.ts).
     files: ['scripts/**'],

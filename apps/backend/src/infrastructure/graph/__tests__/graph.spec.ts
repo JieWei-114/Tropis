@@ -25,12 +25,12 @@ class RecordingDriver implements GraphDriver {
 
 describe('GraphClient tenancy', () => {
   const tenant = toTenantId('acme');
-  let engine: RecordingDriver;
+  let driver: RecordingDriver;
   let graph: GraphClient;
 
   beforeEach(() => {
-    engine = new RecordingDriver();
-    graph = new GraphClient(engine);
+    driver = new RecordingDriver();
+    graph = new GraphClient(driver);
   });
 
   it('binds $tenantId from the argument and uses the requested session mode', async () => {
@@ -38,8 +38,8 @@ describe('GraphClient tenancy', () => {
       a: 1,
     });
     await graph.write(tenant, 'CREATE (:X {tenantId: $tenantId})');
-    expect(engine.calls.map((c) => c.mode)).toEqual(['read', 'write']);
-    expect(engine.calls[0].params).toEqual({ a: 1, tenantId: 'acme' });
+    expect(driver.calls.map((c) => c.mode)).toEqual(['read', 'write']);
+    expect(driver.calls[0].params).toEqual({ a: 1, tenantId: 'acme' });
   });
 
   it('rejects queries that do not reference $tenantId in code', async () => {
@@ -54,11 +54,11 @@ describe('GraphClient tenancy', () => {
         GraphTenancyError,
       );
     }
-    expect(engine.calls).toHaveLength(0);
+    expect(driver.calls).toHaveLength(0);
   });
 
   it("refuses a result that carries another tenant's node or relationship", async () => {
-    engine.result = [
+    driver.result = [
       {
         n: { labels: ['Person'], properties: { tenantId: 'acme', id: 'a' } },
       },
@@ -70,14 +70,14 @@ describe('GraphClient tenancy', () => {
       graph.read(tenant, 'MATCH (n) WHERE $tenantId IS NOT NULL RETURN n'),
     ).rejects.toThrow(GraphTenancyError);
 
-    engine.result = [
+    driver.result = [
       { path: [{ type: 'MEMBER_OF', properties: { tenantId: 'globex' } }] },
     ];
     await expect(
       graph.read(tenant, 'MATCH p = ()-[r]->() WHERE $tenantId <> "" RETURN p'),
     ).rejects.toThrow(GraphTenancyError);
 
-    engine.result = [
+    driver.result = [
       { n: { labels: ['Person'], properties: { tenantId: 'acme' } }, c: 3 },
     ];
     await expect(
@@ -96,21 +96,21 @@ describe('GraphClient tenancy', () => {
 
   it('stamps tenantId on merged nodes and edges', async () => {
     await graph.mergeNode(tenant, 'Person', 'p1', { name: 'Ada' });
-    expect(engine.calls[0].cypher).toContain('{tenantId: $tenantId, id: $id}');
-    expect(engine.calls[0].params).toEqual({
+    expect(driver.calls[0].cypher).toContain('{tenantId: $tenantId, id: $id}');
+    expect(driver.calls[0].params).toEqual({
       id: 'p1',
       props: { name: 'Ada' },
       tenantId: 'acme',
     });
 
-    engine.result = [{ merged: 1 }];
+    driver.result = [{ merged: 1 }];
     await expect(
       graph.mergeEdge(tenant, 'Person', 'p1', 'KNOWS', 'Person', 'p2'),
     ).resolves.toBe(true);
-    const edge = engine.calls[1].cypher;
+    const edge = driver.calls[1].cypher;
     expect(edge.match(/tenantId: \$tenantId/g)).toHaveLength(3);
 
-    engine.result = [{ merged: 0 }];
+    driver.result = [{ merged: 0 }];
     await expect(
       graph.mergeEdge(tenant, 'Person', 'p1', 'KNOWS', 'Person', 'missing'),
     ).resolves.toBe(false);
@@ -129,10 +129,14 @@ describe('GraphClient tenancy', () => {
     await expect(
       graph.mergeNode(tenant, 'Person', 'p', { id: 'other' } as never),
     ).rejects.toThrow(GraphTenancyError);
+    // A property of that name would undo or fake a removal.
+    await expect(
+      graph.mergeNode(tenant, 'Person', 'p', { removed: false }),
+    ).rejects.toThrow(GraphTenancyError);
     await expect(
       graph.mergeEdge(tenant, 'Person', 'a', 'knows', 'Person', 'b'),
     ).rejects.toThrow(GraphTenancyError);
-    expect(engine.calls).toHaveLength(0);
+    expect(driver.calls).toHaveLength(0);
   });
 
   it('only accepts a branded TenantId', () => {
@@ -146,8 +150,14 @@ describe('DisabledGraphAdapter', () => {
     const graph: GraphPort = new DisabledGraphAdapter();
     const tenant = toTenantId('acme');
     for (const call of [
-      () => graph.read(tenant, 'RETURN $tenantId'),
-      () => graph.write(tenant, 'RETURN $tenantId'),
+      () => graph.merge(tenant, { nodes: [], edges: [] }),
+      () => graph.removeNode(tenant, { label: 'A', id: 'a' }, []),
+      () =>
+        graph.path(
+          tenant,
+          { label: 'A', id: 'a' },
+          { type: 'R', direction: 'in', maxHops: 1 },
+        ),
       () => graph.mergeNode(tenant, 'Person', 'p'),
       () => graph.mergeEdge(tenant, 'A', 'a', 'R', 'B', 'b'),
     ]) {

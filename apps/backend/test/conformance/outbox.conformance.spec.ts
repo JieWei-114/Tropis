@@ -148,7 +148,12 @@ describeWithDocker('Outbox (conformance)')('Outbox (conformance)', () => {
     let failFor: Set<string>;
 
     const broker = (name: string): MessagingPort => ({
-      publish: async (_t: string, payload: object, opts?: PublishOptions) => {
+      publish: async (
+        _tenant: unknown,
+        _t: string,
+        payload: object,
+        opts?: PublishOptions,
+      ) => {
         const body = payload as { seq: number };
         const aggregateId = opts?.event?.subject ?? '';
         if (failFor.has(aggregateId)) throw new Error('broker down');
@@ -350,7 +355,12 @@ describeWithDocker('Outbox (conformance)')('Outbox (conformance)', () => {
       await new OutboxRelay(
         outboxService,
         {
-          publish: (_t: string, _p: object, opts?: PublishOptions) => {
+          publish: (
+            _tenant: unknown,
+            _t: string,
+            _p: object,
+            opts?: PublishOptions,
+          ) => {
             keys.push(opts?.key);
             return Promise.resolve();
           },

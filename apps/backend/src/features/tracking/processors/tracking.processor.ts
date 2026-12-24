@@ -1,12 +1,10 @@
-import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectMetric } from '@willsoto/nestjs-prometheus';
 import type { Counter } from 'prom-client';
-import type { TenantId } from '../../../kernel/keyspace';
 import { createLogger } from '../../../kernel/observability/logger';
-import {
-  EventConsumer,
-  type ConsumerHandle,
-} from '../../../infrastructure/messaging/event-consumer';
+import type { ConsumedEvent } from '../../../infrastructure/messaging/event-decoder';
+import { EventHandler } from '../../../infrastructure/messaging/event-handler.decorator';
+import { Idempotency } from '../../../infrastructure/messaging/idempotency';
 import {
   TRACKING_DUPLICATES_METRIC,
   TRACKING_EVENT_WRITTEN,
@@ -28,34 +26,26 @@ import { TrackingSinkService } from '../services/tracking-sink.service';
  * (TRACKING_EVENT_WRITTEN), so a redelivered batch is not inserted twice.
  */
 @Injectable()
-export class TrackingProcessor implements OnModuleInit, OnModuleDestroy {
+export class TrackingProcessor {
   private readonly logger = createLogger('tracking');
-  private subscription: ConsumerHandle | null = null;
 
   constructor(
-    private readonly consumer: EventConsumer,
+    private readonly idempotency: Idempotency,
     private readonly sink: TrackingSinkService,
     @InjectMetric(TRACKING_DUPLICATES_METRIC)
     private readonly duplicatesSkipped: Counter<string>,
   ) {}
 
-  onModuleInit(): void {
-    this.subscription = this.consumer.start<{ events?: ITrackingEvent[] }>({
-      topic: TRACKING_TOPIC,
-      subscription: TRACKING_SUBSCRIPTION,
-      module: 'tracking',
-      handle: ({ data, tenantId }) => this.handle(tenantId, data.events ?? []),
-    });
-  }
-
-  async onModuleDestroy() {
-    await this.subscription?.close();
-  }
-
-  private async handle(
-    tenant: TenantId,
-    batch: ITrackingEvent[],
-  ): Promise<void> {
+  @EventHandler({
+    topic: TRACKING_TOPIC,
+    subscription: TRACKING_SUBSCRIPTION,
+    module: 'tracking',
+  })
+  async handle({
+    data,
+    tenantId: tenant,
+  }: ConsumedEvent<{ events?: ITrackingEvent[] }>): Promise<void> {
+    const batch = data.events ?? [];
     const own = batch.filter((e) => !e.tenantId || e.tenantId === tenant);
     if (own.length < batch.length) {
       this.logger.warn(
@@ -72,7 +62,7 @@ export class TrackingProcessor implements OnModuleInit, OnModuleDestroy {
         { 'tracking.events_dropped': own.length - withId.length },
       );
     }
-    const written = await this.consumer.onceEach(
+    const written = await this.idempotency.onceEach(
       withId,
       (e) => TRACKING_EVENT_WRITTEN.forTenant(tenant, e.eventId),
       (fresh) => this.sink.store(tenant, fresh),

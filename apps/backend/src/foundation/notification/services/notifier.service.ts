@@ -24,7 +24,8 @@ export class NotifierService implements NotifierPort {
     jobId: string,
   ): Promise<void> {
     await this.notifications.enqueue(
-      { tenantId, userId, channel: 'email', template },
+      tenantId,
+      { userId, channel: 'email', template },
       jobId,
     );
   }

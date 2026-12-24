@@ -1,5 +1,4 @@
 import type { JobsPort } from '../../jobs/jobs.port';
-import { isGlobalScope } from '../../../kernel/tenant/tenant.context';
 import { OutboxSweepJob } from '../outbox-sweep.job';
 import { OutboxSweepSchedule } from '../outbox-sweep.schedule';
 import type { OutboxRelay } from '../outbox.relay';
@@ -11,8 +10,14 @@ describe('the outbox sweep', () => {
     jest.useFakeTimers({ now: new Date('2026-01-01T00:00:10Z') });
     const ids: string[] = [];
     const enqueue = jest.fn(
-      (_q: string, _n: string, _d: object, opts: { jobId: string }) => {
-        expect(isGlobalScope()).toBe(true);
+      (
+        tenant: null,
+        _q: string,
+        _n: string,
+        _d: object,
+        opts: { jobId: string },
+      ) => {
+        expect(tenant).toBeNull();
         ids.push(opts.jobId);
         return Promise.resolve({ id: opts.jobId });
       },

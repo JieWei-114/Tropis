@@ -1,3 +1,4 @@
+import { toTenantId } from '../../../kernel/keyspace';
 import { SpanKind, trace } from '@opentelemetry/api';
 import {
   installTracing,
@@ -125,6 +126,7 @@ describe('Kafka adapter propagation', () => {
       { kind: SpanKind.SERVER },
       () =>
         adapter.publish(
+          toTenantId('acme'),
           'user-events',
           {
             eventId: 'row-7',
@@ -135,7 +137,6 @@ describe('Kafka adapter propagation', () => {
             event: {
               id: 'row-7',
               type: 'identity.user.updated',
-              tenantId: 'acme',
             },
           },
         ),
@@ -188,7 +189,7 @@ describe('Kafka adapter propagation', () => {
       calls += 1;
       if (calls === 1) throw new Error('transient');
     });
-    const published = adapter.publish('retry-events', { n: 1 });
+    const published = adapter.publish(null, 'retry-events', { n: 1 });
     await jest.advanceTimersByTimeAsync(10_500);
     await published;
     expect(calls).toBe(2);

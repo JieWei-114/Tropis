@@ -33,14 +33,14 @@ function start() {
   };
   const duplicates = { inc: jest.fn() };
   const processor = new TrackingProcessor(
-    h.consumer,
+    h.idempotency,
     new TrackingSinkService(
       { insertEvents } as unknown as TrackingRepository,
       realtime as unknown as RealtimePort,
     ),
     duplicates as unknown as Counter<string>,
   );
-  processor.onModuleInit();
+  void h.register(processor);
   const deliver = (data: unknown) => h.deliver(data);
   const written = () =>
     insertEvents.mock.calls.flatMap(

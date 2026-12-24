@@ -1,4 +1,5 @@
 import type { OnApplicationShutdown } from '@nestjs/common';
+import type { TenantId } from '../../../../kernel/keyspace';
 import { probeCapability, type CapabilityHealth } from '../../../capability';
 import type { Job, JobsOptions } from 'bullmq';
 import type {
@@ -46,6 +47,7 @@ export class BullmqJobsAdapter implements JobsPort, OnApplicationShutdown {
   ) {}
 
   async enqueue<T>(
+    tenantId: TenantId | null,
     queue: string,
     name: string,
     data: T,
@@ -55,6 +57,7 @@ export class BullmqJobsAdapter implements JobsPort, OnApplicationShutdown {
     const target = this.queues.get(queue);
     return enqueueWithTrace(
       BULLMQ_SYSTEM,
+      tenantId,
       queue,
       name,
       data,
