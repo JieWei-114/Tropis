@@ -192,7 +192,7 @@ export function UserModal({ user, onClose, onSave }: Props) {
           )}
 
           <div className="flex gap-3.5">
-            <div className="flex flex-1 flex-col gap-[5px]">
+            <div className="flex flex-1 flex-col gap-1.25">
               <Label htmlFor="user-name">{t('users.modal.name')}</Label>
               <Input
                 id="user-name"
@@ -203,7 +203,7 @@ export function UserModal({ user, onClose, onSave }: Props) {
               />
               <FieldError id="user-name-error" message={errors.name?.message} />
             </div>
-            <div className="flex flex-1 flex-col gap-[5px]">
+            <div className="flex flex-1 flex-col gap-1.25">
               <Label htmlFor="user-email">{t('users.modal.email')}</Label>
               <Input
                 id="user-email"
@@ -221,7 +221,7 @@ export function UserModal({ user, onClose, onSave }: Props) {
           </div>
 
           <div className="flex gap-3.5">
-            <div className="flex flex-1 flex-col gap-[5px]">
+            <div className="flex flex-1 flex-col gap-1.25">
               <Label htmlFor="user-password">
                 {isEdit
                   ? t('users.modal.passwordKeep')
@@ -242,7 +242,7 @@ export function UserModal({ user, onClose, onSave }: Props) {
                 message={errors.password?.message}
               />
             </div>
-            <div className="flex flex-1 flex-col gap-[5px]">
+            <div className="flex flex-1 flex-col gap-1.25">
               <Label htmlFor="user-age">{t('users.modal.age')}</Label>
               <Input
                 id="user-age"
@@ -259,7 +259,7 @@ export function UserModal({ user, onClose, onSave }: Props) {
           </div>
 
           {isEdit && (
-            <div className="flex flex-1 flex-col gap-[5px]">
+            <div className="flex flex-1 flex-col gap-1.25">
               <Label htmlFor="user-status">{t('users.modal.status')}</Label>
               <Select
                 value={status}
@@ -279,7 +279,7 @@ export function UserModal({ user, onClose, onSave }: Props) {
           )}
 
           {isSelf && (
-            <div className="flex flex-1 flex-col gap-[5px]">
+            <div className="flex flex-1 flex-col gap-1.25">
               <Label htmlFor="user-current-password">
                 {t('users.modal.currentPassword')}
               </Label>

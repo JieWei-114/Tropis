@@ -22,17 +22,17 @@ export function StatsCards({ stats, loading }: Props) {
   );
 
   return (
-    <div className="grid grid-cols-4 gap-4 max-[480px]:grid-cols-1 max-md:grid-cols-2">
+    <div className="grid grid-cols-4 gap-4 max-md:grid-cols-2">
       <Card className={`${CARD} border-border`}>
         <span className={LABEL}>{t('analytics.stats.totalEvents')}</span>
-        <span className={`${VALUE} text-[32px]`}>
+        <span className={`${VALUE} text-figure`}>
           {loading ? '…' : format.number(stats?.totalEvents ?? 0)}
         </span>
       </Card>
 
       <Card className={`${CARD} border-border`}>
         <span className={LABEL}>{t('analytics.stats.uniqueTypes')}</span>
-        <span className={`${VALUE} text-[32px]`}>
+        <span className={`${VALUE} text-figure`}>
           {loading ? '…' : format.number(stats?.byType.length ?? 0)}
         </span>
       </Card>
@@ -56,7 +56,7 @@ export function StatsCards({ stats, loading }: Props) {
               : t('analytics.stats.miss')}
         </span>
         {stats && !loading && (
-          <span className="text-[11px] text-faint">
+          <span className="text-micro text-faint">
             {t('analytics.stats.cachedAt', {
               time: format.time(stats.cachedAt),
             })}

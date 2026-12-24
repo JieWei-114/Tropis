@@ -27,23 +27,25 @@ export function PrivacyChoices() {
   return (
     <>
       <footer className="px-8 pb-5 text-center max-md:px-4">
-        <button
+        <Button
           type="button"
-          className="cursor-pointer border-none bg-transparent text-xs text-muted underline underline-offset-2 hover:text-body"
+          variant="link"
+          size="none"
+          className="text-xs underline underline-offset-2"
           onClick={() => setReopened(true)}
         >
           {t('privacy.open')}
-        </button>
+        </Button>
       </footer>
       {open && (
         <section
           aria-label={t('privacy.region')}
-          className="fixed right-4 bottom-4 left-4 z-[150] mx-auto flex max-w-[640px] flex-col gap-3 rounded-xl border border-border bg-card p-5 shadow-[var(--shadow-pop)]"
+          className="fixed right-4 bottom-4 left-4 z-banner mx-auto flex max-w-160 flex-col gap-3 rounded-xl border border-border bg-card p-5 shadow-[var(--shadow-pop)]"
         >
           <h2 className="text-sm font-semibold text-heading">
             {t('privacy.title')}
           </h2>
-          <p className="text-[13px] text-body">
+          <p className="text-ui text-body">
             {refusedByBrowser ? t('privacy.browserRefuses') : t('privacy.body')}
           </p>
           <div className="flex flex-wrap items-center gap-2">

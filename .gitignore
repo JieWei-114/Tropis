@@ -97,6 +97,8 @@ apps/frontend/helm/ios/capacitor-cordova-ios-plugins/
 # Playwright E2E artifacts
 e2e/report/
 e2e/test-results/
+e2e/report-visual/
+e2e/test-results-visual/
 
 # Local database dumps written by infra/backup/backup.sh (make backup)
 backups/

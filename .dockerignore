@@ -26,6 +26,8 @@ apps/frontend/helm/ios
 
 e2e/report
 e2e/test-results
+e2e/report-visual
+e2e/test-results-visual
 backups
 
 **/.env

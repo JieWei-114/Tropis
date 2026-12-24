@@ -5,7 +5,7 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
 
 /**
- * shadcn/ui Button, restyled onto the app's design tokens: rounded-[7px],
+ * shadcn/ui Button, restyled onto the app's design tokens: rounded-control,
  * 13px text and an opacity-based hover, so every button in the app matches
  * whether or not it goes through this component.
  */
@@ -24,11 +24,20 @@ const buttonVariants = cva(
           'border border-danger/60 bg-transparent text-danger',
         ghost:
           'border border-transparent bg-transparent text-muted transition-colors hover:bg-raised hover:text-heading hover:opacity-100',
+        // Small controls of the shell: language, theme, sign out.
+        bar: 'border border-border bg-transparent font-normal transition-colors enabled:hover:bg-raised enabled:hover:opacity-100',
+        // A word in a line of text.
+        link: 'bg-transparent font-normal text-muted enabled:hover:text-body enabled:hover:opacity-100',
+        // Draws itself (a tab, an avatar): only the behaviour of a button.
+        plain:
+          'bg-transparent font-normal transition-colors enabled:hover:opacity-100',
       },
       size: {
-        default: 'rounded-[7px] px-4 py-[7px] text-[13px]',
-        sm: 'rounded-[5px] px-2.5 py-1 text-xs',
+        default: 'rounded-control px-4 py-1.75 text-ui',
+        sm: 'rounded-chip px-2.5 py-1 text-xs',
         icon: 'size-8 rounded-md text-base',
+        bar: 'rounded-md px-2 py-1 text-ui leading-none',
+        none: '',
       },
     },
     defaultVariants: {

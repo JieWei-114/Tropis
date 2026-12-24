@@ -29,7 +29,7 @@ export function LiveFeed({ events }: Props) {
             <span className="min-w-0 flex-1 truncate font-mono text-xs text-body">
               {e.userId}
             </span>
-            <span className="shrink-0 text-[11px] whitespace-nowrap text-faint">
+            <span className="shrink-0 text-micro whitespace-nowrap text-faint">
               {format.time(e.timestamp)}
             </span>
           </li>

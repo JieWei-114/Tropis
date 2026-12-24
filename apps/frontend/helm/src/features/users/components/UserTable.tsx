@@ -58,14 +58,14 @@ export function UserTable({
 
   if (users.length === 0) {
     return (
-      <p className="py-6 text-center text-[13px] text-muted">
+      <p className="py-6 text-center text-ui text-muted">
         {t('users.noUsers')}
       </p>
     );
   }
 
   return (
-    <Table className="max-md:min-w-[560px]">
+    <Table className="max-md:min-w-140">
       <TableHeader>
         <TableRow className="hover:bg-transparent">
           {(
@@ -98,9 +98,11 @@ export function UserTable({
             >
               <TableCell>
                 {avatarUrls[u.id] ? (
-                  <button
+                  <Button
                     type="button"
-                    className="cursor-pointer rounded-full border-none bg-transparent p-0"
+                    variant="plain"
+                    size="none"
+                    className="rounded-full"
                     disabled={pending}
                     onClick={() => onUploadAvatar?.(u)}
                     title={t('users.table.changeAvatarTitle')}
@@ -115,18 +117,20 @@ export function UserTable({
                       height={32}
                       className="h-8 w-8 rounded-full border-2 border-primary object-cover"
                     />
-                  </button>
+                  </Button>
                 ) : (
-                  <button
+                  <Button
                     type="button"
-                    className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-2 border-dashed border-faint bg-raised text-[13px] font-bold text-muted transition-colors hover:border-primary hover:text-primary-soft"
+                    variant="plain"
+                    size="none"
+                    className="size-8 rounded-full border-2 border-dashed border-faint bg-raised text-ui font-bold text-muted hover:border-primary hover:text-primary-soft"
                     disabled={pending}
                     onClick={() => onUploadAvatar?.(u)}
                     title={t('users.table.uploadAvatarTitle')}
                     aria-label={t('users.table.uploadAvatarTitle')}
                   >
                     {u.name.charAt(0).toUpperCase()}
-                  </button>
+                  </Button>
                 )}
               </TableCell>
               <TableCell>
