@@ -39,6 +39,19 @@ export class AnalyticsRepository {
   }
 
   /**
+   * Deletes the events recorded about a user. The per-minute counts stay:
+   * they hold event ids only.
+   */
+  eraseUser(tenantId: TenantId, userId: string): Promise<void> {
+    return this.olap.deleteRows(
+      tenantId,
+      ANALYTICS_EVENTS_TABLE,
+      'user_id = {user:String}',
+      { user: userId },
+    );
+  }
+
+  /**
    * Per-type counts and last-seen time of one tenant since `fromMs`.
    *
    * The tenant filter is not optional: results are cached per tenant

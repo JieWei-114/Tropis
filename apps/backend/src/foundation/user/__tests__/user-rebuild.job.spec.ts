@@ -33,6 +33,7 @@ function setup(userCount: number) {
     none,
     none,
     none,
+    none,
   );
   const apply = jest.spyOn(projection, 'apply').mockResolvedValue(undefined);
   const enqueued: { data: RebuildPage; jobId: string }[] = [];

@@ -7,6 +7,7 @@ import type { RealtimePort } from '../../../infrastructure/realtime/realtime.por
 import { ANALYTICS_EVENT_SEEN } from '../constants/analytics.constants';
 import { AnalyticsProcessor } from '../processors/analytics.processor';
 import { AnalyticsRepository } from '../repositories/analytics.repository';
+import type { EventLogRepository } from '../repositories/event-log.repository';
 import { AnalyticsSinkService } from '../services/analytics-sink.service';
 
 const TENANT = toTenantId('acme');
@@ -26,7 +27,7 @@ function start(olapInsert: jest.Mock) {
   } as unknown as OlapPort);
   const processor = new AnalyticsProcessor(
     h.consumer,
-    new AnalyticsSinkService(repo, realtime),
+    new AnalyticsSinkService(repo, {} as EventLogRepository, realtime),
     { get: () => 'node' } as unknown as ConfigService,
   );
   processor.onModuleInit();

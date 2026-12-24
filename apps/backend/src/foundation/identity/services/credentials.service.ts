@@ -122,8 +122,12 @@ export class CredentialsService {
   }
 
   /** Removes them for good, when a deleted account's personal data goes. */
-  purge(tenantId: TenantId, userId: string): Promise<void> {
-    return this.credentials.purge(tenantId, userId);
+  purge(
+    tenantId: TenantId,
+    userId: string,
+    tx: DocumentsTransaction,
+  ): Promise<void> {
+    return this.credentials.purge(tenantId, userId, tx);
   }
 
   /** Best effort: the old hash still works, so a failure waits for the next time. */

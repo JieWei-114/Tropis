@@ -10,6 +10,7 @@ import {
 import type { JobsPort } from '../../../infrastructure/jobs/jobs.port';
 import type { MailPort } from '../../../infrastructure/mail/mail.port';
 import { consumerHarness } from '../../../infrastructure/messaging/__tests__/consumer-harness';
+import type { ObjectsPort } from '../../../infrastructure/objects/objects.port';
 import type { RealtimePort } from '../../../infrastructure/realtime/realtime.port';
 import type { SearchPort } from '../../../infrastructure/search/search.port';
 import type { WorkflowPort } from '../../../infrastructure/workflow/workflow.port';
@@ -31,6 +32,7 @@ import { UserProcessor } from '../processors/user.processor';
 import type { UserRepository } from '../repositories/user.repository';
 import { OnboardingService } from '../../onboarding/services/onboarding.service';
 import type { UserService } from '../services/user.service';
+import { UserAvatarService } from '../services/user-avatar.service';
 import { UserProjectionService } from '../services/user-projection.service';
 import { UserSearchService } from '../../user-directory/services/user-search.service';
 import type { UserSimilarityService } from '../../user-directory/services/user-similarity.service';
@@ -51,6 +53,7 @@ describe('UserProcessor', () => {
   let cache: { del: jest.Mock };
   let search: { index: jest.Mock; remove: jest.Mock };
   let vector: { upsert: jest.Mock; remove: jest.Mock };
+  let objects: { deletePrefix: jest.Mock };
   let jobs: { enqueue: jest.Mock };
   let workflows: { isAvailable: jest.Mock; start: jest.Mock };
   let users: { findById: jest.Mock };
@@ -85,6 +88,7 @@ describe('UserProcessor', () => {
       upsert: jest.fn().mockResolvedValue(undefined),
       remove: jest.fn().mockResolvedValue(undefined),
     };
+    objects = { deletePrefix: jest.fn().mockResolvedValue(0) };
     jobs = { enqueue: jest.fn().mockResolvedValue({ id: 'job-1' }) };
     workflows = {
       isAvailable: jest.fn().mockReturnValue(true),
@@ -135,6 +139,11 @@ describe('UserProcessor', () => {
         } as unknown as ConfigService,
       ),
       cache as unknown as CachePort,
+      new UserAvatarService(
+        objects as unknown as ObjectsPort,
+        {} as UserService,
+        new TenantContext(),
+      ),
     );
     new UserProcessor(h.consumer, projection).onModuleInit();
   });
@@ -382,6 +391,25 @@ describe('UserProcessor', () => {
     expect(jobs.enqueue).not.toHaveBeenCalled();
     expect(workflows.start).not.toHaveBeenCalled();
     expect(search.remove).toHaveBeenCalled();
+  });
+
+  // Reproduces A-165: the uploaded pictures were never deleted.
+  it("deletes an erased user's pictures, and only then", async () => {
+    await handle(created('user-1', 'acme'), { type: USER_EVENTS.DELETED });
+    expect(objects.deletePrefix).not.toHaveBeenCalled();
+
+    const failed = await handle(
+      { userId: 'user-1', tenantId: 'acme' },
+      { id: 'evt-2', type: USER_EVENTS.ERASED },
+    );
+
+    expect(failed).toEqual({});
+    expect(objects.deletePrefix.mock.calls).toEqual([
+      ['acme', 'avatars/user-1/'],
+    ]);
+    // A read model restored from a backup is emptied again.
+    expect(search.index).not.toHaveBeenCalled();
+    expect(search.remove).toHaveBeenLastCalledWith('acme', 'users', 'user-1');
   });
 
   it('projects the current user, not a stale event payload', async () => {

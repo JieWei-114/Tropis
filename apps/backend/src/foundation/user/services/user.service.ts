@@ -32,6 +32,7 @@ import {
 } from '../queries/list-users.query';
 import type { KeysetPosition } from '../../../kernel/pagination';
 import { TenantContext } from '../../../kernel/tenant/tenant.context';
+import { UserErasureService } from './user-erasure.service';
 import { SignupPolicyService } from './signup-policy.service';
 
 /** Where to reach a user, and whether they are active (UserService.findRecipient). */
@@ -64,6 +65,7 @@ export class UserService implements MemberDirectory {
     private readonly tenantCtx: TenantContext,
     private readonly signupPolicy: SignupPolicyService,
     private readonly credentials: CredentialsService,
+    private readonly erasure: UserErasureService,
     // Absent in the worker role, which loads UserModule without AuthModule
     // and never runs a self-change.
     @Optional()
@@ -301,5 +303,11 @@ export class UserService implements MemberDirectory {
   async delete(id: string): Promise<void> {
     assertUserId(id);
     await this.commandBus.execute(new DeleteUserCommand(id));
+  }
+
+  /** Removes a deleted user's personal data now, ahead of the retention period. */
+  async erase(id: string): Promise<void> {
+    assertUserId(id);
+    await this.erasure.erase(this.tenantCtx.tenant, id);
   }
 }

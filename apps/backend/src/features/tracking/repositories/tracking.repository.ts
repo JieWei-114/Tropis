@@ -50,6 +50,32 @@ export class TrackingRepository {
     }
   }
 
+  /**
+   * Deletes what the user did while signed in, and what their browsers did
+   * signed out (events under the same anonymous id that name no user). Events
+   * another user made on a shared browser stay.
+   */
+  async eraseUser(tenantId: TenantId, userId: string): Promise<void> {
+    const browsers = await this.olap.query<{ id: string }>(
+      tenantId,
+      `SELECT DISTINCT anonymous_id AS id
+       FROM ${TRACKING_TABLE}
+       WHERE tenant_id = {tenant_id:String}
+         AND user_id = {user:String}
+         AND anonymous_id != ''`,
+      { user: userId },
+    );
+    // One statement: were the user's rows to go first and the rest to fail, a
+    // retry could no longer tell which browsers were theirs.
+    await this.olap.deleteRows(
+      tenantId,
+      TRACKING_TABLE,
+      `user_id = {user:String}
+         OR (user_id = '' AND has({browsers:Array(String)}, anonymous_id))`,
+      { user: userId, browsers: browsers.map((b) => b.id) },
+    );
+  }
+
   async getTopPages(days: number, tenantId: TenantId): Promise<IPageCount[]> {
     return this.query<IPageCount>(
       `SELECT page, count() AS count

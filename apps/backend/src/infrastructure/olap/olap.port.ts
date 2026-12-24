@@ -51,6 +51,18 @@ export interface OlapPort extends HealthCheckable {
     sql: string,
     params?: OlapParams,
   ): Promise<T[]>;
+  /**
+   * Deletes the tenant's rows that match `predicate` (SQL over the table's
+   * columns; the port adds the tenant's own) and returns once they are gone
+   * from disk. For erasing a person's data only: the database rewrites every
+   * part that holds a match, and old rows otherwise go by the table's TTL.
+   */
+  deleteRows(
+    tenantId: TenantId,
+    table: string,
+    predicate: string,
+    params: OlapParams,
+  ): Promise<void>;
   /** Query across tenants, or of no tenant's data; only inside runGlobal(). */
   queryGlobal<T extends OlapRow = OlapRow>(
     sql: string,
@@ -67,6 +79,8 @@ export interface OlapEngine extends HealthCheckable {
     params: OlapParams,
     tenantId?: TenantId,
   ): Promise<OlapRow[]>;
+  /** Deletes the rows `where` matches, waiting until it is done. */
+  deleteRows(table: string, where: string, params: OlapParams): Promise<void>;
   /** Columns of the table's sorting key, in order; empty when it has none. */
   sortingKey(table: string): Promise<string[]>;
 }

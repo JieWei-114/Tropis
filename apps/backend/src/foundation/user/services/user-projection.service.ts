@@ -24,6 +24,7 @@ import {
   UserSearchService,
   type DirectoryEntry,
 } from '../../user-directory/services/user-search.service';
+import { UserAvatarService } from './user-avatar.service';
 import { UserSimilarityService } from '../../user-directory/services/user-similarity.service';
 
 const KNOWN_TYPES: ReadonlySet<string> = new Set(Object.values(USER_EVENTS));
@@ -49,6 +50,7 @@ export class UserProjectionService {
     @Inject(NOTIFIER) private readonly notifier: NotifierPort,
     private readonly onboarding: OnboardingService,
     @Inject(CACHE) private readonly cache: CachePort,
+    private readonly avatars: UserAvatarService,
   ) {}
 
   /**
@@ -117,8 +119,13 @@ export class UserProjectionService {
       await this.cache.del(USER_PROFILE_CACHE.forTenant(tenantId, userId));
       return;
     }
+    if (effect === 'user-avatars') {
+      if (eventType !== USER_EVENTS.ERASED) return;
+      await this.avatars.removeAll(tenantId, userId);
+      return;
+    }
     const current =
-      eventType === USER_EVENTS.DELETED
+      eventType === USER_EVENTS.DELETED || eventType === USER_EVENTS.ERASED
         ? null
         : await this.users.findById(tenantId, userId);
     switch (effect) {

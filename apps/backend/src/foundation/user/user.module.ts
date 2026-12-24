@@ -12,6 +12,7 @@ import { IdentityModule } from '../identity/identity.module';
 import { TenantDirectoryModule } from '../tenant/tenant-directory.module';
 import { User, UserSchema } from './schemas/user.schema';
 import { UserService } from './services/user.service';
+import { UserErasureService } from './services/user-erasure.service';
 import { UserRepository } from './repositories/user.repository';
 import { UserEventHandlers } from './events/user-event.handlers';
 import { SignupPolicyService } from './services/signup-policy.service';
@@ -54,6 +55,7 @@ const QueryHandlers = [GetUserHandler, ListUsersPageHandler];
     UserService,
     { provide: MEMBER_DIRECTORY, useExisting: UserService },
     SignupPolicyService,
+    UserErasureService,
     UserRepository,
     UserEventHandlers,
     ...CommandHandlers,
@@ -62,6 +64,6 @@ const QueryHandlers = [GetUserHandler, ListUsersPageHandler];
   // UserService is what other units use; auth sees it as MEMBER_DIRECTORY. The repository is exported for
   // this unit's own api and worker modules (the projection, retention);
   // another unit cannot name it (no-cross-unit-repositories-or-schemas).
-  exports: [UserService, MEMBER_DIRECTORY, UserRepository],
+  exports: [UserService, UserErasureService, MEMBER_DIRECTORY, UserRepository],
 })
 export class UserModule {}

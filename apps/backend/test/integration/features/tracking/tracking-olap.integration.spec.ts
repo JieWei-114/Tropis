@@ -143,4 +143,44 @@ describeWithDocker('Tracking OLAP')('Tracking OLAP reads', () => {
       expect.arrayContaining([{ eventName: 'page.view', count: 3 }]),
     );
   });
+
+  // Reproduces A-165: nothing ever deleted these rows. Last: it changes them.
+  it('erases a user, and the browsers only they used while signed out', async () => {
+    const T = toTenantId('erasure');
+    const as = (userId: string, browser: string) => ({
+      ...row('page.view', browser, Date.now()),
+      user_id: userId,
+    });
+    const rows = [
+      as('u1', 'laptop'),
+      as('', 'laptop'), // before signing in
+      as('u2', 'laptop'), // someone else on the same browser
+      as('', 'phone'), // a browser u1 never used
+      as('u1', ''), // no browser id: must not take every such row along
+      as('', ''),
+    ];
+    await repo.insertEvents(T, rows);
+    await repo.insertEvents(globex, [as('u1', 'laptop')]);
+
+    await repo.eraseUser(T, 'u1');
+
+    const left = async (tenant: string) => {
+      const result = await ch.query({
+        query: `SELECT user_id, anonymous_id FROM logs.user_behavior_v2
+                WHERE tenant_id = {t:String} AND (user_id != '' OR {t:String} = 'erasure')
+                ORDER BY user_id, anonymous_id`,
+        query_params: { t: tenant },
+        format: 'JSONEachRow',
+      });
+      return result.json();
+    };
+    expect(await left('erasure')).toEqual([
+      { user_id: '', anonymous_id: '' },
+      { user_id: '', anonymous_id: 'phone' },
+      { user_id: 'u2', anonymous_id: 'laptop' },
+    ]);
+    expect(await left('globex')).toEqual([
+      { user_id: 'u1', anonymous_id: 'laptop' },
+    ]);
+  });
 });

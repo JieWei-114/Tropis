@@ -84,6 +84,7 @@ const ROLE_ENV: Record<Role, Joi.SchemaMap> = {
     ...messagingEnv,
     ...integrationEnv,
     ...backgroundEnv,
+    ...objectsEnv,
     ...olapEnv,
   },
   scheduler: { ...processEnv, ...redisEnv },

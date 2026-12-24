@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { AppError } from '../../../kernel/errors';
+import type { TenantId } from '../../../kernel/keyspace';
 import { TenantContext } from '../../../kernel/tenant/tenant.context';
 import {
   OBJECTS,
@@ -109,6 +110,11 @@ export class UserAvatarService {
       { contentDisposition: AVATAR_DISPOSITION },
     );
     return { url, objectName };
+  }
+
+  /** Removes every picture the user ever uploaded, when their data is erased. */
+  async removeAll(tenantId: TenantId, userId: string): Promise<void> {
+    await this.objects.deletePrefix(tenantId, avatarPrefix(userId));
   }
 
   /** A fresh presigned URL for an avatar of this user. */

@@ -88,6 +88,12 @@ export interface AdminApi {
   /** Writes the fields given and no other. */
   updateUser: (id: string, body: PatchUserPayload) => Promise<User>;
   deleteUser: (id: string) => Promise<void>;
+  /**
+   * Removes a deleted user's personal data from every store now, instead of
+   * when the retention period ends. Cannot be undone; refused
+   * (FailedPrecondition) while the user is not deleted.
+   */
+  eraseUser: (id: string) => Promise<void>;
   /** Replaces every role the user has. */
   setUserRoles: (id: string, roles: string[]) => Promise<User>;
   listOnboardingWorkflows: (
@@ -194,6 +200,10 @@ export function createAdminApi(
 
     async deleteUser(id) {
       await users.deleteUser({ id });
+    },
+
+    async eraseUser(id) {
+      await users.eraseUser({ id });
     },
 
     async setUserRoles(id, roles) {

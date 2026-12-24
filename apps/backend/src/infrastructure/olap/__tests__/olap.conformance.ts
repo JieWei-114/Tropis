@@ -170,6 +170,25 @@ export function describeOlapPort(
       expect(Number(rows[0].c)).toBe(3);
     });
 
+    it("deletes only the given tenant's rows, whatever the predicate", async () => {
+      await port.insert(TENANT_A, target.table, [{ id: 'gone', n: 90 }]);
+      await port.insert(TENANT_B, target.table, [{ id: 'kept', n: 90 }]);
+
+      await port.deleteRows(
+        TENANT_A,
+        target.table,
+        'n = {n:Int64} OR n = {n:Int64}',
+        { n: 90 },
+      );
+
+      const left = await runGlobal(() =>
+        port.queryGlobal<{ id: string }>(
+          `SELECT id FROM ${target.table} ORDER BY id`,
+        ),
+      );
+      expect(left.map((r) => r.id)).toEqual(['a1', 'a2', 'b1', 'kept']);
+    });
+
     it('reports up', async () => {
       await expect(port.health()).resolves.toMatchObject({ status: 'up' });
     });

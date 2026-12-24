@@ -50,7 +50,7 @@ role_permissions := {
     "stack":  {"read"},
   }),
   "admin": object.union(own_account, {
-    "user":      {"list", "read", "create", "update", "delete", "manage_roles"},
+    "user":      {"list", "read", "create", "update", "delete", "erase", "manage_roles"},
     "api_key":   {"list", "create", "rotate", "revoke"},
     "analytics": {"read", "write"},
     "stack":     {"read"},

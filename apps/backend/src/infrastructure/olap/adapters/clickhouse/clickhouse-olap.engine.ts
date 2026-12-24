@@ -76,6 +76,23 @@ export class ClickHouseOlapEngine implements OlapEngine, OnApplicationShutdown {
     return result.json<OlapRow>();
   }
 
+  /**
+   * A mutation, not `DELETE FROM`: that one only hides the rows until some
+   * later merge, and an erased person's data must leave the disk.
+   * mutations_sync waits for it, on every replica.
+   */
+  async deleteRows(
+    table: string,
+    where: string,
+    params: OlapParams,
+  ): Promise<void> {
+    await this.ch.command({
+      query: `ALTER TABLE ${table} DELETE WHERE ${where}`,
+      query_params: params,
+      clickhouse_settings: { mutations_sync: '2' },
+    });
+  }
+
   async sortingKey(table: string): Promise<string[]> {
     const dot = table.indexOf('.');
     const database = dot >= 0 ? table.slice(0, dot) : '';

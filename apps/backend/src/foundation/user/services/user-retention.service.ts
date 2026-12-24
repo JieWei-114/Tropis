@@ -7,14 +7,14 @@ import {
   type TenantDirectory,
 } from '../../../kernel/tenant/tenant-directory.port';
 import { ANONYMIZE_BATCH } from '../constants/user-retention.constants';
-import { CredentialsService } from '../../identity/services/credentials.service';
 import { UserRepository } from '../repositories/user.repository';
+import { UserErasureService } from './user-erasure.service';
 
 const DAY_MS = 86_400_000;
 
 /**
- * Anonymizes the accounts deleted more than DELETED_USER_RETENTION_DAYS ago
- * (UserRepository.anonymizeDeleted), tenant by tenant. Does nothing while
+ * Erases the accounts deleted more than DELETED_USER_RETENTION_DAYS ago
+ * (UserErasureService), tenant by tenant. Does nothing while
  * the period is unset. Each tenant runs in its own tenant scope: a global
  * scope cannot read users, by design.
  */
@@ -24,7 +24,7 @@ export class UserRetentionService {
 
   constructor(
     private readonly users: UserRepository,
-    private readonly credentials: CredentialsService,
+    private readonly erasure: UserErasureService,
     @Inject(TENANT_DIRECTORY) private readonly tenants: TenantDirectory,
     private readonly config: ConfigService,
   ) {}
@@ -44,13 +44,17 @@ export class UserRetentionService {
     for (const tenantId of await this.tenants.listIds()) {
       let count = 0;
       for (;;) {
-        const changed = await runInTenant(tenantId, () =>
-          this.users.anonymizeDeleted(tenantId, before, ANONYMIZE_BATCH, (id) =>
-            this.credentials.purge(tenantId, id),
-          ),
-        );
-        count += changed;
-        if (changed < ANONYMIZE_BATCH) break;
+        const found = await runInTenant(tenantId, async () => {
+          const ids = await this.users.idsToErase(
+            tenantId,
+            before,
+            ANONYMIZE_BATCH,
+          );
+          for (const id of ids) await this.erasure.erase(tenantId, id);
+          return ids.length;
+        });
+        count += found;
+        if (found < ANONYMIZE_BATCH) break;
       }
       if (count > 0) {
         this.logger.info(

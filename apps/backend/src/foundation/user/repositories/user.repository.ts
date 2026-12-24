@@ -130,25 +130,12 @@ export class UserRepository
     ).exec();
   }
 
-  /**
-   * Removes the personal data of up to `limit` users of the tenant deleted
-   * before `before` and not yet anonymized; returns how many it changed (fewer
-   * than `limit`: none left). The document stays, with its id, tenant, roles
-   * and timestamps, so the audit trail and references to the id still
-   * resolve; what identifies the person goes: email (made unique per id, as
-   * the live-email index needs no slot for it), name, age and the create
-   * request's key, and the credentials an unmigrated document may still
-   * hold. Each update re-checks that the row is still unanonymized, so two
-   * runs cannot both rewrite it. `eraseFirst` removes what other units keep
-   * of the account; it runs before the row is marked, so a crash in between
-   * is retried by the next run instead of leaving that data behind.
-   */
-  async anonymizeDeleted(
+  /** Ids of up to `limit` users deleted before `before` whose personal data is still there. */
+  async idsToErase(
     tenantId: TenantId,
     before: Date,
     limit: number,
-    eraseFirst: (id: string) => Promise<void> = () => Promise.resolve(),
-  ): Promise<number> {
+  ): Promise<string[]> {
     const rows = await this.find(tenantId, {
       deletedAt: { $lt: before },
       anonymizedAt: null,
@@ -157,43 +144,58 @@ export class UserRepository
       .limit(limit)
       .lean()
       .exec();
-    const now = new Date();
-    let changed = 0;
-    for (const { _id } of rows) {
-      const id = String(_id);
-      await eraseFirst(id);
-      const res = await this.updateOne(
-        tenantId,
-        { _id: id, deletedAt: { $lt: before }, anonymizedAt: null },
-        {
-          $set: {
-            email: `deleted-${id}@anonymized.invalid`,
-            name: 'Deleted user',
-            anonymizedAt: now,
-          },
-          $unset: {
-            passwordHash: '',
-            age: '',
-            provider: '',
-            providerId: '',
-            idempotencyKey: '',
-            idempotencyRequester: '',
-          },
-        },
-        // The credential fields are no longer in the schema.
-        { strict: false },
-      ).exec();
-      changed += res.modifiedCount;
-    }
-    return changed;
+    return rows.map((row) => String(row._id));
+  }
+
+  /** Whether the tenant has this user, live or deleted; null when it never did. */
+  async lifecycle(
+    tenantId: TenantId,
+    id: string,
+    tx?: DocumentsTransaction,
+  ): Promise<'live' | 'deleted' | null> {
+    const row = await this.findOne(tenantId, { _id: id })
+      .select({ deletedAt: 1 })
+      .session(sessionOf(tx) ?? null)
+      .lean<Pick<User, 'deletedAt'>>()
+      .exec();
+    if (!row) return null;
+    return row.deletedAt ? 'deleted' : 'live';
   }
 
   /**
-   * Permanently removes the document. Writes no outbox event, so search and
-   * vector copies survive; a GDPR erasure path must emit identity.user.deleted too.
+   * Removes the personal data of one deleted user. The document stays, with
+   * its id, tenant, roles and timestamps, so the audit trail and references
+   * to the id still resolve; what identifies the person goes: email (made
+   * unique per id, as the live-email index needs no slot for it), name, age
+   * and the create request's key, and the credentials an unmigrated document
+   * may still hold. Changes nothing for a live user or one already done.
    */
-  hardDelete(tenantId: TenantId, id: string): Promise<UserDocument | null> {
-    return this.findOneAndDelete(tenantId, { _id: id }).exec();
+  async anonymize(
+    tenantId: TenantId,
+    id: string,
+    tx: DocumentsTransaction,
+  ): Promise<void> {
+    await this.updateOne(
+      tenantId,
+      { _id: id, deletedAt: { $ne: null }, anonymizedAt: null },
+      {
+        $set: {
+          email: `deleted-${id}@anonymized.invalid`,
+          name: 'Deleted user',
+          anonymizedAt: new Date(),
+        },
+        $unset: {
+          passwordHash: '',
+          age: '',
+          provider: '',
+          providerId: '',
+          idempotencyKey: '',
+          idempotencyRequester: '',
+        },
+      },
+      // The credential fields are no longer in the schema.
+      { strict: false, session: sessionOf(tx) },
+    ).exec();
   }
 
   /** Ids after `after`, in id order, deleted users included (a rebuild purges them). */

@@ -130,7 +130,8 @@ per-minute counts), written through the outbox, projected into OLAP by
   `apps/backend/migrations-mongo/0004-event-log-indexes.ts`); outbox topic `analytics-events`
   (type `analytics.event.recorded`); ClickHouse `logs.analytics_events_v2` and
   `logs.analytics_minutely_v2_agg`; keys (capability:module:name)
-  `cache:analytics:stats`, `dedup:analytics:event-seen`; subscription `analytics-processor-sub`;
+  `cache:analytics:stats`, `dedup:analytics:event-seen`; subscriptions `analytics-processor-sub`,
+  `analytics-user-erasure-sub`;
   authorization resource `analytics`.
 - **Remove:** delete `apps/backend/src/features/analytics/`; delete
   `AnalyticsApiModule` from `roles/public/public.module.ts` and
@@ -157,7 +158,8 @@ OLAP by `TrackingProcessor`; `TrackingService/GetInsights` reads it.
 
 - **Owns:** topic `tracking-events` (type `tracking.batch.received`);
   ClickHouse `logs.user_behavior_v2`; keys `dedup:tracking:event-written`,
-  `cache:tracking:insights`; subscription `tracking-processor-sub`;
+  `cache:tracking:insights`; subscriptions `tracking-processor-sub`,
+  `tracking-user-erasure-sub`;
   metric `tropis_tracking_duplicate_events_dropped_total`.
 - **Remove:** delete `apps/backend/src/features/tracking/`; delete
   `TrackingApiModule` from `roles/public/public.module.ts` and

@@ -64,7 +64,7 @@ test_nobody_sets_their_own_status if {
 test_nobody_manages_an_operator if only(set(), "user", "manage_operator")
 
 test_only_admin_manages_users if {
-  every action in ["list", "read", "create", "update", "delete", "manage_roles"] {
+  every action in ["list", "read", "create", "update", "delete", "erase", "manage_roles"] {
     only({"admin"}, "user", action)
   }
 }

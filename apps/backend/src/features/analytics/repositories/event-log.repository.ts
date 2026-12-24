@@ -43,6 +43,15 @@ export class EventLogRepository
     return this.find(tenantId).sort({ timestamp: -1 }).limit(limit).exec();
   }
 
+  /**
+   * Deletes the events recorded about a user. Reads the tenant's whole log: an
+   * erasure is rare and runs in the background, and an index for it would cost
+   * every recorded event a write.
+   */
+  async eraseUser(tenantId: TenantId, userId: string): Promise<void> {
+    await this.deleteMany(tenantId, { userId }).exec();
+  }
+
   countAll(tenantId: TenantId): Promise<number> {
     return this.countDocuments(tenantId).exec();
   }

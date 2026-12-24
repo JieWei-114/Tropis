@@ -8,6 +8,9 @@ import { defineKey } from '../../../kernel/keyspace';
 export const ANALYTICS_TOPIC = topicOf(EVENT_TYPES.ANALYTICS_EVENT_RECORDED);
 export const ANALYTICS_SUBSCRIPTION = 'analytics-processor-sub';
 
+/** Reads user-events: deletes an erased user's rows. */
+export const ANALYTICS_ERASURE_SUBSCRIPTION = 'analytics-user-erasure-sub';
+
 /** CloudEvents type of every analytics event; the analytics type is in `data.eventType`. */
 export const ANALYTICS_EVENT_RECORDED = EVENT_TYPES.ANALYTICS_EVENT_RECORDED;
 

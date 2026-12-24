@@ -14,6 +14,7 @@ import { TrackingBatchReceivedSchema } from './gen/events/v1/tracking_pb';
 import {
   UserCreatedSchema,
   UserDeletedSchema,
+  UserErasedSchema,
   UserUpdatedSchema,
 } from './gen/events/v1/user_pb';
 import { EVENT_TYPES } from './event-types';
@@ -34,6 +35,7 @@ const SCHEMAS: readonly DescMessage[] = [
   UserCreatedSchema,
   UserUpdatedSchema,
   UserDeletedSchema,
+  UserErasedSchema,
   AnalyticsEventRecordedSchema,
   TrackingBatchReceivedSchema,
   AuditEntryRecordedSchema,

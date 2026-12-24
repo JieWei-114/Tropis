@@ -238,8 +238,19 @@ export abstract class TenantScopedRepository<T extends { tenantId: string }> {
     );
   }
 
-  protected findOneAndDelete(tenantId: TenantId, filter: Filter) {
-    return this.model.findOneAndDelete(this.scope(tenantId, filter) as never);
+  protected findOneAndDelete(
+    tenantId: TenantId,
+    filter: Filter,
+    options: QueryOptions<T> = {},
+  ) {
+    return this.model.findOneAndDelete(
+      this.scope(tenantId, filter) as never,
+      options as never,
+    );
+  }
+
+  protected deleteMany(tenantId: TenantId, filter: Filter) {
+    return this.model.deleteMany(this.scope(tenantId, filter) as never);
   }
 
   protected async insert(

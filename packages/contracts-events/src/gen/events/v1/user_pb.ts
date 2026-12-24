@@ -11,7 +11,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file events/v1/user.proto.
  */
 export const file_events_v1_user: GenFile = /*@__PURE__*/
-  fileDesc("ChRldmVudHMvdjEvdXNlci5wcm90bxIQdHJvcGlzLmV2ZW50cy52MSKgAQoLVXNlckNyZWF0ZWQSDwoHdXNlcl9pZBgBIAEoCRIRCgl0ZW5hbnRfaWQYAiABKAkSDAoEbmFtZRgDIAEoCRINCgVlbWFpbBgEIAEoCRIXCgppbnZpdGVkX2J5GAUgASgJSACIAQE6KIq1GCQKFWlkZW50aXR5LnVzZXIuY3JlYXRlZBILdXNlci1ldmVudHNCDQoLX2ludml0ZWRfYnki1gEKC1VzZXJVcGRhdGVkEg8KB3VzZXJfaWQYASABKAkSEQoJdGVuYW50X2lkGAIgASgJEgwKBG5hbWUYAyABKAkSDQoFZW1haWwYBCABKAkSEAoDYWdlGAUgASgFSACIAQESEwoLbG9naW5fY291bnQYBiABKAUSDQoFcm9sZXMYByADKAkSEwoGc3RhdHVzGAggASgJSAGIAQE6KIq1GCQKFWlkZW50aXR5LnVzZXIudXBkYXRlZBILdXNlci1ldmVudHNCBgoEX2FnZUIJCgdfc3RhdHVzIm4KC1VzZXJEZWxldGVkEg8KB3VzZXJfaWQYASABKAkSEQoJdGVuYW50X2lkGAIgASgJEhEKBWVtYWlsGAMgASgJQgIYATooirUYJAoVaWRlbnRpdHkudXNlci5kZWxldGVkEgt1c2VyLWV2ZW50c0IiCh5kZXYudHJvcGlzLmNvbnRyYWN0cy5ldmVudHMudjFQAWIGcHJvdG8z", [file_events_v1_options]);
+  fileDesc("ChRldmVudHMvdjEvdXNlci5wcm90bxIQdHJvcGlzLmV2ZW50cy52MSKgAQoLVXNlckNyZWF0ZWQSDwoHdXNlcl9pZBgBIAEoCRIRCgl0ZW5hbnRfaWQYAiABKAkSDAoEbmFtZRgDIAEoCRINCgVlbWFpbBgEIAEoCRIXCgppbnZpdGVkX2J5GAUgASgJSACIAQE6KIq1GCQKFWlkZW50aXR5LnVzZXIuY3JlYXRlZBILdXNlci1ldmVudHNCDQoLX2ludml0ZWRfYnki1gEKC1VzZXJVcGRhdGVkEg8KB3VzZXJfaWQYASABKAkSEQoJdGVuYW50X2lkGAIgASgJEgwKBG5hbWUYAyABKAkSDQoFZW1haWwYBCABKAkSEAoDYWdlGAUgASgFSACIAQESEwoLbG9naW5fY291bnQYBiABKAUSDQoFcm9sZXMYByADKAkSEwoGc3RhdHVzGAggASgJSAGIAQE6KIq1GCQKFWlkZW50aXR5LnVzZXIudXBkYXRlZBILdXNlci1ldmVudHNCBgoEX2FnZUIJCgdfc3RhdHVzIm4KC1VzZXJEZWxldGVkEg8KB3VzZXJfaWQYASABKAkSEQoJdGVuYW50X2lkGAIgASgJEhEKBWVtYWlsGAMgASgJQgIYATooirUYJAoVaWRlbnRpdHkudXNlci5kZWxldGVkEgt1c2VyLWV2ZW50cyJZCgpVc2VyRXJhc2VkEg8KB3VzZXJfaWQYASABKAkSEQoJdGVuYW50X2lkGAIgASgJOieKtRgjChRpZGVudGl0eS51c2VyLmVyYXNlZBILdXNlci1ldmVudHNCIgoeZGV2LnRyb3Bpcy5jb250cmFjdHMuZXZlbnRzLnYxUAFiBnByb3RvMw", [file_events_v1_options]);
 
 /**
  * A user was created.
@@ -257,4 +257,51 @@ export type UserDeletedJson = {
  */
 export const UserDeletedSchema: GenMessage<UserDeleted, {jsonType: UserDeletedJson}> = /*@__PURE__*/
   messageDesc(file_events_v1_user, 2);
+
+/**
+ * The personal data of a deleted user is gone from the user store, for good:
+ * every other unit that keeps something about the person, by their id, deletes
+ * it now. Published when the retention period after the deletion ends, or an
+ * admin asks for it earlier (UserAdminService.EraseUser).
+ *
+ * @generated from message tropis.events.v1.UserErased
+ */
+export type UserErased = Message<"tropis.events.v1.UserErased"> & {
+  /**
+   * @generated from field: string user_id = 1;
+   */
+  userId: string;
+
+  /**
+   * @generated from field: string tenant_id = 2;
+   */
+  tenantId: string;
+};
+
+/**
+ * The personal data of a deleted user is gone from the user store, for good:
+ * every other unit that keeps something about the person, by their id, deletes
+ * it now. Published when the retention period after the deletion ends, or an
+ * admin asks for it earlier (UserAdminService.EraseUser).
+ *
+ * @generated from message tropis.events.v1.UserErased
+ */
+export type UserErasedJson = {
+  /**
+   * @generated from field: string user_id = 1;
+   */
+  userId?: string;
+
+  /**
+   * @generated from field: string tenant_id = 2;
+   */
+  tenantId?: string;
+};
+
+/**
+ * Describes the message tropis.events.v1.UserErased.
+ * Use `create(UserErasedSchema)` to create a new message.
+ */
+export const UserErasedSchema: GenMessage<UserErased, {jsonType: UserErasedJson}> = /*@__PURE__*/
+  messageDesc(file_events_v1_user, 3);
 

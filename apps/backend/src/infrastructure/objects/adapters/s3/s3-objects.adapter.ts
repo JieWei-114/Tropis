@@ -6,6 +6,7 @@ import { probeCapability, type CapabilityHealth } from '../../../capability';
 import type { TenantId } from '../../../../kernel/keyspace';
 import {
   tenantObjectKey,
+  tenantObjectPrefix,
   type ObjectsPort,
   type StoredObject,
   type PresignedGetOptions,
@@ -92,6 +93,30 @@ export class S3ObjectsAdapter implements ObjectsPort, OnModuleInit {
 
   async delete(tenantId: TenantId, key: string): Promise<void> {
     await this.client.removeObject(this.bucket, tenantObjectKey(tenantId, key));
+  }
+
+  async deletePrefix(tenantId: TenantId, prefix: string): Promise<number> {
+    const names: string[] = [];
+    const listing = this.client.listObjectsV2(
+      this.bucket,
+      tenantObjectPrefix(tenantId, prefix),
+      true,
+    ) as AsyncIterable<{ name?: string }>;
+    for await (const { name } of listing) if (name) names.push(name);
+    if (names.length === 0) return 0;
+    // One request per 1000 keys. S3 answers 200 with the keys it could not
+    // delete in the body, so a partial failure has to be looked for.
+    const results = (await this.client.removeObjects(
+      this.bucket,
+      names,
+    )) as readonly ({ Error?: { Code?: string } } | null | undefined)[];
+    const failed = results.filter((r) => r?.Error);
+    if (failed.length > 0) {
+      throw new Error(
+        `${failed.length} of ${names.length} objects could not be deleted (${failed[0]?.Error?.Code ?? 'unknown'})`,
+      );
+    }
+    return names.length;
   }
 
   /** Reachable, and the bucket exists (created when missing). */

@@ -83,6 +83,36 @@ export function describeObjectsPort(
       );
     });
 
+    it('deletes everything under a prefix, and nothing beside it', async () => {
+      const id = randomUUID();
+      const body = Buffer.from('x');
+      const put = (tenant: typeof A, key: string) =>
+        port.put(tenant, key, body, body.length);
+      await put(A, `conformance/${id}/1.png`);
+      await put(A, `conformance/${id}/deeper/2.png`);
+      await put(A, `conformance/${id}9/3.png`);
+      await put(B, `conformance/${id}/1.png`);
+
+      expect(await port.deletePrefix(A, `conformance/${id}/`)).toBe(2);
+
+      const status = async (tenant: typeof A, key: string) =>
+        (await fetch(await port.presignedGet(tenant, key, 60))).status;
+      expect(await status(A, `conformance/${id}/1.png`)).toBe(404);
+      expect(await status(A, `conformance/${id}/deeper/2.png`)).toBe(404);
+      expect(await status(A, `conformance/${id}9/3.png`)).toBe(200);
+      expect(await status(B, `conformance/${id}/1.png`)).toBe(200);
+      expect(await port.deletePrefix(A, `conformance/${id}/`)).toBe(0);
+    });
+
+    it.each(['conformance', '/', '../conf-b/'])(
+      'refuses the prefix %p',
+      async (prefix) => {
+        await expect(port.deletePrefix(A, prefix)).rejects.toThrow(
+          /Invalid object key/,
+        );
+      },
+    );
+
     it('reports up', async () => {
       await expect(port.health()).resolves.toMatchObject({ status: 'up' });
     });

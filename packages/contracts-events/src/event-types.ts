@@ -9,6 +9,7 @@ export const EVENT_TYPES = {
   USER_CREATED: 'identity.user.created',
   USER_UPDATED: 'identity.user.updated',
   USER_DELETED: 'identity.user.deleted',
+  USER_ERASED: 'identity.user.erased',
   ANALYTICS_EVENT_RECORDED: 'analytics.event.recorded',
   TRACKING_BATCH_RECEIVED: 'tracking.batch.received',
   AUDIT_ENTRY_RECORDED: 'audit.entry.recorded',
