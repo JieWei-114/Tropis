@@ -38,6 +38,25 @@ describe('UserSimilarityService', () => {
     expect(similar.map((s) => s.userId)).toEqual(['ava']);
   });
 
+  it('places alike users close together, the same way every time', async () => {
+    await service.upsert(ACME, 'old-1', profile('Ada', 90));
+    await service.upsert(ACME, 'old-2', profile('Ava', 89));
+    await service.upsert(ACME, 'young', profile('Ann', 18));
+    await service.upsert(GLOBEX, 'other', profile('Amy', 36));
+
+    const points = await service.points(ACME, 100);
+
+    const at = new Map(points.map((p) => [p.userId, p]));
+    const apart = (a: string, b: string) =>
+      Math.hypot(at.get(a)!.x - at.get(b)!.x, at.get(a)!.y - at.get(b)!.y);
+    expect(at.has('other')).toBe(false);
+    expect(apart('old-1', 'old-2')).toBeLessThan(apart('old-1', 'young'));
+    expect(points.every((p) => Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1)).toBe(
+      true,
+    );
+    expect(await service.points(ACME, 100)).toEqual(points);
+  });
+
   it('returns nothing for a user without a stored vector', async () => {
     await expect(service.findSimilar(ACME, 'nobody')).resolves.toEqual([]);
   });
@@ -47,6 +66,7 @@ describe('UserSimilarityService', () => {
       upsert: () => Promise.reject(new Error('down')),
       get: () => Promise.reject(new Error('down')),
       similar: () => Promise.reject(new Error('down')),
+      list: () => Promise.reject(new Error('down')),
       delete: () => Promise.reject(new Error('down')),
       health: () => Promise.reject(new Error('down')),
     });

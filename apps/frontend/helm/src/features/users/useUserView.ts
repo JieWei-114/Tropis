@@ -9,11 +9,12 @@ import { useUrlState } from '../../lib/useUrlState';
 const viewSchema = z.object({
   q: z.string().trim().max(200).catch(''),
   similar: z.string().max(100).catch(''),
+  map: z.enum(['', 'open']).catch(''),
 });
 const SEARCH_DELAY_MS = 350;
 
 export function useUserView() {
-  const [{ q, similar }, setView] = useUrlState(viewSchema);
+  const [{ q, similar, map }, setView] = useUrlState(viewSchema);
   // What is being typed; it becomes `q` once the typing pauses.
   const [typed, setTyped] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -47,6 +48,8 @@ export function useUserView() {
       setTyped(null);
       setView({ similar: userId, q: '' });
     },
+    mapOpen: map === 'open',
+    toggleMap: () => setView({ map: map ? '' : 'open' }, { replace: true }),
     showDirectory: () => setView({ similar: '' }),
   };
 }

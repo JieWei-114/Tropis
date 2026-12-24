@@ -956,9 +956,9 @@ features/          # one folder per domain feature: analytics, auth, behavior,
 │   ├── __tests__/   # feature specs
 │   └── index.ts     # barrel — the feature's public surface (with api/keys.ts)
 pages/             # Route-level views — THIN: compose features, no business logic
-                   #   (AnalyticsPage, UsersPage, StackPage); <name>.route.ts is
+                   #   (AnalyticsPage, EventsPage, UsersPage, StackPage); <name>.route.ts is
                    #   the chunk: the page and `prefetch()`, the reads it opens with
-components/        # Shared *presentational* components used by 2+ features (Toasts)
+components/        # Shared *presentational* components used by 2+ features (Toasts, VirtualRows)
 ├── ui/            # shadcn/ui primitives (badge, button, card, dialog, dropdown-menu,
 │                  #   input, label, select, table) — copied-in, owned code restyled
 │                  #   onto the design tokens (@tropis/design-tokens) (edit freely)
@@ -1007,7 +1007,8 @@ checks every call.
 `@tropis/sdk/mock`: a backend in the page, with people, events, pushes and
 presence. Sign in as `admin@`, `editor@`, `viewer@` or `member@example.com`,
 password `Password123!`. `?mock-latency=800` slows its answers,
-`?mock-push=0` stops the pushes. It implements the generated services, so a
+`?mock-push=0` stops the pushes. `?mock-events=20000&mock-users=2000`
+fills the long lists. It implements the generated services, so a
 contract change that it does not follow fails the build; tests of whole
 screens use it too (`app/__tests__/routes.test.tsx`).
 

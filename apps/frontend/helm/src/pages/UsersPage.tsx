@@ -1,10 +1,11 @@
-import { useState, useRef } from 'react';
+import { Suspense, useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
-import { QueryState, SkeletonRows } from '../features/errors';
+import { QueryPanel, QueryState, SkeletonRows } from '../features/errors';
 import { Seo } from '../features/seo';
 import { errorMessage, parseApiError } from '../lib/error';
 import {
+  SimilarityMap,
   UserTable,
   UserModal,
   useCreateUser,
@@ -14,6 +15,7 @@ import {
   useSimilarUsers,
   useUploadAvatar,
   useUsers,
+  useUserPoints,
   useUserSearch,
   useUserView,
   type Role,
@@ -22,6 +24,10 @@ import { useOnboardingWorkflows } from '../features/workflows';
 import { Can } from '../state/Can';
 import { useCan } from '../state/tanstack/usePermissions';
 import type { User, CreateUserPayload, ReplaceUserPayload } from '../lib/api';
+
+const mapSkeleton = (
+  <div className="h-105 animate-pulse rounded-lg bg-raised" />
+);
 
 export function UsersPage() {
   const { t } = useTranslation();
@@ -43,6 +49,7 @@ export function UsersPage() {
   const totalUsers = directory.data?.pages[0]?.totalSize ?? 0;
   const search = useUserSearch(q);
   const similar = useSimilarUsers(similarTo);
+  const points = useUserPoints(view.mapOpen);
 
   const createMutation = useCreateUser();
   const replaceMutation = useReplaceUser();
@@ -60,7 +67,7 @@ export function UsersPage() {
 
   // ── Handlers ──────────────────────────────────────────────────────
 
-  const handleFindSimilar = (user: User) => {
+  const handleFindSimilar = (user: { id: string; name: string }) => {
     view.showSimilarTo(user.id);
     setLastAction(t('users.actions.showingSimilarTo', { name: user.name }));
   };
@@ -177,6 +184,13 @@ export function UsersPage() {
             <span className="text-xs text-primary-soft">…</span>
           )}
         </div>
+        <Button
+          variant="outline"
+          aria-expanded={view.mapOpen}
+          onClick={view.toggleMap}
+        >
+          {view.mapOpen ? t('users.map.close') : t('users.map.open')}
+        </Button>
         {similarTo && (
           <span className="rounded-md border border-primary/25 bg-primary/10 px-2.5 py-1 text-xs text-primary-soft">
             {t('users.showingSimilar')}
@@ -212,6 +226,28 @@ export function UsersPage() {
           handleFileChange(e);
         }}
       />
+
+      {view.mapOpen && !forbidden && (
+        <QueryPanel
+          name="chart.similarity"
+          title={t('users.map.title')}
+          query={points}
+          skeleton={mapSkeleton}
+          isEmpty={(all) => all.length === 0}
+          empty={t('users.map.empty')}
+        >
+          {(all) => (
+            <Suspense fallback={mapSkeleton}>
+              <SimilarityMap
+                points={all}
+                chosen={similarTo}
+                near={similar.data?.map((u) => u.id)}
+                onChoose={handleFindSimilar}
+              />
+            </Suspense>
+          )}
+        </QueryPanel>
+      )}
 
       {!forbidden && (
         <QueryState query={shown} skeleton={<SkeletonRows rows={8} />}>

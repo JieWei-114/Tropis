@@ -15,6 +15,8 @@ import {
   type ListOnboardingRequest,
   type ListOnboardingResponseSchema,
   type ListSimilarUsersRequest,
+  type ListUserPointsRequest,
+  type ListUserPointsResponseSchema,
   type ListUsersRequest,
   type ListUsersResponseSchema,
   type OnboardingRunSchema,
@@ -125,6 +127,17 @@ export class UserAdminRpcController implements ServiceImpl<
       RpcAuthzService.clampLimit(req.pageSize, 10, 50),
     );
     return { users: users.map(toMessage) };
+  }
+
+  @Authorize(USER_RESOURCE, 'list')
+  async listUserPoints(
+    req: ListUserPointsRequest,
+  ): Promise<MessageInitShape<typeof ListUserPointsResponseSchema>> {
+    return {
+      points: await this.directory.points(
+        RpcAuthzService.clampLimit(req.pageSize, 2000, 2000),
+      ),
+    };
   }
 
   @Authorize(USER_RESOURCE, 'list')

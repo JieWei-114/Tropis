@@ -14,12 +14,18 @@ import { EventLogRepository } from '../repositories/event-log.repository';
 import { AnalyticsRepository } from '../repositories/analytics.repository';
 import { AnalyticsTransformer } from '../transformers/analytics.transformer';
 import { CreateEventDto } from '../dto/create-event.dto';
-import { IEventLog, IAnalyticsStats } from '../interfaces/analytics.interface';
+import {
+  EventFilter,
+  EventPosition,
+  IEventLog,
+  IAnalyticsStats,
+} from '../interfaces/analytics.interface';
 import {
   ANALYTICS_EVENT_RECORDED,
   ANALYTICS_TOPIC,
   ANALYTICS_STATS_CACHE,
   ANALYTICS_CACHE_TTL_SEC,
+  EVENTS_WINDOW_MS,
 } from '../constants/analytics.constants';
 import { OutboxService } from '../../../infrastructure/outbox/outbox.service';
 
@@ -162,6 +168,32 @@ export class AnalyticsService {
   async getRecent(tenantId: TenantId): Promise<IEventLog[]> {
     const docs = await this.eventLogRepo.findAll(tenantId, 20);
     return docs.map((doc) => AnalyticsTransformer.toResponse(doc));
+  }
+
+  /** A page of events, and where it ends when there are more. */
+  async listEvents(
+    tenantId: TenantId,
+    filter: EventFilter,
+    size: number,
+    after?: EventPosition,
+  ): Promise<{ events: IEventLog[]; next?: EventPosition }> {
+    // One more than asked for tells whether there is another page.
+    const rows = await this.analyticsRepo.listEvents(
+      tenantId,
+      filter,
+      Date.now() - EVENTS_WINDOW_MS,
+      size + 1,
+      after,
+    );
+    const events = rows.slice(0, size);
+    const last = events.at(-1);
+    return {
+      events,
+      next:
+        rows.length > size && last
+          ? { ts: last.timestamp, eventId: last.eventId }
+          : undefined,
+    };
   }
 
   async getMinutelyStats(tenantId: TenantId, minutes = 60) {

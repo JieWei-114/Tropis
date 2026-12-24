@@ -39,6 +39,8 @@ import { UserService } from '../gen/user/v1/user_pb';
 export interface MockBackendOptions {
   /** How many people the tenant has. */
   users?: number;
+  /** How many events there are, 9 seconds apart. */
+  events?: number;
   /** Milliseconds between pushed events; 0 pushes only what the page causes. */
   pushEveryMs?: number;
   /** Milliseconds before an answer, so loading states can be seen. */
@@ -106,6 +108,7 @@ function sequence(seed: number): (below: number) => number {
 
 export function createMockBackend({
   users: size = 137,
+  events: eventCount = 400,
   pushEveryMs = 0,
   latencyMs = 0,
   storage,
@@ -154,7 +157,7 @@ export function createMockBackend({
     eventTime: timestampFromMs(at),
   });
   // Newest first.
-  const events = Array.from({ length: 400 }, (_, i) =>
+  const events = Array.from({ length: eventCount }, (_, i) =>
     event(start - i * 9_000),
   );
   const runs = (): MockRun[] =>
@@ -360,6 +363,18 @@ export function createMockBackend({
         );
         return { users: others.slice(0, pageSize || 5) };
       },
+      listUserPoints(_req, ctx) {
+        need(ctx, 'user:list');
+        return {
+          points: users.map((u) => ({
+            userId: u.id,
+            name: u.name,
+            status: u.status,
+            x: ((u.age ?? 0) - 42) / 25,
+            y: ((u.loginCount ?? 0) - 40) / 45,
+          })),
+        };
+      },
       createUser(req, ctx) {
         need(ctx, 'user:create');
         return add(req);
@@ -436,6 +451,26 @@ export function createMockBackend({
       getRecent(_req, ctx) {
         need(ctx, 'analytics:read');
         return { events: events.slice(0, 30) };
+      },
+      listEvents({ pageSize, pageToken, eventType, userId }, ctx) {
+        need(ctx, 'analytics:read');
+        const matches = events.filter(
+          (e) =>
+            (!eventType || e.eventType === eventType) &&
+            (!userId || e.userId === userId),
+        );
+        // After the event a page ended with, as new ones come in on top.
+        const from = pageToken
+          ? matches.findIndex((e) => e.eventId === pageToken) + 1
+          : 0;
+        const page = matches.slice(from, from + (pageSize || 100));
+        return {
+          events: page,
+          nextPageToken:
+            from + page.length < matches.length
+              ? (page.at(-1)?.eventId ?? '')
+              : '',
+        };
       },
       getMinutelyStats({ minutes }, ctx) {
         need(ctx, 'analytics:read');

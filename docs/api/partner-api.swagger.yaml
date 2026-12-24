@@ -197,6 +197,17 @@ definitions:
         items:
           type: object
           $ref: '#/definitions/v1FunnelStep'
+  v1ListEventsResponse:
+    type: object
+    properties:
+      events:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1EventResponse'
+      nextPageToken:
+        type: string
+        title: empty on the last page
   v1LoginResponse:
     type: object
     properties:

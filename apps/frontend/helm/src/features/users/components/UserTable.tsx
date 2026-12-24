@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import { useTranslation } from 'react-i18next';
 import type { User } from '../../../lib/api';
 import { ROLES } from '../roles';
@@ -16,6 +17,9 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+
+/** Below this a table is drawn whole, and the browser's search finds it all. */
+const VIRTUAL_FROM = 60;
 
 interface Props {
   users: User[];
@@ -46,6 +50,8 @@ export function UserTable({
   onFindSimilar,
   onUploadAvatar,
 }: Props) {
+  // The virtualizer changes in place; see components/VirtualRows.tsx.
+  'use no memo';
   const { t } = useTranslation();
   // A role picked in a row waits here until it is confirmed: the change
   // replaces every role the user has, so it is never applied on select.
@@ -56,6 +62,32 @@ export function UserTable({
   const me = useAuthStore((s) => s.userId);
   const online = usePresenceStore((s) => s.online);
 
+  const body = useRef<HTMLTableSectionElement>(null);
+  const [top, setTop] = useState(0);
+  // What is above the table moves it (the map, a banner), so its place is
+  // read after every render; it only renders again when that has changed.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    const at = body.current?.getBoundingClientRect().top;
+    if (at === undefined) return;
+    const next = Math.round(at + window.scrollY);
+    if (next !== top) setTop(next);
+  });
+  const rows = useWindowVirtualizer({
+    enabled: users.length >= VIRTUAL_FROM,
+    count: users.length,
+    // A guess; each row is measured once drawn, as names and badges wrap.
+    estimateSize: () => 56,
+    overscan: 8,
+    scrollMargin: top,
+    getItemKey: (i) => users[i].id,
+  });
+  const drawn = rows.getVirtualItems();
+  const virtual = users.length >= VIRTUAL_FROM && drawn.length > 0;
+  const visible = virtual ? drawn.map((item) => item.index) : users.keys();
+  const above = virtual ? drawn[0].start - top : 0;
+  const below = virtual ? rows.getTotalSize() + top - drawn.at(-1)!.end : 0;
+
   if (users.length === 0) {
     return (
       <p className="py-6 text-center text-ui text-muted">
@@ -65,7 +97,10 @@ export function UserTable({
   }
 
   return (
-    <Table className="max-md:min-w-140">
+    <Table
+      className="max-md:min-w-140"
+      aria-rowcount={virtual ? users.length + 1 : undefined}
+    >
       <TableHeader>
         <TableRow className="hover:bg-transparent">
           {(
@@ -85,14 +120,19 @@ export function UserTable({
           ))}
         </TableRow>
       </TableHeader>
-      <TableBody>
-        {users.map((u) => {
+      <TableBody ref={body}>
+        <Spacer height={above} />
+        {[...visible].map((index) => {
+          const u = users[index];
           // A row still being created has no real id: nothing can act on it.
           const pending = isPendingUser(u);
           const presence = online?.get(u.id);
           return (
             <TableRow
               key={u.id}
+              ref={virtual ? rows.measureElement : undefined}
+              data-index={index}
+              aria-rowindex={virtual ? index + 2 : undefined}
               aria-busy={pending || undefined}
               className={pending ? 'opacity-60' : undefined}
             >
@@ -296,7 +336,18 @@ export function UserTable({
             </TableRow>
           );
         })}
+        <Spacer height={below} />
       </TableBody>
     </Table>
+  );
+}
+
+/** Stands for the rows that are not drawn, so the page keeps its height. */
+function Spacer({ height }: { height: number }) {
+  if (height <= 0) return null;
+  return (
+    <tr aria-hidden="true">
+      <td colSpan={9} style={{ height, padding: 0 }} />
+    </tr>
   );
 }

@@ -135,6 +135,35 @@ describeWithDocker('Analytics stores')('Analytics stores', () => {
       expect(total).toBe(3);
     });
 
+    it('lists events page by page, newest first, once each, past equal times', async () => {
+      // Arrange: b and c share a millisecond, c was delivered twice
+      const T = toTenantId('explorer');
+      const now = Date.now();
+      await repo.insertEvent(T, row('a', 'page_view', now - 3_000));
+      await repo.insertEvent(T, row('b', 'page_view', now - 2_000));
+      await repo.insertEvent(T, row('c', 'error', now - 2_000));
+      await repo.insertEvent(T, row('c', 'error', now - 2_000));
+      await repo.insertEvent(T, row('d', 'page_view', now - 1_000));
+      await repo.insertEvent(T, row('old', 'page_view', now - 90_000));
+      const from = now - 60_000;
+
+      // Act
+      const first = await repo.listEvents(T, {}, from, 2);
+      const end = first[1];
+      const rest = await repo.listEvents(T, {}, from, 10, {
+        ts: end.timestamp,
+        eventId: end.eventId,
+      });
+      const errors = await repo.listEvents(T, { eventType: 'error' }, from, 9);
+      const nobody = await repo.listEvents(T, { userId: 'u2' }, from, 9);
+
+      // Assert
+      expect(first.map((e) => e.eventId)).toEqual(['d', 'c']);
+      expect(rest.map((e) => e.eventId)).toEqual(['b', 'a']);
+      expect(errors.map((e) => e.eventId)).toEqual(['c']);
+      expect(nobody).toEqual([]);
+    });
+
     // Reproduces A-165: nothing ever deleted these rows.
     it("erases a user's events and leaves the counts", async () => {
       const T = toTenantId('erasure');

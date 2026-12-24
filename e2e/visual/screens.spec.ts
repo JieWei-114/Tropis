@@ -11,6 +11,7 @@ const SIZES = {
 };
 const PAGES = {
   analytics: 'Daily unique visitors',
+  events: 'user-000078',
   users: 'admin@example.com',
   stack: 'Temporal',
 };
@@ -60,6 +61,18 @@ for (const theme of ['light', 'dark']) {
           });
         });
       }
+
+      test('similarity map', async ({ page }) => {
+        await start(page, theme, '/users');
+        await signIn(page);
+        await page.getByRole('button', { name: 'Similarity map' }).click();
+        await expect(page.getByRole('img', { name: /^Map of/ })).toBeVisible();
+        // Drawn by whichever graphics card there is, so what is compared is
+        // everything around the dots.
+        await expect(page).toHaveScreenshot(`map-${size}-${theme}.png`, {
+          mask: [page.getByRole('img', { name: /^Map of/ })],
+        });
+      });
 
       test('dialog, menu and toast', async ({ page }) => {
         await start(page, theme, '/users');

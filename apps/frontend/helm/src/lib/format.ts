@@ -12,6 +12,10 @@ import { useTranslation } from 'react-i18next';
 export function createFormat(language: string) {
   const number = new Intl.NumberFormat(language);
   const time = new Intl.DateTimeFormat(language, { timeStyle: 'medium' });
+  const dateTime = new Intl.DateTimeFormat(language, {
+    dateStyle: 'medium',
+    timeStyle: 'medium',
+  });
   const minute = new Intl.DateTimeFormat(language, {
     hour: '2-digit',
     minute: '2-digit',
@@ -25,6 +29,8 @@ export function createFormat(language: string) {
     number: (n: number) => number.format(n),
     /** 14:03:27 as the language writes it. */
     time: (at: number | Date) => time.format(at),
+    /** The day as well, for a time that may not be today. */
+    dateTime: (at: number | Date) => dateTime.format(at),
     /** 14:03 */
     minute: (at: number | Date) => minute.format(at),
     zone,

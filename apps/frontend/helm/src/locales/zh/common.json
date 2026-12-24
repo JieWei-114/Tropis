@@ -23,6 +23,7 @@
   },
   "nav": {
     "analytics": "数据分析",
+    "events": "事件",
     "users": "用户",
     "stack": "技术栈",
     "live": "已连接",
@@ -87,7 +88,27 @@
     "liveFeed": "实时事件流",
     "waitingForEvents": "等待事件中…",
     "live": "即时",
-    "sendFailed": "发送失败："
+    "sendFailed": "发送失败：",
+    "explorer": {
+      "title": "事件",
+      "subtitle": "近 30 天的每一个事件，直接来自 ClickHouse。页面里只存在屏幕上看得到的那几行。",
+      "rate": "每秒事件数 — 近 2 分钟",
+      "rateNow": "目前每秒 {{all}} 个，其中错误 {{errors}} 个",
+      "all": "全部事件",
+      "errors": "错误",
+      "ago": "{{count}} 秒前",
+      "now": "现在",
+      "type": "类型",
+      "anyType": "所有类型",
+      "user": "用户 ID",
+      "userPlaceholder": "只看这个用户",
+      "time": "时间",
+      "metadata": "元数据",
+      "loaded": "已载入 {{shown}} 个事件",
+      "more": "往下滚动载入更多",
+      "end": "已经全部载入",
+      "empty": "没有符合的事件。"
+    }
   },
   "auth": {
     "signIn": "登录",
@@ -184,7 +205,21 @@
     "showingCount": "显示 {{shown}} / {{total}} 位用户",
     "loadMore": "载入更多",
     "roleConfirm": "将 {{name}} 的角色改为 {{role}}？这会取代他目前的所有角色。",
-    "roleSelfDemote": "你正在移除自己的 admin 角色，之后将无法再管理用户与角色。确定改为 {{role}}？"
+    "roleSelfDemote": "你正在移除自己的 admin 角色，之后将无法再管理用户与角色。确定改为 {{role}}？",
+    "map": {
+      "open": "相似度地图",
+      "close": "收起地图",
+      "title": "谁跟谁相似",
+      "help": "每个点是一个人，靠得近代表资料相似（pgvector，压缩成二维）。点一下可以列出最接近的人。",
+      "chart": "{{total}} 个人的相似度地图。同样的数据也可以用表格查看。",
+      "asTable": "用表格显示",
+      "asChart": "用地图显示",
+      "noWebgl": "这个浏览器画不了地图（没有 WebGL），改用表格显示。",
+      "empty": "还没有人可以放上去。",
+      "active": "启用",
+      "inactive": "停用",
+      "shown": "下方列出"
+    }
   },
   "stack": {
     "title": "技术栈",

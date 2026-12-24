@@ -72,6 +72,24 @@ describe('mock backend', () => {
     await expect(reload().restoreSession()).resolves.toBe(false);
   });
 
+  it('pages through the events, newest first, past ones that arrive', async () => {
+    await api.login('admin@example.com', MOCK_PASSWORD);
+
+    const first = await api.listEvents({ pageSize: 30, eventType: 'error' });
+    await api.fireEvent('error', 'u1', {});
+    const second = await api.listEvents({
+      pageSize: 30,
+      eventType: 'error',
+      pageToken: first.nextPageToken,
+    });
+
+    const all = [...first.events, ...second.events];
+    expect(new Set(all.map((e) => e.eventId)).size).toBe(60);
+    expect(all.every((e) => e.eventType === 'error')).toBe(true);
+    const times = all.map((e) => e.timestamp);
+    expect(times).toEqual([...times].sort((a, b) => b - a));
+  });
+
   it('pushes the event it recorded', async () => {
     await api.login('admin@example.com', MOCK_PASSWORD);
     const events = createEventStream({

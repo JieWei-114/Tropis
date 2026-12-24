@@ -1,5 +1,10 @@
 import { capabilityUp, type CapabilityHealth } from '../../capability';
-import type { VectorDriver, VectorMatch, VectorMetadata } from '../vector.port';
+import type {
+  VectorDriver,
+  VectorItem,
+  VectorMatch,
+  VectorMetadata,
+} from '../vector.port';
 
 function cosineDistance(a: number[], b: number[]): number {
   let dot = 0;
@@ -32,6 +37,8 @@ export class InMemoryVectorDriver implements VectorDriver {
     embedding: number[],
     metadata: VectorMetadata,
   ): Promise<void> {
+    // Deleted first: a Map keeps a key where it was first put.
+    this.items.delete(this.key(tenantId, collection, id));
     this.items.set(this.key(tenantId, collection, id), {
       embedding,
       metadata,
@@ -67,6 +74,19 @@ export class InMemoryVectorDriver implements VectorDriver {
     return Promise.resolve(
       matches.sort((a, b) => a.distance - b.distance).slice(0, k),
     );
+  }
+
+  list(
+    tenantId: string,
+    collection: string,
+    limit: number,
+  ): Promise<VectorItem[]> {
+    const found: VectorItem[] = [];
+    for (const [key, { embedding }] of this.items) {
+      const [t, c, id] = JSON.parse(key) as [string, string, string];
+      if (t === tenantId && c === collection) found.unshift({ id, embedding });
+    }
+    return Promise.resolve(found.slice(0, limit));
   }
 
   delete(tenantId: string, collection: string, id: string): Promise<void> {

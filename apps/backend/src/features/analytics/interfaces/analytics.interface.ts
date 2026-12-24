@@ -20,6 +20,17 @@ export interface IMinutelyStat {
   count: number;
 }
 
+/** Where a page of events ends; the next one starts after it. */
+export interface EventPosition {
+  ts: number;
+  eventId: string;
+}
+
+export interface EventFilter {
+  eventType?: string;
+  userId?: string;
+}
+
 export interface IAnalyticsStats {
   totalEvents: number;
   byType: IEventTypeStat[];

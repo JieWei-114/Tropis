@@ -6,6 +6,7 @@ import type { RelationalPort } from '../../../relational/relational.port';
 import {
   VECTOR_DIMENSIONS,
   type VectorDriver,
+  type VectorItem,
   type VectorMatch,
   type VectorMetadata,
 } from '../../vector.port';
@@ -211,6 +212,26 @@ export class PgvectorVectorDriver implements VectorDriver, OnModuleInit {
       id: r.id,
       distance: Number(r.distance),
       metadata: r.metadata ?? {},
+    }));
+  }
+
+  async list(
+    tenantId: TenantId,
+    collection: string,
+    limit: number,
+  ): Promise<VectorItem[]> {
+    const rows = await this.db.withTenant(tenantId, (tx) =>
+      tx.query<{ id: string; embedding: unknown }>(
+        `SELECT id, embedding FROM ${TABLE}
+         WHERE tenant_id = $1 AND collection = $2
+         ORDER BY updated_at DESC, id
+         LIMIT $3`,
+        [tenantId, collection, limit],
+      ),
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      embedding: fromPgVector(r.embedding),
     }));
   }
 

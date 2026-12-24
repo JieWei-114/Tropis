@@ -72,6 +72,7 @@ export type {
   OnboardingWorkflow,
   OnboardingWorkflows,
   UserPage,
+  UserPoint,
 } from '@tropis/sdk';
 
 // Auth
@@ -93,6 +94,7 @@ export const updateUser = api.admin.updateUser;
 export const deleteUser = api.admin.deleteUser;
 export const searchUsers = api.admin.searchUsers;
 export const findSimilarUsers = api.admin.findSimilarUsers;
+export const listUserPoints = api.admin.listUserPoints;
 export const setUserRoles = api.admin.setUserRoles;
 export const listOnboardingWorkflows = api.admin.listOnboardingWorkflows;
 export const watchOnboarding = api.admin.watchOnboarding;
@@ -103,3 +105,4 @@ export const fireEvent = api.fireEvent;
 export const fetchStats = api.fetchStats;
 export const fetchRecent = api.fetchRecent;
 export const fetchMinutelyStats = api.fetchMinutelyStats;
+export const listEvents = api.listEvents;

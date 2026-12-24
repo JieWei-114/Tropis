@@ -3,8 +3,9 @@
  * is, before the app's own script runs. Sign in as admin@, editor@, viewer@
  * or member@example.com with Password123!.
  *
- * In the URL of the first load: `?mock-push=0` stops the pushed events and
- * `?mock-latency=800` slows every answer, to see the loading states.
+ * In the URL of the first load: `?mock-push=0` stops the pushed events,
+ * `?mock-latency=800` slows every answer, to see the loading states, and
+ * `?mock-events=20000&mock-users=2000` makes more of everything.
  */
 import { createMockBackend } from '@tropis/sdk/mock';
 import { MockSocket } from './socket';
@@ -13,6 +14,8 @@ const params = new URLSearchParams(window.location.search);
 const backend = createMockBackend({
   storage: window.sessionStorage,
   pushEveryMs: Number(params.get('mock-push') ?? 3_000),
+  events: Number(params.get('mock-events') ?? 400),
+  users: Number(params.get('mock-users') ?? 137),
   latencyMs: Number(params.get('mock-latency') ?? 0),
 });
 

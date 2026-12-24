@@ -39,6 +39,20 @@ describe('UserTable', () => {
     expect(screen.getByRole('button', { name: /delete/i })).toBeInTheDocument();
   });
 
+  it('draws only the rows near the screen when there are thousands', () => {
+    const many = Array.from({ length: 3_000 }, (_, i) => ({
+      ...user,
+      id: `user-${i}`,
+      name: `Person ${i}`,
+    }));
+
+    render(<UserTable users={many} onEdit={vi.fn()} onDelete={vi.fn()} />);
+
+    expect(screen.getByText('Person 0')).toBeInTheDocument();
+    expect(screen.getAllByRole('row').length).toBeLessThan(80);
+    expect(screen.getByRole('table')).toHaveAttribute('aria-rowcount', '3001');
+  });
+
   it('marks who is online, and nobody while that is not known', () => {
     const others = [user, { ...user, id: 'user-2', name: 'Bob' }];
     usePresenceStore.setState({ online: new Map([['user-2', 'away']]) });
