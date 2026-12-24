@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AnalyticsWorkerModule } from '../../features/analytics/analytics-worker.module';
 import { MembershipGraphWorkerModule } from '../../features/membership-graph/membership-graph-worker.module';
+import { PointsWorkerModule } from '../../features/points/points-worker.module';
 import { TrackingWorkerModule } from '../../features/tracking/tracking-worker.module';
 import { AuditWorkerModule } from '../../common/audit/audit-worker.module';
 import { EventHandlersModule } from '../../infrastructure/messaging/event-handlers.module';
@@ -31,6 +32,7 @@ import { CoreModule } from '../shared/core.module';
     AnalyticsWorkerModule,
     TrackingWorkerModule,
     MembershipGraphWorkerModule,
+    PointsWorkerModule,
   ],
 })
 export class WorkerModule {}

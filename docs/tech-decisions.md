@@ -85,16 +85,19 @@ redact), and mail written to the log.
 
 ### MongoDB vs PostgreSQL
 
-|               | MongoDB                                                                                                                                                              | PostgreSQL                                                                                                                                                            |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| What          | Document store, the system of record                                                                                                                                 | Relational ACID database with the pgvector extension                                                                                                                  |
-| Holds         | Users (`foundation/user/schemas/user.schema.ts`), their credentials (`foundation/identity/`), the `tenants` directory, the `outbox` collection, analytics event logs | The pgvector `vector_embeddings` table and every row-level-security policy, created by the migrations (`apps/backend/src/infrastructure/vector/migrations/postgres/`) |
-| Use for       | Flexible or nested documents whose shape evolves, event logs, the outbox (business write + outbox row in one Mongo transaction)                                      | Relational or money-adjacent data: orders, payments, ledgers, invariants enforced by constraints and multi-table transactions; embeddings                             |
-| Don't use for | Multi-row financial invariants, cross-entity joins, strict schemas: use PostgreSQL                                                                                   | High-churn schemaless payloads and event logs: use MongoDB                                                                                                            |
+|               | MongoDB                                                                                                                                                                                                      | PostgreSQL                                                                                                                                                            |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What          | Document store, the system of record                                                                                                                                                                         | Relational ACID database with the pgvector extension                                                                                                                  |
+| Holds         | Users (`foundation/user/schemas/user.schema.ts`), their credentials (`foundation/identity/`), the `tenants` directory, the `outbox` collection, analytics event logs, the points ledger (`features/points/`) | The pgvector `vector_embeddings` table and every row-level-security policy, created by the migrations (`apps/backend/src/infrastructure/vector/migrations/postgres/`) |
+| Use for       | Flexible or nested documents whose shape evolves, event logs, the outbox (business write + outbox row in one Mongo transaction)                                                                              | Relational or money-adjacent data: orders, payments, ledgers, invariants enforced by constraints and multi-table transactions; embeddings                             |
+| Don't use for | Multi-row financial invariants, cross-entity joins, strict schemas: use PostgreSQL                                                                                                                           | High-churn schemaless payloads and event logs: use MongoDB                                                                                                            |
 
 Rule: **if losing or double-counting a row costs money, it goes in PostgreSQL**,
 because constraints and multi-row transactions enforce the invariant. If the
-shape of the data is the volatile part, it goes in MongoDB.
+shape of the data is the volatile part, it goes in MongoDB. The points ledger is
+in MongoDB because points are not money and the one invariant it needs (one
+writer per entry number) is a unique index; a ledger of money needs double
+entry across accounts, and belongs in PostgreSQL.
 
 MongoDB runs as a replica set (`--replSet rs0`, also in compose) because the
 outbox write in `foundation/user/commands/*.command.ts` runs in
@@ -102,6 +105,17 @@ outbox write in `foundation/user/commands/*.command.ts` runs in
 through migrations (`make migrate`) and nothing else. There is no ORM: the only
 table is the vectors', whose SQL (`<=>`, `hnsw.iterative_scan`, `SET ROLE`) an
 ORM would pass through as text anyway.
+
+### Event sourcing: points only
+
+- **What**: the points ledger (`features/points/`) stores what happened, one immutable entry each, and computes a balance from the entries. Everything else in the backend stores its current state.
+- **Use when**: the questions are about the past ("what did they have on Monday, and why") and every change must be explained, as with a ledger. **Not for**: state nobody asks the history of. Users, tenants and keys stay rows; who changed them is in the audit trail.
+- **Not the outbox**: the outbox announces a change that is stored elsewhere and drops its rows after 7 days; here the entries are the only truth.
+- **Two writers at once**: an entry's number is unique per person. Both read the same balance and ask for the same next number, one is refused, reads again and decides again. No lock, and the last points are never spent twice.
+- **Reading stays cheap**: a snapshot every 50 entries, so a balance reads one snapshot and at most 50 entries. Snapshots can be deleted at any time; a change to how a balance is computed raises `POINTS_STATE_VERSION`, and the old ones are passed over.
+- **Changing an entry's shape**: old entries are never rewritten. Each carries its version, and `upcast` (`domain/points-events.ts`) turns an old one into today's shape as it is read.
+- **Undoing**: another entry with the opposite amount, never a change to the first.
+- **Being forgotten**: entries hold amounts and an id. Their free text is encrypted with a key per person, wrapped by the seal key; an erasure deletes the key, the text cannot be read again, and the totals still add up.
 
 ### Redis vs Aerospike
 
@@ -268,7 +282,7 @@ Authentication, tenancy and RBAC:
 
 - **What**: `KEYS_ADAPTER` says who holds the keys that sign access tokens, protect refresh tokens and check partner signatures: `local` (the backend process; development default) or `native` (the Rust keys service, `services/rust/keys`).
 - **Why a service**: isolation, not speed. The operations take microseconds and a network hop costs more; what it buys is that code execution in the backend no longer yields the keys. That is also why it offers narrow operations (a token from typed claims, never arbitrary bytes) and has no method that signs a partner request.
-- **One token per caller**: the public role's may sign access tokens, the admin role's may only issue partner keys, so a leak of the admin role's opens no session.
+- **One token per caller**: the public role's may sign access tokens, the admin role's may only issue partner keys and open the data keys of the points ledger, so a leak of the admin role's opens no session.
 - **Use `native` when** the backend faces the internet with real accounts. **Stay `local`** in development and tests.
 - **Not in the service**: password hashing (argon2id has no key to protect, and sending passwords to one more process only adds a place to leak them) and token verification (public keys, so every process does it itself).
 - **Consequence**: signing in and refreshing stop while the service is down; requests with a valid access token keep working.
@@ -456,8 +470,10 @@ errors render inline with `aria-invalid` and `aria-describedby`. Reference:
 
 ### react-i18next (i18n)
 
-`src/lib/i18n.ts` bundles resources statically (`src/locales/{en,zh}/common.json`):
-two small files do not justify an async loading layer.
+`src/lib/i18n.ts` bundles English and loads another language
+(`src/locales/<language>/common.json`) when it is the one in use: every visitor
+downloaded both before, about 6 kB (gzipped) of it for nothing. The first
+render waits for that file; if it cannot be loaded, the app speaks English.
 English is the default and fallback; detection order is localStorage, then
 `navigator.language`, and the language switcher persists the choice through
 the detector's localStorage cache. Keys are grouped by feature (`common`,
@@ -478,7 +494,7 @@ Two contracts:
 | Styling           | Tailwind v4 + `@tropis/design-tokens`, mapped to Tailwind's names in `src/index.css`                                                                                               | Tokens are the theme contract; no CSS-in-JS                                                                           |
 | Component library | shadcn/ui, owned code in `src/components/ui/` on Radix                                                                                                                             | Copy more primitives from shadcn; do not switch to an npm UI kit                                                      |
 | Forms             | react-hook-form + zod via `useZodForm`                                                                                                                                             | Multi-step wizards: RHF `FormProvider`; shared schemas via `@tropis/shared`                                           |
-| i18n              | react-i18next, en (default) + zh, bundled JSON, feature-grouped keys                                                                                                               | More than five locales or heavy content: lazy-loaded namespaces; ICU only when plural or gender rules demand it       |
+| i18n              | react-i18next, en (default, bundled) + zh (loaded on use), feature-grouped keys                                                                                                    | More than five locales or heavy content: lazy-loaded namespaces; ICU only when plural or gender rules demand it       |
 | Theming           | Class-based dark mode (`html.dark`), pre-paint script in `index.html`, `ThemeProvider` (light / dark / system)                                                                     | More themes: extend tokens in `src/index.css`, not per-component styles                                               |
 | Routing           | React Router 7, route-level `lazy()` code splitting (`src/app/App.tsx`)                                                                                                            | Data-heavy routes: router loaders. File-based routing is not worth a migration while lazy routes cover code splitting |
 | Realtime          | `@tropis/sdk/realtime` (event stream over fetch, presence over socket.io-client), wired in `src/lib/realtime.ts` and `src/app/useRealtimeSync.ts`                                  | Fan-out growth is a server concern; the client stays as is                                                            |

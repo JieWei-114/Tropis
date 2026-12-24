@@ -25,6 +25,7 @@
     "analytics": "Overview",
     "events": "Events",
     "users": "Users",
+    "points": "Points",
     "stack": "System",
     "live": "Live",
     "connecting": "Connecting…",
@@ -252,6 +253,71 @@
       "member": "Member",
       "operator": "Operator"
     }
+  },
+  "points": {
+    "title": "Points",
+    "intro": "What each person has earned and used. Every change is kept, so you can always see why a balance is what it is.",
+    "people": {
+      "title": "Whose points?",
+      "search": "Search by name or email",
+      "empty": "Nobody matches. Try part of the name or email.",
+      "change": "Choose someone else"
+    },
+    "choose": {
+      "title": "Choose a person to see their points",
+      "body": "You will see what they have, every change to it, and what they had on any day in the past."
+    },
+    "account": {
+      "now": "Balance now",
+      "then": "Balance at the end of {{day}}",
+      "unit": "points",
+      "none": "No points yet. Give the first ones and they show up here.",
+      "summary_one": "{{count}} entry, the last on {{when}}",
+      "summary_other": "{{count}} entries, the last on {{when}}",
+      "give": "Give points",
+      "take": "Take points",
+      "lookBack": "What did they have on",
+      "today": "Back to today"
+    },
+    "history": {
+      "title": "What happened",
+      "intro": "Newest first. Entries are never edited or deleted: undoing one adds another that takes it back.",
+      "change": "Change",
+      "balance": "Balance {{balance}}",
+      "more": "Show older",
+      "undo": "Undo",
+      "undoConfirm": "Undo it?",
+      "undone": "Undone by no. {{number}}",
+      "undoes": "Undo of no. {{number}}",
+      "noteErased": "Its note can no longer be read"
+    },
+    "reasons": {
+      "reward": "Reward",
+      "purchase": "Purchase",
+      "correction": "Correction",
+      "other": "Other"
+    },
+    "form": {
+      "giveTitle": "Give points to {{name}}",
+      "takeTitle": "Take points from {{name}}",
+      "points": "How many",
+      "reason": "Why",
+      "note": "Note (optional)",
+      "noteHint": "Only admins see it. It is stored encrypted.",
+      "give": "Give",
+      "take": "Take",
+      "after": "They will have {{balance}} points.",
+      "validation": {
+        "points": "A whole number from 1 to 1,000,000",
+        "enough": "They have only {{balance}}",
+        "note": "At most 200 characters"
+      }
+    },
+    "done": {
+      "title": "Saved",
+      "body": "{{name}} now has {{balance}} points"
+    },
+    "undoFailed": "Not undone"
   },
   "stack": {
     "title": "System status",

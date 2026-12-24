@@ -5,6 +5,7 @@ export const pages = {
   '/analytics': () => import('../pages/analytics.route'),
   '/events': () => import('../pages/events.route'),
   '/users': () => import('../pages/users.route'),
+  '/points': () => import('../pages/points.route'),
   '/stack': () => import('../pages/stack.route'),
 };
 export type PagePath = keyof typeof pages;

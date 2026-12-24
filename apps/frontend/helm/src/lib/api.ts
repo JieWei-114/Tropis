@@ -75,7 +75,13 @@ export type {
   OnboardingWorkflows,
   UserPage,
   UserPoint,
+  MovePointsPayload,
+  PointsAccount,
+  PointsEntry,
+  PointsEntryPage,
+  PointsReason,
 } from '@tropis/sdk';
+export { POINTS_REASONS } from '@tropis/sdk';
 
 // Auth
 export const login = api.login;
@@ -101,6 +107,14 @@ export const setUserRoles = api.admin.setUserRoles;
 export const listOnboardingWorkflows = api.admin.listOnboardingWorkflows;
 export const watchOnboarding = api.admin.watchOnboarding;
 export const getStack = api.admin.getStack;
+export const getUser = api.admin.getUser;
+
+// Admin tier: the points ledger
+export const getPointsAccount = api.admin.getPointsAccount;
+export const listPointsEntries = api.admin.listPointsEntries;
+export const grantPoints = api.admin.grantPoints;
+export const spendPoints = api.admin.spendPoints;
+export const reversePointsEntry = api.admin.reversePointsEntry;
 
 // Analytics
 export const fireEvent = api.fireEvent;

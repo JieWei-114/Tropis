@@ -36,6 +36,7 @@ export const routes: RouteObject[] = [
           page('/analytics'),
           page('/events'),
           page('/users'),
+          page('/points'),
           page('/stack'),
           { path: '/behavior', element: home },
           { path: '*', element: home },

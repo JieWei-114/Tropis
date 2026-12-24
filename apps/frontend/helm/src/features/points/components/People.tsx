@@ -1,0 +1,71 @@
+import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import type { User } from '../../../lib/api';
+import { cn } from '../../../lib/utils';
+
+const SEARCH_DELAY_MS = 300;
+
+/** The search box; `onSearch` hears it once the typing pauses. */
+export function PeopleSearch({
+  onSearch,
+}: {
+  onSearch: (text: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [text, setText] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => onSearch(text.trim()), SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [text, onSearch]);
+
+  return (
+    <Input
+      type="search"
+      aria-label={t('points.people.search')}
+      placeholder={t('points.people.search')}
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+    />
+  );
+}
+
+/** Whose ledger to look at. */
+export function PeopleList({
+  users,
+  chosen,
+  onChoose,
+}: {
+  users: User[];
+  chosen: string;
+  onChoose: (userId: string) => void;
+}) {
+  return (
+    <ul className="flex flex-col gap-0.5">
+      {users.map((user) => (
+        <li key={user.id}>
+          <Button
+            variant="plain"
+            size="none"
+            aria-current={user.id === chosen || undefined}
+            className={cn(
+              'w-full flex-col items-start gap-0 rounded-lg px-3 py-2 text-left',
+              user.id === chosen
+                ? 'bg-primary/10 text-heading'
+                : 'text-body hover:bg-raised',
+            )}
+            onClick={() => onChoose(user.id)}
+          >
+            <span className="w-full truncate text-ui font-medium">
+              {user.name}
+            </span>
+            <span className="w-full truncate text-xs text-muted">
+              {user.email}
+            </span>
+          </Button>
+        </li>
+      ))}
+    </ul>
+  );
+}

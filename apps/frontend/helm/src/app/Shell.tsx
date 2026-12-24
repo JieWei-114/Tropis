@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { NavLink, Outlet } from 'react-router';
 import {
   ChartColumn,
+  Coins,
   ListTree,
   ServerCog,
   UsersRound,
@@ -35,6 +36,7 @@ const NAV_LINKS: { to: string; labelKey: string; icon: LucideIcon }[] = [
   { to: '/analytics', labelKey: 'nav.analytics', icon: ChartColumn },
   { to: '/events', labelKey: 'nav.events', icon: ListTree },
   { to: '/users', labelKey: 'nav.users', icon: UsersRound },
+  { to: '/points', labelKey: 'nav.points', icon: Coins },
   { to: '/stack', labelKey: 'nav.stack', icon: ServerCog },
 ];
 
@@ -152,8 +154,9 @@ export function Shell() {
 
   const live = useRealtimeSync(announce);
 
+  // On a phone the links share one row: all of them must fit without a swipe.
   const navItem = ({ isActive }: { isActive: boolean }) =>
-    `flex items-center gap-2.5 rounded-lg px-3 py-2 text-ui transition-colors ${
+    `flex items-center gap-2.5 rounded-lg px-3 py-2 text-ui transition-colors max-md:grow max-md:justify-center max-md:px-1.5 ${
       isActive
         ? 'bg-primary/12 font-semibold text-primary-soft'
         : 'font-medium text-muted hover:bg-surface hover:text-body'

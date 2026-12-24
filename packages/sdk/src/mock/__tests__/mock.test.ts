@@ -90,6 +90,31 @@ describe('mock backend', () => {
     expect(times).toEqual([...times].sort((a, b) => b - a));
   });
 
+  it('keeps a ledger: what somebody has now, had then, and may not spend', async () => {
+    await api.login('admin@example.com', MOCK_PASSWORD);
+    const [user] = (await api.admin.listUsers({})).users;
+    const userId = user!.id;
+    const made = await api.admin.grantPoints({
+      userId,
+      points: 40,
+      reason: 'other',
+    });
+    expect(made).toMatchObject({ change: 40, balance: 500, undoneBy: null });
+
+    const undo = await api.admin.reversePointsEntry({ userId, number: 4 });
+    expect(undo).toMatchObject({ undoes: 4, reason: null, balance: 460 });
+    const { entries } = await api.admin.listPointsEntries({ userId });
+    expect(entries.map((e) => e.undoneBy)).toEqual([null, 5, null, null, null]);
+
+    const tenDaysAgo = new Date(Date.now() - 10 * 86_400_000);
+    await expect(
+      api.admin.getPointsAccount(userId, tenDaysAgo),
+    ).resolves.toMatchObject({ balance: 380, entryCount: 2 });
+    await expect(
+      api.admin.spendPoints({ userId, points: 461, reason: 'purchase' }),
+    ).rejects.toMatchObject({ code: Code.FailedPrecondition });
+  });
+
   it('pushes the event it recorded', async () => {
     await api.login('admin@example.com', MOCK_PASSWORD);
     const events = createEventStream({

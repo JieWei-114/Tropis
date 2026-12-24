@@ -22,8 +22,9 @@ export default defineConfig({
   ],
   snapshotPathTemplate: '{testDir}/{testFileName}-snapshots/{arg}{ext}',
   expect: {
-    // Antialiasing, not a change: a moved line is far more than this.
-    toHaveScreenshot: { maxDiffPixelRatio: 0.002, animations: 'disabled' },
+    // Pictures come from one browser build, so almost nothing may differ. A
+    // share of the picture hid real changes: 0.2% of a page is a new link.
+    toHaveScreenshot: { maxDiffPixels: 50, animations: 'disabled' },
   },
   use: {
     ...devices['Desktop Chrome'],

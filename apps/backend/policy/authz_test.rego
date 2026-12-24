@@ -76,6 +76,13 @@ test_only_admin_handles_api_keys if {
   }
 }
 
+# Points are worth something: an entry can be made only by an admin.
+test_only_admin_handles_points if {
+  every action in ["read", "write"] {
+    only({"admin"}, "points", action)
+  }
+}
+
 test_analytics if {
   only({"admin", "editor", "viewer"}, "analytics", "read")
   only({"admin", "editor"}, "analytics", "write")

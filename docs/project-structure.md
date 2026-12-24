@@ -57,7 +57,7 @@ The backend is split into what every product needs and what one product adds:
 | Transports         | `apps/backend/src/transport/`      | The ways in: the RPC server (`rpc/`), the HTTP guards, filters and access decorators (`http/`), the event stream and presence (`realtime/`) |
 | Cross-cutting      | `apps/backend/src/common/`         | Services that need infrastructure but are no business unit: the audit trail                                                                 |
 | Foundation modules | `apps/backend/src/foundation/`     | `identity`, `auth`, `api-keys`, `user`, `tenant`, `health`, `notification`: every product runs them                                         |
-| Product features   | `apps/backend/src/features/`       | `analytics`, `tracking`, `membership-graph`: optional, removable, extractable                                                               |
+| Product features   | `apps/backend/src/features/`       | `analytics`, `tracking`, `points`, `membership-graph`: optional, removable, extractable                                                     |
 | Composition        | `apps/backend/src/roles/`          | One root module per role (the roles and what each serves: `apps/backend/roles.json`); enabling a feature is importing it here               |
 
 Each tier depends only on the tiers above it in this table (the kernel on
@@ -173,6 +173,30 @@ OLAP by `TrackingProcessor`; `TrackingService/GetInsights` reads it.
   [tracking-plan.md](tracking-plan.md); it authorizes insights against the
   `analytics` resource; the `tracking-analytics` Grafana dashboard; the
   signed tier (`SignatureGuard`, `foundation/api-keys/`) stays foundation.
+
+### `points`
+
+A points ledger per person: an admin gives and takes points, undoes an entry
+and looks up the balance on any past day (`PointsAdminService`, the console's
+Points page). It is the one event-sourced part of the backend; why, and when
+to do the same: [tech-decisions.md](tech-decisions.md#event-sourcing-points-only).
+
+- **Owns:** Mongo collections `points_events`, `points_snapshots` and
+  `points_keys` (indexes built by `migrations/mongo/0009-points-ledger.ts`);
+  subscription `points-user-erasure-sub` on `user-events`; authorization
+  resource `points`.
+- **Remove:** delete `apps/backend/src/features/points/` and
+  `test/integration/features/points/`; delete `PointsAdminModule` from
+  `roles/admin/admin.module.ts` and `PointsWorkerModule` from
+  `roles/worker/worker.module.ts`; delete `proto/points/`, its lines in
+  `buf.gen.yaml` and `buf.gen.openapi.yaml`, and run `make proto`; delete the
+  `points` grants from `apps/backend/policy/authz.rego` (`make policy`); remove
+  the points calls from `packages/sdk/src/admin.ts`, its client and its mock,
+  and helm `features/points/`, `pages/PointsPage.tsx`, its route and its
+  strings; then the data: the three collections and the subscription.
+- **Remaining coupling:** the data keys capability (`DATA_KEYS`,
+  `infrastructure/crypto/`), whose first user it is;
+  `config/data-owners.ts`; `devtools/src/seed.ts`; the e2e page lists.
 
 ### `membership-graph`
 
@@ -821,30 +845,30 @@ The kind suffix says what the file implements:
 - `.module.ts`, `.service.ts`, `.processor.ts`, `.health.ts` keep their Nest
   meaning.
 
-| Capability    | Token                                                                               | Adapters                                                                                                                                       |
-| ------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `documents`   | `DOCUMENTS`                                                                         | `mongoose` (plus `tenant-scope.ts`, the tenant fence for repositories, and `withTransaction`)                                                  |
-| `relational`  | `RELATIONAL`                                                                        | `postgres` (node-postgres pool, row-level security, verified TLS)                                                                              |
-| `vector`      | `VECTOR`                                                                            | `pgvector`, `disabled`                                                                                                                         |
-| `graph`       | `GRAPH`                                                                             | `neo4j`, `disabled`                                                                                                                            |
-| `search`      | `SEARCH`                                                                            | `elasticsearch`, `disabled`                                                                                                                    |
-| `olap`        | `OLAP`                                                                              | `clickhouse`, `disabled`                                                                                                                       |
-| `objects`     | `OBJECTS`                                                                           | `s3`, `disabled`                                                                                                                               |
-| `cache`       | `CACHE`                                                                             | `redis`, `disabled`                                                                                                                            |
-| `kv`          | `KV`                                                                                | `redis`, `aerospike`, `disabled`                                                                                                               |
-| `lock`        | `LOCK`                                                                              | `redis`, `disabled`                                                                                                                            |
-| `ratelimit`   | `RATE_LIMIT`                                                                        | `redis`, `disabled`                                                                                                                            |
-| `dedup`       | `DEDUP`                                                                             | `redis`, `disabled`                                                                                                                            |
-| `messaging`   | `MESSAGING`                                                                         | `pulsar`, `kafka`, `disabled` (plus `@EventHandler`, `Idempotency`)                                                                            |
-| `jobs`        | `JOBS`                                                                              | `bullmq` (queue registry, `@JobHandler`, Bull Board, `DeadLetterJob`)                                                                          |
-| `workflow`    | `WORKFLOW`                                                                          | `temporal` (client, one worker per registered queue), `disabled`                                                                               |
-| `realtime`    | `REALTIME`                                                                          | `redis` (7+: a stream and a sharded channel per tenant; presence in hashes and pub/sub), `local`                                               |
-| `secrets`     | `SECRETS`                                                                           | `vault`, `env`                                                                                                                                 |
-| `policy`      | `POLICY`                                                                            | `opa-wasm` (the compiled policy, in process)                                                                                                   |
-| `mail`        | `MAIL`                                                                              | `smtp`, `log`                                                                                                                                  |
-| `human-check` | `HUMAN_CHECK`                                                                       | `disabled`, `turnstile`                                                                                                                        |
-| `flags`       | `FLAGS`                                                                             | `defaults` (as the code has them), `flagd` (OpenFeature, from the file `FLAGS_FILE`)                                                           |
-| `crypto`      | `PASSWORD_HASHER`, `TOKEN_SIGNER`, `TOKEN_KEYS`, `KEYED_HMAC`, `REQUEST_SIGNATURES` | `local`, `native` (the Rust keys service); one selector, `KEYS_ADAPTER`. Hashing and verifying tokens need no private key and are always local |
+| Capability    | Token                                                                                            | Adapters                                                                                                                                       |
+| ------------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `documents`   | `DOCUMENTS`                                                                                      | `mongoose` (plus `tenant-scope.ts`, the tenant fence for repositories, and `withTransaction`)                                                  |
+| `relational`  | `RELATIONAL`                                                                                     | `postgres` (node-postgres pool, row-level security, verified TLS)                                                                              |
+| `vector`      | `VECTOR`                                                                                         | `pgvector`, `disabled`                                                                                                                         |
+| `graph`       | `GRAPH`                                                                                          | `neo4j`, `disabled`                                                                                                                            |
+| `search`      | `SEARCH`                                                                                         | `elasticsearch`, `disabled`                                                                                                                    |
+| `olap`        | `OLAP`                                                                                           | `clickhouse`, `disabled`                                                                                                                       |
+| `objects`     | `OBJECTS`                                                                                        | `s3`, `disabled`                                                                                                                               |
+| `cache`       | `CACHE`                                                                                          | `redis`, `disabled`                                                                                                                            |
+| `kv`          | `KV`                                                                                             | `redis`, `aerospike`, `disabled`                                                                                                               |
+| `lock`        | `LOCK`                                                                                           | `redis`, `disabled`                                                                                                                            |
+| `ratelimit`   | `RATE_LIMIT`                                                                                     | `redis`, `disabled`                                                                                                                            |
+| `dedup`       | `DEDUP`                                                                                          | `redis`, `disabled`                                                                                                                            |
+| `messaging`   | `MESSAGING`                                                                                      | `pulsar`, `kafka`, `disabled` (plus `@EventHandler`, `Idempotency`)                                                                            |
+| `jobs`        | `JOBS`                                                                                           | `bullmq` (queue registry, `@JobHandler`, Bull Board, `DeadLetterJob`)                                                                          |
+| `workflow`    | `WORKFLOW`                                                                                       | `temporal` (client, one worker per registered queue), `disabled`                                                                               |
+| `realtime`    | `REALTIME`                                                                                       | `redis` (7+: a stream and a sharded channel per tenant; presence in hashes and pub/sub), `local`                                               |
+| `secrets`     | `SECRETS`                                                                                        | `vault`, `env`                                                                                                                                 |
+| `policy`      | `POLICY`                                                                                         | `opa-wasm` (the compiled policy, in process)                                                                                                   |
+| `mail`        | `MAIL`                                                                                           | `smtp`, `log`                                                                                                                                  |
+| `human-check` | `HUMAN_CHECK`                                                                                    | `disabled`, `turnstile`                                                                                                                        |
+| `flags`       | `FLAGS`                                                                                          | `defaults` (as the code has them), `flagd` (OpenFeature, from the file `FLAGS_FILE`)                                                           |
+| `crypto`      | `PASSWORD_HASHER`, `TOKEN_SIGNER`, `TOKEN_KEYS`, `KEYED_HMAC`, `REQUEST_SIGNATURES`, `DATA_KEYS` | `local`, `native` (the Rust keys service); one selector, `KEYS_ADAPTER`. Hashing and verifying tokens need no private key and are always local |
 
 The adapter env vars and their defaults:
 [development.md](development.md#environment-variables). Which technology owns

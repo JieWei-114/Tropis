@@ -25,6 +25,7 @@
     "analytics": "总览",
     "events": "事件",
     "users": "用户",
+    "points": "点数",
     "stack": "系统",
     "live": "已连接",
     "connecting": "连接中…",
@@ -252,6 +253,70 @@
       "member": "成员",
       "operator": "运维"
     }
+  },
+  "points": {
+    "title": "点数",
+    "intro": "每个人得到和用掉的点数。每一次变动都会保留，所以随时能查出余额是怎么来的。",
+    "people": {
+      "title": "看谁的点数？",
+      "search": "按姓名或邮箱搜索",
+      "empty": "没有符合的人。试试姓名或邮箱的一部分。",
+      "change": "换一个人"
+    },
+    "choose": {
+      "title": "选一个人，查看他们的点数",
+      "body": "你会看到现在有多少、每一次变动，以及过去任何一天有多少。"
+    },
+    "account": {
+      "now": "现在的余额",
+      "then": "{{day}} 结束时的余额",
+      "unit": "点",
+      "none": "还没有点数。给出第一笔后就会显示在这里。",
+      "summary_other": "共 {{count}} 笔，最近一笔在 {{when}}",
+      "give": "给点数",
+      "take": "扣点数",
+      "lookBack": "查某一天有多少",
+      "today": "回到今天"
+    },
+    "history": {
+      "title": "发生过什么",
+      "intro": "最新的在最上面。记录不会被修改或删除：撤销一笔，就是再加一笔把它抵销。",
+      "change": "变动",
+      "balance": "余额 {{balance}}",
+      "more": "显示更早的",
+      "undo": "撤销",
+      "undoConfirm": "确定撤销？",
+      "undone": "已由第 {{number}} 笔撤销",
+      "undoes": "撤销第 {{number}} 笔",
+      "noteErased": "备注已无法读取"
+    },
+    "reasons": {
+      "reward": "奖励",
+      "purchase": "购买",
+      "correction": "更正",
+      "other": "其他"
+    },
+    "form": {
+      "giveTitle": "给 {{name}} 点数",
+      "takeTitle": "扣 {{name}} 的点数",
+      "points": "多少点",
+      "reason": "原因",
+      "note": "备注（可不填）",
+      "noteHint": "只有管理员看得到，加密保存。",
+      "give": "给出",
+      "take": "扣除",
+      "after": "之后会有 {{balance}} 点。",
+      "validation": {
+        "points": "请输入 1 到 1,000,000 的整数",
+        "enough": "只有 {{balance}} 点",
+        "note": "最多 200 个字"
+      }
+    },
+    "done": {
+      "title": "已保存",
+      "body": "{{name}} 现在有 {{balance}} 点"
+    },
+    "undoFailed": "没有撤销"
   },
   "stack": {
     "title": "系统状态",

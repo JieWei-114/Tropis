@@ -5,6 +5,8 @@
 //! enforces that the domain never depends on the transport.
 
 pub(crate) mod api_key;
+pub(crate) mod data_key;
 pub(crate) mod keyed_hmac;
+pub(crate) mod sealer;
 pub(crate) mod signature;
 pub(crate) mod token;

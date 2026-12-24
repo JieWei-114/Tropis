@@ -19,6 +19,7 @@ import {
   KeysService,
 } from '../../../../gen/keys/internal/v1/keys_pb';
 import { probeCapability, type CapabilityHealth } from '../../../capability';
+import { DataCipher, type DataKeysPort } from '../../data-keys.port';
 import type { HmacPurpose, KeyedHmacPort } from '../../keyed-hmac.port';
 import type {
   RequestSignaturesPort,
@@ -39,7 +40,7 @@ const PURPOSES: Record<HmacPurpose, RpcPurpose> = {
 export interface KeysTokens {
   /** KEYS_SERVICE_TOKEN: whoever holds it can open a session as anyone. */
   signIn?: string;
-  /** KEYS_ADMIN_TOKEN: issues partner API keys and signs nothing. */
+  /** KEYS_ADMIN_TOKEN: issues partner API keys, opens data keys, signs nothing. */
   admin?: string;
 }
 
@@ -62,6 +63,7 @@ export class NativeKeysAdapter {
   readonly tokens: TokenSignerPort;
   readonly hmac: KeyedHmacPort;
   readonly signatures: RequestSignaturesPort;
+  readonly dataKeys: DataKeysPort;
 
   constructor(baseUrl: string, tokens: KeysTokens, transport?: Transport) {
     // Either may check a partner's signature, which is also the health probe.
@@ -114,6 +116,25 @@ export class NativeKeysAdapter {
           client.verifyHmac({ purpose: PURPOSES[purpose], data, tag }, signIn),
         );
         return valid;
+      },
+    };
+
+    this.dataKeys = {
+      create: async (owner) => {
+        const { key, wrappedKey } = await call(() =>
+          client.createDataKey(owner, admin),
+        );
+        return { cipher: new DataCipher(owner, key), wrapped: wrappedKey };
+      },
+      open: async (owner, wrapped) => {
+        const { key, rewrappedKey } = await call(() =>
+          client.openDataKey({ ...owner, wrappedKey: wrapped }, admin),
+        );
+        if (key.length === 0) return null;
+        return {
+          cipher: new DataCipher(owner, key),
+          ...(rewrappedKey && { rewrapped: rewrappedKey }),
+        };
       },
     };
 

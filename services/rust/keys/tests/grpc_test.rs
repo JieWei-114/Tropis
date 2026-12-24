@@ -13,8 +13,9 @@ use keys::grpc::keys::KeysServiceImpl;
 use keys::observability::Metrics;
 use keys::pb::keys_service_client::KeysServiceClient;
 use keys::pb::{
-    HmacPurpose, IssueApiKeySecretRequest, IssueApiKeySecretResponse, SignAccessTokenRequest,
-    TagHmacRequest, VerifyHmacRequest, VerifySignatureRequest,
+    CreateDataKeyRequest, HmacPurpose, IssueApiKeySecretRequest, IssueApiKeySecretResponse,
+    OpenDataKeyRequest, SignAccessTokenRequest, TagHmacRequest, VerifyHmacRequest,
+    VerifySignatureRequest,
 };
 use keys::server::{serve, ServeOptions};
 use tokio_util::sync::CancellationToken;
@@ -333,6 +334,18 @@ async fn each_caller_reaches_its_own_methods_only() {
             .unwrap_err(),
     );
     denied(client.issue_api_key_secret(issue_req()).await.unwrap_err());
+    denied(
+        client
+            .create_data_key(CreateDataKeyRequest::default())
+            .await
+            .unwrap_err(),
+    );
+    denied(
+        client
+            .open_data_key(OpenDataKeyRequest::default())
+            .await
+            .unwrap_err(),
+    );
 
     client.sign_access_token(token_req()).await.unwrap();
     client
