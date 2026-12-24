@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent } from 'react';
 import { userKeys } from '../features/users/api/keys';
 import { workflowKeys } from '../features/workflows/api/keys';
 import { eventStream, presence, type RealtimeEvent } from '../lib/realtime';
+import { recordEvent } from '../lib/telemetry';
 import { queryClient } from '../state/tanstack/queryClient';
 import { meQuery } from '../state/tanstack/usePermissions';
 import { usePresenceStore } from '../state/zustand/presenceStore';
@@ -40,9 +41,17 @@ export function useRealtimeSync(onEvent: (e: RealtimeEvent) => void): boolean {
       deliver(e);
     }, setStreamOpen);
     const offPresence = presence.subscribe(setOnline);
+    // How much of the time somebody looks at live data it really is live. A
+    // browser without a network, or in the background, says nothing about us.
+    const sample = setInterval(() => {
+      if (document.visibilityState !== 'visible' || !navigator.onLine) return;
+      const { streamOpen } = usePresenceStore.getState();
+      recordEvent({ name: 'console.live', open: streamOpen });
+    }, 60_000);
     return () => {
       offEvents();
       offPresence();
+      clearInterval(sample);
       setStreamOpen(false);
       setOnline(null);
     };

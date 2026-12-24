@@ -51,6 +51,37 @@ groups:
         labels: { slo: event-freshness }
         expr: sum by (namespace) (rate(tropis_messaging_consume_lag_seconds_count{job="nestjs"}[5m]))
 
+      # The console, as browsers report it (infra/otel/otel-collector.yaml).
+      # Page loads whose largest element took over 2.5 s, and those whose
+      # slowest answer to a click or key took over 200 ms. One in four may:
+      # Google judges a page by its 75th percentile, and `good` is its limit.
+      - record: slo:events_bad:rate5m
+        labels: { slo: console-loading }
+        expr: sum by (namespace) (rate(otel_console_web_vitals_total{metric="LCP"}[5m])) - (sum by (namespace) (rate(otel_console_web_vitals_total{metric="LCP", rating="good"}[5m])) or 0 * sum by (namespace) (rate(otel_console_web_vitals_total{metric="LCP"}[5m])))
+      - record: slo:events_total:rate5m
+        labels: { slo: console-loading }
+        expr: sum by (namespace) (rate(otel_console_web_vitals_total{metric="LCP"}[5m]))
+      - record: slo:events_bad:rate5m
+        labels: { slo: console-response }
+        expr: sum by (namespace) (rate(otel_console_web_vitals_total{metric="INP"}[5m])) - (sum by (namespace) (rate(otel_console_web_vitals_total{metric="INP", rating="good"}[5m])) or 0 * sum by (namespace) (rate(otel_console_web_vitals_total{metric="INP"}[5m])))
+      - record: slo:events_total:rate5m
+        labels: { slo: console-response }
+        expr: sum by (namespace) (rate(otel_console_web_vitals_total{metric="INP"}[5m]))
+      # Page loads in which something broke.
+      - record: slo:events_bad:rate5m
+        labels: { slo: console-errors }
+        expr: sum by (namespace) (rate(otel_console_pages_failed_total[5m])) or 0 * sum by (namespace) (rate(otel_console_pages_total[5m]))
+      - record: slo:events_total:rate5m
+        labels: { slo: console-errors }
+        expr: sum by (namespace) (rate(otel_console_pages_total[5m]))
+      # Minutes somebody looked at live data that was not live.
+      - record: slo:events_bad:rate5m
+        labels: { slo: console-live }
+        expr: sum by (namespace) (rate(otel_console_live_minutes_lost_total[5m])) or 0 * sum by (namespace) (rate(otel_console_live_minutes_total[5m]))
+      - record: slo:events_total:rate5m
+        labels: { slo: console-live }
+        expr: sum by (namespace) (rate(otel_console_live_minutes_total[5m]))
+
       # The error budgets: the share of events that may be bad.
       - record: slo:error_budget:ratio
         labels: { slo: api-availability }
@@ -60,6 +91,20 @@ groups:
         expr: vector(0.01) # 99 %
       - record: slo:error_budget:ratio
         labels: { slo: event-freshness }
+        expr: vector(0.01) # 99 %
+      # A quarter burns at most 4 times as fast as allowed, so these two only
+      # ever raise the slow alert: a slow page is no reason to wake anybody.
+      - record: slo:error_budget:ratio
+        labels: { slo: console-loading }
+        expr: vector(0.25) # 75 %
+      - record: slo:error_budget:ratio
+        labels: { slo: console-response }
+        expr: vector(0.25) # 75 %
+      - record: slo:error_budget:ratio
+        labels: { slo: console-errors }
+        expr: vector(0.01) # 99 %
+      - record: slo:error_budget:ratio
+        labels: { slo: console-live }
         expr: vector(0.01) # 99 %
 
   # Share of bad events over a window, in units of the budget. Averaging the
@@ -103,7 +148,8 @@ groups:
           summary: '{{ $labels.slo }} burns its error budget fast {{ with $labels.namespace }}({{ . }}){{ end }}'
           description: 'At {{ $value | humanize }} times the rate the objective allows, the budget of 30 days is gone within days. Users notice this now.'
 
-      # 10 % of the budget in a day, or 10 % in three.
+      # 10 % of the budget in a day, or 10 % in three. The console has far
+      # fewer events than the API: from 0.005 a second (430 a day) they count.
       - alert: ErrorBudgetBurnSlow
         expr: |
           (
@@ -111,7 +157,11 @@ groups:
               or
             (slo:burn_rate:3d > 1 and slo:burn_rate:6h > 1)
           )
-          and avg_over_time(slo:events_total:rate5m[1d]) > 0.05
+          and (
+            avg_over_time(slo:events_total:rate5m[1d]) > 0.05
+              or
+            avg_over_time(slo:events_total:rate5m{slo=~"console-.+"}[1d]) > 0.005
+          )
         for: 15m
         labels:
           severity: warning

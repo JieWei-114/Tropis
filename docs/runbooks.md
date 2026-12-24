@@ -22,11 +22,19 @@ Shared first steps for anything on the backend:
 What the product promises, measured by `infra/prometheus/slo.yml` over 30
 days. The part that may go wrong is the error budget.
 
-| Objective          | Promise                                           | Error budget |
-| ------------------ | ------------------------------------------------- | ------------ |
-| `api-availability` | 99.9 % of API calls do not fail on our side       | 0.1 %        |
-| `api-latency`      | 99 % of API calls answer within 0.5 s             | 1 %          |
-| `event-freshness`  | 99 % of messages reach their consumer within 30 s | 1 %          |
+| Objective          | Promise                                                              | Error budget |
+| ------------------ | -------------------------------------------------------------------- | ------------ |
+| `api-availability` | 99.9 % of API calls do not fail on our side                          | 0.1 %        |
+| `api-latency`      | 99 % of API calls answer within 0.5 s                                | 1 %          |
+| `event-freshness`  | 99 % of messages reach their consumer within 30 s                    | 1 %          |
+| `console-loading`  | 75 % of page loads show their main content within 2.5 s (LCP)        | 25 %         |
+| `console-response` | On 75 % of pages every click and key is answered within 200 ms (INP) | 25 %         |
+| `console-errors`   | 99 % of page loads see no error                                      | 1 %          |
+| `console-live`     | 99 % of the minutes somebody looks at live data it is live           | 1 %          |
+
+The `console-` objectives are what browsers report (`VITE_OTLP_URL`; without it
+they have no data). A browser that cannot reach the gateway reports nothing, so
+an outage shows in the first two rows, not here.
 
 The targets are starting values: set them from what users need once there is
 real traffic. `slo:burn_rate:1h` and its neighbours in Prometheus show how
@@ -53,7 +61,10 @@ CapabilityUnavailable); the last release.
 **Means**: a small, steady failure that will miss the objective by the end of
 the month. Nobody needs to get up for it.
 **Check**: group the bad events by method or route (`tropis_errors_total` by
-`code`; the latency histograms by `route` and `method`): it is usually one.
+`code`; the latency histograms by `route` and `method`): it is usually one. For
+the console, Loki keeps each report with its page: `{service_name="tropis-helm"}
+| event_name="console.web_vital" | rating!="good"`, by `url_path`; errors have
+`error_source` and a stack.
 **Fix**: give it an owner this week.
 
 ## Availability

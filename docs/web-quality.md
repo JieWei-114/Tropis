@@ -110,6 +110,9 @@ Rule of thumb: **needs SEO or must render without JS → harbor. Behind login �
   LCP / INP / CLS / FCP / TTFB and sends them through the tracking pipeline as
   the `perf.web_vitals` event (see [tracking-plan.md](tracking-plan.md)) — so
   field data lands in ClickHouse, not just lab Lighthouse runs.
+- **Objectives** (helm): on 75 % of page loads LCP is under 2.5 s and INP under
+  200 ms; the browser's verdicts are counted by the collector and an alert
+  follows ([runbooks.md](runbooks.md#service-levels)).
 - **Bundle size** (helm): chunking is left to Vite/Rollup's defaults — a
   hand-rolled `manualChunks` that isolates React breaks React's load order at
   runtime. What a first visit downloads (the entry, its static imports and the

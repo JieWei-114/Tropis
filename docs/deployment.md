@@ -1342,7 +1342,9 @@ own on `otel-gateway` (4319). Nobody signs in to it, so it is held: 100
 requests a second per Envoy replica, 256 KiB each, the console's origins, and
 only data that says it is the console's. To turn it on, set
 `VITE_OTLP_URL` in the overlay's `helm-config` (`https://api.yourdomain.com/otlp`) and the origins
-in `values/otel-gateway.yaml`. Logs: `{service_name="tropis-helm"}`. Its
+in `values/otel-gateway.yaml`. The route tells the collector which environment
+a browser belongs to, so staging does not count for production's
+[service levels](runbooks.md#service-levels). Logs: `{service_name="tropis-helm"}`. Its
 stacks are minified; the source maps are in no image, and are rebuilt from
 the commit in `service_version`:
 

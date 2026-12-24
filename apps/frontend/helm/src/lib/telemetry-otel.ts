@@ -39,6 +39,29 @@ export interface ErrorReport {
   boundary?: string;
 }
 
+/**
+ * What the console's service levels are made of. The collector turns these
+ * into counters (`count` in infra/otel/otel-collector.yaml) and lets only the
+ * values listed there through: a browser is anyone, and every new value would
+ * be a new series in Prometheus. The logs keep the numbers and the page.
+ */
+export type ConsoleEvent =
+  | { name: 'console.page' }
+  | {
+      name: 'console.web_vital';
+      metric: string;
+      /** The library's verdict: its `good` is Google's limit for the metric. */
+      rating: string;
+      value: number;
+    }
+  /** Once a minute while someone looks at the page. */
+  | { name: 'console.live'; open: boolean };
+
+export interface Otel {
+  error(report: ErrorReport, first: boolean): void;
+  event(event: ConsoleEvent): void;
+}
+
 export const SERVICE_NAME = 'tropis-helm';
 
 /**
@@ -137,8 +160,8 @@ const resource = () =>
     'session.id': crypto.randomUUID(),
   });
 
-/** Starts exporting to `endpoint`; returns what sends one error. */
-export function startOtel(endpoint: string): (report: ErrorReport) => void {
+/** Starts exporting to `endpoint`; returns what sends one error or event. */
+export function startOtel(endpoint: string): Otel {
   const base = endpoint.replace(/\/+$/, '');
   // The batch processors flush when the page is hidden, so the last spans of
   // a visit are not lost.
@@ -165,7 +188,7 @@ export function startOtel(endpoint: string): (report: ErrorReport) => void {
       }),
     ],
   }).getLogger(SERVICE_NAME);
-  return (report) =>
+  const error: Otel['error'] = (report, first) =>
     logger.emit({
       eventName: 'exception',
       severityNumber: SeverityNumber.ERROR,
@@ -176,6 +199,7 @@ export function startOtel(endpoint: string): (report: ErrorReport) => void {
         'exception.type': report.type,
         'exception.stacktrace': report.stack,
         'error.source': report.source,
+        ...(first && { 'page.first_error': true }),
         'url.path': routeOf(report.route),
         ...(report.boundary && { 'ui.boundary': report.boundary }),
         ...(report.code && { 'error.code': report.code }),
@@ -183,4 +207,18 @@ export function startOtel(endpoint: string): (report: ErrorReport) => void {
         ...(report.traceId && { trace_id: report.traceId }),
       },
     });
+  const event: Otel['event'] = ({ name, ...attributes }) =>
+    logger.emit({
+      eventName: name,
+      severityNumber: SeverityNumber.INFO,
+      severityText: 'info',
+      body: name,
+      attributes: {
+        // Also as an attribute: Loki does not keep eventName.
+        'event.name': name,
+        'url.path': routeOf(window.location.pathname),
+        ...attributes,
+      },
+    });
+  return { error, event };
 }

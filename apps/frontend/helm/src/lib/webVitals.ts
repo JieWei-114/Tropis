@@ -1,10 +1,10 @@
 /**
  * Core Web Vitals reporting.
  *
- * Measures the metrics Google uses for ranking (and that Lighthouse scores) and
- * forwards them to the existing tracking pipeline (event tracking -> Pulsar -> ClickHouse),
- * so real-user performance shows up next to behavior events instead of only in
- * a lab Lighthouse run.
+ * Measures the metrics Google uses for ranking (and that Lighthouse scores) for
+ * real users, and sends them two ways: to telemetry, where the console's speed
+ * has an objective and an alert, for every page load; and to event tracking
+ * (Pulsar -> ClickHouse), next to what users did, where they consented.
  *
  *   LCP — Largest Contentful Paint (loading)
  *   INP — Interaction to Next Paint (responsiveness; replaced FID in 2024)
@@ -17,9 +17,16 @@
 
 import { onCLS, onINP, onLCP, onFCP, onTTFB, type Metric } from 'web-vitals';
 import { TRACKING_EVENTS } from '@tropis/shared';
+import { recordEvent } from './telemetry';
 import { tracker } from './tracking';
 
 function report(metric: Metric): void {
+  recordEvent({
+    name: 'console.web_vital',
+    metric: metric.name,
+    rating: metric.rating,
+    value: metric.value,
+  });
   try {
     tracker.track(TRACKING_EVENTS.PERF_WEB_VITALS.name, {
       metric: metric.name,
