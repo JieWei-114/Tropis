@@ -4,22 +4,19 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.tropis.flink.TestMetrics;
 import dev.tropis.flink.models.AppEvent;
-import org.apache.flink.connector.pulsar.source.reader.deserializer.PulsarDeserializationSchema.PulsarInitializationContext;
 import org.apache.flink.util.Collector;
 import org.apache.pulsar.client.api.Message;
-import org.apache.pulsar.client.api.MessageId;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
-import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
+import static dev.tropis.flink.TestMessages.context;
+import static dev.tropis.flink.TestMessages.message;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -148,34 +145,5 @@ class AppEventDeserializerTest {
                 message("{\"eventId\":\"e1\",\"eventType\":\"t\",\"tenantId\":\"other\"}", "acme"), collector);
 
         assertNull(out.get(0).getTenantId());
-    }
-
-    @SuppressWarnings("unchecked")
-    static Message<byte[]> message(String body, String tenant) {
-        byte[] data = body.getBytes(StandardCharsets.UTF_8);
-        Map<String, String> props = tenant == null ? Map.of() : Map.of("ce_tenantid", tenant);
-        return (Message<byte[]>) Proxy.newProxyInstance(
-                Message.class.getClassLoader(), new Class<?>[] {Message.class},
-                (proxy, method, args) -> {
-                    switch (method.getName()) {
-                        case "getData": return data;
-                        case "getValue": return data;
-                        case "getTopicName": return "persistent://public/default/analytics-events";
-                        case "getMessageId": return MessageId.earliest;
-                        case "getProperty": return props.get((String) args[0]);
-                        case "toString": return "Message(test)";
-                        default: throw new UnsupportedOperationException(method.getName());
-                    }
-                });
-    }
-
-    static PulsarInitializationContext context(TestMetrics metrics) {
-        return (PulsarInitializationContext) Proxy.newProxyInstance(
-                PulsarInitializationContext.class.getClassLoader(),
-                new Class<?>[] {PulsarInitializationContext.class},
-                (proxy, method, args) -> {
-                    if ("getMetricGroup".equals(method.getName())) return metrics;
-                    throw new UnsupportedOperationException(method.getName());
-                });
     }
 }

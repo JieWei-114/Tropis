@@ -14,4 +14,8 @@ regexes = [
   '''^NkfwXy2uB1mQ0Zr8sV5tKc3LhJpDeGiAoTnWqYx4R7E$''',
   # RFC 8037's published Ed25519 example key, used by the tests only.
   '''^nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A$''',
+  # The lake's key for people's ids, in its tests.
+  '''^a-key-for-tests-of-32-characters$''',
+  # The object store of docker-compose.yml, which listens on localhost only.
+  '''^tropis:tropis_dev_password$''',
 ]

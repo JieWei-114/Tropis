@@ -37,10 +37,7 @@ public final class JobConfig {
         pulsarUrl = required(p, "pulsar-url", "Pulsar service URL, e.g. pulsar://pulsar:6650");
         pulsarAdmin = required(p, "pulsar-admin", "Pulsar admin URL, e.g. http://pulsar:8080");
         pulsarTopic = required(p, "pulsar-topic", "analytics topic, e.g. persistent://public/default/analytics-events");
-        env = required(p, "env", "deployment environment, e.g. staging; part of the subscription name");
-        if (!ENV.matcher(env).matches()) {
-            throw new IllegalArgumentException("Invalid --env " + env + ": expected [a-z][a-z0-9-]{0,31}");
-        }
+        env = environmentName(p);
         chUrl = required(p, "ch-url",
                 "ClickHouse JDBC URL, e.g. jdbc:clickhouse://clickhouse:8123/logs (TLS: jdbc:clickhouse:https://…?ssl=true)");
         chUser = required(p, "ch-user", "ClickHouse user");
@@ -71,6 +68,15 @@ public final class JobConfig {
      */
     public String subscriptionName() {
         return "flink-analytics-clickhouse-" + env;
+    }
+
+    /** --env, which every job takes. */
+    static String environmentName(ParameterTool p) {
+        String env = required(p, "env", "deployment environment, e.g. staging; part of the subscription name");
+        if (!ENV.matcher(env).matches()) {
+            throw new IllegalArgumentException("Invalid --env " + env + ": expected [a-z][a-z0-9-]{0,31}");
+        }
+        return env;
     }
 
     private static String required(ParameterTool p, String key, String what) {
