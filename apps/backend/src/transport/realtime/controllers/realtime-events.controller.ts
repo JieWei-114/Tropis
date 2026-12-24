@@ -2,6 +2,11 @@ import { Controller, Get, Headers, Inject, Req, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import {
+  FLAGS,
+  assertFeatureOn,
+  type FlagsPort,
+} from '../../../infrastructure/flags/flags.port';
+import {
   REALTIME_FEED,
   type FeedMessage,
   type FeedSubscription,
@@ -48,6 +53,7 @@ export class RealtimeEventsController {
   constructor(
     @Inject(REALTIME_FEED) private readonly feed: RealtimeFeed,
     private readonly connections: RealtimeConnections,
+    @Inject(FLAGS) private readonly flags: FlagsPort,
   ) {}
 
   @Get('events')
@@ -61,6 +67,7 @@ export class RealtimeEventsController {
     @Res() res: Response,
     @Headers('last-event-id') lastEventId?: string,
   ): Promise<void> {
+    await assertFeatureOn(this.flags, 'event-stream', principal.tenantId);
     let subscription: FeedSubscription | undefined;
     let connection: OpenConnection | undefined = undefined;
     let heartbeat: NodeJS.Timeout | undefined = undefined;

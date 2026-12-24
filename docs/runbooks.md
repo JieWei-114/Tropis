@@ -67,6 +67,25 @@ the console, Loki keeps each report with its page: `{service_name="tropis-helm"}
 `error_source` and a stack.
 **Fix**: give it an owner this week.
 
+## Turning a feature off
+
+Not an alert: a feature harms the rest (a flood of sign-ups, an expensive query)
+and stopping it is better than waiting for a release. The switches and what users
+then see: `apps/backend/src/infrastructure/flags/flags.catalog.ts`.
+
+1. In `infra/k8s/base/backend/flags.json`, set the flag's `defaultVariant` to
+   `off`. For one tenant only, leave it `on` and add
+   `"targeting": { "if": [{ "in": [{ "var": "tenantId" }, ["<tenant>"]] }, "off"] }`.
+2. Commit that to `deploy/prod`; Argo CD applies it (Refresh in its UI skips the
+   wait for the next poll). Where the pipeline deploys without Argo CD:
+   `kubectl -n tropis edit configmap feature-flags`. With Argo CD that edit is
+   undone within minutes.
+3. Within about a minute each pod logs `flags.flags-changed` with the flag's
+   name. `flags.flags-provider-error` instead means the file is not valid; the
+   pods keep what they had.
+4. Merge the same change to `master`, or the next release (and a rollback, which
+   deploys the older release's file) turns the feature on again.
+
 ## Availability
 
 ### InstanceDown

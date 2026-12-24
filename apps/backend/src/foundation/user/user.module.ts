@@ -5,6 +5,7 @@ import { CacheModule } from '../../infrastructure/cache/cache.module';
 import { DedupModule } from '../../infrastructure/dedup/dedup.module';
 import { DocumentsModule } from '../../infrastructure/documents/documents.module';
 import { OutboxModule } from '../../infrastructure/outbox/outbox.module';
+import { FlagsModule } from '../../infrastructure/flags/flags.module';
 import { RateLimitModule } from '../../infrastructure/ratelimit/ratelimit.module';
 import { RealtimeModule } from '../../infrastructure/realtime/realtime.module';
 import { MEMBER_DIRECTORY } from '../../kernel/auth/member-directory.port';
@@ -45,6 +46,7 @@ const QueryHandlers = [GetUserHandler, ListUsersPageHandler];
     OutboxModule.forRoot(),
     CacheModule.forRoot(),
     DedupModule.forRoot(),
+    FlagsModule.forRoot(),
     RateLimitModule.forRoot(),
     RealtimeModule.forRoot(),
     IdentityModule,

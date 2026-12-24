@@ -68,6 +68,7 @@ change and a capability it does not use costs nothing:
 | `REALTIME_ADAPTER`   | `redis`, `local`                 | `KEYS_ADAPTER`        | `local`, `native`             |
 | `VECTOR_ADAPTER`     | `pgvector`, `disabled`           | `MESSAGING_ADAPTER`   | `pulsar`, `kafka`, `disabled` |
 | `STREAM_ENGINE`      | `node`, `flink`                  | `HUMAN_CHECK_ADAPTER` | `disabled`, `turnstile`       |
+| `FLAGS_ADAPTER`      | `defaults`, `flagd`              |                       |                               |
 
 A `disabled` adapter throws `CapabilityDisabledError` from every call and
 reports health `disabled` (up, with `disabled: true`), because switching a
@@ -325,6 +326,28 @@ Stack page) for the process that answers, the admin role in a deployment; see
 [Degradation behavior](#degradation-behavior).
 
 ---
+
+## Feature flags
+
+An adapter setting chooses what the system is built on and needs a restart. A
+flag turns one feature off while everything runs, in about a minute. Both ways
+of saying "off" exist because the first is a design choice and the second an
+incident.
+
+- **OpenFeature** is the API in the code (behind `FLAGS`), so where flags live
+  can change by replacing its provider.
+- **flagd's file format, evaluated in the process.** The file is a mounted
+  ConfigMap. A flag server would be one more thing that can be down while every
+  request asks it; a SaaS adds a rollout UI and an audience editor, a cost, and
+  a vendor in the request path. Revisit when people outside engineering must
+  switch flags, or rollouts are weekly.
+- **A flag that cannot be read has its default**, which for a kill switch is
+  on: a broken switch must not break what it guards.
+- **The check is in the service, not at one entry point.** `sign-up` covers the
+  form and the first OAuth sign-in because both pass `SignupPolicyService`.
+- Every flag has an owner, and one for a rollout a last day, after which a test
+  fails (`infrastructure/flags/flags.catalog.ts`). The decision is an event on
+  the trace.
 
 ## Quick chooser
 

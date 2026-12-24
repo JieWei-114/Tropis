@@ -13,6 +13,11 @@ import {
   CACHE,
   type CachePort,
 } from '../../../infrastructure/cache/cache.port';
+import {
+  FLAGS,
+  assertFeatureOn,
+  type FlagsPort,
+} from '../../../infrastructure/flags/flags.port';
 import { MESSAGING } from '../../../infrastructure/messaging/messaging.port';
 import type { MessagingPort } from '../../../infrastructure/messaging/messaging.port';
 import { TrackingRepository } from '../repositories/tracking.repository';
@@ -54,6 +59,7 @@ export class TrackingService {
     @Inject(MESSAGING) private readonly broker: MessagingPort,
     @Inject(TENANT_DIRECTORY) private readonly tenants: TenantDirectory,
     @Inject(CACHE) private readonly cache: CachePort,
+    @Inject(FLAGS) private readonly flags: FlagsPort,
   ) {}
 
   /**
@@ -62,6 +68,7 @@ export class TrackingService {
    * SERVICE_UNAVAILABLE, so a retrying tracker keeps its batch.
    */
   async assertAccepting(tenantId: TenantId): Promise<void> {
+    await assertFeatureOn(this.flags, 'tracking-ingest', tenantId);
     let record: TenantRecord | null;
     try {
       record = await this.tenants.find(tenantId);

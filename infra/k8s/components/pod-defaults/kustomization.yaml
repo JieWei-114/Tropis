@@ -63,8 +63,18 @@ patches:
             securityContext:
               runAsUser: 1001
               runAsGroup: 1001
+            volumes:
+              - name: feature-flags
+                configMap:
+                  name: feature-flags
             containers:
               - name: backend
+                # The directory, not the one file: a file mounted by subPath
+                # is never updated.
+                volumeMounts:
+                  - name: feature-flags
+                    mountPath: /etc/tropis/flags
+                    readOnly: true
                 startupProbe:
                   httpGet:
                     path: /livez

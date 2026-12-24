@@ -37,6 +37,15 @@ const authenticatingMongoUri = mongoUri
 
 /** What every role that runs domain code needs: the documents store, coordination on Redis, sign-up limits. */
 export const domainEnv = {
+  // Feature flags (infrastructure/flags): `flagd` reads them from FLAGS_FILE
+  // and follows its changes; `defaults` leaves every flag as the code has it.
+  FLAGS_ADAPTER: Joi.string().valid('flagd', 'defaults').default('defaults'),
+  FLAGS_FILE: Joi.when('FLAGS_ADAPTER', {
+    is: 'flagd',
+    then: Joi.string().required(),
+    otherwise: Joi.string().allow('').optional(),
+  }),
+
   // MongoDB. In production the URI must authenticate (mongoUriAuthenticates):
   // a Mongo with auth off lets anything that reaches it read and write every
   // tenant's data.

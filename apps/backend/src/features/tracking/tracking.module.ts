@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { CacheModule } from '../../infrastructure/cache/cache.module';
 import { MessagingModule } from '../../infrastructure/messaging/messaging.module';
+import { FlagsModule } from '../../infrastructure/flags/flags.module';
 import { OlapModule } from '../../infrastructure/olap/olap.module';
 import { TenantDirectoryModule } from '../../foundation/tenant/tenant-directory.module';
 import { TrackingRepository } from './repositories/tracking.repository';
@@ -18,6 +19,7 @@ import { TrackingService } from './services/tracking.service';
   imports: [
     MessagingModule.forRoot(),
     CacheModule.forRoot(),
+    FlagsModule.forRoot(),
     OlapModule.forRoot(),
     TenantDirectoryModule,
   ],
