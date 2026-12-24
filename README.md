@@ -31,12 +31,8 @@ Rust, Android Studio and Xcode are only needed for the native services and
 shells. Details: [docs/development.md](docs/development.md#setup).
 
 ```bash
-nvm use                                      # Node version from .nvmrc
-make install                                 # pnpm install + .env files from the examples
-make up                                      # core containers + the capabilities the backend needs
-make dev                                     # backend, every role in one process (:3100 HTTP, :50051 and :50071 RPC) + console (:5173)
-# in a second terminal, once make dev is up:
-make seed                                    # tenant dev, admin@example.com as admin, operator@example.com, demo users, sample analytics events
+nvm use       # Node version from .nvmrc
+make start    # dependencies, datastores, schema, backend and console, demo data
 ```
 
 Open http://localhost:5173 and log in with `admin@example.com` /
@@ -47,6 +43,9 @@ lists the seeded users. If something fails:
 `make help` lists every target. Optional groups of containers (stream
 processing, observability, admin UIs, the Rust service) are compose profiles:
 [docs/development.md](docs/development.md#compose-profiles).
+
+**Only want to look?** The console runs on a backend inside the page, without
+Docker: `pnpm install && pnpm --filter @tropis/helm dev:mock`.
 
 ## Documentation
 

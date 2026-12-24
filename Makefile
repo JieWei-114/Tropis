@@ -32,10 +32,13 @@ COMPOSE_ONESHOTS := mongo-rs-reconfig|vault-init
 COMPOSE_WAIT_TIMEOUT ?= 300
 
 .DEFAULT_GOAL := help
-.PHONY: help install dev up up-core up-all up-graph up-kafka up-stream up-keys up-obs up-tools down logs test test-int test-e2e test-visual load-test lint build seed promote-admin promote-operator policy tenant-create api-key-create migrate proto backup restore rust-build rust-test android desktop pulsar-tail pulsar-send auth-keys realtime-listen outbox-status outbox-dead outbox-redrive outbox-skip jobs-dlq jobs-dlq-replay messaging-dlq messaging-dlq-redrive projection-rebuild sdk-repl symbolicate wf-demo kind kind-open kind-down k8s k8s-ui
+.PHONY: help start install dev up up-wait up-core up-all up-graph up-kafka up-stream up-keys up-obs up-tools down logs test test-int test-e2e test-visual load-test lint build seed promote-admin promote-operator policy tenant-create api-key-create migrate proto backup restore rust-build rust-test android desktop pulsar-tail pulsar-send auth-keys realtime-listen outbox-status outbox-dead outbox-redrive outbox-skip jobs-dlq jobs-dlq-replay messaging-dlq messaging-dlq-redrive projection-rebuild sdk-repl symbolicate wf-demo kind kind-open kind-down k8s k8s-ui
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
+
+start: ## From a fresh clone to a console with data: install, datastores, schema, apps, demo data
+	./devtools/start.sh
 
 install: ## Install dependencies, build the workspace packages + create local .env files from the examples
 	pnpm install
@@ -51,6 +54,10 @@ up-core: ## Start only the core tier (mongodb, redis, pulsar, mailpit); the back
 
 up: ## Start core + every capability the backend needs today (relational, search, olap, objects, workflow, secrets, kv-scale)
 	$(COMPOSE) $(BACKEND_PROFILES) up -d
+
+up-wait: up ## `make up`, then wait until every service is healthy
+	$(COMPOSE) $(BACKEND_PROFILES) up -d --wait --wait-timeout $(COMPOSE_WAIT_TIMEOUT) \
+	  $$($(COMPOSE) $(BACKEND_PROFILES) config --services | grep -vxE '$(COMPOSE_ONESHOTS)')
 
 up-all: ## Start every profile: all capabilities + stream + keys + observability + tools (needs ~8GB+ Docker memory)
 	$(COMPOSE) $(ALL_PROFILES) up -d
@@ -100,9 +107,7 @@ test-e2e: ## Full-stack E2E: compose up + backend + frontend preview + Playwrigh
 	  exit "$$status"; \
 	}; \
 	trap cleanup EXIT; trap 'exit 130' INT TERM; \
-	$(COMPOSE) $(BACKEND_PROFILES) up -d; \
-	$(COMPOSE) $(BACKEND_PROFILES) up -d --wait --wait-timeout $(COMPOSE_WAIT_TIMEOUT) \
-	  $$($(COMPOSE) $(BACKEND_PROFILES) config --services | grep -vxE '$(COMPOSE_ONESHOTS)'); \
+	$(MAKE) --no-print-directory up-wait; \
 	test -f apps/backend/.env || cp apps/backend/.env.example apps/backend/.env; \
 	pnpm --filter @tropis/backend migrate; \
 	pnpm --filter @tropis/backend test:e2e; \

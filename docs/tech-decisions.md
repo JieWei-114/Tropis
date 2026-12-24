@@ -322,7 +322,7 @@ must stay in sync
 | Pino              | JSON logs in the OTel log data model behind the logger port, one line per record on stdout, so any log shipper can collect them without an agent in the app. Pretty-printed in development unless `LOG_FORMAT=json`. Fields, event names and redaction: [architecture.md](architecture.md#observability) |
 
 Per-dependency status comes from `OpsAdminService/GetStack` (the console's
-Stack page) for the process that answers, the admin role in a deployment; see
+System page) for the process that answers, the admin role in a deployment; see
 [Degradation behavior](#degradation-behavior).
 
 ---

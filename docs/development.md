@@ -34,20 +34,30 @@ production, Kubernetes and native builds are in [deployment.md](deployment.md).
 ```bash
 git clone <this-repo> && cd <repo>
 nvm use                                        # Node 22 from .nvmrc
-make install                                   # pnpm install + creates apps/backend/.env and apps/frontend/helm/.env from the examples
-make up                                        # core + every profile the backend needs (first run pulls images)
-make migrate                                   # the schema of MongoDB, PostgreSQL and ClickHouse
-make dev                                       # backend, every role in one process (:3100 REST/WS, :50051/:50071/:50061 RPC, :9464 ops) + helm (:5173), watch mode
-# second terminal, once the backend is up:
-make seed                                      # tenant dev + admin@example.com (admin) + operator@example.com (operator) + 20 demo users (role: member) + ~50 analytics events
+make start                                     # everything below, then stays up in watch mode
 ```
+
+`make start` runs these, which you can also run one at a time:
+
+| Step           | What it does                                                                                                                                   |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `make install` | `pnpm install`, builds the shared packages, creates `apps/backend/.env` and `apps/frontend/helm/.env` from the examples                        |
+| `make up-wait` | core + every profile the backend needs, until all are healthy (the first run pulls the images)                                                 |
+| `make migrate` | the schema of MongoDB, PostgreSQL and ClickHouse                                                                                               |
+| `make dev`     | the backend, every role in one process (:3100 REST/WS, :50051/:50071/:50061 RPC, :9464 ops), and helm (:5173), in watch mode                   |
+| `make seed`    | with `make dev` up: tenant dev, admin@example.com (admin), operator@example.com (operator), 20 demo users (role: member), ~50 analytics events |
+
+The [weekly run](../.github/workflows/first-run.yml) does this on a machine that has nothing
+and writes how long each step took into its summary: 131 seconds from the
+clone to a signed-in console on a GitHub runner (2026-12-24), 62 of them for
+the datastores, whose images it downloads: a slower connection takes longer.
 
 **Success check:** open http://localhost:5173, log in with `admin@example.com` /
 `Password123!`, and the Analytics dashboard loads; the Users page lists the
 seeded users. `curl -s http://localhost:9464/readyz` and
 `http://localhost:3100/api/health` return 200 once the dependencies the role
 requires are up (under `make dev`: `documents`, `kv`, `lock`, `dedup`, `policy`,
-`messaging`, `consumers`, `jobs`); the console's Stack page lists every
+`messaging`, `consumers`, `jobs`); the console's System page lists every
 capability, with the adapter in use. Pulsar and
 Elasticsearch are the slowest to start. If something fails, see [Troubleshooting](#troubleshooting).
 
@@ -62,9 +72,8 @@ What runs where:
   when running several).
 - **harbor**, the public Next.js site, is not part of `pnpm dev`:
   `pnpm --filter @tropis/harbor dev` → http://localhost:4000.
-- ClickHouse tables, the MongoDB replica set, Vault secrets and the MinIO bucket
-  are created automatically (init scripts, one-shot containers and backend
-  startup). Nothing else is required for login and the users page.
+- The MongoDB replica set, Vault secrets and the MinIO bucket are created
+  automatically (init scripts, one-shot containers and backend startup).
 
 Next: [architecture.md](architecture.md) (what you just started),
 [project-structure.md](project-structure.md) (where code goes).
@@ -975,7 +984,7 @@ under `make dev`: `documents`, `kv`, `lock`, `dedup`, `policy`, `messaging`, `co
 `/api/health` names none of them; `/readyz` does, and lists the optional
 probes that cost no network round trip (`consumers`, where it is not
 required) in `degraded`. It answers 503 `{"status":"starting"}` until boot has
-finished. The console's Stack page shows every probe. Then read the
+finished. The console's System page shows every probe. Then read the
 failing container's logs.
 
 Common causes: Elasticsearch or Pulsar still warming up, the stack started with `make up-core`, the MongoDB replica set not
