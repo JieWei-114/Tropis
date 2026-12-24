@@ -35,7 +35,8 @@ ARGS="${ARGS:---env ${STREAM_ENV} --pulsar-url ${PULSAR_URL} --pulsar-admin ${PU
 
 # ── 1. Build JAR ─────────────────────────────────────────────────────────────
 
-if [ ! -f "$JAR" ]; then
+# Also when the code is newer than the jar: an old job would run without a word.
+if [ ! -f "$JAR" ] || [ -n "$(find pom.xml src -newer "$JAR" -print -quit)" ]; then
   echo ">>> Building Flink job JAR..."
   if command -v mvn &>/dev/null; then
     mvn clean package -q -f pom.xml -DskipTests

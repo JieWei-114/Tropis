@@ -49,6 +49,35 @@ RPC AnalyticsService.CreateEvent  (browser → backend :50051, Connect protocol)
 
 The same shape — transactional write, outbox, Pulsar, idempotent consumer, read model — is what the user module uses for its durable side effects (see [Request → response flow](#request--response-flow-user-create)).
 
+### On into the lake
+
+With `make up-lakehouse` the same events go one way further, into files that
+outlive ClickHouse's retention. The app does not know: nothing below is on the
+way of a request. Each part explained, with what to use it for:
+[tech-decisions.md](tech-decisions.md#data-platform-the-lake); to walk it with a
+real event, `make data-tour`.
+
+```
+WHAT PEOPLE DO                          WHAT THE DATABASE DID
+helm tracker → POST /api/v1/track       MongoDB outbox row
+  → Pulsar tracking-events                → Debezium (reads the oplog, leaves names and emails behind)
+  │                                       → Kafka cdc.tropis.outbox (7 days; shapes in Apicurio)
+  ▼                                       ▼
+Flink TrackingToLakeJob                 Flink OutboxToLakeJob       ids of people → HMAC
+  └──────────────┬───────────────────────┘
+                 ▼  each checkpoint, exactly once
+  bronze   as it came, append-only                  Iceberg tables on S3, catalog Polaris
+                 │  Great Expectations: no personal data?
+                 ▼  dbt on Trino, started by Airflow each hour
+  silver   each event once
+                 ▼
+  gold     one answer per table  ───copy───►  ClickHouse gold.*  → Superset
+                 ▲
+  Spark, each night: joins small files, drops what is past its retention, forgets erased people
+
+  Marquez draws the map · Prometheus asks how fresh it is (alerts-data.yml)
+```
+
 ## Technology map
 
 Each technology is classified by how the running code uses it.
@@ -173,16 +202,16 @@ API rules, versioning, error envelope and request signing: [api-conventions.md](
 
 The backend is one codebase with one entry point per role. Each role has its own root module, composed from shared building blocks, its own esbuild bundle (`dist/<role>/main.js`, `esbuild.config.mjs`) and its own image (`Dockerfile` target) and Deployment. Services are shared; what differs is which transport modules a root imports, so a module or feature is split into `<feature>.module.ts` (services, storage), `<feature>-api.module.ts` (controllers, public RPC controllers), `<feature>-admin.module.ts` (admin RPC), `<feature>-internal.module.ts` (internal RPC) and `<feature>-worker.module.ts` (processors).
 
-| Role        | Root (`src/roles/`)             | Inbound                                            | Runs                                                                                                                                           |
-| ----------- | ------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `public`    | `public/public.module.ts`       | HTTP 3100, public RPC 50051                        | REST exceptions, public RPC services                                                                                                           |
-| `realtime`  | `realtime/realtime.module.ts`   | HTTP 3100: `/api/realtime/events`, Socket.IO `/ws` | the connections that stay open: the event stream and presence                                                                                  |
-| `admin`     | `admin/admin.module.ts`         | admin RPC 50071                                    | admin-tier RPC services: users, tenants, API keys, dead work and the stack report                                                              |
-| `internal`  | `internal/internal.module.ts`   | internal RPC 50061                                 | internal-tier RPC services (`tropis.user.internal.v1`)                                                                                         |
-| `worker`    | `worker/worker.module.ts`       | none                                               | message consumers (user, analytics, tracking, membership graph), the outbox relay, BullMQ job workers, the Temporal workers                    |
-| `scheduler` | `scheduler/scheduler.module.ts` | none                                               | cron triggers only (`*.schedule.ts`); each enqueues a job the worker runs, with a per-tick job id so extra replicas enqueue nothing more       |
-| `all`       | `all/all.module.ts`             | all of the above                                   | every role in one process: `make dev`, the e2e suite; Bull Board at `/api/queues` outside production, answering only direct localhost requests |
-| `migrate`   | `migrate/main.ts` (no Nest app) | nothing                                            | brings the databases to the release's schema and ends: the `backend-migrate` Job ([deployment.md](deployment.md#migrations))                   |
+| Role        | Root (`src/roles/`)             | Inbound                                            | Runs                                                                                                                                                            |
+| ----------- | ------------------------------- | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `public`    | `public/public.module.ts`       | HTTP 3100, public RPC 50051                        | REST exceptions, public RPC services                                                                                                                            |
+| `realtime`  | `realtime/realtime.module.ts`   | HTTP 3100: `/api/realtime/events`, Socket.IO `/ws` | the connections that stay open: the event stream and presence                                                                                                   |
+| `admin`     | `admin/admin.module.ts`         | admin RPC 50071                                    | admin-tier RPC services: users, tenants, API keys, dead work and the stack report                                                                               |
+| `internal`  | `internal/internal.module.ts`   | internal RPC 50061                                 | internal-tier RPC services (`tropis.user.internal.v1`)                                                                                                          |
+| `worker`    | `worker/worker.module.ts`       | none                                               | message consumers (user, analytics, tracking, membership graph), the outbox relay, BullMQ job workers, the Temporal workers                                     |
+| `scheduler` | `scheduler/scheduler.module.ts` | none                                               | cron triggers only (`*.schedule.ts`); each enqueues a job the worker runs, with a per-tick job id so extra replicas enqueue nothing more                        |
+| `all`       | `all/all.module.ts`             | all of the above                                   | every role in one process: `make dev`, the e2e suite; Bull Board at `/api/queues` outside production, answering only direct localhost requests                  |
+| `migrate`   | `migrate/main.ts` (no Nest app) | nothing                                            | brings the databases to the release's schema and ends: the `backend-migrate` Job ([deployment.md](deployment.md#2-database-forward-compatible-migrations-only)) |
 
 Every root imports `roles/shared/core.module.ts`: validated config, observability, the tenant context, the in-process event bus, the metrics registry and the ops listener on `OPS_PORT` (9464): `/livez`, `/readyz`, `/metrics`. Nothing in it touches a datastore. Every other Nest module imports the capability modules it uses (`CacheModule.forRoot()`, `MessagingModule.forRoot()`, …; each `forRoot()` returns one shared instance), so a role connects only to what the modules it runs need: the scheduler opens Redis for its jobs only, the internal role reaches no Postgres, Temporal or search store, and Elasticsearch, pgvector and Temporal are used by the admin and worker roles, never the public one. A capability module imports the driver connection behind an adapter only when its selector names that adapter, read after the Vault secrets are merged (`importWhenSelected`, `infrastructure/capability/conditional-import.ts`): Redis when a redis adapter is selected, Pulsar with `MESSAGING_ADAPTER=pulsar`, Aerospike with `KV_ADAPTER=aerospike`, the Postgres pool with `VECTOR_ADAPTER=pgvector` where the vector capability is imported.
 
