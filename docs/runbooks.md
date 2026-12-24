@@ -339,6 +339,18 @@ bucket policy). Then run one by hand:
 **Means**: one night's backup failed.
 **Check / Fix**: as BackupMissing, before the next night.
 
+## Secrets
+
+### SecretsTooOld
+
+**Means**: a secret is older than its limit, or has no date, in the daily check
+(`infra/k8s/components/external-secrets/rotation.txt` has the limits).
+**Check**: `kubectl -n tropis logs -l app=secret-age` names the keys and their
+owners. No pod or no log: `kubectl -n tropis describe externalsecret secret-dates`.
+**Fix**: replace the key as in [Rotation](deployment.md#rotation). The alert ends
+with the next daily run; `kubectl -n tropis create job --from=cronjob/secret-age
+secret-age-now` shows at once whether it will.
+
 ## Datastores and platform
 
 ### DatastoreNotScraped

@@ -1,0 +1,49 @@
+# Every key the ExternalSecrets read from Vault: how old it may get, in days,
+# and who replaces it. The CronJob secret-age (secret-age.yaml) compares this
+# with the date of the last change; check-overlays.mjs refuses a key without a
+# line. `-` in place of the days: not replaced by age, and why.
+# How to replace each: docs/deployment.md#rotation.
+#
+# Key                          Days  Owner, or the reason
+
+# Whoever holds one of these can act as a user, a partner or a service.
+JWT_PRIVATE_KEY                90    identity
+AUTH_HMAC_KEY                  90    identity
+KEYS_SERVICE_TOKEN             90    identity
+KEYS_ADMIN_TOKEN               90    identity
+SERVICE_TOKEN                  90    platform
+SERVICE_CALLER_TOKENS          90    platform
+API_KEY_SEAL_KEY               365   identity
+
+# The stores and the backups.
+MONGODB_URI                    180   data
+POSTGRES_PASSWORD              180   data
+CLICKHOUSE_PASSWORD            180   data
+REDIS_PASSWORD                 180   data
+REDIS_STATE_PASSWORD           180   data
+REDIS_CACHE_PASSWORD           180   data
+MIGRATE_MONGODB_URI            180   data
+MIGRATE_POSTGRES_PASSWORD      180   data
+MIGRATE_CLICKHOUSE_PASSWORD    180   data
+BACKUP_S3_ACCESS_KEY_ID        90    data
+BACKUP_S3_SECRET_ACCESS_KEY    90    data
+
+# Issued by somebody else.
+GOOGLE_CLIENT_SECRET           365   identity
+GITHUB_CLIENT_SECRET           365   identity
+TURNSTILE_SECRET_KEY           365   identity
+SMTP_PASS                      365   platform
+TEMPORAL_API_KEY               90    platform
+HARBOR_TRACK_API_SECRET        180   platform
+
+LOG_HASH_KEY                   -     a new one ends every search across older logs; only after a leak
+JWT_PUBLIC_KEYS                -     public, and changes with JWT_PRIVATE_KEY
+AUTH_HMAC_KEY_PREVIOUS         -     set and emptied by the rotation of AUTH_HMAC_KEY
+API_KEY_SEAL_KEY_PREVIOUS      -     set and emptied by the rotation of API_KEY_SEAL_KEY
+HARBOR_TRACK_API_KEY_ID        -     names the key, not secret
+GOOGLE_CLIENT_ID               -     not secret
+GITHUB_CLIENT_ID               -     not secret
+SMTP_USER                      -     not secret
+BACKUP_S3_BUCKET               -     not secret
+BACKUP_S3_ENDPOINT             -     not secret
+BACKUP_S3_REGION               -     not secret

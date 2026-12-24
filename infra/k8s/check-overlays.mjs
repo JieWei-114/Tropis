@@ -43,6 +43,14 @@ const TOOLS = [
     .matchAll(/'([^']+)'/g),
 ].map(([, name]) => name);
 
+// The keys that have an owner and an age limit, or a reason to have neither.
+const ROTATION = new Set(
+  readFileSync(join(here, 'components/external-secrets/rotation.txt'), 'utf8')
+    .split('\n')
+    .filter((line) => line && !line.startsWith('#'))
+    .map((line) => line.split(/\s+/)[0]),
+);
+
 const problems = [];
 const configs = {};
 const routes = {};
@@ -62,6 +70,20 @@ function check(env, objects) {
     c.metadata.name.startsWith('backend-config'),
   ).data;
   configs[env] = config;
+
+  const fromVault = new Set(
+    of('ExternalSecret').flatMap((e) =>
+      e.spec.data.map((d) => d.remoteRef.property).filter(Boolean),
+    ),
+  );
+  for (const key of fromVault.difference(ROTATION)) {
+    problems.push(`${env}: ${key} has no line in rotation.txt`);
+  }
+  if (env === 'prod') {
+    for (const key of ROTATION.difference(fromVault)) {
+      problems.push(`rotation.txt: nothing reads ${key} from Vault`);
+    }
+  }
 
   // The sites are the same image everywhere; only these values say which
   // environment it calls. Each must be a host this environment's Gateway serves.

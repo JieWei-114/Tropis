@@ -67,6 +67,9 @@ jobs:
       - name: Test the rollout order and what a deploy sets
         run: .github/scripts/rollout.test.sh
 
+      - name: The age check of the secrets
+        run: infra/k8s/components/external-secrets/secret-age.test.sh
+
       - name: Check the alert rules
         run: |
           docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/etc/prometheus:ro" \

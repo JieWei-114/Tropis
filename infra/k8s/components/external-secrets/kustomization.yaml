@@ -5,6 +5,12 @@ kind: Component
 # environments whose secrets must not live in git (staging, prod).
 resources:
   - external-secret.yaml
+  - secret-age.yaml
+
+configMapGenerator:
+  - name: secret-rotation
+    namespace: tropis
+    files: [rotation.txt, secret-age.sh]
 
 patches:
   # Restart the pods whose Secrets ESO rewrites (`auto`: every Secret the

@@ -125,6 +125,24 @@ groups:
           summary: 'Backup job {{ $labels.job_name }} failed'
           description: "One night's backup failed. `kubectl -n tropis logs job/{{ $labels.job_name }} --all-containers` names the store; fix it before the next night or BackupMissing follows."
 
+  # The daily look at the age of every secret
+  # (infra/k8s/components/external-secrets/secret-age.yaml). By the last run
+  # that passed, so it ends with the first run after the rotation.
+  - name: secrets
+    rules:
+      - alert: SecretsTooOld
+        expr: |
+          (time() - kube_cronjob_status_last_successful_time{namespace=~"tropis.*", cronjob="secret-age"}) > 26 * 3600
+            or
+          absent(kube_cronjob_status_last_successful_time{namespace=~"tropis.*", cronjob="secret-age"})
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#secretstooold'
+          summary: 'A secret is due for rotation'
+          description: 'The daily check did not pass for more than a day. `kubectl -n tropis logs -l app=secret-age` names the keys that are too old and who replaces them.'
+
   # Datastores and platform (A-125), from the jobs of prometheus-k8s.yml. Each
   # store also has an absent() rule: a job with no target means it is not
   # watched at all, which must not look like "healthy".
