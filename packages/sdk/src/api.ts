@@ -177,6 +177,14 @@ export interface Api {
    * server decides what is allowed on every call.
    */
   fetchCurrentUser: (request?: RequestOptions) => Promise<CurrentUser>;
+  /**
+   * Has the server keep the caller's answer to the tracking question, and
+   * which wording (`notice`) it was given to, as proof of the consent.
+   */
+  recordTrackingConsent: (
+    choice: 'granted' | 'denied',
+    notice: string,
+  ) => Promise<void>;
   replaceUser: (id: string, body: ReplaceUserPayload) => Promise<User>;
   patchUser: (id: string, body: PatchUserPayload) => Promise<User>;
   uploadAvatar: (userId: string, file: File) => Promise<string>;
@@ -368,6 +376,10 @@ export function createApi(options: ApiOptions): Api | ApiWithAdmin {
 
     async fetchMe(request) {
       return toUser(await clients.users.getMe({}, { signal: request?.signal }));
+    },
+
+    async recordTrackingConsent(choice, notice) {
+      await clients.users.recordTrackingConsent({ choice, notice });
     },
 
     async fetchCurrentUser(request) {

@@ -90,6 +90,7 @@ export const startOAuthSignIn = api.startOAuthSignIn;
 export const completeOAuthSignIn = api.completeOAuthSignIn;
 export const logout = api.logout;
 export const fetchCurrentUser = api.fetchCurrentUser;
+export const recordTrackingConsent = api.recordTrackingConsent;
 
 // Own account
 export const signUp = api.signUp;

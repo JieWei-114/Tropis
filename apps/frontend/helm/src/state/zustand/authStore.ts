@@ -23,7 +23,8 @@ import {
   logout as apiLogout,
 } from '../../lib/api';
 import { clearRuntimeCaches } from '../../lib/caches';
-import { tracker } from '../../lib/tracking';
+import { recordConsent } from '../../lib/consentRecord';
+import { tracker, trackingConsent } from '../../lib/tracking';
 import { queryClient } from '../tanstack/queryClient';
 
 interface AuthState {
@@ -131,7 +132,8 @@ let signedInAs: string | null = null;
  * - a different user (or nobody) now: drop the previous user's cached data,
  *   so the next person on this tab never sees it, and reset tracking, so
  *   their events are not tied to the previous user;
- * - someone signed in: tie tracking to their user id (never the email).
+ * - someone signed in: tie tracking to their user id (never the email), and
+ *   have their answer to the tracking question kept.
  * A refresh for the same user changes neither.
  */
 function onSessionChange(token: string | null): void {
@@ -143,8 +145,12 @@ function onSessionChange(token: string | null): void {
     tracker.reset();
   }
   signedInAs = userId;
-  if (userId) tracker.identify(userId);
+  if (userId) {
+    tracker.identify(userId);
+    void recordConsent(userId);
+  }
 }
 
 onSessionChange(getToken());
 onTokenChange(onSessionChange);
+trackingConsent.subscribe(() => void recordConsent(signedInAs));

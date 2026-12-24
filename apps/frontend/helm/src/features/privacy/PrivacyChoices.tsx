@@ -11,7 +11,8 @@ import { useTrackingConsent } from '../../lib/useTrackingConsent';
  * Both answers are the same button, side by side: consent counts only when
  * refusing is as easy as agreeing, and withdrawing as easy as giving. It asks
  * once, never blocks the page, and does not ask someone whose browser already
- * says no for them.
+ * says no for them. It sticks to the bottom of the window but takes its own
+ * room at the end of the page, so what it covers can be scrolled clear.
  */
 export function PrivacyChoices() {
   const { t } = useTranslation();
@@ -40,7 +41,7 @@ export function PrivacyChoices() {
       {open && (
         <section
           aria-label={t('privacy.region')}
-          className="fixed right-4 bottom-4 left-4 z-banner mx-auto flex max-w-160 flex-col gap-3 rounded-xl border border-border bg-card p-5 shadow-[var(--shadow-pop)]"
+          className="sticky bottom-4 z-banner mx-auto mb-4 flex w-[calc(100%-2rem)] max-w-160 flex-col gap-3 rounded-xl border border-border bg-card p-5 shadow-[var(--shadow-pop)]"
         >
           <h2 className="text-sm font-semibold text-heading">
             {t('privacy.title')}

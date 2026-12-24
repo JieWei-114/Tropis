@@ -381,7 +381,7 @@
   },
   "privacy": {
     "title": "May we record how you use the console?",
-    "body": "With your permission we store a random id in this browser and record the pages you open and the buttons you press, to see what works. Nothing is recorded until you allow it, and you can change your mind at any time.",
+    "body": "With your permission we store a random id in this browser and record the pages you open and the buttons you press, to see what works. Without it we keep only your answer, and you can change your mind at any time.",
     "browserRefuses": "Your browser asks sites not to track you (Global Privacy Control or Do Not Track), so nothing is recorded.",
     "allow": "Allow",
     "decline": "Decline",

@@ -24,7 +24,8 @@ export type ErrorSource =
   | 'boundary'
   | 'uncaught'
   | 'unhandled-rejection'
-  | 'native';
+  | 'native'
+  | 'background'; // work nobody waits for, so nothing on the screen says it
 
 export interface ErrorReport {
   source: ErrorSource;

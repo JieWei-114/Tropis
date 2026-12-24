@@ -36,6 +36,10 @@ service UserService {
   rpc Update      (UpdateUserRequest)   returns (UserResponse);
   // As Update; status must be the one the account has.
   rpc Replace     (ReplaceUserRequest)  returns (UserResponse);
+  // Keeps the caller's answer to the usage-tracking question in the audit
+  // trail: a consent counts only when it can be shown who gave it, when and to
+  // which wording. The answer itself is applied in the browser.
+  rpc RecordTrackingConsent (RecordTrackingConsentRequest) returns (RecordTrackingConsentResponse);
   // Use UserAdminService.DeleteUser.
   rpc Delete      (DeleteUserRequest)   returns (DeleteResponse) { option deprecated = true; }
   // Use UserAdminService.SearchUsers.
@@ -199,6 +203,14 @@ message DeleteUserRequest {
 message DeleteResponse {
   bool success = 1;
 }
+
+message RecordTrackingConsentRequest {
+  string choice = 1 [(buf.validate.field).string = {in: ["granted", "denied"]}];
+  // Which wording was shown, e.g. "2026-12"; changes when its meaning does.
+  string notice = 2 [(buf.validate.field).string = {pattern: "^[a-z0-9.-]{1,32}$"}];
+}
+
+message RecordTrackingConsentResponse {}
 
 message UserResponse {
   string id          = 1;

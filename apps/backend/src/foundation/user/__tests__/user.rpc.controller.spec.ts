@@ -24,6 +24,7 @@ import { UserService } from '../services/user.service';
 import {
   EmptyRequestSchema,
   FindByIdRequestSchema,
+  RecordTrackingConsentRequestSchema,
   ReplaceUserRequestSchema,
   SignUpRequestSchema,
   UpdateUserRequestSchema,
@@ -95,6 +96,27 @@ describe('UserRpcController', () => {
       module.get(UserRpcController),
       module.get(AuthorizationService),
     );
+  });
+
+  it('keeps what was answered to the tracking question, and by whom', async () => {
+    const answer = create(RecordTrackingConsentRequestSchema, {
+      choice: 'denied',
+      notice: '2026-12',
+    });
+
+    await controller.recordTrackingConsent(answer, ctx(validToken));
+
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'privacy.tracking_denied',
+        actorUserId: 'user-123',
+        resource: 'privacy-notice/2026-12',
+        outcome: 'success',
+      }),
+    );
+    await expect(
+      rpcCode(controller.recordTrackingConsent(answer, ctx())),
+    ).resolves.toBe(Code.Unauthenticated);
   });
 
   // ── SignUp ───────────────────────────────────────────────────────────────
