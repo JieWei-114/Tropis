@@ -4,7 +4,7 @@
  * failure or any other thrown value into one ApiError shape for the UI.
  *
  * Codes, statuses and retryability come from the error catalog in
- * @tropis/shared, the same table the backend renders errors from. The code,
+ * @tropis/contracts-errors, the same table the backend renders errors from. The code,
  * message and retryability the server sent win; the catalog fills in what a
  * response leaves out, and the transport status is the last resort when a
  * response carries no code at all (a proxy, a network failure). Two codes
@@ -141,6 +141,20 @@ function isAuthStatus(status: number): boolean {
   return status === 401 || status === 403;
 }
 
+/**
+ * No answer came. The type says so for anything the REST client fetched; the
+ * wording is the fallback for a fetch made elsewhere.
+ */
+function isFetchFailure(err: unknown): boolean {
+  return (
+    err instanceof NetworkError ||
+    (err instanceof Error &&
+      /failed to fetch|load failed|networkerror|net::|timed out|fetch failed/i.test(
+        err.message,
+      ))
+  );
+}
+
 function fromConnectError(err: ConnectError): ApiError {
   const info = err
     .findDetails(ErrorInfoSchema)
@@ -148,11 +162,15 @@ function fromConnectError(err: ConnectError): ApiError {
   const violations = err
     .findDetails(BadRequestSchema)
     .flatMap((b) => b.fieldViolations);
-  const transport = ERROR_CATALOG[errorCodeForRpcCode(err.code)];
+  // The transport reports a fetch that got no answer as INTERNAL, with what
+  // fetch threw as the cause.
+  const isNetwork =
+    !info && (err.code === Code.Unavailable || isFetchFailure(err.cause));
+  const transport =
+    ERROR_CATALOG[errorCodeForRpcCode(isNetwork ? Code.Unavailable : err.code)];
   const code = info?.reason || transport.code;
   const definition = definitionOf(code) ?? transport;
   const retryableMeta = info?.metadata.retryable;
-  const isNetwork = !info && err.code === Code.Unavailable;
   return {
     code: isNetwork ? 'NETWORK_ERROR' : code,
     message: isNetwork
@@ -238,15 +256,7 @@ export function parseApiError(err: unknown): ApiError {
   if (isProblemBody(err)) return fromProblem(err, undefined);
 
   if (err instanceof Error) {
-    // The type is the answer for anything the SDK fetched; the wording is
-    // the fallback for a fetch made elsewhere.
-    const isNetwork =
-      err instanceof NetworkError ||
-      err.message.includes('Failed to fetch') ||
-      err.message.includes('Load failed') ||
-      err.message.includes('NetworkError') ||
-      err.message.includes('net::') ||
-      err.message.includes('timed out');
+    const isNetwork = isFetchFailure(err);
     return {
       code: isNetwork ? 'NETWORK_ERROR' : 'INTERNAL',
       message: isNetwork ? NETWORK_MESSAGE : err.message,

@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
  * whether or not it goes through this component.
  */
 const buttonVariants = cva(
-  'inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap font-medium transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-ring/40 enabled:hover:opacity-85 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-40 [&_svg]:pointer-events-none [&_svg]:shrink-0',
+  'inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap font-medium transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-ring/40 enabled:hover:opacity-85 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:pointer-events-none aria-disabled:opacity-40 [&_svg]:pointer-events-none [&_svg]:shrink-0',
   {
     variants: {
       variant: {
@@ -36,7 +36,7 @@ const buttonVariants = cva(
         default: 'rounded-control px-4 py-1.75 text-ui',
         sm: 'rounded-chip px-2.5 py-1 text-xs',
         icon: 'size-8 rounded-md text-base',
-        bar: 'rounded-md px-2 py-1 text-ui leading-none',
+        bar: 'h-8 rounded-md px-2.5 text-ui leading-none',
         none: '',
       },
     },
@@ -50,6 +50,11 @@ const buttonVariants = cva(
 export interface ButtonProps
   extends React.ComponentProps<'button'>, VariantProps<typeof buttonVariants> {
   asChild?: boolean;
+  /**
+   * What it does is running: pressing it does nothing, and it keeps the focus,
+   * which a disabled button loses to the top of the page.
+   */
+  busy?: boolean;
 }
 
 const Button = ({
@@ -57,6 +62,8 @@ const Button = ({
   variant,
   size,
   asChild = false,
+  busy = false,
+  onClick,
   ...props
 }: ButtonProps) => {
   const Comp = asChild ? Slot : 'button';
@@ -64,6 +71,9 @@ const Button = ({
     <Comp
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
+      {...(busy && { 'aria-busy': true, 'aria-disabled': true })}
+      // Enter in a form's field comes here as well.
+      onClick={busy ? (e) => e.preventDefault() : onClick}
     />
   );
 };

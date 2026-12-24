@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { z } from 'zod';
@@ -8,6 +8,7 @@ import {
   DialogContent,
   DialogDescription,
   DialogFooter,
+  DialogForm,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
@@ -57,9 +58,10 @@ export function MovePointsDialog({ user, direction, balance, onClose }: Props) {
   const { t } = useTranslation();
   const { number } = useFormat();
   const move = useMovePoints(user);
-  // One per opened form: a second click, or a retry after a lost answer,
-  // is the same request and makes no second entry.
-  const [key] = useState(() => crypto.randomUUID());
+  // Sent again as it was, after a lost answer, it is the same request and
+  // makes no second entry. Changed, it is another one, under a key of its own:
+  // the server answers a key it knows with the entry it made then.
+  const sent = useRef({ form: '', key: '' });
   const give = direction === 'give';
   const schema = useMemo(
     () => makeSchema(t, give ? MAX_POINTS : balance, number(balance)),
@@ -83,15 +85,21 @@ export function MovePointsDialog({ user, direction, balance, onClose }: Props) {
     ? balance + (give ? Number(typed) : -Number(typed))
     : null;
 
-  const onSubmit = ({ points, reason, note }: FormValues) =>
+  const onSubmit = ({ points, reason, note }: FormValues) => {
+    const form = JSON.stringify([Number(points), reason, note]);
+    if (sent.current.form !== form) {
+      sent.current = { form, key: crypto.randomUUID() };
+    }
+    const { key } = sent.current;
     move.mutate(
       { direction, key, points: Number(points), reason, note },
       { onSuccess: onClose },
     );
+  };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
+    <Dialog open onOpenChange={(open) => !open && !move.isPending && onClose()}>
+      <DialogContent busy={move.isPending}>
         <DialogHeader>
           <DialogTitle>
             {t(give ? 'points.form.giveTitle' : 'points.form.takeTitle', {
@@ -99,11 +107,7 @@ export function MovePointsDialog({ user, direction, balance, onClose }: Props) {
             })}
           </DialogTitle>
         </DialogHeader>
-        <form
-          className="flex flex-col gap-4 p-5"
-          noValidate
-          onSubmit={(e) => void handleSubmit(onSubmit)(e)}
-        >
+        <DialogForm onSubmit={(e) => void handleSubmit(onSubmit)(e)}>
           {move.error && (
             <p
               role="alert"
@@ -179,16 +183,21 @@ export function MovePointsDialog({ user, direction, balance, onClose }: Props) {
             </DialogDescription>
           </div>
           <DialogFooter>
-            <Button type="button" variant="secondary" onClick={onClose}>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={move.isPending}
+              onClick={onClose}
+            >
               {t('common.cancel')}
             </Button>
-            <Button type="submit" disabled={move.isPending}>
+            <Button type="submit" busy={move.isPending}>
               {move.isPending
                 ? t('common.saving')
                 : t(give ? 'points.form.give' : 'points.form.take')}
             </Button>
           </DialogFooter>
-        </form>
+        </DialogForm>
       </DialogContent>
     </Dialog>
   );

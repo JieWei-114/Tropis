@@ -14,6 +14,7 @@ function setup(answer: () => Promise<Response>, ratio = 1) {
     original,
     new Set([API]),
     tracerProvider(ratio, new SimpleSpanProcessor(exporter)),
+    `${API}/otlp`,
   );
   const sentHeader = () =>
     new Headers(original.mock.calls[0]?.[1]?.headers).get('traceparent');
@@ -46,6 +47,16 @@ describe('traceFetch', () => {
     };
     expect(await statusOf(new TypeError('Failed to fetch'))).toBe(2);
     expect(await statusOf(new DOMException('', 'AbortError') as Error)).toBe(0);
+  });
+
+  // Reproduces the gap: with the collector behind the API's origin, every
+  // export was traced and exported in turn, every 5 s in every open tab.
+  it('does not trace the export of traces', async () => {
+    const { exporter, traced } = setup(ok);
+    await traced(`${API}/otlp/v1/traces`, { method: 'POST' });
+    expect(exporter.getFinishedSpans()).toEqual([]);
+    await traced(`${API}/otlp-status`);
+    expect(exporter.getFinishedSpans()).toHaveLength(1);
   });
 
   it('leaves other hosts, streams and the tracker alone', async () => {

@@ -73,6 +73,7 @@ export const eventsQuery = ({ type, user }: EventFilter) =>
     // It asks again when someone does. By itself it would read every page
     // that is loaded, one after the other.
     staleTime: Infinity,
+    meta: { resync: false },
   });
 export const useEvents = (filter: EventFilter) =>
   useInfiniteQuery(eventsQuery(filter));

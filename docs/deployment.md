@@ -147,17 +147,19 @@ and `harbor-config`: a default for a local cluster in
 overlay. CI fails when a value names a host that environment's Gateway does not
 serve (`check-overlays.mjs`), and a change to one rolls the pods.
 
-| helm (`helm-config`)       | Value                                                                                                         | Local-dev default        | Required |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------ | -------- |
-| `VITE_API_BASE_URL`        | Bare API origin, **without** `/api` (the SDK appends it), e.g. `https://api.yourdomain.com`                   | `http://localhost:3100`  | yes      |
-| `VITE_WS_URL`              | Origin of the presence socket (Socket.IO), e.g. `https://api.yourdomain.com`                                  | `http://localhost:3100`  | yes      |
-| `VITE_RPC_URL`             | Backend public RPC origin (Connect protocol), e.g. `https://rpc.yourdomain.com`                               | `http://localhost:50051` | yes      |
-| `VITE_ADMIN_RPC_URL`       | Backend admin RPC origin (Connect protocol), e.g. `https://admin-rpc.yourdomain.com`                          | `http://localhost:50071` | yes      |
-| `VITE_SITE_URL`            | The console's own origin, used for absolute SEO URLs                                                          | `http://localhost:5173`  | yes      |
-| `VITE_TENANT_ID`           | The tenant the console signs in to, sent as `X-Tenant-ID`                                                     | `dev`                    | yes      |
-| `VITE_OTLP_URL`            | Browser telemetry endpoint, e.g. `https://api.yourdomain.com/otlp`; optional, off without it                  | unset                    | no       |
-| `VITE_TRACES_SAMPLE_RATIO` | Share of traces kept                                                                                          | `1`                      | no       |
-| `VITE_TURNSTILE_SITE_KEY`  | Turnstile site key (public) of the sign-up form; set, the CSP also allows `https://challenges.cloudflare.com` | empty: no human check    | no       |
+| helm (`helm-config`)       | Value                                                                                                                            | Local-dev default        | Required |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------ | -------- |
+| `VITE_API_BASE_URL`        | Bare API origin, **without** `/api` (the SDK appends it), e.g. `https://api.yourdomain.com`                                      | `http://localhost:3100`  | yes      |
+| `VITE_WS_URL`              | Origin of the presence socket (Socket.IO), e.g. `https://api.yourdomain.com`                                                     | `http://localhost:3100`  | yes      |
+| `VITE_RPC_URL`             | Backend public RPC origin (Connect protocol), e.g. `https://rpc.yourdomain.com`                                                  | `http://localhost:50051` | yes      |
+| `VITE_ADMIN_RPC_URL`       | Backend admin RPC origin (Connect protocol), e.g. `https://admin-rpc.yourdomain.com`                                             | `http://localhost:50071` | yes      |
+| `VITE_SITE_URL`            | The console's own origin, used for absolute SEO URLs                                                                             | `http://localhost:5173`  | yes      |
+| `VITE_TENANT_ID`           | The tenant the console signs in to, sent as `X-Tenant-ID`                                                                        | `dev`                    | yes      |
+| `VITE_OTLP_URL`            | Browser telemetry endpoint, e.g. `https://api.yourdomain.com/otlp`; optional, off without it                                     | unset                    | no       |
+| `VITE_TRACES_SAMPLE_RATIO` | Share of traces kept                                                                                                             | `1`                      | no       |
+| `VITE_TURNSTILE_SITE_KEY`  | Turnstile site key (public) of the sign-up form; set, the CSP also allows `https://challenges.cloudflare.com`                    | empty: no human check    | no       |
+| `VITE_OAUTH_PROVIDERS`     | `google`, `github` or `google,github`: the sign-in buttons shown; only providers the backend has credentials for                 | empty: password only     | no       |
+| `VITE_TOOL_URLS`           | `name=URL,…`: where the System page opens each tool, e.g. `grafana=https://grafana.yourdomain.com`; a tool not named has no link | empty: no links          | no       |
 
 `apps/frontend/helm/docker/render-config.sh` runs before nginx and writes, from
 these variables,
@@ -187,7 +189,7 @@ harbor reads its own when it renders a page (`apps/frontend/harbor/lib/site.ts`)
 | Name                                   | What for                                                                                                        | Without it                                         |
 | -------------------------------------- | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
 | `SITE_URL`                             | its own origin                                                                                                  | the server exits at start (dev: localhost:4000)    |
-| `CONSOLE_URL`                          | the console it links to                                                                                         | the server exits at start (dev: localhost:8088)    |
+| `CONSOLE_URL`                          | the console it links to                                                                                         | the server exits at start (dev: localhost:8087)    |
 | `BACKEND_URL`, `BACKEND_RPC_URL`       | the public role inside the cluster, for `/status` and the poll                                                  | `/status` says "not connected", the poll is closed |
 | `TRACK_API_KEY_ID`, `TRACK_API_SECRET` | a partner API key with the scope `tracking:write` (Vault: `HARBOR_TRACK_API_KEY_ID`, `HARBOR_TRACK_API_SECRET`) | the poll is closed                                 |
 | `RELEASES_URL`                         | another list of releases than this repository's                                                                 | GitHub's API                                       |
@@ -1940,12 +1942,12 @@ business logic; shell layout rules are in
 and the channel choice in
 [tech-decisions.md](tech-decisions.md#frontend-capability-map).
 
-| Channel   | Shell                                                                                   | What ships                     | Updates               |
-| --------- | --------------------------------------------------------------------------------------- | ------------------------------ | --------------------- |
-| Web / PWA | none (`vite-plugin-pwa`, `registerType: 'autoUpdate'`)                                  | `dist/` on any static host     | instant               |
-| Android   | Capacitor 7 (`apps/frontend/helm/android/`, committed Gradle project)                   | APK/AAB embedding `dist/`      | store review          |
-| iOS       | Capacitor 7 (`apps/frontend/helm/ios/`, committed Xcode project; `Pods/` is gitignored) | IPA embedding `dist/`          | store review          |
-| Desktop   | Tauri v2 (`apps/desktop/`, standalone crate in `src-tauri/`)                            | .app/.dmg/.exe/.deb installers | installer per release |
+| Channel   | Shell                                                                                   | What ships                     | Updates        |
+| --------- | --------------------------------------------------------------------------------------- | ------------------------------ | -------------- |
+| Web / PWA | none (`vite-plugin-pwa`, `registerType: 'autoUpdate'`)                                  | `dist/` on any static host     | instant        |
+| Android   | Capacitor 7 (`apps/frontend/helm/android/`, committed Gradle project)                   | APK/AAB embedding `dist/`      | store review   |
+| iOS       | Capacitor 7 (`apps/frontend/helm/ios/`, committed Xcode project; `Pods/` is gitignored) | IPA embedding `dist/`          | store review   |
+| Desktop   | Tauri v2 (`apps/desktop/`, standalone crate in `src-tauri/`)                            | .app/.dmg/.exe/.deb installers | itself, signed |
 
 ### Build-time endpoints
 
@@ -1977,7 +1979,7 @@ that run tests; a shipped app built on it would call localhost and sign in to
 
 The desktop shell opens a sign-in page only on the origin of
 `VITE_API_BASE_URL`, read the same way when the shell is compiled (the
-environment, then `apps/frontend/helm/.env`; `src-tauri/build.rs`), and only
+environment, then helm's `.env` files; `src-tauri/build.rs`), and only
 over https in a release build: a release pointed at a plain-http API cannot
 sign in with Google or GitHub.
 
@@ -2069,7 +2071,7 @@ cd apps/desktop && pnpm tauri dev                # window against the Vite dev s
 `apps/desktop/src-tauri/target/release/bundle/` (macOS: `macos/Tropis.app`,
 `dmg/Tropis_*.dmg`). Local builds are unsigned; distribution needs code signing
 (and notarization on macOS). CI compiles the shell on Linux with
-`tauri build --no-bundle` (`ci.yml` `desktop` job).
+`tauri build --no-bundle` (`ci-rust.yml` `desktop` job).
 
 ### Desktop updates
 
@@ -2081,7 +2083,10 @@ the app. The screen for a version the server refuses installs it too.
 Intel), Linux and Windows after `deploy-prod.yml` deployed it, uploads them to
 the GitHub release, and then writes `latest.json` to the fixed release
 `desktop-latest`, which the apps read. A failed platform stops all of it, so
-nobody is left behind. A rollback of the servers does not touch the apps.
+nobody is left behind, and a run for an older release than the announced one
+fails. A rollback of the servers does not touch the apps. On Linux an app
+updates from the kind of file it was installed from, the AppImage or the .deb
+(which asks for the administrator's password).
 
 An update is installed only when it is signed with the key whose public half the
 app was built with, so control of the download is not enough to put code on a
@@ -2198,10 +2203,8 @@ before shipping a native build.
 
 ### Branding checklist
 
-- [ ] Replace `apps/frontend/helm/public/pwa-192x192.png`, `pwa-512x512.png`, `apple-touch-icon.png`, `vite.svg`; update the name and colors in the PWA manifest (`vite.config.ts`) and `theme-color` in `index.html`
+- [ ] Redraw the console's icons, its preview picture and the Android and iOS icons and splash screens (`node apps/frontend/helm/scripts/generate-icons.mjs`: colours from `packages/design-tokens`, the drawing in the script); update the name and colors in the PWA manifest (`vite.config.ts`) and `theme-color` in `index.html`
 - [ ] Regenerate the Tauri icon set from one 1024 px source: `cd apps/desktop && pnpm tauri icon path/to/icon.png` (writes `src-tauri/icons/`, not the Capacitor projects)
-- [ ] Replace the Android launcher icons in `apps/frontend/helm/android/app/src/main/res/mipmap-*` (Android Studio Image Asset Studio) and the splash drawables
-- [ ] Replace the iOS icons and splash in `apps/frontend/helm/ios/App/App/Assets.xcassets` (`AppIcon.appiconset`, `Splash.imageset`)
 - [ ] Change the placeholder id `dev.tropis.app`: `appId` in `apps/frontend/helm/capacitor.config.ts`, `identifier` in `apps/desktop/src-tauri/tauri.conf.json`, `applicationId` and `namespace` in `apps/frontend/helm/android/app/build.gradle`
 - [ ] Set the display name: `appName` (`capacitor.config.ts`), `productName` and the window `title` (`tauri.conf.json`), `app_name` in `android/app/src/main/res/values/strings.xml`
 

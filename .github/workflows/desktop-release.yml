@@ -119,7 +119,8 @@ jobs:
             linux-*)
               keep appimage/*.AppImage AppImage
               keep appimage/*.AppImage.sig AppImage.sig
-              keep deb/*.deb deb ;;
+              keep deb/*.deb deb
+              keep deb/*.deb.sig deb.sig ;;
             windows-*)
               keep nsis/*-setup.exe exe
               keep nsis/*-setup.exe.sig exe.sig ;;
@@ -151,12 +152,19 @@ jobs:
           path: out
           merge-multiple: true
 
+      # The list that is out now comes along, so that a run for an older
+      # release cannot take back a newer one.
       - name: Upload the files, then the list that points at them
         run: |
-          node apps/desktop/scripts/updates-manifest.mjs "${VERSION#v}" out \
-            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$VERSION" > latest.json
-          gh release upload "$VERSION" out/* --clobber
           gh release view desktop-latest >/dev/null 2>&1 ||
             gh release create desktop-latest --prerelease --title "Desktop updates" \
               --notes "Which version installed desktop apps update to. Downloads are on the releases themselves."
+          announced=
+          if gh release view desktop-latest --json assets --jq '.assets[].name' | grep -qx latest.json; then
+            gh release download desktop-latest --pattern latest.json --output announced.json
+            announced=announced.json
+          fi
+          node apps/desktop/scripts/updates-manifest.mjs "${VERSION#v}" out \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$VERSION" $announced > latest.json
+          gh release upload "$VERSION" out/* --clobber
           gh release upload desktop-latest latest.json --clobber

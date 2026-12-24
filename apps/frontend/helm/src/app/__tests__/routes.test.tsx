@@ -7,7 +7,13 @@ import {
   it,
   vi,
 } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryRouter, RouterProvider } from 'react-router';
@@ -107,6 +113,25 @@ describe('routes', () => {
     expect(screen.queryByLabelText('In the name of user')).toBeNull();
   });
 
+  // Reproduces the gap: a member started on a page of refusals, each with a
+  // Retry that could not help, and a menu full of more of them.
+  it('starts a member where there is something for them', async () => {
+    const { router, ui } = open('/');
+    await signIn(ui, 'member@example.com');
+    await vi.waitFor(() =>
+      expect(router.state.location.pathname).toBe('/stack'),
+    );
+    const links = await screen.findAllByRole('link', { name: 'System' });
+    expect(links).not.toHaveLength(0);
+    expect(screen.queryByRole('link', { name: 'Users' })).toBeNull();
+
+    await router.navigate('/users');
+    expect(
+      await screen.findByRole('heading', { name: /not open to your account/ }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
   it('reads a page ahead when its link is pointed at, and once', async () => {
     const list = '/tropis.user.admin.v1.UserAdminService/ListUsers';
     const { ui } = open('/stack');
@@ -141,6 +166,31 @@ describe('routes', () => {
       await screen.findByText('No events match.', {}, { timeout: 5_000 }),
     ).toBeInTheDocument();
     expect(router.state.location.search).toBe('?type=error&user=nobody');
+  });
+
+  // Reproduces the gap: the list asked for its next page again as soon as it
+  // had failed, dozens of times a second.
+  it('asks for a failed page of events again only when told to', async () => {
+    const answer = globalThis.fetch;
+    let down = false;
+    let tries = 0;
+    vi.stubGlobal('fetch', (input: Request, init?: RequestInit) => {
+      const next = down && new Request(input, init).url.endsWith('/ListEvents');
+      if (!next) return answer(input, init);
+      tries += 1;
+      return Promise.resolve(new Response('{}', { status: 400 }));
+    });
+    const { ui } = open('/events');
+    await signIn(ui, 'viewer@example.com');
+    const table = await screen.findByRole('table', { name: 'Events' });
+
+    down = true;
+    Object.defineProperty(table, 'scrollTop', { value: 1e6, writable: true });
+    fireEvent.scroll(table);
+
+    expect(await screen.findByText(/couldn't load more/i)).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(tries).toBe(1);
   });
 
   // jsdom has no WebGL, as some browsers do not.

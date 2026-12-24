@@ -118,6 +118,11 @@ jobs:
       - name: Build
         run: pnpm build
 
+      # Nobody outside this repository can install those (tsup.config.ts).
+      - name: The built SDK imports no private package
+        run: |
+          ! grep -nE "(from|import) *\(?['\"]@tropis/" dist/*.js dist/*.d.ts
+
       - name: Test
         run: pnpm test
 

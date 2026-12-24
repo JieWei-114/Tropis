@@ -168,8 +168,9 @@ pnpm --filter @tropis/backend test:int
 - Hardcode strings that have an owner — queue definitions, topics and event
   names live in the module's `constants/` (an event two units share in
   `@tropis/shared`), cache/kv/lock keys come from the keyspace builders
-  (`src/kernel/keyspace`), error codes from the catalog in `@tropis/shared`
-  — one place to rename, and no copies that drift apart through a typo.
+  (`src/kernel/keyspace`), error codes from the catalog in
+  `@tropis/contracts-errors` — one place to rename, and no copies that drift
+  apart through a typo.
 - Return schema/entity objects directly from APIs — always map through a
   transformer, because schemas carry internal fields (`_id`, `__v`,
   `passwordHash`).
@@ -178,4 +179,4 @@ pnpm --filter @tropis/backend test:int
   repository.
 - Bypass the SDK in helm — all API access goes through `@tropis/sdk`, which
   owns token refresh, request signing and error mapping. A harbor feature
-  that needs backend data adds the SDK and wires it in `lib/`.
+  that needs the backend calls it from its `server/` folder, with the SDK.

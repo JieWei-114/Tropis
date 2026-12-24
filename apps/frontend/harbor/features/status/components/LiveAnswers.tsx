@@ -5,6 +5,8 @@ import { fill, type Messages } from '@/lib/messages';
 import { SAMPLES, type Sample } from '../sample';
 
 const HEIGHT = 96;
+/** Between two tries after a refusal, e.g. while a new version is rolled out. */
+const RETRY_MS = 10_000;
 
 /** The only part of the page that runs in the browser: it listens to /api/live. */
 export function LiveAnswers({ texts }: { texts: Messages['status']['live'] }) {
@@ -12,21 +14,44 @@ export function LiveAnswers({ texts }: { texts: Messages['status']['live'] }) {
   const [link, setLink] = useState<'open' | 'lost' | 'full'>('open');
 
   useEffect(() => {
-    const source = new EventSource('/api/live');
-    source.onopen = () => setLink('open');
-    source.onmessage = ({ data }: MessageEvent<string>) => {
-      const sample = JSON.parse(data) as Sample;
-      setSamples((seen) => [...seen, sample].slice(-SAMPLES));
+    let source: EventSource;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const connect = () => {
+      source = new EventSource('/api/live');
+      // A full server ends the stream after saying so: that is no failure.
+      const unlessFull = (next: 'open' | 'lost') => () =>
+        setLink((now) => (now === 'full' ? now : next));
+      source.onopen = unlessFull('open');
+      source.addEventListener('full', () => setLink('full'));
+      source.onmessage = ({ data }: MessageEvent<string>) => {
+        const sample = JSON.parse(data) as Sample;
+        setLink('open');
+        setSamples((seen) => [...seen, sample].slice(-SAMPLES));
+      };
+      source.onerror = () => {
+        unlessFull('lost')();
+        // The browser tries again by itself, except after a refusal.
+        if (source.readyState === EventSource.CLOSED) {
+          retry = setTimeout(connect, RETRY_MS);
+        }
+      };
     };
-    // The browser tries again by itself, except after a refusal.
-    source.onerror = () =>
-      setLink(source.readyState === EventSource.CLOSED ? 'full' : 'lost');
-    return () => source.close();
+    connect();
+    return () => {
+      clearTimeout(retry);
+      source.close();
+    };
   }, []);
 
   if (link === 'full') return <p className="live-note">{texts.full}</p>;
   const latest = samples.at(-1);
-  if (!latest) return <p className="live-note">{texts.connecting}</p>;
+  if (!latest) {
+    return (
+      <p className="live-note">
+        {link === 'lost' ? texts.reconnecting : texts.connecting}
+      </p>
+    );
+  }
 
   const slowest = Math.max(...samples.map(({ ms }) => ms ?? 0), 1);
   return (

@@ -48,6 +48,10 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  // Pages only: not /api, Next's own files, or anything with an extension.
-  matcher: ['/((?!api/|_next/|.*\\..*).*)'],
+  // Everything but /api, Next's own files and the files the site has, by name:
+  // an address that only looks like a file (/wp-login.php) gets our 404 page.
+  // __tests__/middleware.test.ts fails when a file in public/ is missing here.
+  matcher: [
+    '/((?!api/|_next/|product/[^/]+\\.webp$|og-default\\.png$|favicon\\.ico$|icon\\.svg$|apple-icon\\.png$|robots\\.txt$|sitemap\\.xml$).*)',
+  ],
 };

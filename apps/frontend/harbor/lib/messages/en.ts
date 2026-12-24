@@ -34,7 +34,7 @@ export const en = {
       {
         picture: 'minutes',
         title: 'What is happening right now?',
-        body: 'Events show up within a second or two. Errors have their own colour, so a bad release is visible in the minute it goes out.',
+        body: 'Events show up within seconds. Errors have their own colour, so a bad release stands out in the minute it goes out.',
         alt: 'Bar chart of events per minute, errors marked in red.',
       },
       {
@@ -62,7 +62,7 @@ export const en = {
       },
       {
         title: 'It is counted',
-        body: 'ClickHouse stores it and answers questions over millions of events in well under a second.',
+        body: 'ClickHouse stores it and answers questions over millions of events in less than a second.',
       },
       {
         title: 'You see it',
@@ -139,10 +139,10 @@ export const en = {
     live: {
       connecting: 'Waiting for the first answer…',
       latest: '{ms} ms',
-      latestLabel: 'latest answer',
+      latestLabel: 'last time we asked',
       failed: 'no answer',
-      reconnecting: 'Connection lost. Trying again…',
-      full: 'Many people are watching right now. Please reload in a minute.',
+      reconnecting: 'No connection. Trying again…',
+      full: 'Many people are watching right now. This starts by itself once there is room.',
       chart: 'Answer times, oldest to newest. The slowest took {ms} ms.',
       older: 'older',
       now: 'now',

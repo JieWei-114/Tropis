@@ -29,6 +29,14 @@ interface Env {
   VITE_TRACES_SAMPLE_RATIO: number;
   /** Turnstile site key (public) of the sign-up form; empty: no human check. */
   VITE_TURNSTILE_SITE_KEY: string;
+  /** OAuth providers to offer; one the backend is not set up for is a dead end. */
+  VITE_OAUTH_PROVIDERS: string[];
+  /**
+   * Where each tool of the System page opens, by its name in lower case.
+   * Undefined when nobody said, which in `vite dev` means the ports of this
+   * machine.
+   */
+  VITE_TOOL_URLS: Partial<Record<string, string>> | undefined;
   /** What was built, e.g. a commit: `service.version` of its telemetry. */
   VITE_RELEASE: string;
   /** Where a mobile build is updated (App Store, Play Store); may be empty. */
@@ -49,8 +57,10 @@ if (
   !window.__TROPIS_CONFIG__
 ) {
   // The request for it failed. Going on would call localhost instead.
-  document.body.textContent =
-    'Tropis could not load its configuration. Reload the page to try again.';
+  // The translations load after this file.
+  document.body.textContent = navigator.language.startsWith('zh')
+    ? 'Tropis 无法载入配置。请重新载入页面再试一次。'
+    : 'Tropis could not load its configuration. Reload the page to try again.';
   throw new Error('/config.js did not load');
 }
 
@@ -78,6 +88,24 @@ function ratio(value: string): number {
   return 0;
 }
 
+/** `a, b` as a list. */
+const listOf = (value: string | undefined): string[] =>
+  (value ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+/** `grafana=https://…,jaeger=https://…` by name. */
+function toolUrls(value: string | undefined): Env['VITE_TOOL_URLS'] {
+  if (value === undefined) return import.meta.env.DEV ? undefined : {};
+  return Object.fromEntries(
+    listOf(value).map((item) => {
+      const at = item.indexOf('=');
+      return [item.slice(0, at), item.slice(at + 1)];
+    }),
+  );
+}
+
 export const env: Env = {
   VITE_RPC_URL: readVar('VITE_RPC_URL'),
   VITE_ADMIN_RPC_URL: readVar('VITE_ADMIN_RPC_URL'),
@@ -90,6 +118,8 @@ export const env: Env = {
     optional(raw('VITE_TRACES_SAMPLE_RATIO'), '1'),
   ),
   VITE_TURNSTILE_SITE_KEY: optional(raw('VITE_TURNSTILE_SITE_KEY'), ''),
+  VITE_OAUTH_PROVIDERS: listOf(raw('VITE_OAUTH_PROVIDERS')),
+  VITE_TOOL_URLS: toolUrls(raw('VITE_TOOL_URLS')),
   VITE_RELEASE: optional(import.meta.env.VITE_RELEASE, 'dev'),
   VITE_STORE_URL: optional(import.meta.env.VITE_STORE_URL, ''),
 };

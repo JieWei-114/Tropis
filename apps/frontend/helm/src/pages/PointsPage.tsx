@@ -84,11 +84,11 @@ function History({ user }: { user: User }) {
       >
         {(rows) => <EntryList user={user} entries={rows} />}
       </QueryState>
-      {query.hasNextPage && (
+      {query.hasNextPage && !query.isFetchNextPageError && (
         <div className="mt-4 flex justify-center">
           <Button
             variant="outline"
-            disabled={query.isFetchingNextPage}
+            busy={query.isFetchingNextPage}
             onClick={() => void query.fetchNextPage()}
           >
             {query.isFetchingNextPage
@@ -114,7 +114,9 @@ export function PointsPage() {
         <div className={cn(view.user && 'max-rail:hidden')}>
           <People
             chosen={view.user}
-            onChoose={(user) => setView({ user, day: '' })}
+            onChoose={(user) =>
+              setView({ user, day: '' }, { scrollToTop: true })
+            }
           />
         </div>
 
@@ -123,7 +125,9 @@ export function PointsPage() {
             <Button
               variant="outline"
               className="self-start rail:hidden"
-              onClick={() => setView({ user: '', day: '' })}
+              onClick={() =>
+                setView({ user: '', day: '' }, { scrollToTop: true })
+              }
             >
               {t('points.people.change')}
             </Button>

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ConfirmButton } from '../../../components/ConfirmButton';
 import type { PointsEntry, User } from '../../../lib/api';
@@ -19,11 +20,29 @@ export function EntryList({
   const mayWrite = useCan('points:write');
   const undo = useUndoEntry(user);
 
+  // An undone entry loses its button, and the focus with it.
+  const list = useRef<HTMLOListElement>(null);
+  const undone = useRef<number | null>(null);
+  useEffect(() => {
+    const entry = entries.find((e) => e.number === undone.current);
+    if (!entry?.undoneBy) return;
+    undone.current = null;
+    if (document.activeElement !== document.body) return;
+    list.current
+      ?.querySelector<HTMLElement>(`[data-number="${entry.number}"]`)
+      ?.focus({ preventScroll: true });
+  }, [entries]);
+
   return (
-    <ol className="divide-y divide-border-soft overflow-hidden rounded-xl border border-border bg-card">
+    <ol
+      ref={list}
+      className="divide-y divide-border-soft overflow-hidden rounded-xl border border-border bg-card"
+    >
       {entries.map((entry) => (
         <li
           key={entry.number}
+          data-number={entry.number}
+          tabIndex={-1}
           className="flex items-start gap-4 px-5 py-3.5 max-md:gap-3 max-md:px-4"
         >
           <div className="min-w-0 flex-1">
@@ -38,7 +57,7 @@ export function EntryList({
                 : t(`points.reasons.${entry.reason ?? 'other'}`)}
             </p>
             {entry.note && (
-              <p className="text-ui break-words text-muted">{entry.note}</p>
+              <p className="text-ui wrap-anywhere text-muted">{entry.note}</p>
             )}
             {entry.noteErased && (
               <p className="text-xs text-faint italic">
@@ -59,7 +78,10 @@ export function EntryList({
               variant="outline"
               confirmLabel={t('points.history.undoConfirm')}
               pending={undo.isPending && undo.variables === entry.number}
-              onConfirm={() => undo.mutate(entry.number)}
+              onConfirm={() => {
+                undone.current = entry.number;
+                undo.mutate(entry.number);
+              }}
             >
               {t('points.history.undo')}
             </ConfirmButton>

@@ -16,6 +16,7 @@ interface GitHubRelease {
   html_url: string;
   published_at: string | null;
   draft: boolean;
+  prerelease: boolean;
 }
 
 /** The text of a Markdown line: links by their words, no marks. */
@@ -56,7 +57,15 @@ export async function getReleases(): Promise<Release[] | null> {
     if (!answer.ok) throw new Error(`HTTP ${answer.status}`);
     const releases = (await answer.json()) as GitHubRelease[];
     known = releases
-      .filter((r) => !r.draft && r.published_at)
+      // Not the client library's (sdk-v1.2.3), nor the entry that carries the
+      // desktop app's list of updates.
+      .filter(
+        (r) =>
+          !r.draft &&
+          !r.prerelease &&
+          r.published_at &&
+          /^v\d/.test(r.tag_name),
+      )
       .map((r) => ({
         version: r.name || r.tag_name,
         date: r.published_at!,

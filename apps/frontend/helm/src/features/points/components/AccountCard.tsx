@@ -74,15 +74,21 @@ export function AccountCard({
   return (
     <Card className="flex flex-col gap-5 rounded-xl p-6 max-md:p-4">
       <div>
-        <h2 className="text-lg font-semibold text-heading">{user.name}</h2>
+        <h2 className="text-lg font-semibold wrap-anywhere text-heading">
+          {user.name}
+        </h2>
         <p className="text-ui break-all text-muted">{user.email}</p>
       </div>
 
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-5">
-        {balance}
+        <div>{balance}</div>
         <Can perm="points:write">
           <div className="flex flex-wrap gap-2.5">
-            <Button onClick={() => setDirection('give')}>
+            <Button
+              // The form says what they will have, so it needs what they have.
+              disabled={!now.data}
+              onClick={() => setDirection('give')}
+            >
               {t('points.account.give')}
             </Button>
             <Button

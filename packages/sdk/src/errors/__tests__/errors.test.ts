@@ -165,6 +165,19 @@ describe('parseApiError: Connect errors', () => {
     });
   });
 
+  // Reproduces the gap: a call made offline read as a fault of the server.
+  it.each(['Failed to fetch', 'Load failed', 'fetch failed'])(
+    'takes a call whose fetch ended in "%s" for a network error',
+    (wording) => {
+      const err = ConnectError.from(new TypeError(wording), Code.Internal);
+      expect(parseApiError(err)).toMatchObject({
+        code: 'NETWORK_ERROR',
+        isNetwork: true,
+        retryable: true,
+      });
+    },
+  );
+
   it('ignores ErrorInfo from another domain', () => {
     const foreign = new ConnectError('x', Code.NotFound, undefined, [
       {

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { loginAsAdmin } from './helpers';
+import { expectAuthenticated, loginAsAdmin } from './helpers';
 
 /**
  * Hardening for the packaged shells (Tauri desktop, Capacitor iOS/Android).
@@ -41,19 +41,32 @@ test.describe('native shell hardening', () => {
     await loginAsAdmin(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/analytics');
+    await expectAuthenticated(page);
 
     // `100vh` on a phone is the height WITHOUT the browser chrome, so a
     // `min-height: 100vh` shell stays too tall while the URL bar or keyboard
     // is showing and pushes its own footer out of reach. `dvh` tracks what is
-    // actually visible.
-    const usesDynamicUnit = await page.evaluate(() => {
+    // actually visible. Both compute to the same pixels in this browser, so
+    // the rule itself is read.
+    const minHeights = await page.evaluate(() => {
       const shell = document.querySelector('main')!.parentElement!;
-      const declared = getComputedStyle(shell).minHeight;
-      return { declared, viewport: window.innerHeight };
+      const rules = (list: CSSRuleList): CSSRule[] =>
+        Array.from(list).flatMap((rule) =>
+          'cssRules' in rule
+            ? [rule, ...rules(rule.cssRules as CSSRuleList)]
+            : [rule],
+        );
+      return Array.from(document.styleSheets)
+        .flatMap((sheet) => rules(sheet.cssRules))
+        .filter(
+          (rule): rule is CSSStyleRule =>
+            rule instanceof CSSStyleRule &&
+            rule.style.minHeight !== '' &&
+            shell.matches(rule.selectorText),
+        )
+        .map((rule) => rule.style.minHeight);
     });
-    expect(parseInt(usesDynamicUnit.declared, 10)).toBeLessThanOrEqual(
-      usesDynamicUnit.viewport,
-    );
+    expect(minHeights).toEqual(['100dvh']);
   });
 
   test('a focused field is pulled above a soft keyboard', async ({ page }) => {

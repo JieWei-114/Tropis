@@ -1,25 +1,41 @@
 import type { ReactNode } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { describe, expect, it, vi, type Mock } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiRequestError } from '@tropis/sdk';
 
-vi.mock('../../../lib/api', () => ({ setUserRoles: vi.fn() }));
+const api = vi.hoisted(() => ({
+  setUserRoles: vi.fn(),
+  deleteUser: vi.fn(),
+  updateUser: vi.fn(),
+}));
+vi.mock('../../../lib/api', () => api);
 
-import * as api from '../../../lib/api';
-import { useSetUserRoles } from '../api/mutations';
+import { useToastStore } from '../../../state/zustand/toastStore';
+import { userKeys } from '../api/keys';
+import {
+  useDeleteUser,
+  useReplaceUser,
+  useSetUserRoles,
+} from '../api/mutations';
 
-function wrapper({ children }: { children: ReactNode }) {
-  return (
-    <QueryClientProvider client={new QueryClient()}>
-      {children}
-    </QueryClientProvider>
-  );
-}
+const user = (id: string) => ({ id, name: id, email: `${id}@x.co` });
+let client: QueryClient;
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={client}>{children}</QueryClientProvider>
+);
 
-describe('useSetUserRoles', () => {
-  it('surfaces the problem title of a rejected role change', async () => {
-    (api.setUserRoles as Mock).mockRejectedValue(
+describe('changing people', () => {
+  beforeEach(() => {
+    client = new QueryClient();
+    useToastStore.getState().clear();
+    client.setQueryData(userKeys.search('a'), [user('u1'), user('u2')]);
+    client.setQueryData(userKeys.similar('u2'), [user('u1')]);
+    client.setQueryData(userKeys.points(), [{ userId: 'u1' }]);
+  });
+
+  it('says why a role was not changed', async () => {
+    api.setUserRoles.mockRejectedValue(
       new ApiRequestError(409, {
         type: 'https://errors.tropis.dev/user-last-admin',
         title: 'The last admin of a tenant cannot be removed.',
@@ -29,15 +45,45 @@ describe('useSetUserRoles', () => {
     );
     const { result } = renderHook(() => useSetUserRoles(), { wrapper });
 
-    let error: unknown;
-    await act(async () => {
-      error = await result.current
+    await act(() =>
+      result.current
         .mutateAsync({ id: 'u1', roles: ['viewer'] })
-        .catch((e: unknown) => e);
-    });
-
-    expect((error as Error).message).toBe(
-      'The last admin of a tenant cannot be removed.',
+        .catch(() => undefined),
     );
+
+    expect(useToastStore.getState().toasts).toMatchObject([
+      { type: 'error', message: expect.stringContaining('last admin') },
+    ]);
+  });
+
+  // Reproduces the gap: only the directory was corrected, so someone deleted
+  // from a search stayed in it, with a Delete button that answered 404.
+  it('takes a deleted person out of every list', async () => {
+    api.deleteUser.mockResolvedValue(undefined);
+    const { result } = renderHook(() => useDeleteUser(), { wrapper });
+
+    await act(() => result.current.mutateAsync('u1'));
+
+    expect(client.getQueryData(userKeys.search('a'))).toEqual([user('u2')]);
+    expect(client.getQueryData(userKeys.similar('u2'))).toEqual([]);
+    expect(client.getQueryData(userKeys.points())).toEqual([]);
+  });
+
+  it('shows an edit in a search as well', async () => {
+    const renamed = { ...user('u1'), name: 'Renamed' };
+    api.updateUser.mockResolvedValue(renamed);
+    const { result } = renderHook(() => useReplaceUser(), { wrapper });
+
+    await act(() =>
+      result.current.mutateAsync({
+        id: 'u1',
+        data: { name: 'Renamed', email: 'u1@x.co', status: 'active' },
+      }),
+    );
+
+    expect(client.getQueryData(userKeys.search('a'))).toEqual([
+      renamed,
+      user('u2'),
+    ]);
   });
 });

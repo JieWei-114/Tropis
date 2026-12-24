@@ -70,11 +70,15 @@ describe('PointsPage', () => {
 
     const voucher = screen.getByText('Coffee voucher').closest('li')!;
     await ui.click(within(voucher).getByRole('button', { name: 'Undo' }));
+    // Past the time in which a second click is the first one's double.
+    await new Promise((resolve) => setTimeout(resolve, 550));
     await ui.click(within(voucher).getByRole('button', { name: 'Undo it?' }));
 
     expect(await screen.findByText('Undo of no. 2')).toBeInTheDocument();
     expect(screen.getByText('580')).toBeInTheDocument();
     expect(within(voucher).queryByRole('button')).toBeNull();
+    // Its button is gone, and the focus must not be with it.
+    expect(voucher).toHaveFocus();
   });
 
   // With a key per click, the retry gave the points a second time.
@@ -89,5 +93,22 @@ describe('PointsPage', () => {
 
     expect(await screen.findByText('500')).toBeInTheDocument();
     expect(grantKeys).toEqual([expect.stringMatching(UUID), grantKeys[0]]);
+  });
+
+  // With the key of the first try, the server answered with the entry it had
+  // already made: "Saved", for an amount nobody had asked for any more.
+  it('sends a changed amount as a request of its own', async () => {
+    const ui = await choose();
+    answerLost = true;
+    await ui.click(await screen.findByRole('button', { name: 'Give points' }));
+    await ui.type(screen.getByLabelText('How many'), '40');
+    await ui.click(screen.getByRole('button', { name: 'Give' }));
+    await screen.findByRole('alert');
+    await ui.type(screen.getByLabelText('How many'), '0');
+    await ui.click(screen.getByRole('button', { name: 'Give' }));
+
+    await vi.waitFor(() => expect(grantKeys).toHaveLength(2));
+    expect(grantKeys[1]).toMatch(UUID);
+    expect(grantKeys[1]).not.toBe(grantKeys[0]);
   });
 });

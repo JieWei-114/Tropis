@@ -61,9 +61,10 @@ jobs:
         if: steps.npm-token.outputs.present == 'true'
         run: pnpm install --frozen-lockfile
 
+      # The SDK bundles from the dist/ of the private packages it uses.
       - name: Build SDK (dist/)
         if: steps.npm-token.outputs.present == 'true'
-        run: pnpm --filter @tropis/sdk build
+        run: pnpm -w build:packages && pnpm --filter @tropis/sdk build
 
       - name: Publish @tropis/sdk with provenance
         if: steps.npm-token.outputs.present == 'true'

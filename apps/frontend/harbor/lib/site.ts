@@ -12,10 +12,14 @@ export const SOURCE_URL = 'https://github.com/JieWei-114/Tropis';
 export const isBuilding = () =>
   process.env.NEXT_PHASE === 'phase-production-build';
 
+// `example.com:443` parses as well, with `example.com:` for its scheme.
+const isWebUrl = (value: string) =>
+  /^https?:\/\//.test(value) && URL.canParse(value);
+
 /** An empty value counts as unset; only `next dev` and tests have a default. */
 function urlOf(name: 'SITE_URL' | 'CONSOLE_URL', local: string): string {
   const value = process.env[name]?.trim().replace(/\/$/, '') ?? '';
-  if (URL.canParse(value)) return value;
+  if (isWebUrl(value)) return value;
   if (value || (process.env.NODE_ENV === 'production' && !isBuilding())) {
     throw new Error(`${name} must be an absolute URL, not "${value}"`);
   }
@@ -25,13 +29,13 @@ function urlOf(name: 'SITE_URL' | 'CONSOLE_URL', local: string): string {
 /** This site's own origin: canonical, Open Graph and sitemap URLs. */
 export const siteUrl = () => urlOf('SITE_URL', 'http://localhost:4000');
 /** Where the "Open the console" link points: helm. */
-export const consoleUrl = () => urlOf('CONSOLE_URL', 'http://localhost:8088');
+export const consoleUrl = () => urlOf('CONSOLE_URL', 'http://localhost:8087');
 
 /** An address inside the cluster; null where the site runs by itself. */
 function optionalUrl(name: string): string | null {
   const value = process.env[name]?.trim().replace(/\/$/, '');
   if (!value) return null;
-  if (URL.canParse(value)) return value;
+  if (isWebUrl(value)) return value;
   throw new Error(`${name} must be an absolute URL, not "${value}"`);
 }
 

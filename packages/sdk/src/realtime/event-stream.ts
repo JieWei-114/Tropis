@@ -7,6 +7,7 @@ import {
   type RealtimeEvent,
 } from '../gen/realtime/v1/realtime_pb';
 import { resolveTraceparent, type TraceparentProvider } from '../trace/index';
+import { isolated } from './isolated';
 import { keepOpen, type Ended } from './keep-open';
 import { createSseParser } from './sse-parser';
 
@@ -188,14 +189,5 @@ function decode(data: string): RealtimeEvent | undefined {
   } catch {
     console.warn('[realtime] dropped an event that is not the contract');
     return undefined;
-  }
-}
-
-/** One subscriber's error must not keep the event from the others. */
-function isolated(run: () => void): void {
-  try {
-    run();
-  } catch (err) {
-    console.error('[realtime] a subscriber failed', err);
   }
 }

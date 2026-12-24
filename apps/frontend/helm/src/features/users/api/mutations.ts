@@ -15,9 +15,14 @@ import {
   type ReplaceUserPayload,
   type User,
   type UserPage,
+  type UserPoint,
 } from '../../../lib/api';
-import { parseApiError } from '../../../lib/error';
-import { useToastStore } from '../../../state/zustand/toastStore';
+import { errorMessage } from '../../../lib/error';
+import {
+  createdKey,
+  savedKey,
+  useToastStore,
+} from '../../../state/zustand/toastStore';
 import type { Role } from '../roles';
 import { userKeys } from './keys';
 
@@ -47,6 +52,24 @@ function editListedUsers(
   );
 }
 
+/**
+ * Edits one person everywhere they are shown: the directory, every search,
+ * every list of neighbours. Asking for a search again does not do it, as the
+ * search engine hears of a change a moment later.
+ */
+function editShownUsers(
+  qc: QueryClient,
+  edit: (users: User[]) => User[],
+  totalChange = 0,
+): void {
+  editListedUsers(qc, edit, totalChange);
+  for (const key of ['search', 'similar']) {
+    qc.setQueriesData<User[]>({ queryKey: ['users', key] }, (old) =>
+      old ? edit(old) : old,
+    );
+  }
+}
+
 /** Id prefix of a row shown before the server has created it. */
 const PENDING_ID_PREFIX = 'pending:';
 
@@ -60,6 +83,7 @@ export function useCreateUser() {
   const push = useToastStore((s) => s.push);
   const { t } = useTranslation();
 
+  // A failure is told by the form, which stays open with what was typed.
   return useMutation({
     // Wrapped: a mutation passes its own context as a second argument.
     mutationFn: (body: CreateUserPayload) => createUser(body),
@@ -92,17 +116,13 @@ export function useCreateUser() {
         (users) => users.filter((u) => u.id !== context?.pendingId),
         -1,
       );
-      push({
-        type: 'error',
-        title: t('toasts.users.createFailed'),
-        message: t('toasts.users.createFailedBody'),
-      });
     },
 
     onSuccess: (user) => {
       // Invalidate so real server data replaces the optimistic entry
       void qc.invalidateQueries({ queryKey: userKeys.list() });
       push({
+        key: createdKey(user.id),
         type: 'success',
         title: t('toasts.users.created'),
         message: t('toasts.users.createdBody', { name: user.name }),
@@ -122,11 +142,14 @@ export function useReplaceUser() {
       updateUser(id, { ...data, age: data.age ?? 0 }),
 
     onSuccess: (user) => {
-      // Update both the list and the individual detail cache
+      editShownUsers(qc, (users) =>
+        users.map((u) => (u.id === user.id ? user : u)),
+      );
       void qc.invalidateQueries({ queryKey: userKeys.list() });
-      qc.setQueryData(userKeys.detail(user.id), user);
+      void qc.invalidateQueries({ queryKey: userKeys.points() });
       push({
-        type: 'info',
+        key: savedKey(user.id),
+        type: 'success',
         title: t('toasts.users.saved'),
         message: t('toasts.users.savedBody', { name: user.name }),
       });
@@ -143,11 +166,18 @@ export function useDeleteUser() {
     mutationFn: (id: string) => deleteUser(id),
 
     onSuccess: (_data, id) => {
-      // Remove from list cache immediately without re-fetch
-      editListedUsers(qc, (users) => users.filter((u) => u.id !== id), -1);
-      qc.removeQueries({ queryKey: userKeys.detail(id) });
-      push({ type: 'warning', title: t('toasts.users.deleted') });
+      editShownUsers(qc, (users) => users.filter((u) => u.id !== id), -1);
+      qc.setQueryData<UserPoint[]>(userKeys.points(), (old) =>
+        old?.filter((p) => p.userId !== id),
+      );
+      push({ type: 'success', title: t('toasts.users.deleted') });
     },
+    onError: (err) =>
+      push({
+        type: 'error',
+        title: t('toasts.users.deleteFailed'),
+        message: errorMessage(err),
+      }),
   });
 }
 
@@ -161,34 +191,33 @@ export function useUploadAvatar() {
       uploadAvatar(userId, file),
 
     onSuccess: (url, { userId }) => {
-      // Update the cached user object so avatarUrl is immediately available
-      editListedUsers(qc, (users) =>
-        users.map((u) => (u.id === userId ? { ...u, avatarUrl: url } : u)),
-      );
-      qc.setQueryData(userKeys.detail(userId), (old: User | undefined) =>
-        old ? { ...old, avatarUrl: url } : old,
-      );
+      qc.setQueryData(userKeys.avatar(userId), url);
       push({ type: 'success', title: t('toasts.users.avatarUploaded') });
     },
 
-    onError: () => {
-      push({ type: 'error', title: t('toasts.users.avatarFailed') });
-    },
+    onError: (err) =>
+      push({
+        type: 'error',
+        title: t('toasts.users.avatarFailed'),
+        message: errorMessage(err),
+      }),
   });
 }
 
 /** Replaces every role a user has. */
 export function useSetUserRoles() {
   const qc = useQueryClient();
+  const push = useToastStore((s) => s.push);
+  const { t } = useTranslation();
   return useMutation({
-    mutationFn: async ({ id, roles }: { id: string; roles: Role[] }) => {
-      try {
-        return await setUserRoles(id, roles);
-      } catch (err) {
-        // The problem's detail or title, never a bare status.
-        throw new Error(parseApiError(err).message);
-      }
-    },
+    mutationFn: ({ id, roles }: { id: string; roles: Role[] }) =>
+      setUserRoles(id, roles),
+    onError: (err) =>
+      push({
+        type: 'error',
+        title: t('toasts.users.roleFailed'),
+        message: errorMessage(err),
+      }),
     // Every list of users shows roles: the directory, a search, neighbours.
     onSuccess: () => qc.invalidateQueries({ queryKey: userKeys.all() }),
   });

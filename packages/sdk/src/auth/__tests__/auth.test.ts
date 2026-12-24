@@ -10,6 +10,7 @@ import {
   takePkceVerifier,
 } from '../pkce';
 import { createApi } from '../../api';
+import { NetworkError } from '../../errors/index';
 import { jwt, memoryStorage } from './storage';
 
 // A client's own store, new for every test.
@@ -287,6 +288,59 @@ describe('api session', () => {
     // A browser cancels the requests of a page being closed, except
     // keepalive ones; a cancelled one would leave the session valid.
     expect(fetchMock.mock.calls[1][1]).toMatchObject({ keepalive: true });
+  });
+
+  // Reproduces the gap: the token was dropped when the answer arrived, by
+  // then the one of whoever had signed in meanwhile, and so was the cookie.
+  it('keeps a sign-in made while a slow logout is still under way', async () => {
+    const [first, second] = [jwt(500), jwt(600)];
+    let answerLogout = (_: Response) => {};
+    const paths: string[] = [];
+    vi.stubGlobal('fetch', (url: string) => {
+      paths.push(url.split('/auth/')[1]);
+      if (url.endsWith('/logout')) {
+        return new Promise<Response>((resolve) => (answerLogout = resolve));
+      }
+      const accessToken = paths.length === 1 ? first : second;
+      return Promise.resolve(Response.json({ accessToken }));
+    });
+    const a = api();
+    await a.login('a@b.co', 'password1');
+
+    const leaving = a.logout();
+    await vi.waitFor(() => expect(a.session.getToken()).toBeNull());
+    const signingIn = a.login('b@b.co', 'password1');
+    await vi.waitFor(() => expect(paths).toHaveLength(2));
+    expect(paths).toEqual(['login', 'logout']);
+    answerLogout(new Response(null, { status: 204 }));
+    await Promise.all([leaving, signingIn]);
+
+    expect(a.session.getToken()).toBe(second);
+  });
+
+  it('is signed out here although the server could not be told, and says so', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('x')));
+    const a = api();
+    a.session.setToken(jwt());
+    await expect(a.logout()).rejects.toBeInstanceOf(NetworkError);
+    expect(a.session.getToken()).toBeNull();
+  });
+
+  it('does not come back from a refresh that was under way at the logout', async () => {
+    let answerRefresh = (_: Response) => {};
+    vi.stubGlobal('fetch', (url: string) =>
+      url.endsWith('/refresh')
+        ? new Promise<Response>((resolve) => (answerRefresh = resolve))
+        : Promise.resolve(new Response(null, { status: 204 })),
+    );
+    const a = api();
+    a.session.setToken(jwt());
+    const refreshing = a.session.refresh();
+    const leaving = a.logout();
+    expect(a.session.getToken()).toBeNull();
+    answerRefresh(Response.json({ accessToken: jwt(700) }));
+    await Promise.all([refreshing, leaving]);
+    expect(a.session.getToken()).toBeNull();
   });
 
   it('runs an OAuth sign-in with a verifier bound to its challenge', async () => {

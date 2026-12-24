@@ -96,11 +96,12 @@ export default defineConfig({
       // itself and drops its caches, so every browser that loads it goes back
       // to plain network loads; the next normal build registers a fresh one.
       selfDestroying: process.env.PWA_SELF_DESTROY === 'true',
-      includeAssets: ['vite.svg', 'apple-touch-icon.png'],
+      includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
         name: 'Tropis',
         short_name: 'Tropis',
-        description: 'Tropis — full-stack playground dashboard',
+        description:
+          'See what happens in your product, and look after its people.',
         theme_color: '#f2ecdf',
         background_color: '#f2ecdf',
         display: 'standalone',
@@ -108,10 +109,10 @@ export default defineConfig({
           { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
           { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },
           {
-            src: 'pwa-512x512.png',
+            src: 'pwa-maskable-512x512.png',
             sizes: '512x512',
             type: 'image/png',
-            purpose: 'any maskable',
+            purpose: 'maskable',
           },
         ],
       },

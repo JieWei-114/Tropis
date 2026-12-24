@@ -874,19 +874,21 @@ schema when it needs validation or a default.
 
 ### helm (`apps/frontend/helm/.env`)
 
-| Variable                   | Dev value                | Notes                                                                  |
-| -------------------------- | ------------------------ | ---------------------------------------------------------------------- |
-| `VITE_RPC_URL`             | `http://localhost:50051` | backend public RPC listener (Connect protocol)                         |
-| `VITE_ADMIN_RPC_URL`       | `http://localhost:50071` | backend admin RPC listener (Connect protocol)                          |
-| `VITE_WS_URL`              | `http://localhost:3100`  | Presence socket (Socket.IO); the event stream uses `VITE_API_BASE_URL` |
-| `VITE_OTLP_URL`            | unset                    | Browser telemetry endpoint; unset turns it off                         |
-| `VITE_TRACES_SAMPLE_RATIO` | `1`                      | Share of traces the browser keeps; use the backend's                   |
-| `VITE_TURNSTILE_SITE_KEY`  | empty                    | Turnstile site key; shows the human check on the sign-up form          |
-| `VITE_RELEASE`             | `dev`                    | `service.version` of the console's telemetry                           |
-| `VITE_STORE_URL`           | empty                    | mobile builds: the app's store page, opened by the update screen       |
-| `VITE_API_BASE_URL`        | `http://localhost:3100`  | bare origin **without** `/api` — the SDK appends it                    |
-| `VITE_SITE_URL`            | `http://localhost:5173`  | public origin for absolute canonical / Open Graph URLs                 |
-| `VITE_TENANT_ID`           | `dev`                    | tenant the console signs in to (sent as `X-Tenant-ID`)                 |
+| Variable                   | Dev value                | Notes                                                                                                                            |
+| -------------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_RPC_URL`             | `http://localhost:50051` | backend public RPC listener (Connect protocol)                                                                                   |
+| `VITE_ADMIN_RPC_URL`       | `http://localhost:50071` | backend admin RPC listener (Connect protocol)                                                                                    |
+| `VITE_WS_URL`              | `http://localhost:3100`  | Presence socket (Socket.IO); the event stream uses `VITE_API_BASE_URL`                                                           |
+| `VITE_OTLP_URL`            | unset                    | Browser telemetry endpoint; unset turns it off                                                                                   |
+| `VITE_TRACES_SAMPLE_RATIO` | `1`                      | Share of traces the browser keeps; use the backend's                                                                             |
+| `VITE_TURNSTILE_SITE_KEY`  | empty                    | Turnstile site key; shows the human check on the sign-up form                                                                    |
+| `VITE_OAUTH_PROVIDERS`     | empty                    | `google`, `github` or `google,github`: which sign-in buttons to show                                                             |
+| `VITE_TOOL_URLS`           | unset                    | `name=URL,…`: where the System page opens each tool; unset, `vite dev` uses the ports of this machine and a build shows no links |
+| `VITE_RELEASE`             | `dev`                    | `service.version` of the console's telemetry                                                                                     |
+| `VITE_STORE_URL`           | empty                    | mobile builds: the app's store page, opened by the update screen                                                                 |
+| `VITE_API_BASE_URL`        | `http://localhost:3100`  | bare origin **without** `/api` — the SDK appends it                                                                              |
+| `VITE_SITE_URL`            | `http://localhost:5173`  | public origin for absolute canonical / Open Graph URLs                                                                           |
+| `VITE_TENANT_ID`           | `dev`                    | tenant the console signs in to (sent as `X-Tenant-ID`)                                                                           |
 
 ## Local setup tasks
 
@@ -943,6 +945,9 @@ GITHUB_CLIENT_ID=your-github-client-id
 GITHUB_CLIENT_SECRET=your-github-client-secret
 GITHUB_CALLBACK_URL=http://localhost:3100/api/auth/github/callback
 ```
+
+Name the same providers in the console's `VITE_OAUTH_PROVIDERS`: it shows no
+button for a provider that is not in the list.
 
 Set `OAUTH_TENANT_ID` to a registered, active tenant; a first sign-in creates
 an account there only when the tenant has `selfSignup` on

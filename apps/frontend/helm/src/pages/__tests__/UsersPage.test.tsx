@@ -28,7 +28,7 @@ const search = vi.fn<(q: string) => ReturnType<typeof answer>>(() =>
 const similar = vi.fn<(id: string | null) => ReturnType<typeof answer>>(() =>
   answer([]),
 );
-const idle = { mutateAsync: vi.fn(), isPending: false };
+const idle = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false };
 
 vi.mock('../../features/users/api/queries', () => ({
   useUsers: () => ({
@@ -37,6 +37,7 @@ vi.mock('../../features/users/api/queries', () => ({
     }),
     hasNextPage: false,
   }),
+  useAvatar: () => ({ data: null }),
   useUserPoints: () => ({ data: undefined, error: null }),
   useUserSearch: (q: string) => search(q),
   useSimilarUsers: (id: string | null) => similar(id),
@@ -102,6 +103,17 @@ describe('UsersPage', () => {
     expect(search).toHaveBeenLastCalledWith('ann');
     await ui.clear(box);
     expect(url()).toBe('');
+  });
+
+  // Reproduces the gap: with every pause in the typing the table gave way to
+  // grey blocks, and came back.
+  it('keeps the people on screen until a search has its answer', () => {
+    search.mockImplementation(() => ({
+      ...answer(undefined),
+      isFetching: true,
+    }));
+    open('/users?q=bob');
+    expect(screen.getByRole('row', { name: /Alice/ })).toBeInTheDocument();
   });
 
   it('links to the neighbours of a user', async () => {

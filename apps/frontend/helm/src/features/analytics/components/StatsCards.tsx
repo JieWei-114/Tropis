@@ -48,9 +48,9 @@ export function StatsCards({ stats, loading }: Props) {
 function Figure(props: { label: string; value: string; note?: ReactNode }) {
   return (
     // `.stat-card` is an e2e hook.
-    <div className="stat-card border-l border-border-soft px-4 first:border-l-0 max-rail:nth-3:border-l-0">
+    <div className="stat-card border-l border-border-soft px-4 first:border-l-0 max-rail:nth-3:border-l-0 max-md:px-3">
       <p className="text-xs text-muted">{props.label}</p>
-      <p className="mt-1 text-xl font-semibold text-heading tabular-nums">
+      <p className="mt-1 text-xl font-semibold whitespace-nowrap text-heading tabular-nums max-md:text-lg">
         {props.value}
       </p>
       {props.note && <p className="mt-0.5 text-xs text-faint">{props.note}</p>}

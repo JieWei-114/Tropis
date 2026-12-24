@@ -15,11 +15,19 @@
       "message": "The rest of the app still works. Try again, or come back later if it keeps happening.",
       "chunkMessage": "A newer version of the console was released. Reload to get it.",
       "retry": "Try again",
-      "reload": "Reload"
+      "reload": "Reload",
+      "offlineMessage": "There is no connection. Reload once you are back online."
     },
     "retry": "Retry",
     "loadFailed": "Couldn't load this.",
-    "refreshFailed": "Couldn't refresh. This is the last data that arrived."
+    "refreshFailed": "Couldn't refresh. This is the last data that arrived.",
+    "close": "Close",
+    "moreFailed": "Couldn't load more.",
+    "forbidden": "Your account may not see this. Ask an admin for a role that includes it.",
+    "noAccess": {
+      "title": "This page is not open to your account",
+      "body": "Ask an admin to give you a role that includes it. The other pages in the menu work as usual."
+    }
   },
   "nav": {
     "analytics": "Overview",
@@ -36,7 +44,7 @@
     "light": "Light theme",
     "dark": "Dark theme",
     "system": "System theme",
-    "choose": "click to choose"
+    "choose": "change the theme"
   },
   "toasts": {
     "newUserTitle": "New user",
@@ -47,15 +55,15 @@
     "notification": "Notification",
     "dismiss": "Dismiss notification",
     "users": {
-      "createFailed": "Create failed",
-      "createFailedBody": "Could not create the user",
       "created": "User created",
       "createdBody": "{{name}} was added",
       "saved": "User updated",
       "savedBody": "{{name}} was saved",
       "deleted": "User deleted",
       "avatarUploaded": "Avatar uploaded",
-      "avatarFailed": "Avatar upload failed"
+      "avatarFailed": "Avatar upload failed",
+      "deleteFailed": "Not deleted",
+      "roleFailed": "Role not changed"
     }
   },
   "analytics": {
@@ -80,13 +88,15 @@
       "last24h": "last 24 hours",
       "lastEvent": "Latest event",
       "asOf": "Figures as of",
-      "cached": "from the cache (Redis)",
-      "fresh": "just counted (ClickHouse)"
+      "cached": "counted a moment ago",
+      "fresh": "just counted"
     },
     "liveFeed": "Latest events",
     "waitingForEvents": "Nothing yet. New events show up here.",
     "sendFailed": "Not sent:",
     "explorer": {
+      "open": "Show the event",
+      "id": "Event ID",
       "title": "Events",
       "rate": "Coming in now",
       "rateNow": "{{all}} per second now, {{errors}} of them errors",
@@ -100,14 +110,16 @@
       "userPlaceholder": "User ID, then Enter",
       "time": "Time",
       "metadata": "Details",
-      "loaded": "{{shown}} events loaded",
+      "loaded_one": "{{shown}} event loaded",
+      "loaded_other": "{{shown}} events loaded",
       "more": "scroll for more",
       "end": "that is all of them",
       "empty": "No events match.",
       "intro": "Every event of the last 30 days. Watch them come in, or look one up.",
       "rateIntro": "Events per second over the last 2 minutes.",
       "list": "Look one up",
-      "listIntro": "Newest first. Narrow the list down by kind or by user."
+      "listIntro": "Newest first. Narrow the list down by kind or by user.",
+      "rateAgo": "{{all}} per second {{ago}} s ago, {{errors}} of them errors"
     },
     "intro": "What people are doing in your product: right now, today and over the last week.",
     "now": {
@@ -124,7 +136,8 @@
     },
     "minutely": {
       "others": "Other events",
-      "errors": "Errors"
+      "errors": "Errors",
+      "none": "No events"
     },
     "test": {
       "title": "Send a test event",
@@ -170,12 +183,9 @@
     "searchPlaceholder": "Search by name or email",
     "noUsers": "Nobody matches. Try part of the name or email.",
     "clearSimilar": "Show everyone",
-    "similarFooter": "The {{total}} people whose profiles are closest.",
+    "similarFooter_one": "The one person whose profile is closest.",
+    "similarFooter_other": "The {{count}} people whose profiles are closest.",
     "actions": {
-      "created": "Created {{name}}",
-      "updated": "Updated {{name}}",
-      "deleted": "Deleted {{name}}",
-      "avatarUploaded": "Avatar uploaded for {{name}}",
       "showingSimilarTo": "People like {{name}}",
       "roleChanged": "{{name}} is now {{role}}"
     },
@@ -222,7 +232,6 @@
       "ageRange": "Age must be between 1 and 120",
       "currentPasswordRequired": "Enter your current password to change your email or password"
     },
-    "adminRequired": "Managing the user directory requires an admin account. Ask an admin to grant you the role (make promote-admin EMAIL=<your email>), then sign in again.",
     "showingCount": "Showing {{shown}} of {{total}} users",
     "loadMore": "Load more",
     "roleConfirm": "Change {{name}}'s role to {{role}}? This replaces every role they have.",
@@ -252,7 +261,8 @@
       "viewer": "Viewer",
       "member": "Member",
       "operator": "Operator"
-    }
+    },
+    "noSimilar": "Nobody with a similar profile yet."
   },
   "points": {
     "title": "Points",
@@ -341,7 +351,8 @@
       "allUp": "Everything we check is running",
       "down_one": "{{count}} part is not answering",
       "down_other": "{{count}} parts are not answering",
-      "count": "{{up}} of {{total}} checked parts are up."
+      "count": "{{up}} of {{total}} checked parts are up.",
+      "who": "{{names}}. "
     },
     "status": {
       "up": "Running",
@@ -359,7 +370,45 @@
       "security": "Keeps the secrets, and decides who may do what.",
       "delivery": "Brings new versions out, and helps while developing."
     },
-    "builtWithAbout": "Languages and libraries in the code."
+    "builtWithAbout": "Languages and libraries in the code.",
+    "kinds": {
+      "Backend": "NestJS · RPC (Connect, gRPC, gRPC-Web) + REST",
+      "Keys": "Rust gRPC service (:50052)",
+      "PostgreSQL": "relational database",
+      "MongoDB": "document database",
+      "ClickHouse": "columnar OLAP database",
+      "Redis": "in-memory key-value store",
+      "Aerospike": "key-value store",
+      "Elasticsearch": "search engine",
+      "pgvector": "vector search (Postgres extension)",
+      "SeaweedFS": "S3 object storage",
+      "Pulsar": "message broker",
+      "Flink": "stream processing",
+      "Temporal": "workflow engine",
+      "Superset": "business dashboards",
+      "Trino": "SQL over the lake",
+      "Apache Iceberg": "table format, catalogued by Polaris",
+      "Airflow": "scheduled runs of dbt and Spark",
+      "Marquez": "data lineage",
+      "Debezium": "change capture from MongoDB, through Kafka",
+      "Prometheus": "metrics database",
+      "Grafana": "metrics dashboards",
+      "Jaeger": "distributed tracing",
+      "OpenTelemetry Collector": "telemetry pipeline",
+      "Alertmanager": "alerting",
+      "Vault": "secrets manager",
+      "OPA": "policy engine (Wasm, in the backend)",
+      "Argo CD": "GitOps continuous delivery",
+      "Mailpit": "email testing",
+      "grpcui": "gRPC test console",
+      "Dozzle": "container logs"
+    },
+    "groups": {
+      "languages": "Languages",
+      "backend": "Backend",
+      "frontend": "Frontend",
+      "platform": "Platform"
+    }
   },
   "behavior": {
     "funnelTitle": "From a visit to signing in",
@@ -409,5 +458,33 @@
     "region": "App update",
     "ready": "Tropis {{version}} is ready. Installing it restarts the app.",
     "later": "Later"
+  },
+  "errors": {
+    "NETWORK_ERROR": "Can't reach the server. Check your connection and try again.",
+    "UNAUTHORIZED": "You are signed out. Sign in and try again.",
+    "FORBIDDEN": "Your account may not do this. Ask an admin for a role that includes it.",
+    "NOT_FOUND": "This is not there any more. Refresh the page.",
+    "CONFLICT": "Someone changed this at the same moment. Refresh and try again.",
+    "ABORTED": "Someone changed this at the same moment. Try again.",
+    "VALIDATION_FAILED": "Something in the form is not right.",
+    "RATE_LIMITED": "Too many requests in a short time. Wait a moment and try again.",
+    "PAYLOAD_TOO_LARGE": "This file is too large.",
+    "UNSUPPORTED_MEDIA_TYPE": "This kind of file is not accepted. Use a PNG, JPEG, GIF or WebP picture.",
+    "INTERNAL": "Something went wrong on the server. Try again in a moment.",
+    "SERVICE_UNAVAILABLE": "The server cannot answer right now. Try again in a moment.",
+    "GATEWAY_TIMEOUT": "The server took too long to answer. Try again in a moment.",
+    "HUMAN_CHECK_REQUIRED": "Complete the human check and try again.",
+    "TENANT_SIGNUP_CLOSED": "New accounts cannot be registered here. Ask an admin to add you.",
+    "USER_NOT_FOUND": "This user no longer exists.",
+    "USER_ALREADY_EXISTS": "There is already an account with this email.",
+    "USER_LAST_ADMIN": "This is the last admin. Make someone else an admin first.",
+    "AUTH_INVALID_CREDENTIALS": "The email or password is not right.",
+    "AUTH_ACCOUNT_INACTIVE": "This account is inactive. Ask an admin to activate it.",
+    "AUTH_LOGIN_LOCKED": "Too many failed attempts. Wait a few minutes and try again.",
+    "OAUTH_ACCOUNT_EXISTS": "There is already an account with this email. Sign in with your password.",
+    "OAUTH_NOT_CONFIGURED": "This way to sign in is not set up here. Use your password.",
+    "OAUTH_STATE_INVALID": "The sign-in took too long or was started elsewhere. Start it again.",
+    "OAUTH_CODE_INVALID": "The sign-in took too long. Start it again.",
+    "trace": "(trace {{id}})"
   }
 }

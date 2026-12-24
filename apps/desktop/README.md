@@ -11,7 +11,9 @@ Channel overview and store submission: [docs/deployment.md](../../docs/deploymen
 ```
 apps/desktop/
 ├── package.json            # @tropis/desktop — only the Tauri CLI, no runtime JS
-├── scripts/build-config.mjs  # writes src-tauri/gen/build.conf.json: this build's CSP and updater
+├── scripts/
+│   ├── build-config.mjs     # writes src-tauri/gen/build.conf.json: this build's CSP and updater
+│   └── updates-manifest.mjs # writes latest.json, the list of updates of a release (CI)
 └── src-tauri/               # the Rust shell crate
     ├── tauri.conf.json      # ⭐ the config: window size/title, productName,
     │                        #   identifier (dev.tropis.app — replace before release),
@@ -24,9 +26,11 @@ apps/desktop/
     │   ├── main.rs          # entry point — DO NOT add logic here
     │   ├── lib.rs           # builder wiring (plugins, state, invoke handler)
     │   ├── secure_store.rs  # refresh token in the OS keyring (session_token_get/set/clear)
+    │   ├── crash.rs         # keeps a panic until the next start, when the console reports it
     │   ├── update.rs        # check_update, install_update: signed updates, off without a key
     │   └── oauth.rs         # open_oauth_url, tropis://auth/callback deep link, take_oauth_callback
-    ├── icons/               # generated set — regenerate via `pnpm tauri icon <1024px.png>`
+    ├── icons/               # generated set — regenerate via `pnpm tauri icon <1024px.png>`,
+    │                        #   then delete its ios/ and android/ (mobile is Capacitor)
     ├── build.rs             # tauri build glue + app manifest listing the commands (deny-by-default)
     └── Cargo.toml           # standalone crate (detached [workspace] on purpose —
                              #   it's an app shell, not a member of the root workspace)
@@ -59,9 +63,12 @@ apps/desktop/
 ```bash
 make desktop                     # repo root: builds frontend, then installers
 cd apps/desktop && pnpm tauri dev    # dev mode: hot-reload window against vite dev server
-pnpm tauri build                 # installers → src-tauri/target/release/bundle/
+pnpm run bundle                  # installers → src-tauri/target/release/bundle/ (same as make desktop)
 pnpm tauri icon path/to/1024.png # regenerate the full icon set
 ```
 
-CI: the `desktop` job in `.github/workflows/ci.yml` builds the shell
+Do not call `pnpm tauri build` directly: it skips `build-config.mjs`, so the
+app may only call localhost and has no updater.
+
+CI: the `desktop` job in `.github/workflows/ci-rust.yml` builds the shell
 (`tauri build --no-bundle`) on every PR so it can't silently rot.

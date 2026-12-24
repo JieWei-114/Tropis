@@ -12,7 +12,18 @@ import { useTranslation } from 'react-i18next';
 export function createFormat(language: string) {
   const number = new Intl.NumberFormat(language);
   const time = new Intl.DateTimeFormat(language, { timeStyle: 'medium' });
-  const dateTime = new Intl.DateTimeFormat(language, {
+  // Without the year, unless it is another one: March 3 of last year must not
+  // read like this year's.
+  const withYear = (options: Intl.DateTimeFormatOptions) => {
+    const short = new Intl.DateTimeFormat(language, options);
+    const long = new Intl.DateTimeFormat(language, {
+      ...options,
+      year: 'numeric',
+    });
+    return (at: Date, year: number) =>
+      (year === new Date().getFullYear() ? short : long).format(at);
+  };
+  const dateTime = withYear({
     month: 'short',
     day: 'numeric',
     hour: 'numeric',
@@ -26,12 +37,13 @@ export function createFormat(language: string) {
   });
   // A calendar day has no time zone: read in any other than UTC, it can be
   // the day before.
-  const day = new Intl.DateTimeFormat(language, {
+  const day = withYear({
     weekday: 'short',
     month: 'short',
     day: 'numeric',
     timeZone: 'UTC',
   });
+  const list = new Intl.ListFormat(language);
   const zone =
     new Intl.DateTimeFormat(language, { timeZoneName: 'short' })
       .formatToParts()
@@ -40,12 +52,20 @@ export function createFormat(language: string) {
     number: (n: number) => number.format(n),
     /** 14:03:27 as the language writes it. */
     time: (at: number | Date) => time.format(at),
-    /** The day as well, for a time of the last weeks: without its year. */
-    dateTime: (at: number | Date) => dateTime.format(at),
+    /** The day as well. */
+    dateTime: (at: number | Date) => {
+      const date = new Date(at);
+      return dateTime(date, date.getFullYear());
+    },
     /** 14:03 */
     minute: (at: number | Date) => minute.format(at),
     /** Tue, Mar 3 of 2026-03-03 */
-    day: (date: string) => day.format(new Date(date)),
+    day: (iso: string) => {
+      const date = new Date(iso);
+      return day(date, date.getUTCFullYear());
+    },
+    /** a, b, and c */
+    list: (items: string[]) => list.format(items),
     zone,
   };
 }

@@ -5,8 +5,9 @@ interface Props<T> {
   label: string;
   /** CSS grid columns, the same for the head and every row. */
   columns: string;
-  /** Narrower ones for a phone; `0` leaves a column out. */
+  /** On a phone: narrower columns, and which of them (by index) are left out. */
   phoneColumns?: string;
+  phoneHides?: readonly number[];
   head: ReactNode[];
   rows: readonly T[];
   rowKey: (row: T) => string;
@@ -34,6 +35,7 @@ export function VirtualRows<T>({
   label,
   columns,
   phoneColumns = columns,
+  phoneHides = [],
   head,
   rows,
   rowKey,
@@ -63,6 +65,8 @@ export function VirtualRows<T>({
 
   const line =
     'grid grid-cols-(--columns) items-center gap-3 px-4 max-md:grid-cols-(--phone-columns)';
+  const cellClass = (i: number) =>
+    phoneHides.includes(i) ? 'truncate max-md:hidden' : 'truncate';
   return (
     <div
       ref={box}
@@ -87,7 +91,7 @@ export function VirtualRows<T>({
           className={`${line} h-10 border-b border-border text-micro font-semibold tracking-caps text-muted uppercase`}
         >
           {head.map((title, i) => (
-            <span role="columnheader" key={i} className="truncate">
+            <span role="columnheader" key={i} className={cellClass(i)}>
               {title}
             </span>
           ))}
@@ -110,7 +114,7 @@ export function VirtualRows<T>({
             }}
           >
             {cells(rows[item.index]).map((cell, i) => (
-              <span role="cell" key={i} className="truncate">
+              <span role="cell" key={i} className={cellClass(i)}>
                 {cell}
               </span>
             ))}

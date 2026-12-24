@@ -1,6 +1,7 @@
 import * as React from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 
 import { cn } from '@/lib/utils';
 
@@ -20,28 +21,50 @@ const DialogOverlay = ({
   />
 );
 
+const stay = (e: Event) => e.preventDefault();
+
 const DialogContent = ({
   className,
   children,
+  busy = false,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content>) => (
-  <DialogPortal>
-    <DialogOverlay />
-    <DialogPrimitive.Content
-      className={cn(
-        'fixed top-1/2 left-1/2 z-dialog flex w-[calc(100%-2rem)] max-w-130 -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-panel border border-border bg-card',
-        className,
-      )}
-      {...props}
-    >
-      {children}
-      <DialogPrimitive.Close className="absolute top-3.75 right-4 cursor-pointer rounded border-none bg-transparent px-1.5 py-0.5 text-base leading-none text-muted hover:bg-border hover:text-heading">
-        <X className="size-4" aria-hidden="true" />
-        <span className="sr-only">Close</span>
-      </DialogPrimitive.Close>
-    </DialogPrimitive.Content>
-  </DialogPortal>
-);
+}: React.ComponentProps<typeof DialogPrimitive.Content> & {
+  /** Something is being saved: it cannot be closed until that has an answer. */
+  busy?: boolean;
+}) => {
+  const { t } = useTranslation();
+  // Radix gives the focus back to its own trigger only, and these dialogs are
+  // opened by state: it would land at the top of the page.
+  const opener = React.useRef<Element | null>(null);
+  return (
+    <DialogPortal>
+      <DialogOverlay />
+      <DialogPrimitive.Content
+        className={cn(
+          'fixed top-1/2 left-1/2 z-dialog flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-130 -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-panel border border-border bg-card',
+          className,
+        )}
+        onOpenAutoFocus={() => {
+          opener.current = document.activeElement;
+        }}
+        onCloseAutoFocus={() => {
+          if (opener.current instanceof HTMLElement) opener.current.focus();
+        }}
+        {...props}
+        {...(busy && { onEscapeKeyDown: stay, onInteractOutside: stay })}
+      >
+        {children}
+        <DialogPrimitive.Close
+          disabled={busy}
+          className="absolute top-3 right-3.5 inline-flex size-8 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-muted outline-none hover:bg-border hover:text-heading focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
+        >
+          <X className="size-4" aria-hidden="true" />
+          <span className="sr-only">{t('common.close')}</span>
+        </DialogPrimitive.Close>
+      </DialogPrimitive.Content>
+    </DialogPortal>
+  );
+};
 
 function DialogHeader({
   className,
@@ -50,7 +73,7 @@ function DialogHeader({
   return (
     <div
       className={cn(
-        'flex items-center justify-between border-b border-border px-5 pt-4.5 pb-3.5',
+        'flex shrink-0 items-center justify-between border-b border-border py-4 pr-14 pl-5',
         className,
       )}
       {...props}
@@ -63,7 +86,10 @@ const DialogTitle = ({
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Title>) => (
   <DialogPrimitive.Title
-    className={cn('text-base font-semibold text-heading', className)}
+    className={cn(
+      'min-w-0 text-base font-semibold wrap-anywhere text-heading',
+      className,
+    )}
     {...props}
   />
 );
@@ -77,6 +103,20 @@ const DialogDescription = ({
     {...props}
   />
 );
+
+/** The form of a dialog: it scrolls where the screen is lower than the form. */
+function DialogForm({ className, ...props }: React.ComponentProps<'form'>) {
+  return (
+    <form
+      noValidate
+      className={cn(
+        'flex min-h-0 flex-col gap-4 overflow-y-auto p-5',
+        className,
+      )}
+      {...props}
+    />
+  );
+}
 
 function DialogFooter({
   className,
@@ -97,5 +137,6 @@ export {
   DialogHeader,
   DialogTitle,
   DialogDescription,
+  DialogForm,
   DialogFooter,
 };

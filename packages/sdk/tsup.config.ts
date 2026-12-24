@@ -1,5 +1,7 @@
 import { defineConfig } from 'tsup';
 
+const PRIVATE = ['@tropis/shared', '@tropis/contracts-errors'];
+
 export default defineConfig({
   entry: {
     index: 'src/index.ts',
@@ -8,18 +10,22 @@ export default defineConfig({
     server: 'src/server/index.ts',
   },
   format: ['esm'],
-  // @tropis/shared is a private workspace package: the published SDK carries
-  // what it uses from it inside both the JS bundle (noExternal) and the
-  // declarations (dts.resolve), so dist/ never imports it.
+  // Private workspace packages: the published SDK carries what it uses from
+  // them inside both the JS bundle (noExternal) and the declarations
+  // (dts.resolve), so dist/ never imports them.
   dts: {
-    resolve: ['@tropis/shared'],
+    resolve: PRIVATE,
     compilerOptions: {
       baseUrl: '.',
-      paths: { '@tropis/shared': ['../shared/src/index.ts'] },
+      lib: ['ES2022', 'DOM', 'DOM.Iterable'],
+      paths: {
+        '@tropis/shared': ['../shared/src/index.ts'],
+        '@tropis/contracts-errors': ['../contracts-errors/src/index.ts'],
+      },
     },
   },
   sourcemap: true,
   clean: true,
   outDir: 'dist',
-  noExternal: ['@tropis/shared'],
+  noExternal: PRIVATE,
 });

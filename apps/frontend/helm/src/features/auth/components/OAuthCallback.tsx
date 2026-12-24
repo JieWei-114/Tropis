@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { completeOAuthSignIn, getToken } from '../../../lib/api';
-import { errorMessage } from '../../../lib/error';
+import { errorMessage, parseApiError } from '../../../lib/error';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 
@@ -37,13 +37,23 @@ export function OAuthCallback({ onLogin, onCancel }: Props) {
     started.current = true;
     const signIn = async () => {
       const code = takeCodeFromFragment();
-      if (!code) throw new Error(t('auth.oauth.missingCode'));
+      if (!code) {
+        setError(t('auth.oauth.missingCode'));
+        return;
+      }
       await completeOAuthSignIn(code);
       const token = getToken();
-      if (!token) throw new Error(t('auth.oauth.failed'));
+      if (!token) throw new Error('No session after the sign-in');
       onLogin(token);
     };
-    signIn().catch((err: unknown) => setError(errorMessage(err)));
+    signIn().catch((err: unknown) => {
+      // Without a status it is not the server's answer, and says something
+      // only a developer can use (a verifier that is gone).
+      const { status, isNetwork } = parseApiError(err);
+      setError(
+        status > 0 || isNetwork ? errorMessage(err) : t('auth.oauth.failed'),
+      );
+    });
   }, [onLogin, t]);
 
   return (

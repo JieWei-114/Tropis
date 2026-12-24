@@ -8,7 +8,8 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseEnv } from 'node:util';
 import { connectSources } from '../../frontend/helm/scripts/csp.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -23,23 +24,12 @@ const ENV_FILES = [
 ];
 const IPC = ['ipc:', 'http://ipc.localhost'];
 
-export function parseDotenv(text) {
-  const out = {};
-  for (const line of text.split(/\r?\n/)) {
-    const match =
-      /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/.exec(line);
-    if (!match) continue;
-    out[match[1]] = match[2].replace(/^(['"])(.*)\1$/, '$2');
-  }
-  return out;
-}
-
 export function buildEnv(processEnv = process.env, helmDir = HELM) {
   const fromFiles = {};
   for (const name of ENV_FILES) {
     const path = join(helmDir, name);
     if (existsSync(path))
-      Object.assign(fromFiles, parseDotenv(readFileSync(path, 'utf8')));
+      Object.assign(fromFiles, parseEnv(readFileSync(path, 'utf8')));
   }
   return { ...fromFiles, ...processEnv };
 }
@@ -81,7 +71,7 @@ export function updaterOverlay(env) {
   };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const base = JSON.parse(readFileSync(CONF, 'utf8')).app.security.csp;
   mkdirSync(dirname(OUT), { recursive: true });
   const env = buildEnv();

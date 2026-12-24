@@ -14,6 +14,8 @@ export function ErrorFallback({
 }) {
   const { t } = useTranslation();
   const chunk = isChunkLoadError(error);
+  // Without a connection it says nothing about a release.
+  const offline = chunk && !navigator.onLine;
 
   return (
     <div
@@ -37,9 +39,11 @@ export function ErrorFallback({
             : t('common.errorBoundary.title')}
         </h3>
         <p className="m-0 text-xs text-muted">
-          {chunk
-            ? t('common.errorBoundary.chunkMessage')
-            : t('common.errorBoundary.message')}
+          {offline
+            ? t('common.errorBoundary.offlineMessage')
+            : chunk
+              ? t('common.errorBoundary.chunkMessage')
+              : t('common.errorBoundary.message')}
         </p>
         {/* The raw message helps a developer; users get the text above. */}
         {import.meta.env.DEV && (

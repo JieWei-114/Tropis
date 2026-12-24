@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { User } from '../../../lib/api';
+import { typing } from '../../../lib/useDraft';
 import { cn } from '../../../lib/utils';
 
 const SEARCH_DELAY_MS = 300;
@@ -14,11 +15,15 @@ export function PeopleSearch({
   onSearch: (text: string) => void;
 }) {
   const { t } = useTranslation();
-  const [text, setText] = useState('');
+  const [{ text, composing }, setTyped] = useState({
+    text: '',
+    composing: false,
+  });
   useEffect(() => {
+    if (composing) return;
     const timer = setTimeout(() => onSearch(text.trim()), SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [text, onSearch]);
+  }, [text, composing, onSearch]);
 
   return (
     <Input
@@ -26,7 +31,8 @@ export function PeopleSearch({
       aria-label={t('points.people.search')}
       placeholder={t('points.people.search')}
       value={text}
-      onChange={(e) => setText(e.target.value)}
+      maxLength={200}
+      {...typing((text, composing) => setTyped({ text, composing }))}
     />
   );
 }
@@ -42,7 +48,7 @@ export function PeopleList({
   onChoose: (userId: string) => void;
 }) {
   return (
-    <ul className="flex flex-col gap-0.5">
+    <ul className="flex flex-col gap-0.5 rounded-xl border border-border bg-card p-1.5">
       {users.map((user) => (
         <li key={user.id}>
           <Button
@@ -57,10 +63,16 @@ export function PeopleList({
             )}
             onClick={() => onChoose(user.id)}
           >
-            <span className="w-full truncate text-ui font-medium">
+            <span
+              className="w-full truncate text-ui font-medium"
+              title={user.name}
+            >
               {user.name}
             </span>
-            <span className="w-full truncate text-xs text-muted">
+            <span
+              className="w-full truncate text-xs text-muted"
+              title={user.email}
+            >
               {user.email}
             </span>
           </Button>

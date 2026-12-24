@@ -47,6 +47,7 @@ import * as api from '../../lib/api';
 import * as caches from '../../lib/caches';
 import { queryClient } from '../tanstack/queryClient';
 import { useAuthStore } from '../zustand/authStore';
+import { useToastStore } from '../zustand/toastStore';
 
 /** What the SDK does on every token change: store it, then notify. */
 function tokenChanges(token: string | null): void {
@@ -163,6 +164,39 @@ describe('authStore', () => {
     expect(caches.clearRuntimeCaches).toHaveBeenCalled();
     expect(useAuthStore.getState().authed).toBe(false);
     expect(tracker.reset).toHaveBeenCalled();
+  });
+
+  // Reproduces the gap: a logout that did not reach the server left the
+  // refresh cookie valid, and the next reload signed the same person in.
+  it('stays signed out after a logout the server did not hear of', async () => {
+    tokenChanges('u1:token');
+    const { login, logout, restore } = useAuthStore.getState();
+    vi.mocked(api.logout).mockRejectedValueOnce(new NetworkError('offline'));
+    await logout();
+
+    vi.mocked(api.restoreSession).mockClear();
+    vi.mocked(api.logout).mockClear();
+    useAuthStore.setState({ restoring: true }); // a reload, online again
+    await restore();
+    expect(api.restoreSession).not.toHaveBeenCalled();
+    expect(api.logout).toHaveBeenCalledTimes(1);
+    expect(useAuthStore.getState()).toMatchObject({
+      authed: false,
+      restoring: false,
+    });
+
+    // Told by now, or signed in again: a reload restores as ever.
+    login('u1:new');
+    useAuthStore.setState({ restoring: true });
+    await restore();
+    expect(api.restoreSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not show one person’s messages to the next', () => {
+    tokenChanges('u1:token');
+    useToastStore.getState().push({ type: 'success', title: 'Saved' });
+    tokenChanges(null);
+    expect(useToastStore.getState().toasts).toEqual([]);
   });
 
   it('has an answer to the tracking question kept once per person', async () => {

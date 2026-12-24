@@ -35,7 +35,7 @@ export const zh: Messages = {
       {
         picture: 'minutes',
         title: '现在发生了什么？',
-        body: '事件一两秒内就会出现。错误有自己的颜色，新版本出了问题，当下那一分钟就看得见。',
+        body: '事件几秒内就会出现。错误有自己的颜色，新版本出了问题，当下那一分钟就看得见。',
         alt: '每分钟事件数的柱状图，错误以红色标出。',
       },
       {
@@ -130,10 +130,10 @@ export const zh: Messages = {
     live: {
       connecting: '等待第一个回应…',
       latest: '{ms} 毫秒',
-      latestLabel: '最新一次回应',
+      latestLabel: '最近一次询问',
       failed: '没有回应',
-      reconnecting: '连接中断，正在重试…',
-      full: '现在很多人在看，请一分钟后刷新。',
+      reconnecting: '没有连接，正在重试…',
+      full: '现在很多人在看，有空位时会自动开始。',
       chart: '回应时间，由旧到新。最慢的一次是 {ms} 毫秒。',
       older: '较早',
       now: '现在',
@@ -143,7 +143,7 @@ export const zh: Messages = {
     metaTitle: '更新内容',
     metaDescription: 'Tropis 每个版本改了什么，以及你希望接下来做什么。',
     title: '更新内容',
-    intro: '每个版本改了什么，最新的在前面。',
+    intro: '每个版本改了什么，最新的在前面。说明以英文写成。',
     empty: '还没有发布任何版本。第一个版本发布后会出现在这里。',
     unavailable: '暂时无法读取版本列表，你也可以在 GitHub 上看。',
     onGitHub: '到 GitHub 看版本列表',

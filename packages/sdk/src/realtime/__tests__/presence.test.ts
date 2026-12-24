@@ -104,4 +104,23 @@ describe('createPresence', () => {
       expect(sockets).toHaveLength(2);
     },
   );
+
+  // Reproduces the gap: the error ended the loop over the subscribers and, on
+  // a disconnect, the promise the reconnect waits for.
+  it('tells the others and connects again when a subscriber throws', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { session } = sessionDouble();
+    const presence = createPresence({ url: 'http://api', session });
+    presence.subscribe(() => {
+      throw new Error('broken');
+    });
+    const other = vi.fn<(online: OnlineUsers | null) => void>();
+    presence.subscribe(other);
+    await vi.advanceTimersByTimeAsync(0);
+    sockets[0].fire('presence', { snapshot: true, users: [] });
+    expect(seen(other.mock.lastCall?.[0])).toEqual({});
+    sockets[0].fire('disconnect', 'transport close');
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(sockets).toHaveLength(2);
+  });
 });

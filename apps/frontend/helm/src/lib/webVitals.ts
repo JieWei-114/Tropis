@@ -15,7 +15,7 @@
  * Call once, after the app mounts. No-ops safely if the tracker is unavailable.
  */
 
-import { onCLS, onINP, onLCP, onFCP, onTTFB, type Metric } from 'web-vitals';
+import type { Metric } from 'web-vitals';
 import { TRACKING_EVENTS } from '@tropis/shared';
 import { recordEvent } from './telemetry';
 import { tracker } from './tracking';
@@ -40,10 +40,18 @@ function report(metric: Metric): void {
   }
 }
 
+/**
+ * The library comes in a chunk of its own: the browser keeps what it measured
+ * before, so nothing is missed and the first page is not held up by it.
+ */
 export function reportWebVitals(): void {
-  onCLS(report);
-  onINP(report);
-  onLCP(report);
-  onFCP(report);
-  onTTFB(report);
+  import('web-vitals')
+    .then(({ onCLS, onINP, onLCP, onFCP, onTTFB }) => {
+      onCLS(report);
+      onINP(report);
+      onLCP(report);
+      onFCP(report);
+      onTTFB(report);
+    })
+    .catch((err: unknown) => console.warn('[web vitals] not loaded', err));
 }

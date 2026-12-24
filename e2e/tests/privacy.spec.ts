@@ -35,8 +35,12 @@ test('nothing is recorded before consent, nor after it is withdrawn', async ({
   await page.getByRole('button', { name: 'Privacy choices' }).click();
   await page.getByRole('button', { name: 'Decline' }).click();
   expect(await trackingIds(page)).toEqual([null, null]);
-  await page.reload();
+  const before = batches.length;
+  await page.reload(); // a page view, had it been allowed
   await expect(page.getByRole('button', { name: 'Register' })).toBeVisible();
+  await page.waitForTimeout(6_000);
+  expect(batches.slice(before)).toEqual([]);
+  expect(await trackingIds(page)).toEqual([null, null]);
   await expect(page.getByRole('button', { name: 'Allow' })).toHaveCount(0);
 });
 

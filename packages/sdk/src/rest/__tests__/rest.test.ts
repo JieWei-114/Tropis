@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiRequestError, parseApiError } from '../../errors/index';
+import {
+  ApiRequestError,
+  NetworkError,
+  parseApiError,
+} from '../../errors/index';
 import { createRestClient } from '../index';
 
 const TRACE_ID = '4bf92f3577b34da6a3ce929d0e0e4736';
@@ -260,11 +264,38 @@ describe('rest client auth endpoints', () => {
     });
   });
 
-  it('swallows a logout network failure', async () => {
+  // Reproduces the gap: the failure was swallowed, so the caller took a
+  // session that is still valid for one that was revoked.
+  it('says so when a logout did not get through', async () => {
+    const { logout } = createRestClient({ baseUrl: 'http://api.test' });
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('x')));
-    await expect(
-      createRestClient({ baseUrl: 'http://api.test' }).logout(),
-    ).resolves.toBeUndefined();
+    await expect(logout()).rejects.toBeInstanceOf(NetworkError);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response(null, { status: 503 })),
+    );
+    await expect(logout()).rejects.toMatchObject({ status: 503 });
+  });
+
+  it('reads the avatar URL, and null for someone without a picture', async () => {
+    const { avatarUrl } = createRestClient({ baseUrl: 'http://api.test' });
+    const answers = [
+      Response.json({ url: 'https://s3.test/a.png' }),
+      Response.json({ url: null }),
+      new Response(null, { status: 204 }),
+      new Response(null, { status: 404 }),
+    ];
+    const fetchMock = vi.fn(() => Promise.resolve(answers.shift()!));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const urls = [];
+    while (answers.length) urls.push(await avatarUrl('u/1'));
+
+    expect(urls).toEqual(['https://s3.test/a.png', null, null, null]);
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://api.test/api/users/u%2F1/avatar-url',
+      expect.anything(),
+    );
   });
 
   it('builds the OAuth start URL with the challenge', () => {

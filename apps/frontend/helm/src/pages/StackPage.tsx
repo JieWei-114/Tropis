@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { useStackHealth, SystemMap, TechStack } from '../features/stack';
@@ -9,8 +10,10 @@ import { Seo } from '../features/seo';
 export function StackPage() {
   const { t } = useTranslation();
   const format = useFormat();
-  const { services, forbidden, lastChecked, checking, checkHealth } =
-    useStackHealth();
+  const { services, forbidden, lastChecked, checkHealth } = useStackHealth();
+  // Only the check someone asked for: the one every ten seconds would make
+  // the button blink.
+  const [checking, setChecking] = useState(false);
   const { data: onboarding } = useOnboardingWorkflows();
 
   // Prove Temporal is actually doing work, right on its Stack row.
@@ -33,10 +36,12 @@ export function StackPage() {
           )}
           <Button
             variant="secondary"
+            className="min-w-28"
+            busy={checking}
             onClick={() => {
-              void checkHealth();
+              setChecking(true);
+              void checkHealth().finally(() => setChecking(false));
             }}
-            disabled={checking}
           >
             {checking ? t('common.checking') : t('common.refresh')}
           </Button>
@@ -49,7 +54,7 @@ export function StackPage() {
           {t('stack.adminOnly')}
         </p>
       )}
-      <SystemMap services={services} notes={notes} />
+      <SystemMap services={services} forbidden={forbidden} notes={notes} />
       <TechStack />
     </Page>
   );

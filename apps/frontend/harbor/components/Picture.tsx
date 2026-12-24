@@ -1,4 +1,5 @@
-/** A picture of the console in the visitor's own colours. */
+/** A picture of the console in the visitor's own colours. They are taken from
+ *  the console on its mock backend (`pnpm --filter @tropis/helm dev:mock`). */
 export function Picture({
   name,
   alt,
@@ -6,6 +7,7 @@ export function Picture({
   height,
   first = false,
 }: {
+  /** With its language: `overview-zh`. */
   name: string;
   alt: string;
   width: number;

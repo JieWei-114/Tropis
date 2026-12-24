@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { z } from 'zod';
+import { useDraft } from '../../lib/useDraft';
 import { useUrlState } from '../../lib/useUrlState';
 
 /**
@@ -16,7 +17,7 @@ const SEARCH_DELAY_MS = 350;
 export function useUserView() {
   const [{ q, similar, map }, setView] = useUrlState(viewSchema);
   // What is being typed; it becomes `q` once the typing pauses.
-  const [typed, setTyped] = useState<string | null>(null);
+  const box = useDraft(q);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const stop = () => {
@@ -29,27 +30,28 @@ export function useUserView() {
     q,
     similarTo: similar || null,
     /** The search box: what is typed, else the search on screen. */
-    text: typed ?? q,
+    text: box.text,
     // Replaces the entry, or Back would step through every pause in typing.
-    search(text: string) {
-      setTyped(text);
+    search(text: string, composing = false) {
+      box.type(text);
       stop();
+      if (composing) return;
       const show = () => {
         timer.current = null;
-        // From here on the box follows the URL (Back, a link).
-        setTyped(null);
+        box.sent(text.trim());
         setView({ q: text.trim(), similar: '' }, { replace: true });
       };
       if (text.trim()) timer.current = setTimeout(show, SEARCH_DELAY_MS);
       else show();
     },
-    showSimilarTo(userId: string) {
+    /** `below`: chosen in the map, which stays in sight above the list. */
+    showSimilarTo(userId: string, below = false) {
       stop();
-      setTyped(null);
-      setView({ similar: userId, q: '' });
+      box.type('');
+      setView({ similar: userId, q: '' }, { scrollToTop: !below });
     },
     mapOpen: map === 'open',
     toggleMap: () => setView({ map: map ? '' : 'open' }, { replace: true }),
-    showDirectory: () => setView({ similar: '' }),
+    showDirectory: () => setView({ similar: '' }, { scrollToTop: true }),
   };
 }

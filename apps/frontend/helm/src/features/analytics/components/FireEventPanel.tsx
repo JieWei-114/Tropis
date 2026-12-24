@@ -47,7 +47,7 @@ export function FireEventPanel({ onEventFired }: Props) {
 
   return (
     <Card className="flex flex-col gap-4 rounded-xl p-5 max-md:p-4">
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
         <div className="max-w-130">
           <h3 className="text-sm font-semibold text-heading">
             {t('analytics.test.title')}
@@ -73,8 +73,7 @@ export function FireEventPanel({ onEventFired }: Props) {
             key={type}
             variant="outline"
             className="max-md:flex-auto"
-            aria-busy={firing === type || undefined}
-            disabled={firing !== null}
+            busy={firing !== null}
             onClick={() => {
               void handleFire(type);
             }}

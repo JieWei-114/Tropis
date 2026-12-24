@@ -32,7 +32,7 @@ export function PrivacyChoices() {
           type="button"
           variant="link"
           size="none"
-          className="text-xs underline underline-offset-2"
+          className="px-2 py-1.5 text-xs underline underline-offset-2"
           onClick={() => setReopened(true)}
         >
           {t('privacy.open')}

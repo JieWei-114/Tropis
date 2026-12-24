@@ -24,8 +24,10 @@ import {
 } from '../../lib/api';
 import { clearRuntimeCaches } from '../../lib/caches';
 import { recordConsent } from '../../lib/consentRecord';
+import { signedOut } from '../../lib/signedOut';
 import { tracker, trackingConsent } from '../../lib/tracking';
 import { queryClient } from '../tanstack/queryClient';
+import { useToastStore } from './toastStore';
 
 interface AuthState {
   // ── State ──────────────────────────────────────────
@@ -61,24 +63,29 @@ export const useAuthStore = create<AuthState>()(
       userId: null,
 
       login: (token) => {
+        signedOut.set(false);
         setToken(token);
         set({ authed: true, restoring: false }, false, 'auth/login');
       },
 
       logout: async () => {
         // Clear local state first so the UI never sits on a signed-in screen
-        // waiting for the network, then revoke server-side. api.logout()
-        // revokes the session and clears the token; it swallows its own
-        // network errors, so this cannot leave the user stuck.
+        // waiting for the network, then revoke server-side.
         set({ authed: false }, false, 'auth/logout');
-        await apiLogout();
-        await clearRuntimeCaches();
+        signedOut.set(true);
+        void clearRuntimeCaches();
+        await tellServer();
       },
 
       restore: async () => {
         if (!get().restoring) return;
         // Responses an older service worker cached must not survive.
         void clearRuntimeCaches();
+        if (signedOut.pending()) {
+          set({ authed: false, restoring: false }, false, 'auth/signedOut');
+          await tellServer();
+          return;
+        }
         try {
           for (let attempt = 0; ; attempt++) {
             try {
@@ -106,6 +113,22 @@ export const useAuthStore = create<AuthState>()(
 );
 
 /**
+ * Has the server end the session of someone who signed out here, and tries
+ * again when the connection is back. Until it has, their refresh cookie is
+ * valid, and a reload does not use it (lib/signedOut.ts).
+ */
+async function tellServer(): Promise<void> {
+  // Somebody signed in since, here or in another tab: theirs is the session.
+  if (!signedOut.pending()) return;
+  try {
+    await apiLogout();
+    signedOut.set(false);
+  } catch {
+    window.addEventListener('online', () => void tellServer(), { once: true });
+  }
+}
+
+/**
  * Resolves when the restore should try again: as soon as the browser is back
  * online, or after a backoff (1 s, 2 s, 4 s … capped at 30 s) in case it
  * never says so.
@@ -129,9 +152,9 @@ let signedInAs: string | null = null;
  * login form, OAuth, a reload restoring the session, a refresh, a refresh
  * that failed, a logout in another tab. So this is where the session's side
  * effects live, once:
- * - a different user (or nobody) now: drop the previous user's cached data,
- *   so the next person on this tab never sees it, and reset tracking, so
- *   their events are not tied to the previous user;
+ * - a different user (or nobody) now: drop the previous user's cached data
+ *   and messages, so the next person on this tab never sees them, and reset
+ *   tracking, so their events are not tied to the previous user;
  * - someone signed in: tie tracking to their user id (never the email), and
  *   have their answer to the tracking question kept.
  * A refresh for the same user changes neither.
@@ -142,6 +165,7 @@ function onSessionChange(token: string | null): void {
   if (userId === signedInAs) return;
   if (signedInAs !== null) {
     queryClient.clear();
+    useToastStore.getState().clear();
     tracker.reset();
   }
   signedInAs = userId;

@@ -4,11 +4,27 @@
  * Host/DB access is a trust level the network API does not have. Everything
  * after them goes through the admin RPC tier, which leaves an audit entry.
  */
+import * as path from 'path';
+import { config } from 'dotenv';
 import mongoose from 'mongoose';
+
+// The backend's own file, so the tools and the backend use one database. Only
+// this one value is taken: the rest of the file must not change the tools.
+const backend = config({
+  path: path.resolve(import.meta.dirname, '../../../apps/backend/.env'),
+  processEnv: {},
+}).parsed;
 
 export const MONGODB_URI =
   process.env.MONGODB_URI ??
-  'mongodb://127.0.0.1:27018/tropis?replicaSet=rs0&directConnection=true';
+  backend?.MONGODB_URI ??
+  'mongodb://localhost:27018/tropis?directConnection=true';
+
+/** Host and database, for the terminal: the full URI can hold a password. */
+export const MONGODB_PLACE = MONGODB_URI.replace(
+  /^[^:]+:\/\/(?:.*@)?([^?]*).*$/,
+  '$1',
+);
 
 const TENANT_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 
@@ -52,6 +68,20 @@ export async function registerTenant(input: TenantInput): Promise<void> {
       $setOnInsert: { createdAt: now },
     },
     { upsert: true },
+  );
+}
+
+/** The ids of the users with these emails, in that order; without who is not there. */
+export async function userIdsOf(
+  tenantId: string,
+  emails: string[],
+): Promise<string[]> {
+  const found = await mongoose.connection
+    .collection('users')
+    .find({ tenantId, email: { $in: emails }, deletedAt: null })
+    .toArray();
+  return emails.flatMap((email) =>
+    found.filter((user) => user.email === email).map((user) => `${user._id}`),
   );
 }
 

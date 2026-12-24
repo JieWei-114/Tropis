@@ -1,4 +1,10 @@
-import { useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+} from 'react';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import { useTranslation } from 'react-i18next';
 import type { User } from '../../../lib/api';
@@ -7,6 +13,7 @@ import { ConfirmButton } from '../../../components/ConfirmButton';
 import { useAuthStore } from '../../../state/zustand/authStore';
 import { usePresenceStore } from '../../../state/zustand/presenceStore';
 import { isPendingUser } from '../api/mutations';
+import { Avatar } from './Avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -23,7 +30,8 @@ const VIRTUAL_FROM = 60;
 
 interface Props {
   users: User[];
-  avatarUrls?: Record<string, string>;
+  /** Said when there is nobody in the list. */
+  empty?: string;
   onboardingByUser?: Map<string, { status: string }>;
   canManageRoles?: boolean;
   /** True while a role change is in flight — prevents racing updates. */
@@ -39,7 +47,7 @@ interface Props {
 
 export function UserTable({
   users,
-  avatarUrls = {},
+  empty,
   onboardingByUser,
   canManageRoles = false,
   roleUpdating = false,
@@ -79,8 +87,8 @@ export function UserTable({
     enabled: users.length >= VIRTUAL_FROM,
     count: users.length,
     // Each row is measured once drawn; far from this guess, the page would
-    // jump while it scrolls. On a phone a row is a card.
-    estimateSize: () => (window.innerWidth < 768 ? 176 : 64),
+    // jump while it scrolls. Below 1280 px a row is a card.
+    estimateSize: () => (window.innerWidth < 1280 ? 176 : 64),
     overscan: 8,
     scrollMargin: top,
     getItemKey: (i) => users[i].id,
@@ -88,6 +96,19 @@ export function UserTable({
     // the table would draw every one of them once.
     initialRect: { width: window.innerWidth, height: window.innerHeight },
   });
+  // A deleted row takes the focus with it; the one in its place gets it, or
+  // a keyboard starts over from the top of the page.
+  const deleted = useRef<{ id: string; index: number } | null>(null);
+  useEffect(() => {
+    const was = deleted.current;
+    if (!was || users.some((u) => u.id === was.id)) return;
+    deleted.current = null;
+    if (document.activeElement !== document.body) return;
+    const next = Math.min(was.index, users.length - 1);
+    body.current
+      ?.querySelector<HTMLElement>(`[data-index="${next}"]`)
+      ?.focus({ preventScroll: true });
+  }, [users]);
   const drawn = rows.getVirtualItems();
   const virtual = users.length >= VIRTUAL_FROM && drawn.length > 0;
   const visible = virtual ? drawn.map((item) => item.index) : users.keys();
@@ -97,23 +118,23 @@ export function UserTable({
   if (users.length === 0) {
     return (
       <p className="py-6 text-center text-ui text-muted">
-        {t('users.noUsers')}
+        {empty ?? t('users.noUsers')}
       </p>
     );
   }
 
   return (
-    // On a phone each row is a card, and the head has no columns to name. A
+    // Below 1280 px each row is a card, and the head has no columns to name. A
     // browser drops the table from what it tells a screen reader once its
     // parts are laid out as something else; the roles say it again.
     <Table
       role="table"
       // Without scroll anchoring: rows are swapped for the space they took as
       // the page scrolls, and the browser would follow the ones that left.
-      className="[overflow-anchor:none] max-md:block"
+      className="[overflow-anchor:none] max-xl:block"
       aria-rowcount={virtual ? users.length + 1 : undefined}
     >
-      <TableHeader className="max-md:sr-only">
+      <TableHeader className="max-xl:sr-only">
         <TableRow className="hover:bg-transparent">
           {(
             [
@@ -126,11 +147,13 @@ export function UserTable({
               'actions',
             ] as const
           ).map((h) => (
-            <TableHead key={h}>{t(`users.table.${h}`)}</TableHead>
+            <TableHead key={h} className="whitespace-nowrap">
+              {t(`users.table.${h}`)}
+            </TableHead>
           ))}
         </TableRow>
       </TableHeader>
-      <TableBody ref={body} role="rowgroup" className="max-md:block">
+      <TableBody ref={body} role="rowgroup" className="max-xl:block">
         <Spacer height={above} />
         {[...visible].map((index) => {
           const u = users[index];
@@ -145,48 +168,21 @@ export function UserTable({
               aria-rowindex={virtual ? index + 2 : undefined}
               aria-busy={pending || undefined}
               role="row"
-              className={`max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-4 max-md:gap-y-3 max-md:p-4 ${pending ? 'opacity-60' : ''}`}
+              tabIndex={-1}
+              className={`max-xl:flex max-xl:flex-wrap max-xl:items-center max-xl:gap-x-4 max-xl:gap-y-3 max-xl:p-4 ${pending ? 'opacity-60' : ''}`}
             >
-              <Cell className="max-md:w-full">
+              <Cell className="max-xl:w-full">
                 <div className="flex items-center gap-3">
-                  {avatarUrls[u.id] ? (
-                    <Button
-                      type="button"
-                      variant="plain"
-                      size="none"
-                      className="shrink-0 rounded-full"
-                      disabled={pending}
-                      onClick={() => onUploadAvatar?.(u)}
-                      title={t('users.table.changeAvatarTitle')}
-                      aria-label={t('users.table.changeAvatarTitle')}
-                    >
-                      {/* Image convention: lazy + explicit dimensions + alt */}
-                      <img
-                        src={avatarUrls[u.id]}
-                        alt={t('users.table.avatarAlt', { name: u.name })}
-                        loading="lazy"
-                        width={36}
-                        height={36}
-                        className="size-9 rounded-full object-cover"
-                      />
-                    </Button>
-                  ) : (
-                    <Button
-                      type="button"
-                      variant="plain"
-                      size="none"
-                      className="size-9 shrink-0 rounded-full bg-raised text-ui font-semibold text-muted hover:text-primary-soft"
-                      disabled={pending}
-                      onClick={() => onUploadAvatar?.(u)}
-                      title={t('users.table.uploadAvatarTitle')}
-                      aria-label={t('users.table.uploadAvatarTitle')}
-                    >
-                      {u.name.charAt(0).toUpperCase()}
-                    </Button>
-                  )}
-                  <div className="min-w-0">
+                  <Avatar
+                    user={u}
+                    pending={pending}
+                    onUpload={onUploadAvatar}
+                  />
+                  <div className="min-w-0 xl:max-w-60">
                     <p className="flex items-center gap-1.5 font-medium text-heading">
-                      <span className="truncate">{u.name}</span>
+                      <span className="truncate" title={u.name}>
+                        {u.name}
+                      </span>
                       {presence && (
                         <span
                           role="img"
@@ -198,7 +194,9 @@ export function UserTable({
                         />
                       )}
                     </p>
-                    <p className="truncate text-xs text-muted">{u.email}</p>
+                    <p className="truncate text-xs text-muted" title={u.email}>
+                      {u.email}
+                    </p>
                   </div>
                 </div>
               </Cell>
@@ -257,7 +255,7 @@ export function UserTable({
                 })()}
               </Cell>
               <Cell>
-                <span className="mr-1.5 text-muted md:hidden">
+                <span className="mr-1.5 text-muted xl:hidden">
                   {t('users.table.onboarding')}
                 </span>
                 {(() => {
@@ -278,18 +276,19 @@ export function UserTable({
                 })()}
               </Cell>
               <Cell className="tabular-nums">
-                <span className="mr-1.5 text-muted md:hidden">
+                <span className="mr-1.5 text-muted xl:hidden">
                   {t('users.table.logins')}
                 </span>
                 {u.loginCount}
               </Cell>
               <Cell className="tabular-nums">
-                <span className="mr-1.5 text-muted md:hidden">
+                <span className="mr-1.5 text-muted xl:hidden">
                   {t('users.table.age')}
                 </span>
-                {u.age ?? '—'}
+                {/* The server answers 0 for an age nobody gave. */}
+                {u.age || '—'}
               </Cell>
-              <Cell className="max-md:w-full">
+              <Cell className="max-xl:w-full">
                 <div className="flex items-center gap-1.5">
                   <Button
                     variant="outline"
@@ -313,7 +312,10 @@ export function UserTable({
                   <ConfirmButton
                     disabled={pending}
                     pending={deletingId === u.id}
-                    onConfirm={() => onDelete(u)}
+                    onConfirm={() => {
+                      deleted.current = { id: u.id, index };
+                      onDelete(u);
+                    }}
                   >
                     {t('common.delete')}
                   </ConfirmButton>
@@ -323,7 +325,7 @@ export function UserTable({
                     role="alert"
                     className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-body"
                   >
-                    <span>
+                    <span className="min-w-0 wrap-anywhere">
                       {u.id === me &&
                       u.roles.includes('admin') &&
                       proposed.role !== 'admin'
@@ -367,7 +369,7 @@ export function UserTable({
 
 function Cell({ className = '', ...props }: ComponentProps<'td'>) {
   return (
-    <TableCell role="cell" className={`max-md:p-0 ${className}`} {...props} />
+    <TableCell role="cell" className={`max-xl:p-0 ${className}`} {...props} />
   );
 }
 
@@ -375,7 +377,7 @@ function Cell({ className = '', ...props }: ComponentProps<'td'>) {
 function Spacer({ height }: { height: number }) {
   if (height <= 0) return null;
   return (
-    <tr aria-hidden="true" className="max-md:block">
+    <tr aria-hidden="true" className="max-xl:block">
       <td colSpan={7} style={{ height, padding: 0 }} />
     </tr>
   );

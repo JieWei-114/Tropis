@@ -84,6 +84,7 @@ describe('helm Content-Security-Policy', () => {
       ...ENDPOINTS,
       VITE_OTLP_URL: 'https://otlp.example.com/otlp',
       VITE_TRACES_SAMPLE_RATIO: '0.1',
+      VITE_TOOL_URLS: 'grafana=https://g.example.com/a,jaeger=https://j.co:1',
     });
     expect(conf).not.toContain('__CSP_CONNECT_SRC__');
     for (const policy of csp(conf!)) {
@@ -96,6 +97,8 @@ describe('helm Content-Security-Policy', () => {
       VITE_OTLP_URL: 'https://otlp.example.com/otlp',
       VITE_TRACES_SAMPLE_RATIO: '0.1',
       VITE_TURNSTILE_SITE_KEY: '',
+      VITE_OAUTH_PROVIDERS: '',
+      VITE_TOOL_URLS: 'grafana=https://g.example.com/a,jaeger=https://j.co:1',
     });
   });
 
@@ -137,6 +140,9 @@ describe('helm Content-Security-Policy', () => {
     ['VITE_TENANT_ID', '"};alert(1);//'],
     ['VITE_TRACES_SAMPLE_RATIO', '2'],
     ['VITE_TURNSTILE_SITE_KEY', '"};alert(1);//'],
+    ['VITE_OAUTH_PROVIDERS', 'google,facebook'],
+    ['VITE_TOOL_URLS', 'grafana=javascript:alert(1)'],
+    ['VITE_TOOL_URLS', 'grafana=https://a.example"};alert(1);//'],
   ])('refuses a value that is not one: %s=%s', (key, value) => {
     expect(start({ ...ENDPOINTS, [key]: value }).error).toContain(key);
   });

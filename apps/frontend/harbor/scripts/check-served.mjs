@@ -58,6 +58,7 @@ try {
       assert.equal(answer.headers.get('x-nextjs-cache'), cache, which);
       assert.match(html, /<script>/i, `${which}: no inline script to allow`);
       assert.equal(policyOf(answer), policyFor(html), which);
+      assert.match(html, /<title>[^<]+ · Tropis<\/title>/, which);
       // From the environment, not from the build.
       assert(html.includes(`rel="canonical" href="${SITE}`), which);
     }
@@ -66,6 +67,8 @@ try {
   for (const [path, status] of [
     ['/status', 200],
     ['/zh/nope', 404],
+    ['/foo.html', 404],
+    ['/zh/foo.html', 404],
   ]) {
     const answer = await get(path);
     const html = await answer.text();
@@ -78,6 +81,15 @@ try {
     assert.match(html, /<h1>/, `${path}: empty without JavaScript`);
     // Next has a title of its own for a 404 (app/[locale]/not-found.tsx).
     assert.match(html, /<title>[^<]+ · Tropis<\/title>/, path);
+  }
+
+  for (const path of [
+    '/favicon.ico',
+    '/icon.svg',
+    '/robots.txt',
+    '/sitemap.xml',
+  ]) {
+    assert.equal((await get(path)).status, 200, path);
   }
 
   const start = Date.now();

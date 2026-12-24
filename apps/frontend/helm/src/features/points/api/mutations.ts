@@ -15,13 +15,18 @@ import { pointsKeys } from './queries';
 
 export type Direction = 'give' | 'take';
 
-/** Shows the new state of a ledger once an entry was made in it. */
+/** Reads a ledger again once an entry was made in it, or may have been. */
 function useEntryMade(user: Pick<User, 'id' | 'name'>) {
   const qc = useQueryClient();
   const push = useToastStore((s) => s.push);
   const { t } = useTranslation();
   const { number } = useFormat();
-  return (entry: PointsEntry) => {
+  const read = () =>
+    qc.invalidateQueries({ queryKey: pointsKeys.person(user.id) });
+  // A failure may be a lost answer to an entry that was made, or a balance
+  // that someone else changed meanwhile: what is on screen shows neither.
+  const onError = () => void read();
+  const onSuccess = (entry: PointsEntry) => {
     push({
       type: 'success',
       title: t('points.done.title'),
@@ -30,13 +35,14 @@ function useEntryMade(user: Pick<User, 'id' | 'name'>) {
         balance: number(entry.balance),
       }),
     });
-    return qc.invalidateQueries({ queryKey: pointsKeys.person(user.id) });
+    return read();
   };
+  return { onSuccess, onError };
 }
 
-/** `key` is one per opened form: sent twice, it still makes one entry. */
+/** `key` names the entry: sent twice, it still makes one. */
 export function useMovePoints(user: Pick<User, 'id' | 'name'>) {
-  const onSuccess = useEntryMade(user);
+  const made = useEntryMade(user);
   return useMutation({
     mutationFn: ({
       direction,
@@ -50,23 +56,25 @@ export function useMovePoints(user: Pick<User, 'id' | 'name'>) {
         { ...body, userId: user.id },
         key,
       ),
-    onSuccess,
+    ...made,
   });
 }
 
 export function useUndoEntry(user: Pick<User, 'id' | 'name'>) {
-  const onSuccess = useEntryMade(user);
+  const { onSuccess, onError } = useEntryMade(user);
   const push = useToastStore((s) => s.push);
   const { t } = useTranslation();
   return useMutation({
     mutationFn: (number: number) =>
       reversePointsEntry({ userId: user.id, number }),
     onSuccess,
-    onError: (err) =>
+    onError: (err) => {
+      onError();
       push({
         type: 'error',
         title: t('points.undoFailed'),
         message: errorMessage(err),
-      }),
+      });
+    },
   });
 }

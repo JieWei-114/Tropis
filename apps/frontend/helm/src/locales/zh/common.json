@@ -1,6 +1,6 @@
 {
   "common": {
-    "loading": "加载中…",
+    "loading": "载入中…",
     "refresh": "刷新",
     "checking": "检查中…",
     "saving": "保存中…",
@@ -15,11 +15,19 @@
       "message": "其他功能仍可使用。请重试；如果一直发生，请稍后再来。",
       "chunkMessage": "控制台已发布新版本，请重新载入。",
       "retry": "重试",
-      "reload": "重新载入"
+      "reload": "重新载入",
+      "offlineMessage": "目前没有网络。恢复连接后请重新载入。"
     },
     "retry": "重试",
     "loadFailed": "无法载入这部分资料。",
-    "refreshFailed": "无法更新，目前显示的是上一次收到的资料。"
+    "refreshFailed": "无法更新，目前显示的是上一次收到的资料。",
+    "close": "关闭",
+    "moreFailed": "无法载入更多。",
+    "forbidden": "你的账号看不到这部分。请让管理员给你一个包含它的角色。",
+    "noAccess": {
+      "title": "你的账号不能打开这个页面",
+      "body": "请让管理员给你一个包含它的角色。菜单里的其他页面可以照常使用。"
+    }
   },
   "nav": {
     "analytics": "总览",
@@ -36,26 +44,26 @@
     "light": "浅色主题",
     "dark": "深色主题",
     "system": "跟随系统",
-    "choose": "点击选择"
+    "choose": "更换主题"
   },
   "toasts": {
     "newUserTitle": "新用户",
     "newUserJoined": "{{name}} 刚刚加入",
     "someone": "有人",
-    "userUpdatedTitle": "帐号已更新",
-    "userUpdatedBody": "你的帐号资料已变更。",
+    "userUpdatedTitle": "账号已更新",
+    "userUpdatedBody": "你的账号资料已变更。",
     "notification": "通知",
     "dismiss": "关闭通知",
     "users": {
-      "createFailed": "新建失败",
-      "createFailedBody": "无法新建用户",
       "created": "已新建用户",
-      "createdBody": "已新增 {{name}}",
+      "createdBody": "已新建 {{name}}",
       "saved": "已更新用户",
       "savedBody": "已保存 {{name}}",
       "deleted": "已删除用户",
       "avatarUploaded": "头像已上传",
-      "avatarFailed": "头像上传失败"
+      "avatarFailed": "头像上传失败",
+      "deleteFailed": "没有删除",
+      "roleFailed": "角色没有更改"
     }
   },
   "analytics": {
@@ -80,13 +88,15 @@
       "last24h": "最近 24 小时",
       "lastEvent": "最近一个事件",
       "asOf": "数字更新于",
-      "cached": "来自缓存（Redis）",
-      "fresh": "刚刚统计（ClickHouse）"
+      "cached": "片刻前统计",
+      "fresh": "刚刚统计"
     },
     "liveFeed": "最新事件",
     "waitingForEvents": "还没有。新事件会出现在这里。",
     "sendFailed": "发送失败：",
     "explorer": {
+      "open": "查看事件",
+      "id": "事件 ID",
       "title": "事件",
       "rate": "正在进来",
       "rateNow": "目前每秒 {{all}} 个，其中错误 {{errors}} 个",
@@ -100,14 +110,15 @@
       "userPlaceholder": "输入用户 ID，按 Enter",
       "time": "时间",
       "metadata": "详细内容",
-      "loaded": "已载入 {{shown}} 个事件",
+      "loaded_other": "已载入 {{shown}} 个事件",
       "more": "往下滚动载入更多",
       "end": "已经全部载入",
       "empty": "没有符合的事件。",
       "intro": "最近 30 天的每一个事件。可以看它们进来，也可以查找某一个。",
       "rateIntro": "最近 2 分钟，每秒的事件数。",
       "list": "查找事件",
-      "listIntro": "最新的在最前面。可以按种类或用户缩小范围。"
+      "listIntro": "最新的在最前面。可以按种类或用户缩小范围。",
+      "rateAgo": "{{ago}} 秒前每秒 {{all}} 个，其中错误 {{errors}} 个"
     },
     "intro": "大家正在你的产品里做什么：此刻、今天，以及最近一周。",
     "now": {
@@ -124,7 +135,8 @@
     },
     "minutely": {
       "others": "其他事件",
-      "errors": "错误"
+      "errors": "错误",
+      "none": "没有事件"
     },
     "test": {
       "title": "发一个测试事件",
@@ -139,8 +151,8 @@
     "email": "邮箱",
     "password": "密码",
     "signingIn": "登录中…",
-    "creatingAccount": "创建账号中…",
-    "createAccountAndSignIn": "创建账号并登录",
+    "creatingAccount": "注册中…",
+    "createAccountAndSignIn": "注册并登录",
     "validation": {
       "nameRequired": "请输入姓名",
       "emailInvalid": "请输入有效的邮箱地址",
@@ -156,26 +168,22 @@
       "or": "或",
       "starting": "正在跳转…"
     },
-    "restoreUnreachable": "暂时连不到服务器，正在重试，你的登入状态会保留。",
+    "restoreUnreachable": "暂时连不到服务器，正在重试，你的登录状态会保留。",
     "humanCheckFailed": "真人验证无法载入。请允许 challenges.cloudflare.com，或重新载入页面。",
-    "registeredSignInFailed": "帐号已建立，但自动登入失败（{{reason}}）。请登入继续。",
+    "registeredSignInFailed": "账号已注册，但自动登录失败（{{reason}}）。请登录继续。",
     "welcome": "欢迎回来",
-    "welcomeNew": "建立账号",
+    "welcomeNew": "注册账号",
     "intro": "Tropis 控制台：看产品里发生什么、管理用户、确认一切运作正常。"
   },
   "users": {
     "title": "用户",
-    "newUser": "新增用户",
+    "newUser": "新建用户",
     "logout": "退出登录",
-    "searchPlaceholder": "用名字或 email 查找",
-    "noUsers": "没有符合的人。试试名字或 email 的一部分。",
+    "searchPlaceholder": "按姓名或邮箱搜索",
+    "noUsers": "没有符合的人。试试姓名或邮箱的一部分。",
     "clearSimilar": "显示所有人",
-    "similarFooter": "资料最接近的 {{total}} 个人。",
+    "similarFooter_other": "资料最接近的 {{count}} 个人。",
     "actions": {
-      "created": "已创建 {{name}}",
-      "updated": "已更新 {{name}}",
-      "deleted": "已删除 {{name}}",
-      "avatarUploaded": "已为 {{name}} 上传头像",
       "showingSimilarTo": "和 {{name}} 相似的人",
       "roleChanged": "{{name}} 的角色已改为 {{role}}"
     },
@@ -212,8 +220,8 @@
       "currentPassword": "当前密码（修改邮箱或密码时需要）",
       "age": "年龄",
       "status": "状态 *",
-      "create": "创建",
-      "save": "储存"
+      "create": "新建",
+      "save": "保存"
     },
     "validation": {
       "nameRequired": "请输入姓名",
@@ -222,11 +230,10 @@
       "ageRange": "年龄必须在 1 到 120 之间",
       "currentPasswordRequired": "修改邮箱或密码需要输入当前密码"
     },
-    "adminRequired": "管理用户目录需要管理员账号。请让管理员为你授予该角色 (make promote-admin EMAIL=<你的邮箱>)，然后重新登录。",
     "showingCount": "显示 {{shown}} / {{total}} 位用户",
     "loadMore": "载入更多",
-    "roleConfirm": "将 {{name}} 的角色改为 {{role}}？这会取代他目前的所有角色。",
-    "roleSelfDemote": "你正在移除自己的 admin 角色，之后将无法再管理用户与角色。确定改为 {{role}}？",
+    "roleConfirm": "将 {{name}} 的角色改为 {{role}}？这会取代目前的所有角色。",
+    "roleSelfDemote": "你正在移除自己的管理员角色，之后将无法再管理用户与角色。确定改为 {{role}}？",
     "map": {
       "open": "相似的人地图",
       "close": "收起地图",
@@ -252,7 +259,8 @@
       "viewer": "查看者",
       "member": "成员",
       "operator": "运维"
-    }
+    },
+    "noSimilar": "还没有资料相似的人。"
   },
   "points": {
     "title": "点数",
@@ -339,7 +347,8 @@
     "summary": {
       "allUp": "检查的部分全部正常",
       "down_other": "有 {{count}} 个部分没有回应",
-      "count": "检查了 {{total}} 个部分，{{up}} 个正常。"
+      "count": "检查了 {{total}} 个部分，{{up}} 个正常。",
+      "who": "{{names}}。"
     },
     "status": {
       "up": "正常",
@@ -357,7 +366,45 @@
       "security": "保管密钥，并决定谁可以做什么。",
       "delivery": "推出新版本，也协助开发。"
     },
-    "builtWithAbout": "代码里用到的语言和库。"
+    "builtWithAbout": "代码里用到的语言和库。",
+    "kinds": {
+      "Backend": "NestJS · RPC（Connect、gRPC、gRPC-Web）与 REST",
+      "Keys": "Rust 写的 gRPC 服务（:50052）",
+      "PostgreSQL": "关系型数据库",
+      "MongoDB": "文档数据库",
+      "ClickHouse": "列式分析数据库",
+      "Redis": "内存键值存储",
+      "Aerospike": "键值存储",
+      "Elasticsearch": "搜索引擎",
+      "pgvector": "向量搜索（Postgres 扩展）",
+      "SeaweedFS": "S3 对象存储",
+      "Pulsar": "消息队列",
+      "Flink": "流式计算",
+      "Temporal": "工作流引擎",
+      "Superset": "业务报表",
+      "Trino": "用 SQL 查询数据湖",
+      "Apache Iceberg": "表格式，由 Polaris 管理目录",
+      "Airflow": "定时运行 dbt 和 Spark",
+      "Marquez": "数据血缘",
+      "Debezium": "从 MongoDB 捕获变更，经过 Kafka",
+      "Prometheus": "指标数据库",
+      "Grafana": "指标仪表盘",
+      "Jaeger": "分布式追踪",
+      "OpenTelemetry Collector": "遥测数据管道",
+      "Alertmanager": "警报通知",
+      "Vault": "密钥管理",
+      "OPA": "策略引擎（Wasm，在后端里运行）",
+      "Argo CD": "GitOps 持续交付",
+      "Mailpit": "邮件测试",
+      "grpcui": "gRPC 测试控制台",
+      "Dozzle": "容器日志"
+    },
+    "groups": {
+      "languages": "语言",
+      "backend": "后端",
+      "frontend": "前端",
+      "platform": "平台"
+    }
   },
   "behavior": {
     "funnelTitle": "从打开页面到登录",
@@ -407,5 +454,33 @@
     "region": "应用更新",
     "ready": "Tropis {{version}} 可以安装了，安装时会重新启动应用。",
     "later": "稍后"
+  },
+  "errors": {
+    "NETWORK_ERROR": "连不到服务器。请检查网络，然后再试一次。",
+    "UNAUTHORIZED": "你已退出登录。请登录后再试。",
+    "FORBIDDEN": "你的账号不能这样做。请让管理员给你一个包含它的角色。",
+    "NOT_FOUND": "它已经不存在了。请刷新页面。",
+    "CONFLICT": "有人同时改动了它。请刷新后再试。",
+    "ABORTED": "有人同时改动了它。请再试一次。",
+    "VALIDATION_FAILED": "填写的内容有误。",
+    "RATE_LIMITED": "短时间内请求太多。请稍等片刻再试。",
+    "PAYLOAD_TOO_LARGE": "文件太大了。",
+    "UNSUPPORTED_MEDIA_TYPE": "不支持这种文件。请使用 PNG、JPEG、GIF 或 WebP 图片。",
+    "INTERNAL": "服务器出了问题。请稍后再试。",
+    "SERVICE_UNAVAILABLE": "服务器暂时无法回应。请稍后再试。",
+    "GATEWAY_TIMEOUT": "服务器太久没有回应。请稍后再试。",
+    "HUMAN_CHECK_REQUIRED": "请完成真人验证后再试。",
+    "TENANT_SIGNUP_CLOSED": "这里不开放注册。请让管理员为你新建账号。",
+    "USER_NOT_FOUND": "这个用户已经不存在了。",
+    "USER_ALREADY_EXISTS": "这个邮箱已经有账号了。",
+    "USER_LAST_ADMIN": "这是最后一位管理员。请先让另一个人成为管理员。",
+    "AUTH_INVALID_CREDENTIALS": "邮箱或密码不正确。",
+    "AUTH_ACCOUNT_INACTIVE": "这个账号已停用。请让管理员启用它。",
+    "AUTH_LOGIN_LOCKED": "失败次数太多。请过几分钟再试。",
+    "OAUTH_ACCOUNT_EXISTS": "这个邮箱已经有账号了。请用密码登录。",
+    "OAUTH_NOT_CONFIGURED": "这里没有设置这种登录方式。请用密码登录。",
+    "OAUTH_STATE_INVALID": "登录时间太久，或是在别处开始的。请重新登录。",
+    "OAUTH_CODE_INVALID": "登录时间太久了。请重新登录。",
+    "trace": "（trace {{id}}）"
   }
 }

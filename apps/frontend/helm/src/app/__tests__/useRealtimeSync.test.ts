@@ -75,7 +75,14 @@ describe('useRealtimeSync', () => {
     expect(invalidate).not.toHaveBeenCalled();
 
     deliver({ case: 'resync', value: {} });
-    expect(invalidate).toHaveBeenCalledWith({ refetchType: 'active' });
+    const [{ refetchType, predicate }] = invalidate.mock.calls[0] as [
+      { refetchType: string; predicate: (q: object) => boolean },
+    ];
+    expect(refetchType).toBe('active');
+    // Not the event explorer, which would read each of its pages again and
+    // move the rows under whoever reads them.
+    expect(predicate({ meta: undefined })).toBe(true);
+    expect(predicate({ meta: { resync: false } })).toBe(false);
   });
 
   it('keeps the stream when the handler changes, and uses the new one', () => {

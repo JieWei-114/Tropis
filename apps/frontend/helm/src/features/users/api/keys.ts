@@ -2,8 +2,9 @@
 export const userKeys = {
   all: () => ['users'] as const,
   list: () => ['users', 'list'] as const,
-  detail: (id: string) => ['users', 'detail', id] as const,
   points: () => ['users', 'points'] as const,
   search: (q: string) => ['users', 'search', q] as const,
   similar: (id: string) => ['users', 'similar', id] as const,
+  /** Outside `all`: a changed name does not change the picture. */
+  avatar: (id: string) => ['user-avatar', id] as const,
 };
