@@ -90,7 +90,7 @@ jobs:
             echo "::notice::BUF_TOKEN secret not set — skipping buf push. Add the secret and confirm the module name in buf.yaml (buf.build/tropis/tropis — adjust to your org) to enable."
           fi
 
-      - uses: bufbuild/buf-action@8c6a16e16f12ba20b6470afa9c2ba9b5ba8c97c3 # v1.5.0
+      - uses: bufbuild/buf-action@37ac33d8960807670a6e9719080e885197b09cc6 # v1.7.0
         if: steps.buf-token.outputs.present == 'true'
         with:
           token: ${{ secrets.BUF_TOKEN }}
