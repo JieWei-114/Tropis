@@ -26,11 +26,13 @@
 #       selfHeal: true
 #     syncOptions:
 #       - CreateNamespace=true
+#       # Old pods need their config while a canary runs.
+#       - PruneLast=true
 #       - RespectIgnoreDifferences=true
 #   # The HPAs own these replica counts (overlays/staging/hpa.yaml).
 #   ignoreDifferences:
-#     - group: apps
-#       kind: Deployment
+#     - group: argoproj.io
+#       kind: Rollout
 #       name: backend-public
 #       jsonPointers:
 #         - /spec/replicas

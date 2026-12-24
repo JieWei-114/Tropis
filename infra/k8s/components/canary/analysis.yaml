@@ -1,0 +1,52 @@
+# Whether the new pods serve as well as the objectives ask (the same counting as
+# infra/prometheus/slo.yml, for one ReplicaSet). Five looks, a minute apart; the
+# second bad one ends the release. No calls at all is not a failure: at night
+# there may be none. A Prometheus that does not answer is one: nobody can tell.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: api-canary
+  namespace: tropis
+spec:
+  args:
+    - name: pods
+    - name: namespace
+  metrics:
+    # At most 1 % of the calls fail on our side. Ten times the objective: a
+    # release that spends the month's budget in three days, not one that is
+    # unlucky with a single call.
+    - name: errors
+      initialDelay: 1m
+      interval: 1m
+      count: 5
+      failureLimit: 1
+      successCondition: len(result) == 0 || isNaN(result[0]) || result[0] <= 0.01
+      provider:
+        prometheus:
+          address: http://prometheus-server.monitoring.svc.cluster.local
+          query: |
+            (
+              sum(
+                rate(tropis_http_server_requests_total{job="nestjs", namespace="{{args.namespace}}", pod=~"backend-public-{{args.pods}}-.*", status_class="5xx"}[2m])
+                or rate(tropis_rpc_server_requests_total{job="nestjs", namespace="{{args.namespace}}", pod=~"backend-public-{{args.pods}}-.*", code=~"unknown|internal|unavailable|data_loss|deadline_exceeded|unimplemented"}[2m])
+              ) or vector(0)
+            )
+            /
+            sum(rate({__name__=~"tropis_http_server_requests_total|tropis_rpc_server_requests_total", job="nestjs", namespace="{{args.namespace}}", pod=~"backend-public-{{args.pods}}-.*"}[2m]))
+    # At most 5 % take longer than half a second. A new pod is slow at first
+    # (cold caches, code not yet compiled), so this is looser than the 1 %.
+    - name: slow-calls
+      initialDelay: 1m
+      interval: 1m
+      count: 5
+      failureLimit: 1
+      successCondition: len(result) == 0 || isNaN(result[0]) || result[0] <= 0.05
+      provider:
+        prometheus:
+          address: http://prometheus-server.monitoring.svc.cluster.local
+          query: |
+            1 - (
+              sum(rate({__name__=~"tropis_http_server_duration_seconds_bucket|tropis_rpc_server_duration_seconds_bucket", job="nestjs", namespace="{{args.namespace}}", pod=~"backend-public-{{args.pods}}-.*", le="0.5"}[2m]))
+              /
+              sum(rate({__name__=~"tropis_http_server_duration_seconds_count|tropis_rpc_server_duration_seconds_count", job="nestjs", namespace="{{args.namespace}}", pod=~"backend-public-{{args.pods}}-.*"}[2m]))
+            )

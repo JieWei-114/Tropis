@@ -331,6 +331,7 @@ Cleanup: `kind delete cluster --name tropis`.
 | `infra/k8s/components/pod-defaults/`     | What every Deployment shares, written once: security context, no ServiceAccount token; for the backend roles also uid, probes and scrape annotations. Included by the base and by `components/keys`                                                                                                                                                    |
 | `infra/k8s/components/external-secrets/` | ESO `SecretStore` (Vault, Kubernetes auth) + an `ExternalSecret` per workload, and the Reloader annotations; used by staging and prod ([Secrets in production](#secrets-in-production))                                                                                                                                                                |
 | `infra/k8s/components/backup/`           | Nightly off-site backup CronJob and its `backup-s3` ExternalSecret; used by staging and prod ([Backups](#backups-and-disaster-recovery))                                                                                                                                                                                                               |
+| `infra/k8s/components/canary/`           | Releases the public API in steps, judged by Prometheus; used by staging and prod ([Canary](#canary))                                                                                                                                                                                                                                                   |
 | `infra/k8s/overlays/dev/`                | The base plus placeholder Secrets and `ALLOW_DEV_SECRETS=true`, for a dev cluster                                                                                                                                                                                                                                                                      |
 | `infra/k8s/overlays/local-kind/`         | The dev overlay pointed at the host's Compose datastores and the `:local` images, for local `kind` only                                                                                                                                                                                                                                                |
 | `infra/k8s/overlays/prod/`               | HPAs, quota and cost labels, Gateway and routes, image pins, ConfigMap overrides, replica counts, Secrets from Vault                                                                                                                                                                                                                                   |
@@ -769,6 +770,33 @@ start workflows for events created by `GITHUB_TOKEN`, so the tag starts CI
 (and with it `deploy-prod.yml`) only when `RELEASE_PLEASE_TOKEN` holds a personal access
 token or GitHub App token that can push tags. Without it, push the tag by hand
 from a user account.
+
+### Canary
+
+A release of the public API is tried on part of the traffic before all of it
+(`infra/k8s/components/canary`, in staging and prod):
+
+| Step | New pods take | Then                                                   |
+| ---- | ------------- | ------------------------------------------------------ |
+| 1    | 10 %          | five looks at their errors and slow calls, 1 min apart |
+| 2    | 50 %          | the same                                               |
+| 3    | all           | the old pods go                                        |
+
+The looks read Prometheus for the new pods alone: at most 1 % of the calls may
+fail on our side and 5 % take over half a second. The second bad look sends all
+traffic back to the old release within seconds, and `rollout.sh` fails, so
+nothing after the API is deployed. A Prometheus that does not answer fails the
+release too; no traffic at all does not.
+
+The share is a share of pods: with three, step 1 is one pod in four. Both
+versions serve at once for about twelve minutes, on the same database, which is
+why schema changes come in two releases
+([Rollback](#2-database-forward-compatible-migrations-only)). Going back to one
+of the last three releases skips the steps.
+
+To watch or decide by hand, with the `kubectl argo rollouts` plugin:
+`get rollout backend-public -n tropis --watch`, `promote` (skip the wait),
+`abort`. Only this role has a canary; `components/canary` says why.
 
 ### Before a rollout
 
@@ -1275,6 +1303,7 @@ on purpose.
 | Stakater Reloader                 | the same                                                                               | chart 2.2.21                                                                         |
 | cert-manager                      | `--version` below (it issues the TLS certificates, `cluster-issuer: letsencrypt-prod`) | v1.22.0                                                                              |
 | KEDA                              | the same                                                                               | v2.21.2                                                                              |
+| Argo Rollouts                     | the same                                                                               | v1.11.0                                                                              |
 | Observability stack               | `infra/k8s/monitoring/install.sh`                                                      | see the script                                                                       |
 | Datastore operators / managed DBs | the provider                                                                           | per store                                                                            |
 
@@ -1293,6 +1322,14 @@ KEDA, with its CRDs (before the overlays, which hold a `ScaledObject`):
 ```bash
 kubectl apply --server-side \
   -f https://github.com/kedacore/keda/releases/download/v2.21.2/keda-2.21.2.yaml
+```
+
+Argo Rollouts, for the [canary](#canary):
+
+```bash
+kubectl create namespace argo-rollouts
+kubectl -n argo-rollouts apply --server-side \
+  -f https://github.com/argoproj/argo-rollouts/releases/download/v1.11.0/install.yaml
 ```
 
 Policy:

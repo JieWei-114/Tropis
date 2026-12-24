@@ -11,12 +11,39 @@
 #                                        wave down, so no new publisher
 #                                        outlives the consumers that know it
 #
-# Needs kubectl, jq and yq (mikefarah). ROLLOUT_TIMEOUT: per Deployment.
+# A role that runs in an Argo Rollout (components/canary) is waited for until
+# its canary has passed; one that failed has gone back by then, and fails here.
+#
+# Needs kubectl, jq and yq (mikefarah). ROLLOUT_TIMEOUT: per Deployment;
+# CANARY_TIMEOUT: seconds per Rollout, whose steps alone take 12 minutes.
 set -euo pipefail
 
 overlay="$1"
 reverse="${2:-}"
 timeout="${ROLLOUT_TIMEOUT:-180s}"
+canary_timeout="${CANARY_TIMEOUT:-1500}"
+
+# Healthy and Degraded only count once the controller has seen this release:
+# until then the Rollout still reports how the last one ended.
+wait_for_canary() { # <namespace> <name>
+  local wanted rollout phase deadline=$((SECONDS + canary_timeout))
+  wanted=$(kubectl -n "$1" get "deployment/$2" -o jsonpath='{.metadata.generation}')
+  while ((SECONDS < deadline)); do
+    rollout=$(kubectl -n "$1" get "rollouts.argoproj.io/$2" -o json)
+    phase=$(jq -r --arg wanted "$wanted" '
+      if .status.workloadObservedGeneration == $wanted and .status.observedGeneration == (.metadata.generation | tostring)
+      then .status.phase else "Unseen" end' <<<"$rollout")
+    case "$phase" in
+      Healthy) echo "rollout $2: all pods are the new release"; return ;;
+      Degraded)
+        echo "rollout $2: $(jq -r .status.message <<<"$rollout")" >&2
+        return 1 ;;
+    esac
+    sleep "${CANARY_POLL:-10}"
+  done
+  echo "rollout $2: not finished after ${canary_timeout}s (${phase:-unknown})" >&2
+  return 1
+}
 
 objects=$(kubectl kustomize "$overlay" | yq ea -o=json '[.]' |
   jq -c 'map(. + {wave: ((.metadata.annotations // {})["argocd.argoproj.io/sync-wave"] // "0" | tonumber)})')
@@ -35,4 +62,9 @@ for wave in $waves; do
     [[ -n "$name" ]] || continue
     kubectl -n "$namespace" rollout status "deployment/$name" --timeout="$timeout" </dev/null
   done <<<"$deployments"
+  canaries=$(jq -r '.[] | select(.kind == "Rollout") | .metadata.namespace + " " + .metadata.name' <<<"$items")
+  while read -r namespace name; do
+    [[ -n "$name" ]] || continue
+    wait_for_canary "$namespace" "$name" </dev/null
+  done <<<"$canaries"
 done

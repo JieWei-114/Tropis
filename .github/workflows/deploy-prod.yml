@@ -94,7 +94,7 @@ jobs:
     name: Deploy ${{ inputs.version || github.event.workflow_run.head_branch }}
     needs: images
     runs-on: ubuntu-latest
-    timeout-minutes: 60 # a failed rollout and the way back
+    timeout-minutes: 100 # a canary that fails late, and the way back
     # Required reviewers and the KUBE_CONFIG secret live on this environment
     # (Settings → Environments → production), so a tag alone never reaches
     # the cluster and no other job can read the credential.

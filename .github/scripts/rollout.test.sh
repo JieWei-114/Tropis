@@ -10,7 +10,8 @@ real_kubectl=$(command -v kubectl)
 export real_kubectl work
 
 # `kustomize` is real. `apply` records the objects, `rollout status` the name;
-# the Deployment named in $FAIL never comes up.
+# the Deployment named in $FAIL never comes up, the Rollout named there goes
+# back.
 cat >"$work/kubectl" <<'STUB'
 #!/usr/bin/env bash
 case "$*" in
@@ -22,9 +23,25 @@ case "$*" in
     echo "wait $name" >>"$work/log"
     [[ "$name" != "${FAIL:-}" ]]
     ;;
+  *"get deployment/"*) printf 7 ;;
+  *"get rollouts.argoproj.io/"*)
+    name="${4#rollouts.argoproj.io/}"
+    # The first answer is still about the release before.
+    if ! grep -qx "asked $name" "$work/log"; then
+      echo "asked $name" >>"$work/log"
+      seen=6 phase=Healthy
+    else
+      seen=7 phase=Healthy
+      [[ "$name" != "${FAIL_CANARY:-}" ]] || phase=Degraded
+      echo "canary $name $phase" >>"$work/log"
+    fi
+    jq -n --arg seen "$seen" --arg phase "$phase" '{metadata: {generation: 1},
+      status: {observedGeneration: "1", workloadObservedGeneration: $seen, phase: $phase, message: "aborted"}}'
+    ;;
 esac
 STUB
 chmod +x "$work/kubectl"
+export CANARY_POLL=0
 
 run() {
   : >"$work/log"
@@ -40,7 +57,7 @@ before() {
 run
 before "apply Service/backend-svc" "apply Deployment/backend-worker"
 before "wait backend-worker" "apply Deployment/backend-public"
-before "wait backend-public" "apply Deployment/helm"
+before "canary backend-public Healthy" "apply Deployment/helm"
 before "wait helm" "apply HTTPRoute/app"
 echo "ok: a release goes consumers, API, clients, routes"
 
@@ -58,6 +75,10 @@ echo "ok: the way back is the other way round, its config still first"
 if FAIL=backend-worker run; then echo "FAIL: a role that is not up must fail the rollout" >&2; exit 1; fi
 [[ -z "$(line 'apply Deployment/backend-public')" ]] || { echo "FAIL: public was touched" >&2; exit 1; }
 echo "ok: a role that does not come up stops the rollout before the others"
+
+if FAIL_CANARY=backend-public run 2>/dev/null; then echo "FAIL: a canary that went back must fail the rollout" >&2; exit 1; fi
+[[ -z "$(line 'apply Deployment/helm')" ]] || { echo "FAIL: the console was updated without its API" >&2; exit 1; }
+echo "ok: a canary that goes back stops it too"
 
 # A deploy pins every image of the environment and says what runs there. On a
 # copy: it edits the overlay.
