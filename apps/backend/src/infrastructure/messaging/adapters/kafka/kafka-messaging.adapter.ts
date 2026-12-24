@@ -75,8 +75,8 @@ const ADMIN_RETRY_DELAY_MS = 500;
 /**
  * Retries errors Kafka marks retriable. The group coordinator answers
  * "not available" / "not the correct coordinator" while __consumer_offsets
- * is still being created, and a broker does not know a topic made a moment
- * ago; the admin client does not retry those itself.
+ * is still being created, and a broker does not know, or does not lead yet, a
+ * topic made a moment ago; the admin client does not retry those itself.
  */
 async function retryRetriable<T>(fn: () => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt += 1) {
@@ -456,7 +456,7 @@ export class KafkaMessagingAdapter
     );
     const hasOffsets = committed?.partitions.some((p) => p.offset !== '-1');
     if (hasOffsets) return;
-    const ends = await admin.fetchTopicOffsets(topic);
+    const ends = await retryRetriable(() => admin.fetchTopicOffsets(topic));
     try {
       await admin.setOffsets({
         groupId,

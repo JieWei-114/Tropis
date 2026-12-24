@@ -1,7 +1,7 @@
 import { Kafka, type Consumer } from 'kafkajs';
 import { KafkaMessagingAdapter } from '../adapters/kafka/kafka-messaging.adapter';
 
-// Two races with a real broker, which the conformance suite hits only now and
+// Races with a real broker, which the conformance suite hits only now and
 // then.
 describe('KafkaMessagingAdapter', () => {
   const admin = {
@@ -10,6 +10,8 @@ describe('KafkaMessagingAdapter', () => {
     createTopics: jest.fn(),
     fetchTopicMetadata: jest.fn(),
     fetchOffsets: jest.fn(),
+    fetchTopicOffsets: jest.fn(),
+    setOffsets: jest.fn(),
   };
   const clients: unknown[] = [];
   let adapter: KafkaMessagingAdapter;
@@ -74,5 +76,24 @@ describe('KafkaMessagingAdapter', () => {
 
     // Assert
     expect(clients).toHaveLength(1);
+  });
+
+  // The broker lists a new topic before it leads it; the subscription failed.
+  it('waits for the broker to lead a topic it already lists', async () => {
+    admin.fetchOffsets.mockResolvedValue([{ partitions: [] }]);
+    admin.fetchTopicOffsets
+      .mockRejectedValueOnce(
+        Object.assign(new Error('This server is not the leader'), {
+          type: 'NOT_LEADER_FOR_PARTITION',
+          retriable: true,
+        }),
+      )
+      .mockResolvedValue([{ partition: 0, offset: '7', high: '7', low: '0' }]);
+
+    await adapter.subscribe('orders', 'billing', () => undefined);
+
+    expect(admin.setOffsets).toHaveBeenCalledWith(
+      expect.objectContaining({ partitions: [{ partition: 0, offset: '7' }] }),
+    );
   });
 });
