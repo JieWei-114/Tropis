@@ -22,10 +22,10 @@
     "refreshFailed": "无法更新，目前显示的是上一次收到的资料。"
   },
   "nav": {
-    "analytics": "数据分析",
+    "analytics": "总览",
     "events": "事件",
     "users": "用户",
-    "stack": "技术栈",
+    "stack": "系统",
     "live": "已连接",
     "connecting": "连接中…",
     "language": "切换语言",
@@ -58,56 +58,76 @@
     }
   },
   "analytics": {
-    "title": "分析仪表盘",
-    "eventChartEmpty": "暂无 ClickHouse 数据 — 触发一些事件后等约 5 秒",
-    "eventsByType": "按类型的事件 — 近 24 小时 (ClickHouse)",
-    "eventsPerMinute": "每分钟事件 — 近 1 小时，{{zone}} (ClickHouse 物化视图)",
-    "minutelyEmpty": "暂无分钟级数据 — 触发一些事件后等约 1 分钟，ClickHouse 物化视图会填充",
-    "subtitle": "端到端链路：MongoDB → Pulsar → 处理器 → ClickHouse → Redis 缓存 → gRPC → 前端",
-    "fireEvents": "触发事件",
-    "userId": "用户 ID",
+    "title": "总览",
+    "eventChartEmpty": "最近 24 小时没有事件。发一个测试事件，就会出现在这里。",
+    "eventsByType": "各种类事件，最近 24 小时",
+    "eventsPerMinute": "每分钟事件数，最近一小时（{{zone}}）",
+    "minutelyEmpty": "最近一小时很安静。发一个测试事件，一分钟内会出现在这里。",
+    "userId": "以哪个用户的名义",
     "userIdPlaceholder": "user_123",
-    "sending": "发送中…",
-    "sent": "已发送：",
+    "sent": "已发送：{{event}}。马上会出现在最新事件里。",
     "events": {
-      "pageView": "页面浏览",
-      "buttonClick": "按钮点击",
-      "apiCall": "API 调用",
+      "page_view": "页面浏览",
+      "button_click": "按钮点击",
+      "api_call": "API 调用",
       "error": "错误",
       "purchase": "购买"
     },
     "stats": {
-      "totalEvents": "事件总数（24 小时）",
-      "uniqueTypes": "事件类型数",
-      "lastEvent": "最近事件",
-      "redisCache": "Redis 缓存",
-      "hit": "命中",
-      "miss": "未命中",
-      "cachedAt": "缓存于 {{time}}"
+      "totalEvents": "事件数",
+      "uniqueTypes": "事件种类",
+      "last24h": "最近 24 小时",
+      "lastEvent": "最近一个事件",
+      "asOf": "数字更新于",
+      "cached": "来自缓存（Redis）",
+      "fresh": "刚刚统计（ClickHouse）"
     },
-    "liveFeed": "实时事件流",
-    "waitingForEvents": "等待事件中…",
-    "live": "即时",
+    "liveFeed": "最新事件",
+    "waitingForEvents": "还没有。新事件会出现在这里。",
     "sendFailed": "发送失败：",
     "explorer": {
       "title": "事件",
-      "subtitle": "近 30 天的每一个事件，直接来自 ClickHouse。页面里只存在屏幕上看得到的那几行。",
-      "rate": "每秒事件数 — 近 2 分钟",
+      "rate": "正在进来",
       "rateNow": "目前每秒 {{all}} 个，其中错误 {{errors}} 个",
       "all": "全部事件",
       "errors": "错误",
       "ago": "{{count}} 秒前",
       "now": "现在",
-      "type": "类型",
-      "anyType": "所有类型",
+      "type": "种类",
+      "anyType": "所有种类",
       "user": "用户 ID",
-      "userPlaceholder": "只看这个用户",
+      "userPlaceholder": "输入用户 ID，按 Enter",
       "time": "时间",
-      "metadata": "元数据",
+      "metadata": "详细内容",
       "loaded": "已载入 {{shown}} 个事件",
       "more": "往下滚动载入更多",
       "end": "已经全部载入",
-      "empty": "没有符合的事件。"
+      "empty": "没有符合的事件。",
+      "intro": "最近 30 天的每一个事件。可以看它们进来，也可以查找某一个。",
+      "rateIntro": "最近 2 分钟，每秒的事件数。",
+      "list": "查找事件",
+      "listIntro": "最新的在最前面。可以按种类或用户缩小范围。"
+    },
+    "intro": "大家正在你的产品里做什么：此刻、今天，以及最近一周。",
+    "now": {
+      "title": "此刻",
+      "intro": "新的事件会自己出现在这里，通常一两秒内。"
+    },
+    "what": {
+      "title": "大家在做什么",
+      "intro": "最常见的事件种类、最多人打开的页面和最常用的操作。"
+    },
+    "who": {
+      "title": "谁来过，谁登录了",
+      "intro": "最近 7 天的访客，以及他们走到哪一步。"
+    },
+    "minutely": {
+      "others": "其他事件",
+      "errors": "错误"
+    },
+    "test": {
+      "title": "发一个测试事件",
+      "help": "选一个种类，看它出现在上面的列表里。它会和真的事件一样计入统计。"
     }
   },
   "auth": {
@@ -137,53 +157,53 @@
     },
     "restoreUnreachable": "暂时连不到服务器，正在重试，你的登入状态会保留。",
     "humanCheckFailed": "真人验证无法载入。请允许 challenges.cloudflare.com，或重新载入页面。",
-    "registeredSignInFailed": "帐号已建立，但自动登入失败（{{reason}}）。请登入继续。"
+    "registeredSignInFailed": "帐号已建立，但自动登入失败（{{reason}}）。请登入继续。",
+    "welcome": "欢迎回来",
+    "welcomeNew": "建立账号",
+    "intro": "Tropis 控制台：看产品里发生什么、管理用户、确认一切运作正常。"
   },
   "users": {
     "title": "用户",
-    "newUser": "+ 新建用户",
+    "newUser": "新增用户",
     "logout": "退出登录",
-    "searchPlaceholder": "按姓名或邮箱搜索（Elasticsearch 模糊匹配）…",
-    "noUsers": "暂无用户。",
-    "showingSimilar": "正在显示相似用户",
-    "clearSimilar": "清除",
-    "similarFooter": "pgvector 余弦相似度 — 找到 {{total}} 个最近邻",
+    "searchPlaceholder": "用名字或 email 查找",
+    "noUsers": "没有符合的人。试试名字或 email 的一部分。",
+    "clearSimilar": "显示所有人",
+    "similarFooter": "资料最接近的 {{total}} 个人。",
     "actions": {
       "created": "已创建 {{name}}",
       "updated": "已更新 {{name}}",
       "deleted": "已删除 {{name}}",
       "avatarUploaded": "已为 {{name}} 上传头像",
-      "showingSimilarTo": "≈ 正在显示与 {{name}} 相似的用户",
+      "showingSimilarTo": "和 {{name}} 相似的人",
       "roleChanged": "{{name}} 的角色已改为 {{role}}"
     },
     "table": {
-      "avatar": "头像",
       "name": "姓名",
-      "email": "邮箱",
       "age": "年龄",
       "status": "状态",
       "logins": "登录次数",
       "role": "角色",
-      "onboarding": "入职跟进",
+      "onboarding": "欢迎信",
       "actions": "操作",
-      "similar": "≈ 相似",
-      "findSimilarTitle": "查找相似用户（pgvector）",
-      "changeAvatarTitle": "点击更换头像",
-      "uploadAvatarTitle": "上传头像（MinIO）",
-      "avatarAlt": "{{name}} 的头像"
+      "similar": "相似的人",
+      "findSimilarTitle": "找出资料相似的人",
+      "changeAvatarTitle": "更换头像",
+      "uploadAvatarTitle": "上传头像",
+      "avatarAlt": "{{name}} 的头像",
+      "person": "用户"
     },
     "presence": {
       "active": "在线",
       "away": "离开"
     },
     "onboarding": {
-      "sent": "已跟进",
-      "scheduled": "已排期"
+      "sent": "已发送",
+      "scheduled": "已排程"
     },
     "modal": {
       "newTitle": "新建用户",
       "editTitle": "编辑用户",
-      "putNote": "使用 <strong>PUT /api/users/{{id}}</strong> — 完整替换",
       "name": "姓名 *",
       "email": "邮箱 *",
       "password": "密码 *",
@@ -191,8 +211,8 @@
       "currentPassword": "当前密码（修改邮箱或密码时需要）",
       "age": "年龄",
       "status": "状态 *",
-      "savePut": "保存（PUT）",
-      "create": "创建"
+      "create": "创建",
+      "save": "储存"
     },
     "validation": {
       "nameRequired": "请输入姓名",
@@ -207,10 +227,10 @@
     "roleConfirm": "将 {{name}} 的角色改为 {{role}}？这会取代他目前的所有角色。",
     "roleSelfDemote": "你正在移除自己的 admin 角色，之后将无法再管理用户与角色。确定改为 {{role}}？",
     "map": {
-      "open": "相似度地图",
+      "open": "相似的人地图",
       "close": "收起地图",
       "title": "谁跟谁相似",
-      "help": "每个点是一个人，靠得近代表资料相似（pgvector，压缩成二维）。点一下可以列出最接近的人。",
+      "help": "每个点是一个人，两个点越近，资料越相似。点一下，列出和他相似的人。",
       "chart": "{{total}} 个人的相似度地图。同样的数据也可以用表格查看。",
       "asTable": "用表格显示",
       "asChart": "用地图显示",
@@ -219,40 +239,78 @@
       "active": "启用",
       "inactive": "停用",
       "shown": "下方列出"
+    },
+    "intro": "所有有账号的人。可以查找某人、更改角色，或找出和他们相似的人。",
+    "status": {
+      "active": "启用",
+      "inactive": "停用"
+    },
+    "roles": {
+      "admin": "管理员",
+      "editor": "编辑",
+      "viewer": "查看者",
+      "member": "成员",
+      "operator": "运维"
     }
   },
   "stack": {
-    "title": "技术栈",
-    "subtitle": "基础设施状态 + 可观测性链接",
+    "title": "系统状态",
     "lastChecked": "上次检查于 {{time}}",
     "categories": {
-      "services": "应用服务",
-      "data": "数据库与存储",
-      "streaming": "流处理与工作流",
-      "observability": "可观测性",
-      "security": "安全与网络",
+      "services": "应用",
+      "data": "数据与存储",
+      "streaming": "事件与后台工作",
+      "observability": "监控",
+      "security": "安全",
       "delivery": "交付与工具"
     },
     "builtWith": "技术构成",
-    "statusUnknown": "未知",
     "adminOnly": "只有管理员能看到实时状态。",
-    "temporalNote": "{{running}} 个进行中 · {{completed}} 个已完成"
+    "temporalNote": "{{running}} 个进行中 · {{completed}} 个已完成",
+    "intro": "Tropis 用到的每个部分是否正常、用来做什么、在哪里打开。",
+    "open": "打开",
+    "openNamed": "打开 {{name}}",
+    "summary": {
+      "allUp": "检查的部分全部正常",
+      "down_other": "有 {{count}} 个部分没有回应",
+      "count": "检查了 {{total}} 个部分，{{up}} 个正常。"
+    },
+    "status": {
+      "up": "正常",
+      "down": "没有回应",
+      "unreachable": "无法得知",
+      "loading": "检查中…",
+      "unchecked": "不检查"
+    },
+    "about": {
+      "services": "我们自己写的程序。",
+      "data": "所有数据存放的地方，各自做最擅长的事。",
+      "streaming": "把事件从一个部分送到下一个，并处理需要较久的工作。",
+      "observability": "显示系统的状况，不对劲时发出警报。",
+      "security": "保管密钥，并决定谁可以做什么。",
+      "delivery": "推出新版本，也协助开发。"
+    },
+    "builtWithAbout": "代码里用到的语言和库。"
   },
   "behavior": {
-    "funnelTitle": "转化漏斗",
+    "funnelTitle": "从打开页面到登录",
     "funnelEmpty": "暂无漏斗数据。",
-    "topPages": "热门页面（7 天）",
-    "eventsByName": "按名称统计事件（7 天）",
-    "dailyUniques": "每日独立访客（uniq anonymous_id）",
-    "table": {
-      "page": "页面",
-      "views": "浏览量",
-      "day": "日期",
-      "uniques": "独立访客"
-    },
+    "topPages": "最多人打开的页面，最近 7 天",
+    "eventsByName": "最常用的操作，最近 7 天",
+    "dailyUniques": "每天的访客数",
     "noPageViews": "暂无页面浏览记录 — 先四处逛逛再回来看看。",
     "noEvents": "暂无事件。",
-    "noData": "暂无数据。"
+    "noData": "暂无数据。",
+    "names": {
+      "page_view": "打开页面",
+      "nav_click": "使用菜单",
+      "user_login": "登录",
+      "user_register": "注册账号",
+      "button_click": "按下按钮",
+      "experiment_exposed": "看到实验版本",
+      "perf_web_vitals": "测量页面速度",
+      "ui_error": "遇到错误"
+    }
   },
   "privacy": {
     "title": "可以记录你怎样使用控制台吗？",

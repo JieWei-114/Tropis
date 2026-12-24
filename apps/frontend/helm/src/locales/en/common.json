@@ -22,10 +22,10 @@
     "refreshFailed": "Couldn't refresh. This is the last data that arrived."
   },
   "nav": {
-    "analytics": "Analytics",
+    "analytics": "Overview",
     "events": "Events",
     "users": "Users",
-    "stack": "Stack",
+    "stack": "System",
     "live": "Live",
     "connecting": "Connecting…",
     "language": "Change language",
@@ -58,56 +58,76 @@
     }
   },
   "analytics": {
-    "title": "Analytics Dashboard",
-    "eventChartEmpty": "No ClickHouse data yet — fire some events and wait ~5s",
-    "eventsByType": "Events by Type — last 24h (ClickHouse)",
-    "eventsPerMinute": "Events per Minute — last hour, {{zone}} (ClickHouse materialized view)",
-    "minutelyEmpty": "No minutely data yet — fire some events and wait 1 min for the ClickHouse materialized view to populate",
-    "subtitle": "End-to-end: MongoDB → Pulsar → Processor → ClickHouse → Redis Cache → gRPC → Frontend",
-    "fireEvents": "Fire Events",
-    "userId": "User ID",
+    "title": "Overview",
+    "eventChartEmpty": "No events in the last 24 hours. Send a test event to see one here.",
+    "eventsByType": "Events by kind, last 24 hours",
+    "eventsPerMinute": "Events per minute, last hour ({{zone}})",
+    "minutelyEmpty": "Quiet for the last hour. Send a test event; it shows up here within a minute.",
+    "userId": "In the name of user",
     "userIdPlaceholder": "user_123",
-    "sending": "Sending…",
-    "sent": "Sent:",
+    "sent": "Sent: {{event}}. It will appear in the latest events in a moment.",
     "events": {
-      "pageView": "Page View",
-      "buttonClick": "Button Click",
-      "apiCall": "API Call",
+      "page_view": "Page view",
+      "button_click": "Button click",
+      "api_call": "API call",
       "error": "Error",
       "purchase": "Purchase"
     },
     "stats": {
-      "totalEvents": "Total Events (24h)",
-      "uniqueTypes": "Unique Event Types",
-      "lastEvent": "Last Event",
-      "redisCache": "Redis Cache",
-      "hit": "HIT",
-      "miss": "MISS",
-      "cachedAt": "cached at {{time}}"
+      "totalEvents": "Events",
+      "uniqueTypes": "Kinds of events",
+      "last24h": "last 24 hours",
+      "lastEvent": "Latest event",
+      "asOf": "Figures as of",
+      "cached": "from the cache (Redis)",
+      "fresh": "just counted (ClickHouse)"
     },
-    "liveFeed": "Live Feed",
-    "waitingForEvents": "Waiting for events…",
-    "live": "live",
+    "liveFeed": "Latest events",
+    "waitingForEvents": "Nothing yet. New events show up here.",
     "sendFailed": "Not sent:",
     "explorer": {
       "title": "Events",
-      "subtitle": "Every event of the last 30 days, straight from ClickHouse. Only the rows on screen exist in the page.",
-      "rate": "Events per second — last 2 minutes",
+      "rate": "Coming in now",
       "rateNow": "{{all}} per second now, {{errors}} of them errors",
       "all": "All events",
       "errors": "Errors",
       "ago": "{{count}} s ago",
       "now": "now",
-      "type": "Type",
-      "anyType": "Every type",
+      "type": "Kind",
+      "anyType": "Every kind",
       "user": "User ID",
-      "userPlaceholder": "Only this user",
+      "userPlaceholder": "User ID, then Enter",
       "time": "Time",
-      "metadata": "Metadata",
+      "metadata": "Details",
       "loaded": "{{shown}} events loaded",
       "more": "scroll for more",
       "end": "that is all of them",
-      "empty": "No events match."
+      "empty": "No events match.",
+      "intro": "Every event of the last 30 days. Watch them come in, or look one up.",
+      "rateIntro": "Events per second over the last 2 minutes.",
+      "list": "Look one up",
+      "listIntro": "Newest first. Narrow the list down by kind or by user."
+    },
+    "intro": "What people are doing in your product: right now, today and over the last week.",
+    "now": {
+      "title": "Right now",
+      "intro": "New events appear here by themselves, usually within a second or two."
+    },
+    "what": {
+      "title": "What people do",
+      "intro": "The kinds of events, the pages opened and the actions taken most."
+    },
+    "who": {
+      "title": "Who comes, and who signs in",
+      "intro": "Visitors of the last 7 days, and how far they got."
+    },
+    "minutely": {
+      "others": "Other events",
+      "errors": "Errors"
+    },
+    "test": {
+      "title": "Send a test event",
+      "help": "Pick a kind and watch it arrive in the list above. It counts like a real one."
     }
   },
   "auth": {
@@ -137,53 +157,53 @@
     },
     "restoreUnreachable": "Can't reach the server. Retrying — you'll stay signed in.",
     "humanCheckFailed": "The human check could not load. Allow challenges.cloudflare.com or reload the page.",
-    "registeredSignInFailed": "Your account was created, but signing in failed ({{reason}}). Sign in to continue."
+    "registeredSignInFailed": "Your account was created, but signing in failed ({{reason}}). Sign in to continue.",
+    "welcome": "Welcome back",
+    "welcomeNew": "Create your account",
+    "intro": "The Tropis console: see what happens in your product, manage its users and check that everything runs."
   },
   "users": {
     "title": "Users",
-    "newUser": "+ New User",
+    "newUser": "Add user",
     "logout": "Logout",
-    "searchPlaceholder": "Search by name or email (Elasticsearch fuzzy)…",
-    "noUsers": "No users found.",
-    "showingSimilar": "Showing similar users",
-    "clearSimilar": "clear",
-    "similarFooter": "pgvector cosine similarity — {{total}} nearest neighbours found",
+    "searchPlaceholder": "Search by name or email",
+    "noUsers": "Nobody matches. Try part of the name or email.",
+    "clearSimilar": "Show everyone",
+    "similarFooter": "The {{total}} people whose profiles are closest.",
     "actions": {
       "created": "Created {{name}}",
       "updated": "Updated {{name}}",
       "deleted": "Deleted {{name}}",
       "avatarUploaded": "Avatar uploaded for {{name}}",
-      "showingSimilarTo": "≈ Showing users similar to {{name}}",
+      "showingSimilarTo": "People like {{name}}",
       "roleChanged": "{{name}} is now {{role}}"
     },
     "table": {
-      "avatar": "Avatar",
       "name": "Name",
-      "email": "Email",
       "age": "Age",
       "status": "Status",
-      "logins": "Logins",
+      "logins": "Sign-ins",
       "role": "Role",
-      "onboarding": "Onboarding",
+      "onboarding": "Welcome email",
       "actions": "Actions",
-      "similar": "≈ Similar",
-      "findSimilarTitle": "Find similar users (pgvector)",
-      "changeAvatarTitle": "Click to change avatar",
-      "uploadAvatarTitle": "Upload avatar (MinIO)",
-      "avatarAlt": "{{name}}'s avatar"
+      "similar": "Similar",
+      "findSimilarTitle": "Find people with a similar profile",
+      "changeAvatarTitle": "Change the picture",
+      "uploadAvatarTitle": "Add a picture",
+      "avatarAlt": "{{name}}'s avatar",
+      "person": "Person"
     },
     "presence": {
       "active": "Online",
       "away": "Away"
     },
     "onboarding": {
-      "sent": "Follow-up sent",
-      "scheduled": "Scheduled"
+      "sent": "Sent",
+      "scheduled": "Planned"
     },
     "modal": {
       "newTitle": "New user",
       "editTitle": "Edit user",
-      "putNote": "Uses <strong>PUT /api/users/{{id}}</strong> — full replacement",
       "name": "Name *",
       "email": "Email *",
       "password": "Password *",
@@ -191,8 +211,8 @@
       "currentPassword": "Your current password (needed to change your email or password)",
       "age": "Age",
       "status": "Status *",
-      "savePut": "Save (PUT)",
-      "create": "Create"
+      "create": "Create",
+      "save": "Save changes"
     },
     "validation": {
       "nameRequired": "Name is required",
@@ -207,10 +227,10 @@
     "roleConfirm": "Change {{name}}'s role to {{role}}? This replaces every role they have.",
     "roleSelfDemote": "You are removing your own admin role. After this you can no longer manage users or roles. Change to {{role}}?",
     "map": {
-      "open": "Similarity map",
+      "open": "Map of similar people",
       "close": "Hide map",
       "title": "Who is like whom",
-      "help": "Every dot is a person; close together means a similar profile (pgvector, reduced to two dimensions). Click one to list their neighbours.",
+      "help": "Every dot is a person. The closer two dots are, the more alike the profiles. Click one to list the people like them.",
       "chart": "Map of {{total}} people by similarity. The same data is available as a table.",
       "asTable": "Show as table",
       "asChart": "Show as map",
@@ -219,40 +239,79 @@
       "active": "Active",
       "inactive": "Inactive",
       "shown": "Shown below"
+    },
+    "intro": "Everyone who has an account. Look someone up, change their role, or find people like them.",
+    "status": {
+      "active": "Active",
+      "inactive": "Inactive"
+    },
+    "roles": {
+      "admin": "Admin",
+      "editor": "Editor",
+      "viewer": "Viewer",
+      "member": "Member",
+      "operator": "Operator"
     }
   },
   "stack": {
-    "title": "Stack",
-    "subtitle": "Infrastructure status + observability links",
+    "title": "System status",
     "lastChecked": "last checked {{time}}",
     "categories": {
-      "services": "Application services",
-      "data": "Databases & storage",
-      "streaming": "Streaming & workflows",
-      "observability": "Observability",
-      "security": "Security & networking",
-      "delivery": "Delivery & tooling"
+      "services": "Application",
+      "data": "Data and storage",
+      "streaming": "Events and background work",
+      "observability": "Monitoring",
+      "security": "Security",
+      "delivery": "Delivery and tools"
     },
     "builtWith": "Built with",
-    "statusUnknown": "unknown",
     "adminOnly": "Live status is shown to admins only.",
-    "temporalNote": "{{running}} running · {{completed}} done"
+    "temporalNote": "{{running}} running · {{completed}} done",
+    "intro": "Whether every part Tropis runs on is up, what it is for, and where to open it.",
+    "open": "Open",
+    "openNamed": "Open {{name}}",
+    "summary": {
+      "allUp": "Everything we check is running",
+      "down_one": "{{count}} part is not answering",
+      "down_other": "{{count}} parts are not answering",
+      "count": "{{up}} of {{total}} checked parts are up."
+    },
+    "status": {
+      "up": "Running",
+      "down": "Not answering",
+      "unreachable": "Can’t tell",
+      "loading": "Checking…",
+      "unchecked": "Not checked"
+    },
+    "about": {
+      "services": "The programs we wrote ourselves.",
+      "data": "Where everything is kept, each for what it does best.",
+      "streaming": "Carries events from one part to the next, and runs what takes longer.",
+      "observability": "Shows how the system is doing, and calls when it is not well.",
+      "security": "Keeps the secrets, and decides who may do what.",
+      "delivery": "Brings new versions out, and helps while developing."
+    },
+    "builtWithAbout": "Languages and libraries in the code."
   },
   "behavior": {
-    "funnelTitle": "Conversion funnel",
+    "funnelTitle": "From a visit to signing in",
     "funnelEmpty": "No funnel data yet.",
-    "topPages": "Top Pages (7d)",
-    "eventsByName": "Events by Name (7d)",
-    "dailyUniques": "Daily Unique Visitors (uniq anonymous_id)",
-    "table": {
-      "page": "Page",
-      "views": "Views",
-      "day": "Day",
-      "uniques": "Uniques"
-    },
+    "topPages": "Most opened pages, last 7 days",
+    "eventsByName": "Most used actions, last 7 days",
+    "dailyUniques": "Visitors per day",
     "noPageViews": "No page views yet — browse around and come back.",
     "noEvents": "No events yet.",
-    "noData": "No data yet."
+    "noData": "No data yet.",
+    "names": {
+      "page_view": "Opened a page",
+      "nav_click": "Used the menu",
+      "user_login": "Signed in",
+      "user_register": "Created an account",
+      "button_click": "Pressed a button",
+      "experiment_exposed": "Saw an experiment",
+      "perf_web_vitals": "Page speed measured",
+      "ui_error": "Ran into an error"
+    }
   },
   "privacy": {
     "title": "May we record how you use the console?",

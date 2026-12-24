@@ -160,7 +160,7 @@ export default function SimilarityMap({
             ref={canvas}
             role="img"
             aria-label={t('users.map.chart', { total: points.length })}
-            className={`block h-90 w-full touch-manipulation rounded-lg bg-card ${over ? 'cursor-pointer' : ''}`}
+            className={`block h-90 w-full touch-manipulation rounded-lg ${over ? 'cursor-pointer' : ''}`}
             onPointerMove={(e) => setOver(find(e))}
             onPointerLeave={() => setOver(null)}
             onPointerUp={(e) => {

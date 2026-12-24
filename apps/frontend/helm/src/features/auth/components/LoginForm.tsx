@@ -152,10 +152,17 @@ export function LoginForm({ onLogin }: Props) {
     }`;
 
   return (
-    <div className="flex min-h-[calc(100dvh-58px)] items-center justify-center px-4 py-10">
+    <div className="flex min-h-[calc(100dvh-58px)] flex-col items-center justify-center gap-7 px-4 py-10">
+      <div className="flex max-w-90 flex-col items-center gap-3 text-center">
+        <span className="size-9 rounded-lg bg-primary" aria-hidden="true" />
+        <h1 className="text-2xl font-bold tracking-title text-heading">
+          {mode === 'login' ? t('auth.welcome') : t('auth.welcomeNew')}
+        </h1>
+        <p className="text-sm text-pretty text-muted">{t('auth.intro')}</p>
+      </div>
       <Card className="w-full max-w-100">
         <form
-          className="flex flex-col gap-4.5 px-8 py-9"
+          className="flex flex-col gap-4.5 p-7 max-md:p-5"
           noValidate
           onSubmit={(e) => {
             void handleSubmit(onSubmit)(e);
@@ -184,19 +191,6 @@ export function LoginForm({ onLogin }: Props) {
               {t('auth.register')}
             </Button>
           </div>
-
-          <p className="text-xs text-muted [&_code]:text-primary-soft">
-            {mode === 'login' ? (
-              <>
-                Auth via <code>POST /api/auth/login</code> → NestJS
-              </>
-            ) : (
-              <>
-                Creates user via <code>RPC UserService/SignUp</code>, then
-                auto-signs in
-              </>
-            )}
-          </p>
 
           {error && (
             <p

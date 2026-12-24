@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 
 /** shadcn/ui Table, restyled onto the app's design tokens. */
 const Table = ({ className, ...props }: React.ComponentProps<'table'>) => (
-  <div className="overflow-x-auto rounded-xl border border-border max-md:max-w-full">
+  <div className="overflow-x-auto rounded-xl border border-border bg-card max-md:max-w-full">
     <table
       className={cn('w-full border-collapse text-ui', className)}
       {...props}
@@ -36,7 +36,7 @@ const TableRow = ({ className, ...props }: React.ComponentProps<'tr'>) => (
 const TableHead = ({ className, ...props }: React.ComponentProps<'th'>) => (
   <th
     className={cn(
-      'border-b border-border px-3 py-2.75 text-left text-micro font-semibold tracking-caps text-muted uppercase',
+      'border-b border-border px-4 py-2.75 text-left text-micro font-semibold tracking-caps text-muted uppercase',
       className,
     )}
     {...props}
@@ -45,7 +45,7 @@ const TableHead = ({ className, ...props }: React.ComponentProps<'th'>) => (
 
 const TableCell = ({ className, ...props }: React.ComponentProps<'td'>) => (
   <td
-    className={cn('px-3 py-2.75 align-middle text-body', className)}
+    className={cn('px-4 py-3 align-middle text-body', className)}
     {...props}
   />
 );

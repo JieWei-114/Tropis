@@ -27,7 +27,7 @@ window.matchMedia ??= () =>
 window.scrollTo = () => undefined;
 // Without a size every row of a virtual table would fit on the screen.
 Object.defineProperties(HTMLElement.prototype, {
-  offsetHeight: { configurable: true, value: 56 },
+  offsetHeight: { configurable: true, value: 64 },
   offsetWidth: { configurable: true, value: 800 },
   clientHeight: { configurable: true, value: 480 },
   clientWidth: { configurable: true, value: 800 },

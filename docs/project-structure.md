@@ -958,7 +958,8 @@ features/          # one folder per domain feature: analytics, auth, behavior,
 pages/             # Route-level views — THIN: compose features, no business logic
                    #   (AnalyticsPage, EventsPage, UsersPage, StackPage); <name>.route.ts is
                    #   the chunk: the page and `prefetch()`, the reads it opens with
-components/        # Shared *presentational* components used by 2+ features (Toasts, VirtualRows)
+components/        # Shared *presentational* components used by 2+ features (Page and Section,
+                   #   BarList, VirtualRows, Toasts)
 ├── ui/            # shadcn/ui primitives (badge, button, card, dialog, dropdown-menu,
 │                  #   input, label, select, table) — copied-in, owned code restyled
 │                  #   onto the design tokens (@tropis/design-tokens) (edit freely)

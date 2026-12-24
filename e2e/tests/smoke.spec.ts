@@ -4,9 +4,9 @@ import { sharedSession } from './helpers';
 // The nav is a left sidebar (desktop) plus a compact mobile top bar; both are
 // in the DOM, so every link locator takes `.first()` (the sidebar copy).
 const NAV = [
-  { label: /^Analytics$/, path: '/analytics', heading: 'Analytics Dashboard' },
+  { label: /^Overview$/, path: '/analytics', heading: 'Overview' },
   { label: /^Users$/, path: '/users' },
-  { label: /^Stack$/, path: '/stack' },
+  { label: /^System$/, path: '/stack' },
 ];
 
 test.describe('smoke', () => {
@@ -18,9 +18,7 @@ test.describe('smoke', () => {
   test('app loads and / redirects to /analytics', async ({ page }) => {
     await page.goto('/');
     await expect(page).toHaveURL(/\/analytics$/);
-    await expect(
-      page.getByRole('heading', { name: 'Analytics Dashboard' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
   });
 
   test('nav links are visible', async ({ page }) => {
@@ -45,9 +43,7 @@ test.describe('smoke', () => {
   }) => {
     await page.goto('/behavior');
     await expect(page).toHaveURL(/\/analytics$/);
-    await expect(
-      page.getByRole('heading', { name: 'Analytics Dashboard' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
   });
 
   test('an unknown route falls back to /analytics', async ({ page }) => {
@@ -77,8 +73,6 @@ test.describe('smoke (unauthenticated)', () => {
   }) => {
     await page.goto('/analytics');
     await expect(page.getByRole('button', { name: 'Register' })).toBeVisible();
-    await expect(page.getByRole('link', { name: /^Analytics$/ })).toHaveCount(
-      0,
-    );
+    await expect(page.getByRole('link', { name: /^Overview$/ })).toHaveCount(0);
   });
 });

@@ -1,4 +1,6 @@
 import { useTranslation } from 'react-i18next';
+import { Section } from '../../../components/Page';
+
 /**
  * STACK FEATURE — "Built with": the frameworks, libraries, and languages the
  * app is built on. Unlike the service list, these have no status or console —
@@ -40,30 +42,22 @@ const GROUPS: { label: string; items: string[] }[] = [
 export function TechStack() {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-col gap-4 rounded-xl border border-border bg-card/40 p-5">
-      <h3 className="text-sm font-semibold text-heading">
-        {t('stack.builtWith')}
-      </h3>
-      {GROUPS.map((g) => (
-        <div
-          key={g.label}
-          className="grid grid-cols-[110px_1fr] gap-4 max-md:grid-cols-1 max-md:gap-1.5"
-        >
-          <span className="pt-1 text-micro font-semibold tracking-wide text-faint uppercase">
-            {g.label}
-          </span>
-          <div className="flex flex-wrap gap-2">
-            {g.items.map((i) => (
-              <span
-                key={i}
-                className="rounded-full border border-border bg-surface px-3 py-1 text-xs text-body"
-              >
-                {i}
-              </span>
-            ))}
+    <Section
+      layout="side"
+      title={t('stack.builtWith')}
+      intro={t('stack.builtWithAbout')}
+    >
+      <dl className="flex flex-col gap-3 text-ui">
+        {GROUPS.map((group) => (
+          <div
+            key={group.label}
+            className="grid grid-cols-[6rem_minmax(0,1fr)] gap-4 max-md:grid-cols-1 max-md:gap-0.5"
+          >
+            <dt className="text-muted">{group.label}</dt>
+            <dd className="text-body">{group.items.join(', ')}</dd>
           </div>
-        </div>
-      ))}
-    </div>
+        ))}
+      </dl>
+    </Section>
   );
 }

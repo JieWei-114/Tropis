@@ -1,10 +1,12 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 
 interface Props<T> {
   label: string;
   /** CSS grid columns, the same for the head and every row. */
   columns: string;
+  /** Narrower ones for a phone; `0` leaves a column out. */
+  phoneColumns?: string;
   head: ReactNode[];
   rows: readonly T[];
   rowKey: (row: T) => string;
@@ -13,7 +15,7 @@ interface Props<T> {
   onNearEnd?: () => void;
 }
 
-const ROW_PX = 36;
+const ROW_PX = 40;
 /** Rows drawn beyond each edge, so a fast scroll does not show a gap. */
 const OVERSCAN = 12;
 
@@ -31,6 +33,7 @@ const OVERSCAN = 12;
 export function VirtualRows<T>({
   label,
   columns,
+  phoneColumns = columns,
   head,
   rows,
   rowKey,
@@ -58,7 +61,8 @@ export function VirtualRows<T>({
     if (nearEnd) onNearEnd?.();
   }, [nearEnd, onNearEnd, rows.length]);
 
-  const line = 'grid items-center gap-3 px-3';
+  const line =
+    'grid grid-cols-(--columns) items-center gap-3 px-4 max-md:grid-cols-(--phone-columns)';
   return (
     <div
       ref={box}
@@ -68,17 +72,22 @@ export function VirtualRows<T>({
       // Nothing in it has to take focus, and a keyboard must scroll it too.
       // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
       tabIndex={0}
-      className="h-120 overflow-auto rounded-xl border border-border"
+      className="h-120 overflow-auto rounded-xl border border-border bg-card"
+      style={
+        {
+          '--columns': columns,
+          '--phone-columns': phoneColumns,
+        } as CSSProperties
+      }
     >
       <div role="rowgroup" className="sticky top-0 z-10 bg-surface">
         <div
           role="row"
           aria-rowindex={1}
-          className={`${line} h-9 border-b border-border text-micro font-semibold tracking-caps text-muted uppercase`}
-          style={{ gridTemplateColumns: columns }}
+          className={`${line} h-10 border-b border-border text-micro font-semibold tracking-caps text-muted uppercase`}
         >
           {head.map((title, i) => (
-            <span role="columnheader" key={i}>
+            <span role="columnheader" key={i} className="truncate">
               {title}
             </span>
           ))}
@@ -96,7 +105,6 @@ export function VirtualRows<T>({
             aria-rowindex={item.index + 2}
             className={`${line} absolute top-0 left-0 w-full border-b border-border-soft text-ui text-body hover:bg-surface`}
             style={{
-              gridTemplateColumns: columns,
               height: ROW_PX,
               transform: `translateY(${item.start}px)`,
             }}

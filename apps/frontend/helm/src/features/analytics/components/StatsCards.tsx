@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AnalyticsStats } from '../../../lib/api';
 import { useFormat } from '../../../lib/format';
@@ -8,61 +9,51 @@ interface Props {
   loading: boolean;
 }
 
-// `.stat-card` is an e2e hook — keep it on every card.
-const CARD = 'stat-card flex flex-col gap-2 rounded-xl p-5 max-md:p-3.5';
-const LABEL = 'text-xs text-muted';
-const VALUE = 'font-bold text-heading';
-
+/** The figures of the day, side by side in one card. */
 export function StatsCards({ stats, loading }: Props) {
   const { t } = useTranslation();
   const format = useFormat();
   const lastSeen = stats?.byType.reduce(
-    (max, t) => Math.max(max, t.lastSeen),
+    (max, type) => Math.max(max, type.lastSeen),
     0,
   );
 
   return (
-    <div className="grid grid-cols-4 gap-4 max-md:grid-cols-2">
-      <Card className={`${CARD} border-border`}>
-        <span className={LABEL}>{t('analytics.stats.totalEvents')}</span>
-        <span className={`${VALUE} text-figure`}>
-          {loading ? '…' : format.number(stats?.totalEvents ?? 0)}
-        </span>
-      </Card>
+    <Card className="grid grid-cols-4 rounded-xl px-2 py-5 max-rail:grid-cols-2 max-rail:gap-y-5">
+      <Figure
+        label={t('analytics.stats.totalEvents')}
+        value={loading ? '…' : format.number(stats?.totalEvents ?? 0)}
+        note={t('analytics.stats.last24h')}
+      />
+      <Figure
+        label={t('analytics.stats.uniqueTypes')}
+        value={loading ? '…' : format.number(stats?.byType.length ?? 0)}
+        note={t('analytics.stats.last24h')}
+      />
+      <Figure
+        label={t('analytics.stats.lastEvent')}
+        value={loading ? '…' : lastSeen ? format.time(lastSeen) : '—'}
+      />
+      <Figure
+        label={t('analytics.stats.asOf')}
+        value={loading || !stats ? '…' : format.time(stats.cachedAt)}
+        note={
+          stats && t(`analytics.stats.${stats.fromCache ? 'cached' : 'fresh'}`)
+        }
+      />
+    </Card>
+  );
+}
 
-      <Card className={`${CARD} border-border`}>
-        <span className={LABEL}>{t('analytics.stats.uniqueTypes')}</span>
-        <span className={`${VALUE} text-figure`}>
-          {loading ? '…' : format.number(stats?.byType.length ?? 0)}
-        </span>
-      </Card>
-
-      <Card className={`${CARD} border-border`}>
-        <span className={LABEL}>{t('analytics.stats.lastEvent')}</span>
-        <span className={`${VALUE} text-xl`}>
-          {loading ? '…' : lastSeen ? format.time(lastSeen) : '—'}
-        </span>
-      </Card>
-
-      <Card
-        className={`${CARD} ${stats?.fromCache ? 'border-success/25' : 'border-primary/25'}`}
-      >
-        <span className={LABEL}>{t('analytics.stats.redisCache')}</span>
-        <span className={`${VALUE} text-xl`}>
-          {loading
-            ? '…'
-            : stats?.fromCache
-              ? t('analytics.stats.hit')
-              : t('analytics.stats.miss')}
-        </span>
-        {stats && !loading && (
-          <span className="text-micro text-faint">
-            {t('analytics.stats.cachedAt', {
-              time: format.time(stats.cachedAt),
-            })}
-          </span>
-        )}
-      </Card>
+function Figure(props: { label: string; value: string; note?: ReactNode }) {
+  return (
+    // `.stat-card` is an e2e hook.
+    <div className="stat-card border-l border-border-soft px-4 first:border-l-0 max-rail:nth-3:border-l-0">
+      <p className="text-xs text-muted">{props.label}</p>
+      <p className="mt-1 text-xl font-semibold text-heading tabular-nums">
+        {props.value}
+      </p>
+      {props.note && <p className="mt-0.5 text-xs text-faint">{props.note}</p>}
     </div>
   );
 }

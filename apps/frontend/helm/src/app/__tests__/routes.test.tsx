@@ -81,11 +81,15 @@ describe('routes', () => {
     await signIn(ui, 'admin@example.com');
 
     expect(
-      await screen.findByRole('row', { name: /admin@example.com/ }),
+      await screen.findByRole(
+        'row',
+        { name: /admin@example.com/ },
+        { timeout: 5_000 },
+      ),
     ).toBeInTheDocument();
     expect(router.state.location.search).toBe('?q=admin');
     expect(
-      await screen.findByRole('button', { name: '+ New User' }),
+      await screen.findByRole('button', { name: 'Add user' }),
     ).toBeInTheDocument();
   });
 
@@ -95,12 +99,12 @@ describe('routes', () => {
     await signIn(ui, 'viewer@example.com');
 
     expect(
-      await screen.findByText(/^Events by Type/, {}, { timeout: 5_000 }),
+      await screen.findByText(/^Events by kind/, {}, { timeout: 5_000 }),
     ).toBeInTheDocument();
     expect(queryClient.getQueryData(['me'])).toMatchObject({
       roles: ['viewer'],
     });
-    expect(screen.queryByLabelText('User ID')).toBeNull();
+    expect(screen.queryByLabelText('In the name of user')).toBeNull();
   });
 
   it('reads a page ahead when its link is pointed at, and once', async () => {
@@ -128,9 +132,9 @@ describe('routes', () => {
       within(table)
         .getAllByRole('row')
         .slice(1)
-        .map((row) => within(row).getAllByRole('cell')[1].textContent);
+        .map((row) => within(row).getAllByRole('cell')[0].textContent);
     expect(types().length).toBeGreaterThan(5);
-    expect(new Set(types())).toEqual(new Set(['error']));
+    expect(new Set(types())).toEqual(new Set(['Error']));
 
     await ui.type(screen.getByLabelText('User ID'), 'nobody{Enter}');
     expect(

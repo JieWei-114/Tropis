@@ -9,8 +9,8 @@ import { createRate, RATE_SECONDS } from '../rate';
 
 const HEIGHT = 180;
 const COLORS = {
-  all: '--primary',
-  errors: '--danger',
+  all: '--chart-main',
+  errors: '--chart-errors',
   text: '--muted',
   grid: '--border-soft',
 } as const;

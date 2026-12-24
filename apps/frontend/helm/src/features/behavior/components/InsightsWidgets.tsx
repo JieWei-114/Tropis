@@ -1,140 +1,86 @@
 /**
- * BEHAVIOR FEATURE — dashboard widgets for tracking insights: tables and bars
- * of data that is there. Loading, failed and empty are the panel's around
- * them (features/errors, QueryPanel), which the page puts there.
+ * BEHAVIOR FEATURE — what people did in the last days, from the tracking
+ * events. Loading, failed and empty are the panel's around them
+ * (features/errors, QueryPanel), which the page puts there.
  */
 import { useTranslation } from 'react-i18next';
+import { BarList } from '../../../components/BarList';
 import { useFormat } from '../../../lib/format';
 import type { useTrackingInsights } from '../api/queries';
 
 type Insights = NonNullable<ReturnType<typeof useTrackingInsights>['data']>;
 
-export function TopPagesTable({ rows }: { rows: Insights['topPages'] }) {
+/** `button.click` in words; an event nobody named yet keeps its own. */
+function useEventName() {
   const { t } = useTranslation();
+  return (event: string) =>
+    t(`behavior.names.${event.replace(/\./g, '_')}`, { defaultValue: event });
+}
+
+export function TopPages({ rows }: { rows: Insights['topPages'] }) {
   const format = useFormat();
   return (
-    <>
-      <div className="overflow-x-auto rounded-xl border border-border max-md:max-w-full">
-        <table className="w-full border-collapse text-ui [&_tbody_tr]:border-b [&_tbody_tr]:border-border-soft [&_tbody_tr:hover]:bg-surface [&_tbody_tr:last-child]:border-b-0 [&_td]:px-4 [&_td]:py-2.75 [&_td]:align-middle [&_td]:text-body">
-          <thead className="bg-surface">
-            <tr>
-              <th className="border-b border-border px-4 py-2.75 text-left text-micro font-semibold tracking-caps text-muted uppercase">
-                {t('behavior.table.page')}
-              </th>
-              <th className="border-b border-border px-4 py-2.75 text-left text-micro font-semibold tracking-caps text-muted uppercase">
-                {t('behavior.table.views')}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((p) => (
-              <tr key={p.page}>
-                <td className="font-mono text-xs text-primary-soft">
-                  {p.page}
-                </td>
-                <td>{format.number(p.count)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </>
+    <BarList
+      rows={rows.map(({ page, count }) => ({
+        key: page,
+        label: page,
+        value: count,
+        text: format.number(count),
+      }))}
+    />
   );
 }
 
-export function EventsByNameChart({
-  rows,
-}: {
-  rows: Insights['eventsByName'];
-}) {
+export function TopActions({ rows }: { rows: Insights['eventsByName'] }) {
+  const name = useEventName();
   const format = useFormat();
-  const maxEventCount = Math.max(1, ...rows.map((e) => e.count));
   return (
-    <>
-      {rows.map((e) => (
-        <div key={e.eventName} className="mb-2.5">
-          <div className="mb-1 flex justify-between text-xs text-body">
-            <span className="font-mono text-xs text-primary-soft">
-              {e.eventName}
-            </span>
-            <span>{format.number(e.count)}</span>
-          </div>
-          <div className="h-2 rounded bg-border-soft">
-            <div
-              className="h-2 rounded bg-primary"
-              style={{ width: `${(e.count / maxEventCount) * 100}%` }}
-            />
-          </div>
-        </div>
-      ))}
-    </>
+    <BarList
+      rows={rows.map(({ eventName, count }) => ({
+        key: eventName,
+        label: name(eventName),
+        value: count,
+        text: format.number(count),
+      }))}
+    />
   );
 }
 
-export function DailyUniquesTable({
-  rows,
-}: {
-  rows: Insights['dailyUniques'];
-}) {
-  const { t } = useTranslation();
+/** Days as columns are a trend; seven of them are quicker read as a list. */
+export function DailyVisitors({ rows }: { rows: Insights['dailyUniques'] }) {
   const format = useFormat();
   return (
-    <>
-      <div className="overflow-x-auto rounded-xl border border-border max-md:max-w-full">
-        <table className="w-full border-collapse text-ui [&_tbody_tr]:border-b [&_tbody_tr]:border-border-soft [&_tbody_tr:hover]:bg-surface [&_tbody_tr:last-child]:border-b-0 [&_td]:px-4 [&_td]:py-2.75 [&_td]:align-middle [&_td]:text-body">
-          <thead className="bg-surface">
-            <tr>
-              <th className="border-b border-border px-4 py-2.75 text-left text-micro font-semibold tracking-caps text-muted uppercase">
-                {t('behavior.table.day')}
-              </th>
-              <th className="border-b border-border px-4 py-2.75 text-left text-micro font-semibold tracking-caps text-muted uppercase">
-                {t('behavior.table.uniques')}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((d) => (
-              <tr key={d.day}>
-                <td className="font-mono text-xs text-primary-soft">{d.day}</td>
-                <td>{format.number(d.uniques)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </>
+    <BarList
+      rows={rows.map(({ day, uniques }) => ({
+        key: day,
+        label: format.day(day),
+        value: uniques,
+        text: format.number(uniques),
+      }))}
+    />
   );
 }
 
-export function FunnelChart({ rows }: { rows: Insights['funnel'] }) {
+export function Funnel({ rows }: { rows: Insights['funnel'] }) {
+  const name = useEventName();
   const format = useFormat();
   const base = Math.max(1, rows[0]?.users ?? 0);
   return (
-    <>
-      <div className="flex flex-col gap-2.5">
-        {rows.map((s, i) => {
-          const pct = Math.round((100 * s.users) / base);
-          return (
-            <div key={s.step} className="flex flex-col gap-1">
-              <div className="flex items-baseline justify-between text-ui">
-                <span className="font-mono text-xs text-primary-soft">
-                  {i + 1}. {s.step}
-                </span>
-                <span className="text-body">
-                  {format.number(s.users)}
-                  <span className="ml-2 text-xs text-muted">{pct}%</span>
-                </span>
-              </div>
-              <div className="h-2.5 overflow-hidden rounded-full bg-surface">
-                <div
-                  className="h-full rounded-full bg-primary transition-[width] duration-500"
-                  style={{ width: `${pct}%` }}
-                />
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </>
+    <BarList
+      max={base}
+      rows={rows.map(({ step, users }, i) => ({
+        key: step,
+        label: `${i + 1}. ${name(step)}`,
+        value: users,
+        text: (
+          <>
+            {format.number(users)}
+            <span className="ml-2 font-normal text-muted">
+              {Math.round((100 * users) / base)}%
+            </span>
+          </>
+        ),
+      }))}
+    />
   );
 }

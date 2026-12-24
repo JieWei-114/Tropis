@@ -1,6 +1,8 @@
 import { Suspense, useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Page } from '../components/Page';
 import { QueryPanel, QueryState, SkeletonRows } from '../features/errors';
 import { Seo } from '../features/seo';
 import { errorMessage, parseApiError } from '../lib/error';
@@ -143,184 +145,172 @@ export function UsersPage() {
   const errorMsg = actionError || (forbidden ? t('users.adminRequired') : '');
 
   return (
-    <div className="mx-auto flex w-full max-w-360 flex-col gap-5 px-8 py-8 max-md:px-4">
+    <Page
+      title={t('users.title')}
+      intro={t('users.intro')}
+      actions={
+        <Can perm="user:create">
+          <Button onClick={() => setModalUser('new')}>
+            {t('users.newUser')}
+          </Button>
+        </Can>
+      }
+    >
       <Seo title={t('users.title')} noindex />
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-heading">{t('users.title')}</h1>
-          <p className="mt-0.75 text-xs text-muted">
-            gRPC{' '}
-            <span className="font-mono text-primary-soft">
-              UserAdminService
-            </span>{' '}
-            · MongoDB · Redis cache · Elasticsearch · pgvector · MinIO
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {lastAction && (
-            <span className="rounded-md border border-success/25 bg-success/10 px-2.5 py-1 text-xs text-success">
-              {lastAction}
-            </span>
-          )}
-          <Can perm="user:create">
-            <Button onClick={() => setModalUser('new')}>
-              {t('users.newUser')}
-            </Button>
-          </Can>
-        </div>
-      </div>
 
-      {/* ── Search bar ── */}
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="flex min-w-65 flex-1 items-center gap-2 rounded-lg border border-border bg-card px-3 py-1.5">
-          <input
+      <div className="flex flex-col gap-5">
+        {/* ── Find ── */}
+        <div className="flex flex-wrap items-center gap-3">
+          <Input
+            type="search"
+            className="w-96 max-md:w-full"
             aria-label={t('users.searchPlaceholder')}
-            className="flex-1 border-none bg-transparent text-ui text-foreground outline-none placeholder:text-faint"
             placeholder={t('users.searchPlaceholder')}
             value={view.text}
             onChange={(e) => view.search(e.target.value)}
           />
+          <Button
+            variant="outline"
+            aria-expanded={view.mapOpen}
+            onClick={view.toggleMap}
+          >
+            {view.mapOpen ? t('users.map.close') : t('users.map.open')}
+          </Button>
           {q && search.isFetching && (
-            <span className="text-xs text-primary-soft">…</span>
+            <span className="text-xs text-muted">{t('common.loading')}</span>
           )}
-        </div>
-        <Button
-          variant="outline"
-          aria-expanded={view.mapOpen}
-          onClick={view.toggleMap}
-        >
-          {view.mapOpen ? t('users.map.close') : t('users.map.open')}
-        </Button>
-        {similarTo && (
-          <span className="rounded-md border border-primary/25 bg-primary/10 px-2.5 py-1 text-xs text-primary-soft">
-            {t('users.showingSimilar')}
-            <Button
-              variant="link"
-              size="none"
-              className="px-1 text-xs text-primary-soft"
-              onClick={handleClearSimilar}
-            >
-              {' '}
+          {lastAction && (
+            <span role="status" className="text-ui text-success">
+              {lastAction}
+            </span>
+          )}
+          {similarTo && (
+            <Button variant="outline" onClick={handleClearSimilar}>
               {t('users.clearSimilar')}
             </Button>
-          </span>
-        )}
-      </div>
-
-      {errorMsg && (
-        <p
-          role="alert"
-          className="rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger"
-        >
-          {errorMsg}
-        </p>
-      )}
-
-      {/* Hidden file input for avatar upload */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/*"
-        style={{ display: 'none' }}
-        onChange={(e) => {
-          handleFileChange(e);
-        }}
-      />
-
-      {view.mapOpen && !forbidden && (
-        <QueryPanel
-          name="chart.similarity"
-          title={t('users.map.title')}
-          query={points}
-          skeleton={mapSkeleton}
-          isEmpty={(all) => all.length === 0}
-          empty={t('users.map.empty')}
-        >
-          {(all) => (
-            <Suspense fallback={mapSkeleton}>
-              <SimilarityMap
-                points={all}
-                chosen={similarTo}
-                near={similar.data?.map((u) => u.id)}
-                onChoose={handleFindSimilar}
-              />
-            </Suspense>
-          )}
-        </QueryPanel>
-      )}
-
-      {!forbidden && (
-        <QueryState query={shown} skeleton={<SkeletonRows rows={8} />}>
-          {(users) => (
-            <UserTable
-              users={users}
-              avatarUrls={avatarUrls}
-              onboardingByUser={onboarding.byUser}
-              canManageRoles={canManageRoles}
-              roleUpdating={setRoles.isPending}
-              onChangeRole={(u, role) => {
-                setRoles.mutate(
-                  { id: u.id, roles: [role as Role] },
-                  {
-                    onSuccess: () =>
-                      setLastAction(
-                        t('users.actions.roleChanged', { name: u.name, role }),
-                      ),
-                    onError: (e: Error) => setActionError(errorMessage(e)),
-                  },
-                );
-              }}
-              onEdit={(u) => setModalUser(u)}
-              onDelete={(u) => {
-                void handleDelete(u);
-              }}
-              deletingId={
-                deleteMutation.isPending ? deleteMutation.variables : undefined
-              }
-              onFindSimilar={handleFindSimilar}
-              onUploadAvatar={handleAvatarClick}
-            />
-          )}
-        </QueryState>
-      )}
-
-      {/* Paging belongs to the directory, not to search or similar results. */}
-      {!similarTo && !q && totalUsers > 0 && (
-        <div className="flex items-center justify-between gap-3 text-xs text-muted">
-          <span>
-            {t('users.showingCount', {
-              shown: allUsers.length,
-              total: totalUsers,
-            })}
-          </span>
-          {directory.hasNextPage && (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={directory.isFetchingNextPage}
-              onClick={() => void directory.fetchNextPage()}
-            >
-              {directory.isFetchingNextPage
-                ? t('common.loading')
-                : t('users.loadMore')}
-            </Button>
           )}
         </div>
-      )}
 
-      {similarTo && similar.data && similar.data.length > 0 && (
-        <p className="mt-2 text-micro text-muted">
-          {t('users.similarFooter', { total: similar.data.length })}
-        </p>
-      )}
+        {errorMsg && (
+          <p
+            role="alert"
+            className="rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger"
+          >
+            {errorMsg}
+          </p>
+        )}
 
-      {modalUser !== null && (
-        <UserModal
-          user={modalUser === 'new' ? null : modalUser}
-          onClose={() => setModalUser(null)}
-          onSave={handleSave}
+        {/* Hidden file input for avatar upload */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          style={{ display: 'none' }}
+          onChange={(e) => {
+            handleFileChange(e);
+          }}
         />
-      )}
-    </div>
+
+        {view.mapOpen && !forbidden && (
+          <QueryPanel
+            name="chart.similarity"
+            title={t('users.map.title')}
+            query={points}
+            skeleton={mapSkeleton}
+            isEmpty={(all) => all.length === 0}
+            empty={t('users.map.empty')}
+          >
+            {(all) => (
+              <Suspense fallback={mapSkeleton}>
+                <SimilarityMap
+                  points={all}
+                  chosen={similarTo}
+                  near={similar.data?.map((u) => u.id)}
+                  onChoose={handleFindSimilar}
+                />
+              </Suspense>
+            )}
+          </QueryPanel>
+        )}
+
+        {!forbidden && (
+          <QueryState query={shown} skeleton={<SkeletonRows rows={8} />}>
+            {(users) => (
+              <UserTable
+                users={users}
+                avatarUrls={avatarUrls}
+                onboardingByUser={onboarding.byUser}
+                canManageRoles={canManageRoles}
+                roleUpdating={setRoles.isPending}
+                onChangeRole={(u, role) => {
+                  setRoles.mutate(
+                    { id: u.id, roles: [role as Role] },
+                    {
+                      onSuccess: () =>
+                        setLastAction(
+                          t('users.actions.roleChanged', {
+                            name: u.name,
+                            role: t(`users.roles.${role}`),
+                          }),
+                        ),
+                      onError: (e: Error) => setActionError(errorMessage(e)),
+                    },
+                  );
+                }}
+                onEdit={(u) => setModalUser(u)}
+                onDelete={(u) => {
+                  void handleDelete(u);
+                }}
+                deletingId={
+                  deleteMutation.isPending
+                    ? deleteMutation.variables
+                    : undefined
+                }
+                onFindSimilar={handleFindSimilar}
+                onUploadAvatar={handleAvatarClick}
+              />
+            )}
+          </QueryState>
+        )}
+
+        {/* Paging belongs to the directory, not to search or similar results. */}
+        {!similarTo && !q && totalUsers > 0 && (
+          <div className="flex items-center justify-between gap-3 text-xs text-muted">
+            <span>
+              {t('users.showingCount', {
+                shown: allUsers.length,
+                total: totalUsers,
+              })}
+            </span>
+            {directory.hasNextPage && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={directory.isFetchingNextPage}
+                onClick={() => void directory.fetchNextPage()}
+              >
+                {directory.isFetchingNextPage
+                  ? t('common.loading')
+                  : t('users.loadMore')}
+              </Button>
+            )}
+          </div>
+        )}
+
+        {similarTo && similar.data && similar.data.length > 0 && (
+          <p className="text-xs text-muted">
+            {t('users.similarFooter', { total: similar.data.length })}
+          </p>
+        )}
+
+        {modalUser !== null && (
+          <UserModal
+            user={modalUser === 'new' ? null : modalUser}
+            onClose={() => setModalUser(null)}
+            onSave={handleSave}
+          />
+        )}
+      </div>
+    </Page>
   );
 }

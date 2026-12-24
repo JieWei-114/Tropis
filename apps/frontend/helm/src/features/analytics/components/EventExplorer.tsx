@@ -17,24 +17,28 @@ export function EventExplorer({ events, onMore }: Props) {
     <>
       <VirtualRows
         label={t('analytics.explorer.title')}
-        columns="11rem 8rem minmax(9rem, 1fr) minmax(12rem, 2fr)"
+        columns="8rem minmax(6rem, 1fr) minmax(8rem, 2fr) 10rem"
+        phoneColumns="6.5rem minmax(0, 1fr) 0 auto"
         head={[
-          t('analytics.explorer.time'),
           t('analytics.explorer.type'),
           t('analytics.explorer.user'),
           t('analytics.explorer.metadata'),
+          t('analytics.explorer.time'),
         ]}
         rows={events}
         rowKey={(e) => e.eventId}
         cells={(e) => [
-          <span className="text-xs text-muted tabular-nums">
-            {format.dateTime(e.timestamp)}
-          </span>,
           <EventBadge type={e.eventType} />,
-          <span className="font-mono text-xs">{e.userId}</span>,
+          e.userId,
           <span className="font-mono text-xs text-muted">
             {JSON.stringify(e.metadata)}
           </span>,
+          <time
+            className="text-xs text-muted tabular-nums"
+            dateTime={new Date(e.timestamp).toISOString()}
+          >
+            {format.dateTime(e.timestamp)}
+          </time>,
         ]}
         onNearEnd={onMore}
       />

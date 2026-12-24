@@ -1,81 +1,121 @@
 import { useMemo } from 'react';
 import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
+  Bar,
+  BarChart,
   CartesianGrid,
-  Tooltip,
   Legend,
   ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
 } from 'recharts';
+import { useTranslation } from 'react-i18next';
+import { ANALYTICS_EVENT_TYPES } from '@tropis/shared';
 import type { MinutelyStat } from '../../../lib/api';
 import { useFormat } from '../../../lib/format';
-import { eventColor } from '../eventColors';
+import { EventBadge } from './EventBadge';
 
-interface Props {
-  data: MinutelyStat[];
-}
-
-interface ChartRow {
+interface Minute {
   time: string;
-  [eventType: string]: number | string;
+  others: number;
+  errors: number;
+  /** Every type of the minute, for the tooltip. */
+  types: MinutelyStat[];
 }
 
-/** One row per minute, one column per event type. */
-function pivot(data: MinutelyStat[], minute: (at: number) => string) {
-  const byWindow = new Map<number, ChartRow>();
-  const eventTypes = new Set<string>();
-  for (const { eventType, windowMs, count } of data) {
-    eventTypes.add(eventType);
-    const row = byWindow.get(windowMs) ?? { time: minute(windowMs) };
-    row[eventType] = count;
-    byWindow.set(windowMs, row);
+/** A row per minute: how busy it was, and how much of that was errors. */
+function byMinute(data: MinutelyStat[], minute: (at: number) => string) {
+  const rows = new Map<number, Minute>();
+  for (const stat of data) {
+    let row = rows.get(stat.windowMs);
+    if (!row) {
+      row = { time: minute(stat.windowMs), others: 0, errors: 0, types: [] };
+      rows.set(stat.windowMs, row);
+    }
+    const error = stat.eventType === ANALYTICS_EVENT_TYPES.ERROR;
+    row[error ? 'errors' : 'others'] += stat.count;
+    row.types.push(stat);
   }
-  return { rows: [...byWindow.values()], eventTypes: [...eventTypes] };
+  return [...rows.values()];
 }
 
-export function MinutelyChart({ data }: Props) {
-  const { minute } = useFormat();
-  const { rows, eventTypes } = useMemo(
-    () => pivot(data, minute),
-    [data, minute],
+function MinuteTooltip({ row }: { row?: Minute }) {
+  if (!row) return null;
+  return (
+    <div className="rounded-lg border border-border bg-popover px-3 py-2 text-xs shadow-md">
+      <p className="mb-1.5 font-semibold text-heading">{row.time}</p>
+      {row.types.map(({ eventType, count }) => (
+        <p key={eventType} className="flex justify-between gap-4">
+          <EventBadge type={eventType} />
+          <span className="text-heading tabular-nums">{count}</span>
+        </p>
+      ))}
+    </div>
   );
+}
+
+const TICK = { fill: 'var(--muted)', fontSize: 11 };
+
+export function MinutelyChart({ data }: { data: MinutelyStat[] }) {
+  const { t } = useTranslation();
+  const { minute } = useFormat();
+  const rows = useMemo(() => byMinute(data, minute), [data, minute]);
+  // A gap in the colour of the card keeps the two parts of a bar apart.
+  const bar = {
+    stackId: 'minute',
+    stroke: 'var(--card)',
+    strokeWidth: 1,
+    isAnimationActive: false,
+  };
   return (
     <ResponsiveContainer width="100%" height={260}>
-      <LineChart data={rows} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke="var(--border-soft)" />
-        <XAxis dataKey="time" tick={{ fill: 'var(--muted)', fontSize: 11 }} />
+      <BarChart data={rows} margin={{ top: 4, right: 0, left: 0, bottom: 0 }}>
+        <CartesianGrid vertical={false} stroke="var(--border-soft)" />
+        <XAxis
+          dataKey="time"
+          tick={TICK}
+          tickLine={false}
+          axisLine={{ stroke: 'var(--border)' }}
+          minTickGap={32}
+        />
         <YAxis
-          tick={{ fill: 'var(--muted)', fontSize: 11 }}
+          width={32}
+          tick={TICK}
+          tickLine={false}
+          axisLine={false}
           allowDecimals={false}
         />
         <Tooltip
-          cursor={{ stroke: 'var(--edge)' }}
-          contentStyle={{
-            background: 'var(--card)',
-            border: '1px solid var(--border)',
-            borderRadius: 10,
-          }}
-          labelStyle={{ color: 'var(--heading)' }}
-          itemStyle={{ color: 'var(--muted)' }}
+          cursor={{ fill: 'var(--surface)' }}
+          content={({ active, payload }) => (
+            <MinuteTooltip
+              row={active ? (payload[0]?.payload as Minute) : undefined}
+            />
+          )}
         />
         <Legend
-          wrapperStyle={{ fontSize: 12 }}
-          // The line beside it has the colour; as text it is hard to read.
+          align="left"
+          iconType="circle"
+          iconSize={8}
+          itemSorter={null}
+          wrapperStyle={{ fontSize: 12, paddingTop: 8 }}
+          // The dot beside it has the colour; as text it is hard to read.
           formatter={(name) => <span className="text-body">{name}</span>}
         />
-        {eventTypes.map((et) => (
-          <Line
-            key={et}
-            type="monotone"
-            dataKey={et}
-            stroke={eventColor(et)}
-            dot={false}
-            strokeWidth={2}
-          />
-        ))}
-      </LineChart>
+        <Bar
+          {...bar}
+          dataKey="others"
+          name={t('analytics.minutely.others')}
+          fill="var(--chart-main)"
+        />
+        <Bar
+          {...bar}
+          dataKey="errors"
+          name={t('analytics.minutely.errors')}
+          fill="var(--chart-errors)"
+          radius={[2, 2, 0, 0]}
+        />
+      </BarChart>
     </ResponsiveContainer>
   );
 }

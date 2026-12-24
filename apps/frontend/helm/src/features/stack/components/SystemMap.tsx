@@ -3,6 +3,7 @@
  * observability, …), with its live status and a link to its console.
  */
 import { useTranslation } from 'react-i18next';
+import { Section } from '../../../components/Page';
 import type { ServiceState } from '../api/queries';
 
 type Category =
@@ -13,15 +14,15 @@ type Category =
   | 'security'
   | 'delivery';
 
-// Labels are translated (`stack.categories.*`); the tech names and `kind`
-// strings below stay as-is because they are proper nouns.
-const CATEGORIES: { key: Category; accent: string }[] = [
-  { key: 'services', accent: 'text-primary-soft' },
-  { key: 'data', accent: 'text-body' },
-  { key: 'streaming', accent: 'text-warning' },
-  { key: 'observability', accent: 'text-success' },
-  { key: 'security', accent: 'text-danger' },
-  { key: 'delivery', accent: 'text-soft' },
+// Labels are translated (`stack.categories.*`, `stack.about.*`); the names and
+// `kind` strings below stay as they are: proper nouns and what they go by.
+const CATEGORIES: Category[] = [
+  'services',
+  'data',
+  'streaming',
+  'observability',
+  'security',
+  'delivery',
 ];
 
 interface Tech {
@@ -192,6 +193,16 @@ function statusOf(
   return !status || status === 'unknown' ? null : status;
 }
 
+const DOTS: Record<string, string> = {
+  up: 'bg-success',
+  down: 'bg-danger',
+  // The backend did not answer, so the real state is not known: a warning,
+  // never a confirmed failure.
+  unreachable: 'bg-warning',
+  loading: 'animate-pulse bg-faint',
+  unchecked: 'border border-edge',
+};
+
 function Row({
   tech,
   services,
@@ -202,46 +213,74 @@ function Row({
   note?: string;
 }) {
   const { t } = useTranslation();
-  const status = statusOf(tech, services);
-  // 'unreachable' = we could not reach the backend, so the real state is
-  // unknown — shown as a warning, never as a confirmed failure.
-  const dot =
-    status === 'up'
-      ? 'bg-success'
-      : status === 'down'
-        ? 'bg-danger'
-        : status === 'unreachable'
-          ? 'bg-warning'
-          : status === 'loading'
-            ? 'bg-faint animate-pulse'
-            : 'bg-transparent border border-border';
+  const status = statusOf(tech, services) ?? 'unchecked';
   return (
-    <div className="grid grid-cols-[1fr_88px_240px] items-center gap-4 px-5 py-3.5 max-md:grid-cols-1 max-md:gap-1">
+    <li className="grid grid-cols-[minmax(0,1fr)_8.5rem_6rem] items-center gap-4 px-5 py-3 max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-3 max-md:gap-y-1 max-md:px-4">
       <div className="min-w-0">
-        <span className="text-sm font-semibold text-heading">{tech.name}</span>
-        <span className="ml-2 text-micro text-muted">{tech.kind}</span>
-        {note && (
-          <span className="ml-2 rounded-full bg-surface px-2 py-0.5 text-tiny font-medium text-soft">
-            {note}
-          </span>
-        )}
+        <p className="text-sm font-medium text-heading">{tech.name}</p>
+        <p className="text-xs text-muted">
+          {tech.kind}
+          {note && ` · ${note}`}
+        </p>
       </div>
-      <span className="inline-flex items-center gap-1.5 text-xs text-muted">
-        <span className={`h-2 w-2 shrink-0 rounded-full ${dot}`} />
-        {status ?? t('stack.statusUnknown')}
+      <span
+        className={`inline-flex items-center gap-2 text-xs ${status === 'down' ? 'font-medium text-danger' : 'text-body'}`}
+      >
+        <span className={`size-2 shrink-0 rounded-full ${DOTS[status]}`} />
+        {t(`stack.status.${status}`)}
       </span>
-      {tech.url ? (
+      {tech.url && (
         <a
           href={tech.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="truncate font-mono text-xs text-primary-soft hover:underline"
+          title={tech.url}
+          aria-label={t('stack.openNamed', { name: tech.name })}
+          className="text-xs font-medium text-primary-soft underline-offset-2 hover:underline max-md:col-span-full"
         >
-          {tech.url.replace(/^https?:\/\//, '')} ↗
+          {t('stack.open')} ↗
         </a>
-      ) : (
-        <span className="text-xs text-faint">—</span>
       )}
+    </li>
+  );
+}
+
+/** The answer someone opens the page for, before the list that proves it. */
+function Summary({ services }: { services: ServiceState[] }) {
+  const { t } = useTranslation();
+  const checked = TECHS.filter((tech) => tech.health).map((tech) => ({
+    name: tech.name,
+    status: statusOf(tech, services),
+  }));
+  const named = (status: string) =>
+    checked.filter((c) => c.status === status).map((c) => c.name);
+  const up = named('up').length;
+  const down = named('down');
+  const known = up + down.length;
+  if (known === 0) return null;
+  return (
+    <div
+      role="status"
+      className={`flex items-start gap-3 rounded-xl border px-5 py-4 ${
+        down.length > 0
+          ? 'border-danger/40 bg-card'
+          : 'border-success/40 bg-card'
+      }`}
+    >
+      <span
+        className={`mt-1.5 size-2.5 shrink-0 rounded-full ${down.length > 0 ? 'bg-danger' : 'bg-success'}`}
+      />
+      <div>
+        <p className="font-semibold text-heading">
+          {down.length > 0
+            ? t('stack.summary.down', { count: down.length })
+            : t('stack.summary.allUp')}
+        </p>
+        <p className="mt-0.5 text-ui text-muted">
+          {down.length > 0 && `${down.join(', ')}. `}
+          {t('stack.summary.count', { up, total: known })}
+        </p>
+      </div>
     </div>
   );
 }
@@ -255,30 +294,27 @@ export function SystemMap({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-col gap-8">
-      {CATEGORIES.map(({ key, accent }) => {
-        const rows = TECHS.filter((t) => t.category === key);
-        return (
-          <section key={key} className="flex flex-col gap-2.5">
-            <div className="flex items-baseline gap-2">
-              <h3 className={`text-sm font-semibold ${accent}`}>
-                {t(`stack.categories.${key}`)}
-              </h3>
-              <span className="text-micro text-faint">{rows.length}</span>
-            </div>
-            <div className="divide-y divide-border-soft overflow-hidden rounded-xl border border-border bg-card">
-              {rows.map((t) => (
-                <Row
-                  key={t.name}
-                  tech={t}
-                  services={services}
-                  note={notes?.[t.name]}
-                />
-              ))}
-            </div>
-          </section>
-        );
-      })}
-    </div>
+    <>
+      <Summary services={services} />
+      {CATEGORIES.map((key) => (
+        <Section
+          key={key}
+          layout="side"
+          title={t(`stack.categories.${key}`)}
+          intro={t(`stack.about.${key}`)}
+        >
+          <ul className="divide-y divide-border-soft overflow-hidden rounded-xl border border-border bg-card">
+            {TECHS.filter((tech) => tech.category === key).map((tech) => (
+              <Row
+                key={tech.name}
+                tech={tech}
+                services={services}
+                note={notes?.[tech.name]}
+              />
+            ))}
+          </ul>
+        </Section>
+      ))}
+    </>
   );
 }

@@ -92,7 +92,7 @@ describe('UsersPage', () => {
   // Reproduces the gap: a reload, or a link sent to someone, lost the search.
   it('takes the search from the URL and puts what is typed there', async () => {
     const ui = open('/users?q=bob');
-    const box = screen.getByRole('textbox', { name: /search/i });
+    const box = screen.getByRole('searchbox', { name: /search/i });
     expect(box).toHaveValue('bob');
     expect(search).toHaveBeenLastCalledWith('bob');
 
@@ -107,8 +107,8 @@ describe('UsersPage', () => {
   it('links to the neighbours of a user', async () => {
     const ui = open('/users?q=ali');
     search.mockImplementation(() => answer([alice]));
-    await ui.type(screen.getByRole('textbox', { name: /search/i }), 'c');
-    await ui.click(await screen.findByRole('button', { name: /≈ similar/i }));
+    await ui.type(screen.getByRole('searchbox', { name: /search/i }), 'c');
+    await ui.click(await screen.findByRole('button', { name: 'Similar' }));
     expect(url()).toBe('?similar=user-1');
     expect(similar).toHaveBeenLastCalledWith('user-1');
   });
@@ -120,6 +120,6 @@ describe('UsersPage', () => {
     );
     open('/users?q=bob');
     expect(screen.getByRole('alert')).toHaveTextContent(/couldn't load/i);
-    expect(screen.queryByText(/no users found/i)).toBeNull();
+    expect(screen.queryByText(/nobody matches/i)).toBeNull();
   });
 });
