@@ -1,12 +1,10 @@
 # Alertmanager configuration
 #
-# Default receiver is Slack (international default). Replace the placeholder
-# api_url below with your real webhook. Alertmanager does NOT expand
-# environment variables in this file — either template it at deploy time
-# (envsubst / CI) or paste the URL directly:
-#
-#   export SLACK_WEBHOOK_URL=https://hooks.slack.com/services/T000/B000/XXXX
-#   envsubst < alertmanager.yml.tpl > alertmanager.yml
+# Read by the Compose stack; a cluster has the same routing in
+# infra/k8s/monitoring/values/prometheus.yaml, with the webhooks in a Secret.
+# The two api_url below are placeholders: to get the local alerts in Slack, paste
+# real webhooks (Alertmanager expands no environment variables) and do not
+# commit them.
 #
 # UI: http://localhost:9093 (compose `observability` profile).
 

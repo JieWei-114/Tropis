@@ -29,6 +29,11 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
+      # check-overlays.mjs uses Set.difference, which Node has from 22 on.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
       - name: Install kubectl
         uses: azure/setup-kubectl@776406bce94f63e41d621b960d78ee25c8b76ede # v4.0.1
 
@@ -78,7 +83,7 @@ jobs:
           docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/etc/prometheus:ro" \
             "$PROMETHEUS_IMAGE" check rules /etc/prometheus/alerts.yml /etc/prometheus/alerts-k8s.yml /etc/prometheus/alerts-data.yml /etc/prometheus/slo.yml
           docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/etc/prometheus:ro" \
-            "$PROMETHEUS_IMAGE" test rules /etc/prometheus/slo.test.yml /etc/prometheus/alerts-data.test.yml
+            "$PROMETHEUS_IMAGE" test rules /etc/prometheus/slo.test.yml /etc/prometheus/alerts-k8s.test.yml /etc/prometheus/alerts-data.test.yml
 
       # Who gets woken: production's critical alerts page, staging's never do.
       - name: Check where alerts go

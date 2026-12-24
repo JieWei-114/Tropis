@@ -11,7 +11,8 @@ export const LOCAL_ENVS = ['development', 'test'] as const;
  * the local stack (`local`); any other NODE_ENV must set it, so a deployed
  * pod never connects to localhost, or with a committed credential, because
  * a key was left out. `usedWhen` limits that to deployments whose adapter
- * selection needs the key; one that does not may leave it out (`unused`).
+ * selection needs the key; one that does not may leave it out (`unused`) or
+ * empty, as a Secret does that lists every key.
  * `shape` is what the error message asks for.
  */
 export function connection(
@@ -25,7 +26,7 @@ export function connection(
     'any.required': `{{#label}} is required outside development and test: ${shape}`,
   });
   const optional =
-    unused === undefined ? schema.optional() : schema.default(unused);
+    unused === undefined ? schema.optional().allow('') : schema.default(unused);
   return Joi.when('NODE_ENV', {
     is: Joi.valid(...LOCAL_ENVS),
     then: schema.default(local),

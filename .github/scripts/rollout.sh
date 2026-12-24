@@ -106,3 +106,22 @@ for wave in $waves; do
     wait_for_canary "$namespace" "$name" </dev/null
   done <<<"$canaries"
 done
+
+# Every release names its generated ConfigMaps anew (a hash of their content)
+# and apply deletes none. Those that a kept ReplicaSet names stay, for `kubectl
+# rollout undo`; the rest go. A failure here is no failed release.
+prune_configs() { # <namespace>
+  local generated used unused
+  generated=$(jq -c --arg namespace "$1" 'map(select(.kind == "ConfigMap" and .metadata.namespace == $namespace)
+    | .metadata.name | select(test("-[a-z0-9]{10}$")) | .[:-11])' <<<"$objects")
+  used=$(kubectl -n "$1" get replicasets,cronjobs,jobs,pods -o json |
+    jq -c '[.. | objects | .configMapRef, .configMapKeyRef, .configMap | objects | .name] | unique') || return
+  unused=$(kubectl -n "$1" get configmaps -o json |
+    jq -r --argjson generated "$generated" --argjson used "$used" '.items[].metadata.name
+      | select(test("-[a-z0-9]{10}$") and (.[:-11] | IN($generated[])) and (IN($used[]) | not))') || return
+  # shellcheck disable=SC2086 # several names
+  [[ -z "$unused" ]] || kubectl -n "$1" delete configmap $unused
+}
+for namespace in $(jq -r 'map(select(.kind == "ConfigMap") | .metadata.namespace) | unique | .[]' <<<"$objects"); do
+  prune_configs "$namespace" || echo "old ConfigMaps of $namespace were not deleted" >&2
+done

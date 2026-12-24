@@ -127,18 +127,18 @@ describe('log record shape', () => {
 
 describe('event names', () => {
   it('prefixes the module and kebab-cases each segment', () => {
-    expect(eventName('outbox', 'relayLockUnavailable')).toBe(
-      'outbox.relay-lock-unavailable',
+    expect(eventName('outbox', 'relayLeaseFailed')).toBe(
+      'outbox.relay-lease-failed',
     );
-    expect(eventName('outbox', 'outbox.relay-lock-unavailable')).toBe(
-      'outbox.relay-lock-unavailable',
+    expect(eventName('outbox', 'outbox.relay-lease-failed')).toBe(
+      'outbox.relay-lease-failed',
     );
     expect(eventName('OutboxRelay', '')).toBe('outbox-relay.unclassified');
     expect(toKebab('HTTPServer_error')).toBe('http-server-error');
   });
 
   it('validates <module>.<what-happened>', () => {
-    expect(isValidEventName('outbox.relay-lock-unavailable')).toBe(true);
+    expect(isValidEventName('outbox.relay-lease-failed')).toBe(true);
     expect(isValidEventName('outbox')).toBe(false);
     expect(isValidEventName('Outbox.Relay')).toBe(false);
   });

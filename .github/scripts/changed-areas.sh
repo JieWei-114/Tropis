@@ -10,11 +10,14 @@ needed=" "
 
 while IFS= read -r path; do
   case "$path" in
+    # check-overlays.mjs reads the pool sizes, rollout.test.sh the roles.
+    apps/backend/roles.json | apps/backend/src/config/env/*) add="backend contracts deploy infra" ;;
     apps/backend/*) add="backend contracts deploy" ;;
     apps/frontend/helm/*) add="helm deploy" ;;
     apps/frontend/harbor/*) add="harbor deploy" ;;
     apps/desktop/*) add="rust" ;;
-    services/rust/* | Cargo.toml | Cargo.lock | deny.toml) add="rust deploy" ;;
+    # The backend's integration tests run against the keys service.
+    services/rust/* | Cargo.toml | Cargo.lock | deny.toml) add="rust backend deploy" ;;
     services/flink/*) add="flink data infra" ;; # its manifests, its image
     data/*) add="flink infra data" ;; # OutboxRowsTest reads data/debezium
     # Backend tests read the manifests and the monitoring rules.

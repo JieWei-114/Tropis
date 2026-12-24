@@ -123,7 +123,14 @@ data() {
 forward() {
   kind export kubeconfig --name "$cluster" --quiet
   # The one way in, as in production; its ports are overlays/local-kind/gateway.yaml.
-  local ports="8088 8089 3100 50051 50071" envoy port
+  local ports="8087 8089 3100 50051 50071" envoy port
+  # Taken already, it would answer the check below in the cluster's place.
+  for port in $ports; do
+    if (: <"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
+      echo "something else listens on localhost:$port (\`make dev\` uses 3100, 50051 and 50071)" >&2
+      return 1
+    fi
+  done
   envoy=$(kubectl -n envoy-gateway-system get service -o name \
     -l gateway.envoyproxy.io/owning-gateway-name=public)
   # shellcheck disable=SC2086 # several ports
@@ -139,7 +146,7 @@ forward() {
     return 1
   done
   if (($# == 0)); then
-    echo "console http://localhost:8088, site http://localhost:8089 (Ctrl-C ends)"
+    echo "console http://localhost:8087, site http://localhost:8089 (Ctrl-C ends)"
     wait
   else
     "$@"

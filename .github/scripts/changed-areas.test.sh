@@ -17,6 +17,9 @@ expect "backend contracts harbor deploy" apps/backend/src/a.ts apps/frontend/har
 expect "backend infra deploy" infra/k8s/base/kustomization.yaml
 expect "flink infra data" data/trino/k8s.yaml
 expect "flink infra data" services/flink/pom.xml
+expect "backend contracts infra deploy" apps/backend/src/config/env/domain.env.ts
+expect "backend contracts infra deploy" apps/backend/roles.json
+expect "backend rust deploy" services/rust/keys/src/main.rs
 expect "rust" apps/desktop/src-tauri/tauri.conf.json
 expect "$all" packages/shared/src/index.ts
 expect "$all" proto/user/user.proto

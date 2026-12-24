@@ -15,6 +15,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 NS=monitoring
 PROMETHEUS_DIR=../../prometheus
+DASHBOARDS_DIR=../../grafana/dashboards
 TEMPLATE=${TEMPLATE:-}
 
 # release           chart                                                   version
@@ -51,9 +52,13 @@ if [[ -z "$TEMPLATE" ]]; then
     --from-file=alerts-k8s.yml="$PROMETHEUS_DIR/alerts-k8s.yml" \
     --from-file=alerts-data.yml="$PROMETHEUS_DIR/alerts-data.yml" \
     --dry-run=client -o yaml | kubectl apply -f -
-fi
-
-if [[ -z "$TEMPLATE" ]]; then
+  # The dashboards of the Compose stack that read Prometheus
+  # (values/grafana.yaml). tracking-analytics reads ClickHouse, which this
+  # Grafana has no account for.
+  kubectl -n "$NS" create configmap grafana-dashboards \
+    --from-file="$DASHBOARDS_DIR/backend-overview.json" \
+    --from-file="$DASHBOARDS_DIR/data-platform.json" \
+    --dry-run=client -o yaml | kubectl apply -f -
   kubectl apply -f browser-otlp.yaml
 fi
 

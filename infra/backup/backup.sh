@@ -71,6 +71,14 @@ for t in $TABLES; do
     "SELECT * FROM ${CH_DB}.${t} FORMAT Native" \
     > "$DEST/clickhouse/${t}.native"
 done
+VIEWS=$(docker exec "$CH_CONTAINER" clickhouse-client --query \
+  "SELECT name FROM system.tables WHERE database='${CH_DB}' AND engine LIKE '%View%'")
+for v in $VIEWS; do
+  echo "    - ${CH_DB}.${v} (view)"
+  docker exec "$CH_CONTAINER" clickhouse-client --query \
+    "SHOW CREATE TABLE ${CH_DB}.${v} FORMAT TSVRaw" \
+    > "$DEST/clickhouse/${v}.view.sql"
+done
 
 echo "==> Done:"
 du -sh "$DEST"/* | sed 's/^/    /'

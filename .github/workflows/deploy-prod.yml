@@ -20,11 +20,6 @@ on:
 permissions:
   contents: read
 
-# One production deploy at a time; a newer tag waits instead of racing.
-concurrency:
-  group: deploy-prod
-  cancel-in-progress: false
-
 jobs:
   # Before anyone is asked to approve: the images of the tagged commit, which
   # deploy-staging.yml tagged `staging-<commit>` once they passed there. The tag
@@ -93,6 +88,12 @@ jobs:
   deploy:
     name: Deploy ${{ inputs.version || github.event.workflow_run.head_branch }}
     needs: images
+    # One production deploy at a time; a newer one waits instead of racing. On
+    # the job: this workflow starts after every CI run, pull requests too, and
+    # an empty run in the group would cancel the deploy that waits in it.
+    concurrency:
+      group: deploy-prod
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 100 # a canary that fails late, and the way back
     # Required reviewers and the KUBE_CONFIG secret live on this environment
@@ -183,23 +184,6 @@ jobs:
       - name: Ask it from outside
         id: smoke
         run: .github/scripts/smoke.sh release/infra/k8s/overlays/prod
-
-      # One release only: the console's objects were renamed `frontend` →
-      # `helm`, the private role became `internal`, and the policy moved from
-      # the OPA service into the backend; kubectl apply never deletes what the
-      # overlay no longer names (Argo CD prunes them itself). Runs after every
-      # rollout succeeded, so a failed release keeps the old ones; drop this
-      # step in the release after.
-      - name: Remove the objects this release renamed or retired
-        if: github.event_name == 'workflow_run'
-        run: |
-          kubectl -n tropis delete --ignore-not-found \
-            deployment/frontend service/frontend-svc poddisruptionbudget/frontend \
-            horizontalpodautoscaler/frontend-hpa networkpolicy/allow-frontend-from-ingress \
-            deployment/backend-private poddisruptionbudget/backend-private \
-            externalsecret/backend-private-secret \
-            deployment/opa service/opa-svc poddisruptionbudget/opa \
-            networkpolicy/allow-opa-from-backend externalsecret/opa-secret
 
       # A rollout stops at the first role that does not come up, so the roles
       # after it still run the old release; this returns the ones before it, or

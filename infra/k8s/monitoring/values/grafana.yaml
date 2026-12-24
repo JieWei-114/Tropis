@@ -47,6 +47,23 @@ datasources:
           nodeGraph:
             enabled: true
 
+# The repository's dashboards, from the ConfigMap install.sh makes of
+# infra/grafana/dashboards. Changes in the UI are lost: change the file.
+dashboardProviders:
+  dashboardproviders.yaml:
+    apiVersion: 1
+    providers:
+      - name: default
+        orgId: 1
+        folder: ''
+        type: file
+        disableDeletion: true
+        allowUiUpdates: false
+        options:
+          path: /var/lib/grafana/dashboards/default
+dashboardsConfigMaps:
+  default: grafana-dashboards
+
 # The chart's `helm test` pod checks only that Grafana answers; not needed.
 testFramework:
   enabled: false

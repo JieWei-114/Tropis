@@ -329,7 +329,7 @@ services:
     container_name: tropis_grpcui
     command: -plaintext -bind 0.0.0.0 -port 8080 host.docker.internal:50051
     ports:
-      - '127.0.0.1:8083:8080' # Web UI → http://localhost:8083
+      - '127.0.0.1:8084:8080' # Web UI → http://localhost:8084
     extra_hosts:
       - 'host.docker.internal:host-gateway' # Linux compat; no-op on Mac
     restart: unless-stopped
@@ -1095,8 +1095,7 @@ services:
 
   # ── Grafana ────────────────────────────────────────────────────────
   # Visualizes Prometheus metrics and Jaeger traces in dashboards.
-  # Default login: admin / admin  →  http://localhost:3000
-  # Note: host port 3000 — ensure NestJS runs on 3100 (default in .env).
+  # Default login: admin / admin  →  http://localhost:3101
   grafana:
     profiles: ['observability']
     image: grafana/grafana:10.4.2

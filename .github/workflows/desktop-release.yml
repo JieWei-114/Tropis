@@ -92,12 +92,14 @@ jobs:
           VITE_SITE_URL: ${{ vars.VITE_SITE_URL }}
           VITE_TENANT_ID: ${{ vars.VITE_TENANT_ID }}
           VITE_OTLP_URL: ${{ vars.VITE_OTLP_URL }}
-          VITE_RELEASE: ${{ github.sha }}
           TROPIS_UPDATER_PUBKEY: ${{ vars.TROPIS_UPDATER_PUBKEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           [ -n "$TROPIS_UPDATER_PUBKEY" ] || { echo "::error::set the variable TROPIS_UPDATER_PUBKEY"; exit 1; }
+          # The tag's commit; github.sha is the branch the workflow runs from.
+          VITE_RELEASE=$(git rev-parse HEAD)
+          export VITE_RELEASE
           pnpm --filter @tropis/desktop run bundle -- --locked
 
       # What updates install, and the installer for a first download, by names

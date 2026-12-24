@@ -6,9 +6,9 @@
 # deleted cluster, a bad operator command replicated everywhere, the loss of
 # the provider account (docs/deployment.md#backups-and-disaster-recovery).
 #
-# Connection settings come from the backend's own ConfigMap and backup-stores-secret, so
-# the job always backs up the stores the backend uses (no host written here
-# to drift from them). A store whose adapter is off is skipped, not failed.
+# Addresses come from the backend's own ConfigMap, credentials from
+# backup-stores-secret, so the job always backs up the stores the backend uses
+# (no host written here to drift from them). A store whose adapter is off is skipped, not failed.
 #
 # Dumps go to an emptyDir and leave the pod only for the off-site bucket: no
 # PersistentVolume in the cluster holds a copy (a copy next to the data it
@@ -30,6 +30,9 @@ spec:
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
   jobTemplate:
+    metadata:
+      labels:
+        app: backup # `kubectl get jobs -l app=backup`, as the runbook says
     spec:
       backoffLimit: 1
       activeDeadlineSeconds: 14400 # 4 h: a hung dump fails instead of blocking the next night
@@ -58,6 +61,9 @@ spec:
                   drop: [ALL]
               command: ['/bin/sh', '-c']
               args: ['date -u +%Y%m%dT%H%M%SZ > /backups/STAMP']
+              resources: &small
+                requests: { cpu: 10m, memory: 16Mi }
+                limits: { memory: 64Mi }
               volumeMounts: &backups
                 - name: backups
                   mountPath: /backups
@@ -76,9 +82,16 @@ spec:
                     secretKeyRef:
                       name: backup-stores-secret
                       key: MONGODB_URI
+              # Its own numbers: the LimitRange's 256Mi would end a dump of a
+              # database that has grown.
+              resources: &dump
+                requests: { cpu: 100m, memory: 256Mi }
+                limits: { memory: 1Gi }
               volumeMounts: *backups
             # Only when the relational store is configured (POSTGRES_HOST set):
             # the base deploys none, and a dump of nothing must not fail the night.
+            # Port and TLS as the backend's (connections/tls.ts): with TLS, the
+            # certificate is verified against POSTGRES_SSL_CA or the public CAs.
             - name: pg-dump
               image: postgres:16-alpine
               securityContext: *restricted
@@ -90,29 +103,28 @@ spec:
                     echo "POSTGRES_HOST not set: relational store off, skipped"
                     exit 0
                   fi
+                  if [ "${POSTGRES_SSL:-false}" = true ]; then
+                    export PGSSLMODE=verify-full PGSSLROOTCERT=system
+                    if [ -n "${POSTGRES_SSL_CA:-}" ]; then
+                      printf '%b\n' "$POSTGRES_SSL_CA" > /tmp/ca.pem
+                      PGSSLROOTCERT=/tmp/ca.pem
+                    fi
+                  fi
                   PGPASSWORD="$POSTGRES_PASSWORD" pg_dump -h "$POSTGRES_HOST" \
-                    -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc > /backups/postgres.dump
+                    -p "${POSTGRES_PORT:-5432}" -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+                    -Fc > /backups/postgres.dump
+              envFrom: &backend-config
+                - configMapRef:
+                    name: backend-config
               env:
-                - name: POSTGRES_HOST
-                  valueFrom:
-                    configMapKeyRef:
-                      {
-                        name: backend-config,
-                        key: POSTGRES_HOST,
-                        optional: true,
-                      }
                 - name: POSTGRES_USER
                   valueFrom:
-                    configMapKeyRef:
+                    secretKeyRef:
                       {
-                        name: backend-config,
+                        name: backup-stores-secret,
                         key: POSTGRES_USER,
                         optional: true,
                       }
-                - name: POSTGRES_DB
-                  valueFrom:
-                    configMapKeyRef:
-                      { name: backend-config, key: POSTGRES_DB, optional: true }
                 - name: POSTGRES_PASSWORD
                   valueFrom:
                     secretKeyRef:
@@ -121,7 +133,12 @@ spec:
                         key: POSTGRES_PASSWORD,
                         optional: true,
                       }
-              volumeMounts: *backups
+              resources: *dump
+              volumeMounts:
+                - name: backups
+                  mountPath: /backups
+                - name: tmp
+                  mountPath: /tmp
             # ClickHouse writes its backup to S3 itself (BACKUP ... TO S3), with
             # the bucket and credentials in a server-side named collection
             # `tropis_backups`, so no credential is part of the query (and so of
@@ -133,25 +150,18 @@ spec:
               args:
                 - |
                   set -eu
+                  if [ "${OLAP_ADAPTER:-}" != clickhouse ]; then
+                    echo "OLAP_ADAPTER is not clickhouse: skipped"
+                    exit 0
+                  fi
                   STAMP=$(cat /backups/STAMP)
                   curl -fsS --max-time 10800 \
                     -H "X-ClickHouse-User: $CLICKHOUSE_USER" \
                     -H "X-ClickHouse-Key: ${CLICKHOUSE_PASSWORD:-}" \
                     --data-binary "BACKUP DATABASE $CLICKHOUSE_DATABASE TO S3(tropis_backups, 'clickhouse/$STAMP')" \
                     "$CLICKHOUSE_HOST/"
+              envFrom: *backend-config
               env:
-                - name: CLICKHOUSE_HOST
-                  valueFrom:
-                    configMapKeyRef:
-                      { name: backend-config, key: CLICKHOUSE_HOST }
-                - name: CLICKHOUSE_USER
-                  valueFrom:
-                    configMapKeyRef:
-                      { name: backend-config, key: CLICKHOUSE_USER }
-                - name: CLICKHOUSE_DATABASE
-                  valueFrom:
-                    configMapKeyRef:
-                      { name: backend-config, key: CLICKHOUSE_DATABASE }
                 - name: CLICKHOUSE_PASSWORD
                   valueFrom:
                     secretKeyRef:
@@ -160,6 +170,7 @@ spec:
                         key: CLICKHOUSE_PASSWORD,
                         optional: true,
                       }
+              resources: *small
               volumeMounts: *backups
           containers:
             # Copies the night's dumps off-site, encrypted at rest by the bucket
