@@ -563,6 +563,7 @@ services:
       AWS_SECRET_ACCESS_KEY: tropis_dev_password
       LAKE_FLINK_SECRET: flink_dev_secret
       LAKE_TRINO_SECRET: trino_dev_secret
+      LAKE_SPARK_SECRET: spark_dev_secret
     volumes:
       - ../../data/polaris/init.sh:/init.sh:ro
     entrypoint: ['sh', '/init.sh']
@@ -623,6 +624,30 @@ services:
       retries: 20
     restart: unless-stopped
 
+  # Spark Connect server: does the heavy work of the nightly upkeep and of
+  # backfills; the jobs in data/spark are its clients.
+  spark:
+    profiles: ['orchestration']
+    build:
+      context: ../../data
+      dockerfile: spark/Dockerfile
+    image: tropis-spark
+    container_name: tropis_spark
+    environment:
+      POLARIS_URL: http://polaris:8181
+      LAKE_SPARK_SECRET: spark_dev_secret
+      S3_URL: http://seaweedfs:8333
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: tropis
+      AWS_SECRET_ACCESS_KEY: tropis_dev_password
+    healthcheck:
+      test: ['CMD-SHELL', 'bash -c "</dev/tcp/localhost/15002"']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    mem_limit: 2g
+    restart: unless-stopped
+
   # Scheduler, DAG processor and web server in one process; a cluster runs
   # them apart. Trino comes from the lakehouse profile.
   airflow:
@@ -636,6 +661,8 @@ services:
       - '127.0.0.1:8088:8080' # http://localhost:8088
     depends_on:
       airflow-db:
+        condition: service_healthy
+      spark:
         condition: service_healthy
     environment:
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow_dev_password@airflow-db/airflow
@@ -654,11 +681,17 @@ services:
       DBT_LOG_PATH: /tmp/dbt/logs
       DO_NOT_TRACK: '1'
       GX_ANALYTICS_ENABLED: 'false'
+      SPARK_REMOTE: sc://spark:15002
+      LAKE_PERSON_KEY: dev-only-lake-person-key-change-me-32chars
+      CLICKHOUSE_JDBC_URL: jdbc:clickhouse://clickhouse:8123/
+      CLICKHOUSE_USER: default
+      CLICKHOUSE_PASSWORD: '${CLICKHOUSE_PASSWORD:-}'
     volumes:
       # The working copy, so an edit needs no new image.
       - ../../data/airflow/dags:/opt/airflow/dags:ro
       - ../../data/dbt:/opt/tropis/dbt:ro
       - ../../data/quality:/opt/tropis/quality:ro
+      - ../../data/spark:/opt/tropis/spark:ro
     command: standalone
     healthcheck:
       test:

@@ -46,6 +46,7 @@ login() { # login <name> <secret>
 }
 login flink "$LAKE_FLINK_SECRET"
 login trino "$LAKE_TRINO_SECRET"
+login spark "$LAKE_SPARK_SECRET"
 
 want namespace "$(api POST /api/catalog/v1/lake/namespaces '{"namespace":["bronze"]}')" 200 409
 echo 'lake ready'

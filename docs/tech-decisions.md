@@ -243,6 +243,7 @@ planned for and for rebuilding what was derived. It is optional (compose profile
 | Models            | dbt on Trino                                         | SQL in Git with tests beside it, known to every data team. SQLMesh plans changes better and is known to few                                                                                   |
 | Watching bronze   | Great Expectations                                   | dbt's tests ask whether a model is right; these ask whether what came in is plausible and holds no personal data                                                                              |
 | Scheduling data   | Apache Airflow                                       | The most used one. Temporal stays with the app's own processes: a pipeline that fails is run again tomorrow, an order is not                                                                  |
+| Heavy lifting     | Apache Spark, through Spark Connect                  | Iceberg's upkeep procedures are written for it, and backfills outgrow Trino's memory. The jobs are thin Python clients, so Airflow needs no Java and no storage credentials                   |
 | Asking            | Trino                                                | Joins the lake with ClickHouse in one query, keeps nothing itself, so it can be off. No catalog for MongoDB or PostgreSQL: it would go past the tenant fence of their repositories            |
 
 Decisions:
@@ -255,7 +256,8 @@ Decisions:
 - **New rows are found by when their file was written,** not by the event's time: rows that arrive days late, after an outage, are old by their own clock.
 - **Gold is copied into ClickHouse,** so dashboards need no Trino, and nothing in the app reads the lake. A request that needed it would wait seconds and fail when it is off.
 - **No name and no email enters the lake.** A person is an HMAC of tenant and user id (`PersonKey`), made before anything is written. The table contracts are `data/lake/*.sql`.
-- **Not carried into the lake yet: erasure and retention.** Until both are, run it on demo data only.
+- **Erasure reaches the files.** A delete in Iceberg hides rows; the old files stay readable until their snapshots expire. So `lake_maintain` ends the history of a table it erased from, and `data/spark/tests/erasure_test.py` opens every file in the bucket to show that nobody is left in one.
+- **ClickHouse can be rebuilt from the lake, without its user ids.** The lake does not know them, and under a pseudonym an erasure would not find the row.
 
 ## Tracking (user behavior instrumentation)
 
