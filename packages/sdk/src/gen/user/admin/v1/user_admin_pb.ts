@@ -623,7 +623,8 @@ export const UserAdminService: GenService<{
     output: typeof UserSchema;
   },
   /**
-   * Full-text search over name and email, best match first.
+   * Full-text search over name and email, best match first. A change shows a
+   * moment after it was made; GetUser and ListUsers have it at once.
    *
    * @generated from rpc tropis.user.admin.v1.UserAdminService.SearchUsers
    */
@@ -633,7 +634,8 @@ export const UserAdminService: GenService<{
     output: typeof SearchUsersResponseSchema;
   },
   /**
-   * The users closest to one, by profile embedding.
+   * The users closest to one, by profile embedding; as SearchUsers, a moment
+   * behind a change.
    *
    * @generated from rpc tropis.user.admin.v1.UserAdminService.ListSimilarUsers
    */

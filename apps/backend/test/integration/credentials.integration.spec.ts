@@ -2,6 +2,7 @@
  * An account and its credentials against a real MongoDB: they are written
  * and deleted together, or not at all.
  */
+import { USER_MODELS, USER_STORE } from '../support/user-store';
 import { MongooseModule } from '@nestjs/mongoose';
 import { Test, type TestingModule } from '@nestjs/testing';
 import {
@@ -35,10 +36,6 @@ import {
   DeleteUserHandler,
 } from '../../src/foundation/user/commands/delete-user.command';
 import { UserRepository } from '../../src/foundation/user/repositories/user.repository';
-import {
-  User,
-  UserSchema,
-} from '../../src/foundation/user/schemas/user.schema';
 import { describeWithDocker } from '../support/docker';
 
 const ACME = toTenantId('acme');
@@ -65,12 +62,12 @@ describeWithDocker('Credentials (integration)')(
             directConnection: true,
           }),
           MongooseModule.forFeature([
-            { name: User.name, schema: UserSchema },
+            ...USER_MODELS,
             { name: Credentials.name, schema: CredentialsSchema },
           ]),
           CryptoModule.forRoot(),
         ],
-        providers: [UserRepository, CredentialsRepository, CredentialsService],
+        providers: [...USER_STORE, CredentialsRepository, CredentialsService],
       }).compile();
       await moduleRef.init();
       users = moduleRef.get(UserRepository);
@@ -119,10 +116,10 @@ describeWithDocker('Credentials (integration)')(
 
     it('keeps an account and its password together, in its own tenant', async () => {
       const { id } = await create.execute(
-        new CreateUserCommand('Ada', 'ada@example.com', 'password-1'),
+        new CreateUserCommand('Ada', 'ada@example.com', 'correct-horse-1'),
       );
       const verify = (tenant: typeof ACME) =>
-        credentials.verifyPassword(tenant, id, 'password-1');
+        credentials.verifyPassword(tenant, id, 'correct-horse-1');
       await expect(verify(ACME)).resolves.toBe(true);
       await expect(verify(GLOBEX)).resolves.toBe(false);
     });

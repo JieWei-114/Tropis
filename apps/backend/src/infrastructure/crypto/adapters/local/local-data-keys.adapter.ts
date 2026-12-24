@@ -10,12 +10,12 @@ import { configuredSealer, sealContext, type Sealer } from '../../sealer';
 const contextOf = ({ tenantId, subject }: DataKeyOwner) =>
   sealContext('tropis/data-key/v1', tenantId, subject);
 
-/** Wraps data keys in this process, which holds API_KEY_SEAL_KEY. */
+/** Wraps data keys in this process, which holds the master key. */
 export class LocalDataKeys implements DataKeysPort {
   private readonly sealer: Sealer;
 
-  constructor(current: string, previous?: string) {
-    this.sealer = configuredSealer(current, previous);
+  constructor(current: string, previous?: string, name?: string) {
+    this.sealer = configuredSealer(current, previous, name);
   }
 
   create(owner: DataKeyOwner) {

@@ -155,6 +155,62 @@ describeWithDocker('Outbox (integration)')('Outbox (integration)', () => {
     expect(await headModel.findById(id)).toBeNull();
   });
 
+  // Reproduces the gap: a head put back started counting at 0, so the next
+  // event of its aggregate went out before the ones that were waiting.
+  it('puts back a lost head without breaking the order', async () => {
+    const write = (n: number) =>
+      outboxService.write({
+        topic: PROBE_TOPIC,
+        aggregateId: 'lost',
+        type: PROBE_RECORDED,
+        tenantId: 'acme',
+        data: { n },
+      });
+    await write(1);
+    await write(2);
+    await headModel.deleteMany({});
+
+    await expect(outboxService.repairHeads()).resolves.toBe(1);
+    await write(3);
+
+    const rows = await outboxModel.find({}).sort({ seq: 1 }).lean();
+    expect(rows.map((row) => row.payload.n)).toEqual([1, 2, 3]);
+  });
+
+  it('brings forward only the heads whose first open row is due', async () => {
+    const later = new Date(Date.now() + 3_600_000);
+    const row = (aggregateId: string, seq: number, nextAttemptAt: Date) => ({
+      aggregateId,
+      seq,
+      topic: PROBE_TOPIC,
+      status: OutboxStatus.FAILED,
+      nextAttemptAt,
+      event: {
+        id: randomUUID(),
+        type: PROBE_RECORDED,
+        time: new Date(),
+        schemaVersion: '1',
+      },
+    });
+    await outboxModel.create([
+      row('due', 1, new Date(0)),
+      row('due', 2, later),
+      row('waiting', 1, later),
+      row('waiting', 2, new Date(0)),
+    ]);
+    await headModel.create(
+      ['due', 'waiting', 'done'].map((_id) => ({ _id, dueAt: later, v: 2 })),
+    );
+
+    await expect(outboxService.repairHeads()).resolves.toBe(2);
+
+    await expect(outboxService.dueAggregates(10)).resolves.toEqual(
+      expect.arrayContaining(['due', 'done']),
+    );
+    const waiting = await headModel.findById('waiting').lean();
+    expect(waiting?.dueAt).toEqual(later);
+  });
+
   it('writes the domain record and outbox row atomically in one transaction', async () => {
     const recordId = await record('home');
 

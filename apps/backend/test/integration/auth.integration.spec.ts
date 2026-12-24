@@ -12,6 +12,7 @@
  * suite provides a thin UserService adapter that delegates the three methods
  * AuthService actually uses to the *real* UserRepository against real Mongo.
  */
+import { USER_MODELS, USER_STORE } from '../support/user-store';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
@@ -62,7 +63,6 @@ import { UserRepository } from '../../src/foundation/user/repositories/user.repo
 import { UserTransformer } from '../../src/foundation/user/transformers/user.transformer';
 import {
   User,
-  UserSchema,
   type UserDocument,
 } from '../../src/foundation/user/schemas/user.schema';
 import { describeWithDocker } from '../support/docker';
@@ -122,7 +122,7 @@ describeWithDocker('AuthService (integration)')(
             directConnection: true,
           }),
           MongooseModule.forFeature([
-            { name: User.name, schema: UserSchema },
+            ...USER_MODELS,
             { name: Credentials.name, schema: CredentialsSchema },
           ]),
           CryptoModule.forRoot(),
@@ -131,7 +131,7 @@ describeWithDocker('AuthService (integration)')(
           AuthService,
           TokenVerifierService,
           LoginLockoutService,
-          UserRepository,
+          ...USER_STORE,
           {
             provide: ConfigService,
             useValue: { getOrThrow: () => '15m', get: () => undefined },

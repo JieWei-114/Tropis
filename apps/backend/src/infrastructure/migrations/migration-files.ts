@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { basename, extname, join, resolve } from 'node:path';
 
-export type MigrationStoreName = 'mongo' | 'postgres' | 'clickhouse';
+export type MigrationStoreName = 'mongo' | 'postgres' | 'clickhouse' | 'neo4j';
 
 export interface MigrationFile {
   /** The file name without extension: what the store records as applied. */
@@ -43,7 +43,9 @@ export function migrationFiles(
 ): MigrationFile[] {
   const files = dirs
     .flatMap((dir) => readdirSync(dir).map((name) => join(dir, name)))
-    .filter((path) => /\.(js|ts|sql)$/.test(path) && !path.endsWith('.d.ts'))
+    .filter(
+      (path) => /\.(js|ts|sql|cypher)$/.test(path) && !path.endsWith('.d.ts'),
+    )
     .map((path) => ({ id: basename(path, extname(path)), path }))
     .sort((a, b) => (a.id < b.id ? -1 : 1));
   files.forEach(({ id, path }, i) => {

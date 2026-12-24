@@ -35,12 +35,20 @@ pub struct Config {
     pub(crate) api_key_seal_key: [u8; 32],
     /// `API_KEY_SEAL_KEY_PREVIOUS`: the one before the last rotation, if any.
     pub(crate) api_key_seal_key_previous: Option<[u8; 32]>,
+    /// `USER_DATA_KEY`: wraps the keys that people's names, emails and ages are
+    /// encrypted with (32 random bytes in base64url).
+    pub(crate) user_data_key: [u8; 32],
+    /// `USER_DATA_KEY_PREVIOUS`: the one before the last rotation, if any.
+    pub(crate) user_data_key_previous: Option<[u8; 32]>,
     /// `KEYS_SERVICE_TOKEN`: the `x-service-token` of the role people sign in
     /// through.
     pub service_token: String,
     /// `KEYS_ADMIN_TOKEN`: that of the role that issues partner API keys and
     /// data keys (`grpc/auth.rs` says what each may call).
     pub admin_token: String,
+    /// `KEYS_DATA_TOKEN`: that of every role that reads user records. It opens
+    /// their data keys and nothing else.
+    pub data_token: String,
     /// Listen port from `GRPC_PORT` (default 50052).
     pub grpc_port: u16,
     /// `/metrics` port from `OPS_PORT` (default 9464), never routed by an
@@ -64,8 +72,11 @@ impl fmt::Debug for Config {
             .field("hmac_rotating", &self.auth_hmac_key_previous.is_some())
             .field("api_key_seal_key", &"<redacted>")
             .field("seal_rotating", &self.api_key_seal_key_previous.is_some())
+            .field("user_data_key", &"<redacted>")
+            .field("user_data_rotating", &self.user_data_key_previous.is_some())
             .field("service_token", &"<redacted>")
             .field("admin_token", &"<redacted>")
+            .field("data_token", &"<redacted>")
             .field("grpc_port", &self.grpc_port)
             .field("ops_port", &self.ops_port)
             .field("shutdown_delay", &self.shutdown_delay)
@@ -82,8 +93,11 @@ pub struct RawEnv<'a> {
     pub auth_hmac_key_previous: Option<&'a str>,
     pub api_key_seal_key: Option<&'a str>,
     pub api_key_seal_key_previous: Option<&'a str>,
+    pub user_data_key: Option<&'a str>,
+    pub user_data_key_previous: Option<&'a str>,
     pub service_token: Option<&'a str>,
     pub admin_token: Option<&'a str>,
+    pub data_token: Option<&'a str>,
     pub grpc_port: Option<&'a str>,
     pub ops_port: Option<&'a str>,
     pub shutdown_delay_ms: Option<&'a str>,
@@ -100,8 +114,11 @@ impl Config {
             auth_hmac_key_previous: var("AUTH_HMAC_KEY_PREVIOUS").as_deref(),
             api_key_seal_key: var("API_KEY_SEAL_KEY").as_deref(),
             api_key_seal_key_previous: var("API_KEY_SEAL_KEY_PREVIOUS").as_deref(),
+            user_data_key: var("USER_DATA_KEY").as_deref(),
+            user_data_key_previous: var("USER_DATA_KEY_PREVIOUS").as_deref(),
             service_token: var("KEYS_SERVICE_TOKEN").as_deref(),
             admin_token: var("KEYS_ADMIN_TOKEN").as_deref(),
+            data_token: var("KEYS_DATA_TOKEN").as_deref(),
             grpc_port: var("GRPC_PORT").as_deref(),
             ops_port: var("OPS_PORT").as_deref(),
             shutdown_delay_ms: var("SHUTDOWN_DELAY_MS").as_deref(),
@@ -122,16 +139,20 @@ impl Config {
 
         let api_key_seal_key = seal_key("API_KEY_SEAL_KEY", env.api_key_seal_key)?;
         let api_key_seal_key_previous =
-            match env.api_key_seal_key_previous.filter(|v| !v.is_empty()) {
-                None => None,
-                previous => Some(seal_key("API_KEY_SEAL_KEY_PREVIOUS", previous)?),
-            };
+            previous_seal_key("API_KEY_SEAL_KEY_PREVIOUS", env.api_key_seal_key_previous)?;
+        let user_data_key = seal_key("USER_DATA_KEY", env.user_data_key)?;
+        let user_data_key_previous =
+            previous_seal_key("USER_DATA_KEY_PREVIOUS", env.user_data_key_previous)?;
 
         let service_token = secret("KEYS_SERVICE_TOKEN", env.service_token)?;
         let admin_token = secret("KEYS_ADMIN_TOKEN", env.admin_token)?;
-        // One value for both would hand the admin role the right to sign.
-        if admin_token == service_token {
-            return Err("KEYS_ADMIN_TOKEN must differ from KEYS_SERVICE_TOKEN".into());
+        let data_token = secret("KEYS_DATA_TOKEN", env.data_token)?;
+        // One value for two would hand one role the rights of the other.
+        if admin_token == service_token || data_token == service_token || data_token == admin_token
+        {
+            return Err(
+                "KEYS_SERVICE_TOKEN, KEYS_ADMIN_TOKEN and KEYS_DATA_TOKEN must differ".into(),
+            );
         }
 
         let drain_timeout = millis("DRAIN_TIMEOUT_MS", env.drain_timeout_ms, 10_000)?;
@@ -147,8 +168,11 @@ impl Config {
             auth_hmac_key_previous,
             api_key_seal_key,
             api_key_seal_key_previous,
+            user_data_key,
+            user_data_key_previous,
             service_token,
             admin_token,
+            data_token,
             grpc_port: port("GRPC_PORT", env.grpc_port, 50052)?,
             ops_port: port("OPS_PORT", env.ops_port, 9464)?,
             shutdown_delay: millis("SHUTDOWN_DELAY_MS", env.shutdown_delay_ms, 10_000)?,
@@ -167,6 +191,13 @@ fn seal_key(key: &str, raw: Option<&str>) -> Result<[u8; 32], String> {
     raw.and_then(seed_from).ok_or_else(|| {
         format!("{key} is required: 32 bytes in base64url (`make auth-keys` prints a set)")
     })
+}
+
+fn previous_seal_key(key: &str, raw: Option<&str>) -> Result<Option<[u8; 32]>, String> {
+    match raw.filter(|v| !v.is_empty()) {
+        None => Ok(None),
+        previous => seal_key(key, previous).map(Some),
+    }
 }
 
 fn port(key: &str, raw: Option<&str>, default: u16) -> Result<u16, String> {
@@ -190,6 +221,8 @@ mod tests {
 
     const TOKEN: &str = "service-token-for-unit-tests-32chars!";
     const ADMIN_TOKEN: &str = "admin-token-for-unit-tests-of-32-chars";
+    const DATA_TOKEN: &str = "data-token-for-unit-tests-of-32-chars!";
+    const USER_KEY: &str = "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM";
     const HMAC_KEY: &str = "hmac-key-for-unit-tests-of-32-chars!!";
     const JWT_KEY: &str = "nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A";
     const SEAL_KEY: &str = "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI";
@@ -199,8 +232,10 @@ mod tests {
             jwt_private_key: Some(JWT_KEY),
             auth_hmac_key: Some(HMAC_KEY),
             api_key_seal_key: Some(SEAL_KEY),
+            user_data_key: Some(USER_KEY),
             service_token: Some(TOKEN),
             admin_token: Some(ADMIN_TOKEN),
+            data_token: Some(DATA_TOKEN),
             ..RawEnv::default()
         }
     }
@@ -221,6 +256,8 @@ mod tests {
         assert!(cfg.auth_hmac_key_previous.is_none());
         assert_eq!(cfg.api_key_seal_key, [2; 32]);
         assert!(cfg.api_key_seal_key_previous.is_none());
+        assert_eq!(cfg.user_data_key, [3; 32]);
+        assert!(cfg.user_data_key_previous.is_none());
     }
 
     #[test]
@@ -265,6 +302,16 @@ mod tests {
                 ..env()
             });
             assert!(err.starts_with("API_KEY_SEAL_KEY is required"), "{err}");
+            let err = refusal(RawEnv {
+                user_data_key: bad,
+                ..env()
+            });
+            assert!(err.starts_with("USER_DATA_KEY is required"), "{err}");
+            let err = refusal(RawEnv {
+                data_token: bad,
+                ..env()
+            });
+            assert!(err.starts_with("KEYS_DATA_TOKEN is required"), "{err}");
         }
         let err = refusal(RawEnv {
             api_key_seal_key_previous: Some("short"),
@@ -279,13 +326,20 @@ mod tests {
     }
 
     #[test]
-    fn the_two_callers_cannot_share_a_token() {
-        let err = refusal(RawEnv {
-            admin_token: Some(TOKEN),
-            ..env()
-        });
-        assert!(err.contains("must differ"), "{err}");
-        assert!(!err.contains(TOKEN), "{err}");
+    fn no_two_callers_share_a_token() {
+        for (admin, data) in [
+            (TOKEN, DATA_TOKEN),
+            (ADMIN_TOKEN, TOKEN),
+            (DATA_TOKEN, DATA_TOKEN),
+        ] {
+            let err = refusal(RawEnv {
+                admin_token: Some(admin),
+                data_token: Some(data),
+                ..env()
+            });
+            assert!(err.contains("must differ"), "{err}");
+            assert!(!err.contains(TOKEN), "{err}");
+        }
     }
 
     #[test]
@@ -315,8 +369,11 @@ mod tests {
         for secret in [
             SEAL_KEY,
             "2, 2",
+            USER_KEY,
+            "3, 3",
             TOKEN,
             ADMIN_TOKEN,
+            DATA_TOKEN,
             HMAC_KEY,
             JWT_KEY,
             "157",

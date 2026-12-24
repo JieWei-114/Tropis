@@ -71,33 +71,57 @@ export async function registerTenant(input: TenantInput): Promise<void> {
   );
 }
 
-/** The ids of the users with these emails, in that order; without who is not there. */
-export async function userIdsOf(
-  tenantId: string,
-  emails: string[],
-): Promise<string[]> {
-  const found = await mongoose.connection
-    .collection('users')
-    .find({ tenantId, email: { $in: emails }, deletedAt: null })
-    .toArray();
-  return emails.flatMap((email) =>
-    found.filter((user) => user.email === email).map((user) => `${user._id}`),
-  );
-}
+const INTERNAL_RPC_URL =
+  process.env.INTERNAL_RPC_URL ?? 'http://localhost:50061';
 
-/** Adds a role to the user with this email in the tenant. */
-export async function grantRole(
+/**
+ * The id of the user with this email, or null. Asked of the backend's internal
+ * tier: emails are encrypted in the database, so no query finds one there.
+ */
+export async function userIdOf(
   tenantId: string,
   email: string,
+): Promise<string | null> {
+  const token = process.env.SERVICE_TOKEN ?? backend?.SERVICE_TOKEN;
+  if (!token) {
+    throw new Error('Set SERVICE_TOKEN (apps/backend/.env has the local one)');
+  }
+  const res = await fetch(
+    `${INTERNAL_RPC_URL}/tropis.user.internal.v1.UserInternalService/GetUserByEmail`,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-service-token': token,
+        'x-tenant-id': tenantId,
+      },
+      body: JSON.stringify({ email }),
+    },
+  ).catch(() => {
+    throw new Error(
+      `The backend's internal tier does not answer at ${INTERNAL_RPC_URL}. Start it (make dev), or name the user with USER_ID=<id>.`,
+    );
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`GetUserByEmail: HTTP ${res.status}`);
+  return ((await res.json()) as { id: string }).id;
+}
+
+/** Adds a role to this user of the tenant. */
+export async function grantRole(
+  tenantId: string,
+  userId: string,
   role: 'admin' | 'operator',
 ): Promise<'granted' | 'already' | 'missing'> {
+  if (!mongoose.isValidObjectId(userId)) return 'missing';
   const users = mongoose.connection.collection('users');
-  const existing = await users.findOne({ email, tenantId, deletedAt: null });
+  const _id = new mongoose.Types.ObjectId(userId);
+  const existing = await users.findOne({ _id, tenantId, deletedAt: null });
   if (!existing) return 'missing';
   if ((existing.roles as string[] | undefined)?.includes(role)) {
     return 'already';
   }
   // $addToSet, not $set: $set would drop the roles the user already has.
-  await users.updateOne({ _id: existing._id }, { $addToSet: { roles: role } });
+  await users.updateOne({ _id }, { $addToSet: { roles: role } });
   return 'granted';
 }

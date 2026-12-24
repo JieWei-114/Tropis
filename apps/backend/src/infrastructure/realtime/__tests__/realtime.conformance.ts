@@ -143,7 +143,8 @@ export function describeRealtimePort(
       await cluster.publisher.publishToRoles(tenantA, roles, note('2'));
       await cluster.publisher.publishToTenant(tenantA, note('3'));
 
-      await eventually(() => admin.seen.length > 1);
+      // Two processes: one having it says nothing about the other.
+      await eventually(() => admin.seen.length > 1 && member.seen.length > 0);
       expect(admin.texts()).toEqual(['1', '3']);
       expect(member.texts()).toEqual(['3']);
     });

@@ -87,9 +87,14 @@ export const ED25519_KEYS = Joi.string().pattern(
   'comma-separated 32-byte keys, base64url',
 );
 
+/** Who holds the private keys (access.env.ts). */
+export const KEYS_ADAPTER = Joi.string()
+  .valid('local', 'native')
+  .default('local');
+
 /** What a role sends the keys service; needed with KEYS_ADAPTER=native. */
 export function keysToken(
-  key: 'KEYS_SERVICE_TOKEN' | 'KEYS_ADMIN_TOKEN',
+  key: 'KEYS_SERVICE_TOKEN' | 'KEYS_ADMIN_TOKEN' | 'KEYS_DATA_TOKEN',
 ): Joi.AlternativesSchema {
   return Joi.when('KEYS_ADAPTER', {
     is: 'native',

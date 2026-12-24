@@ -17,6 +17,7 @@ describeWithDocker('Graph conformance (neo4j)')(
   'Graph conformance (neo4j)',
   () => {
     let container: StartedContainer;
+    let driver: Neo4jGraphDriver;
     let graph: GraphClient;
 
     beforeAll(async () => {
@@ -26,13 +27,12 @@ describeWithDocker('Graph conformance (neo4j)')(
         ports: [7687],
         env: { NEO4J_AUTH: `neo4j/${PASSWORD}` },
       });
-      graph = new GraphClient(
-        new Neo4jGraphDriver({
-          uri: `bolt://${container.host}:${container.port(7687)}`,
-          user: 'neo4j',
-          password: PASSWORD,
-        }),
-      );
+      driver = new Neo4jGraphDriver({
+        uri: `bolt://${container.host}:${container.port(7687)}`,
+        user: 'neo4j',
+        password: PASSWORD,
+      });
+      graph = new GraphClient(driver);
       await readyOrStop(container, () =>
         waitUntil(
           'neo4j',
@@ -48,6 +48,15 @@ describeWithDocker('Graph conformance (neo4j)')(
       await container?.stop();
     });
 
-    describeGraphPort('neo4j', { make: () => graph });
+    describeGraphPort('neo4j', {
+      make: () => graph,
+      unique: async (label) => {
+        await driver.run(
+          'write',
+          `CREATE CONSTRAINT FOR (n:${label}) REQUIRE (n.tenantId, n.id) IS UNIQUE`,
+          {},
+        );
+      },
+    });
   },
 );

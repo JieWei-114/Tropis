@@ -42,6 +42,8 @@ export interface KeysTokens {
   signIn?: string;
   /** KEYS_ADMIN_TOKEN: issues partner API keys, opens data keys, signs nothing. */
   admin?: string;
+  /** KEYS_DATA_TOKEN: opens the data keys of user records and nothing else. */
+  data?: string;
 }
 
 /**
@@ -64,13 +66,14 @@ export class NativeKeysAdapter {
   readonly hmac: KeyedHmacPort;
   readonly signatures: RequestSignaturesPort;
   readonly dataKeys: DataKeysPort;
+  readonly userDataKeys: DataKeysPort;
 
   constructor(baseUrl: string, tokens: KeysTokens, transport?: Transport) {
     // Either may check a partner's signature, which is also the health probe.
     const any = tokens.signIn || tokens.admin;
-    if (!any) {
+    if (!any && !tokens.data) {
       throw new Error(
-        'KEYS_ADAPTER=native requires KEYS_SERVICE_TOKEN (public role) or KEYS_ADMIN_TOKEN (admin role): the keys service answers only callers that send one',
+        'KEYS_ADAPTER=native requires KEYS_SERVICE_TOKEN (public role), KEYS_ADMIN_TOKEN (admin role) or KEYS_DATA_TOKEN (roles that read users): the keys service answers only callers that send one',
       );
     }
     const client: Client<typeof KeysService> = createClient(
@@ -119,16 +122,16 @@ export class NativeKeysAdapter {
       },
     };
 
-    this.dataKeys = {
+    const dataKeysAs = (role: typeof admin): DataKeysPort => ({
       create: async (owner) => {
         const { key, wrappedKey } = await call(() =>
-          client.createDataKey(owner, admin),
+          client.createDataKey(owner, role),
         );
         return { cipher: new DataCipher(owner, key), wrapped: wrappedKey };
       },
       open: async (owner, wrapped) => {
         const { key, rewrappedKey } = await call(() =>
-          client.openDataKey({ ...owner, wrappedKey: wrapped }, admin),
+          client.openDataKey({ ...owner, wrappedKey: wrapped }, role),
         );
         if (key.length === 0) return null;
         return {
@@ -136,7 +139,9 @@ export class NativeKeysAdapter {
           ...(rewrappedKey && { rewrapped: rewrappedKey }),
         };
       },
-    };
+    });
+    this.dataKeys = dataKeysAs(admin);
+    this.userDataKeys = dataKeysAs(as(tokens.data));
 
     this.signatures = {
       issueSecret: async (tenantId, keyId) => {

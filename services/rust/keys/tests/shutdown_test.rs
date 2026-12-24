@@ -28,6 +28,7 @@ use tonic_health::pb::HealthCheckRequest;
 
 const TOKEN: &str = "service-token-for-shutdown-tests-32ch";
 const ADMIN_TOKEN: &str = "admin-token-for-shutdown-tests-32-ch";
+const DATA_TOKEN: &str = "data-token-for-shutdown-tests-of-32-chars";
 const SERVICE: &str = "tropis.keys.internal.v1.KeysService";
 
 /// A KeysService whose SignAccessToken takes `delay`.
@@ -146,6 +147,7 @@ async fn start(
     let options = ServeOptions {
         service_token: TOKEN.into(),
         admin_token: ADMIN_TOKEN.into(),
+        data_token: DATA_TOKEN.into(),
         hardening: Hardening {
             request_timeout: Duration::from_secs(30),
             ..Hardening::DEFAULT
@@ -277,6 +279,11 @@ async fn the_binary_drains_on_sigterm_and_exits_zero() {
             .env("AUTH_HMAC_KEY", "hmac-key-for-shutdown-tests-32-chars!")
             .env("KEYS_SERVICE_TOKEN", TOKEN)
             .env("KEYS_ADMIN_TOKEN", ADMIN_TOKEN)
+            .env("KEYS_DATA_TOKEN", DATA_TOKEN)
+            .env(
+                "USER_DATA_KEY",
+                "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM",
+            )
             .env("GRPC_PORT", grpc.to_string())
             .env("OPS_PORT", ops.to_string())
             .env("SHUTDOWN_DELAY_MS", "1500")

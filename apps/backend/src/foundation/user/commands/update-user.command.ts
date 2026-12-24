@@ -72,6 +72,14 @@ export class UpdateUserHandler implements ICommandHandler<
       const emailChanges =
         cmd.patch.email !== undefined &&
         cmd.patch.email.toLowerCase() !== current.email;
+      // The unique index settles a race of two; it cannot see that a record
+      // still readable and an encrypted one hold the same address.
+      if (
+        emailChanges &&
+        (await this.userRepo.findByEmail(tenant, cmd.patch.email!))
+      ) {
+        throw new AppError(USER_ERROR_CODES.ALREADY_EXISTS);
+      }
       if (
         statusChanges &&
         cmd.patch.status !== UserStatus.ACTIVE &&
@@ -91,8 +99,8 @@ export class UpdateUserHandler implements ICommandHandler<
         await this.credentials.setPassword(tenant, cmd.id, newPassword, tx);
       }
 
-      // Outbox carries the FULL current fields (not just the patch) so the
-      // downstream consumer can do a complete re-index / vector upsert.
+      // Who changed, and what is not personal: a consumer that needs the
+      // profile reads it, so no copy of it stays behind in the broker.
       await this.outboxService.write(
         {
           topic: USER_TOPIC,
@@ -102,9 +110,6 @@ export class UpdateUserHandler implements ICommandHandler<
           data: {
             userId: cmd.id,
             tenantId: tenant,
-            name: user.name,
-            email: user.email,
-            age: user.age,
             loginCount: user.loginCount,
             roles: user.roles ?? [],
             status: user.status,

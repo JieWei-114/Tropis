@@ -81,6 +81,17 @@ spec:
                   name: api-keys-secret
                   key: API_KEY_SEAL_KEY_PREVIOUS
                   optional: true
+            - name: USER_DATA_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: user-data-secret
+                  key: USER_DATA_KEY
+            - name: USER_DATA_KEY_PREVIOUS
+              valueFrom:
+                secretKeyRef:
+                  name: user-data-secret
+                  key: USER_DATA_KEY_PREVIOUS
+                  optional: true
             - name: KEYS_SERVICE_TOKEN
               valueFrom:
                 secretKeyRef:
@@ -91,6 +102,11 @@ spec:
                 secretKeyRef:
                   name: backend-admin-secret
                   key: KEYS_ADMIN_TOKEN
+            - name: KEYS_DATA_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: backend-worker-secret
+                  key: KEYS_DATA_TOKEN
           # The image has no shell or `sleep` binary: the kubelet sleeps.
           lifecycle:
             preStop:

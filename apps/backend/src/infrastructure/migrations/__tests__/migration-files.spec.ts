@@ -10,10 +10,10 @@ describe('migrations', () => {
   // comes a release later, saying why nobody misses it.
   it('take nothing away without saying so', () => {
     const REMOVES =
-      /\b(DROP (TABLE|COLUMN|DATABASE)|RENAME|TRUNCATE|DELETE FROM)\b|\.(drop\w*|delete\w*|rename)\(|\$(unset|rename)/;
+      /\b(DROP (TABLE|COLUMN|DATABASE|CONSTRAINT)|RENAME|TRUNCATE|DELETE FROM)\b|\.(drop\w*|delete\w*|rename)\(|\$(unset|rename)/;
     const SAYS_SO = /^\s*(--|\/\/|\*) (by-hand|contract): \S/m;
 
-    const silent = (['mongo', 'postgres', 'clickhouse'] as const)
+    const silent = (['mongo', 'postgres', 'clickhouse', 'neo4j'] as const)
       .flatMap((store) => migrationFiles(store))
       .filter(({ path }) => {
         const [up] = readFileSync(path, 'utf8').split('exports.down');

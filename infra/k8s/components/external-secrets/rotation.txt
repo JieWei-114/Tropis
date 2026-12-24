@@ -11,12 +11,14 @@ JWT_PRIVATE_KEY                90    identity
 AUTH_HMAC_KEY                  90    identity
 KEYS_SERVICE_TOKEN             90    identity
 KEYS_ADMIN_TOKEN               90    identity
+KEYS_DATA_TOKEN                90    identity
 SERVICE_TOKEN                  90    platform
 SERVICE_CALLER_TOKENS          90    platform
 PULSAR_PUBLIC_TOKEN            90    platform
 PULSAR_ADMIN_TOKEN             90    platform
 PULSAR_WORKER_TOKEN            90    platform
 API_KEY_SEAL_KEY               365   identity
+USER_DATA_KEY                  365   identity
 
 # The stores and the backups.
 MONGODB_URI                    180   data
@@ -44,6 +46,7 @@ LOG_HASH_KEY                   -     a new one ends every search across older lo
 JWT_PUBLIC_KEYS                -     public, and changes with JWT_PRIVATE_KEY
 AUTH_HMAC_KEY_PREVIOUS         -     set and emptied by the rotation of AUTH_HMAC_KEY
 API_KEY_SEAL_KEY_PREVIOUS      -     set and emptied by the rotation of API_KEY_SEAL_KEY
+USER_DATA_KEY_PREVIOUS         -     set and emptied by the rotation of USER_DATA_KEY
 HARBOR_TRACK_API_KEY_ID        -     names the key, not secret
 GOOGLE_CLIENT_ID               -     not secret
 GITHUB_CLIENT_ID               -     not secret

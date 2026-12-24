@@ -11,7 +11,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file events/v1/user.proto.
  */
 export const file_events_v1_user: GenFile = /*@__PURE__*/
-  fileDesc("ChRldmVudHMvdjEvdXNlci5wcm90bxIQdHJvcGlzLmV2ZW50cy52MSKgAQoLVXNlckNyZWF0ZWQSDwoHdXNlcl9pZBgBIAEoCRIRCgl0ZW5hbnRfaWQYAiABKAkSDAoEbmFtZRgDIAEoCRINCgVlbWFpbBgEIAEoCRIXCgppbnZpdGVkX2J5GAUgASgJSACIAQE6KIq1GCQKFWlkZW50aXR5LnVzZXIuY3JlYXRlZBILdXNlci1ldmVudHNCDQoLX2ludml0ZWRfYnki1gEKC1VzZXJVcGRhdGVkEg8KB3VzZXJfaWQYASABKAkSEQoJdGVuYW50X2lkGAIgASgJEgwKBG5hbWUYAyABKAkSDQoFZW1haWwYBCABKAkSEAoDYWdlGAUgASgFSACIAQESEwoLbG9naW5fY291bnQYBiABKAUSDQoFcm9sZXMYByADKAkSEwoGc3RhdHVzGAggASgJSAGIAQE6KIq1GCQKFWlkZW50aXR5LnVzZXIudXBkYXRlZBILdXNlci1ldmVudHNCBgoEX2FnZUIJCgdfc3RhdHVzIm4KC1VzZXJEZWxldGVkEg8KB3VzZXJfaWQYASABKAkSEQoJdGVuYW50X2lkGAIgASgJEhEKBWVtYWlsGAMgASgJQgIYATooirUYJAoVaWRlbnRpdHkudXNlci5kZWxldGVkEgt1c2VyLWV2ZW50cyJZCgpVc2VyRXJhc2VkEg8KB3VzZXJfaWQYASABKAkSEQoJdGVuYW50X2lkGAIgASgJOieKtRgjChRpZGVudGl0eS51c2VyLmVyYXNlZBILdXNlci1ldmVudHNCIgoeZGV2LnRyb3Bpcy5jb250cmFjdHMuZXZlbnRzLnYxUAFiBnByb3RvMw", [file_events_v1_options]);
+  fileDesc("ChRldmVudHMvdjEvdXNlci5wcm90bxIQdHJvcGlzLmV2ZW50cy52MSKoAQoLVXNlckNyZWF0ZWQSDwoHdXNlcl9pZBgBIAEoCRIRCgl0ZW5hbnRfaWQYAiABKAkSEAoEbmFtZRgDIAEoCUICGAESEQoFZW1haWwYBCABKAlCAhgBEhcKCmludml0ZWRfYnkYBSABKAlIAIgBATooirUYJAoVaWRlbnRpdHkudXNlci5jcmVhdGVkEgt1c2VyLWV2ZW50c0INCgtfaW52aXRlZF9ieSLiAQoLVXNlclVwZGF0ZWQSDwoHdXNlcl9pZBgBIAEoCRIRCgl0ZW5hbnRfaWQYAiABKAkSEAoEbmFtZRgDIAEoCUICGAESEQoFZW1haWwYBCABKAlCAhgBEhQKA2FnZRgFIAEoBUICGAFIAIgBARITCgtsb2dpbl9jb3VudBgGIAEoBRINCgVyb2xlcxgHIAMoCRITCgZzdGF0dXMYCCABKAlIAYgBATooirUYJAoVaWRlbnRpdHkudXNlci51cGRhdGVkEgt1c2VyLWV2ZW50c0IGCgRfYWdlQgkKB19zdGF0dXMibgoLVXNlckRlbGV0ZWQSDwoHdXNlcl9pZBgBIAEoCRIRCgl0ZW5hbnRfaWQYAiABKAkSEQoFZW1haWwYAyABKAlCAhgBOiiKtRgkChVpZGVudGl0eS51c2VyLmRlbGV0ZWQSC3VzZXItZXZlbnRzIlkKClVzZXJFcmFzZWQSDwoHdXNlcl9pZBgBIAEoCRIRCgl0ZW5hbnRfaWQYAiABKAk6J4q1GCMKFGlkZW50aXR5LnVzZXIuZXJhc2VkEgt1c2VyLWV2ZW50c0IiCh5kZXYudHJvcGlzLmNvbnRyYWN0cy5ldmVudHMudjFQAWIGcHJvdG8z", [file_events_v1_options]);
 
 /**
  * A user was created.
@@ -30,12 +30,16 @@ export type UserCreated = Message<"tropis.events.v1.UserCreated"> & {
   tenantId: string;
 
   /**
-   * @generated from field: string name = 3;
+   * No longer filled, like every personal field here.
+   *
+   * @generated from field: string name = 3 [deprecated = true];
+   * @deprecated
    */
   name: string;
 
   /**
-   * @generated from field: string email = 4;
+   * @generated from field: string email = 4 [deprecated = true];
+   * @deprecated
    */
   email: string;
 
@@ -64,12 +68,16 @@ export type UserCreatedJson = {
   tenantId?: string;
 
   /**
-   * @generated from field: string name = 3;
+   * No longer filled, like every personal field here.
+   *
+   * @generated from field: string name = 3 [deprecated = true];
+   * @deprecated
    */
   name?: string;
 
   /**
-   * @generated from field: string email = 4;
+   * @generated from field: string email = 4 [deprecated = true];
+   * @deprecated
    */
   email?: string;
 
@@ -89,8 +97,7 @@ export const UserCreatedSchema: GenMessage<UserCreated, {jsonType: UserCreatedJs
   messageDesc(file_events_v1_user, 0);
 
 /**
- * A user changed: the full current profile, not the patch, so a consumer can
- * re-index from the event alone.
+ * A user changed. The state after the change, without what is personal.
  *
  * @generated from message tropis.events.v1.UserUpdated
  */
@@ -106,17 +113,20 @@ export type UserUpdated = Message<"tropis.events.v1.UserUpdated"> & {
   tenantId: string;
 
   /**
-   * @generated from field: string name = 3;
+   * @generated from field: string name = 3 [deprecated = true];
+   * @deprecated
    */
   name: string;
 
   /**
-   * @generated from field: string email = 4;
+   * @generated from field: string email = 4 [deprecated = true];
+   * @deprecated
    */
   email: string;
 
   /**
-   * @generated from field: optional int32 age = 5;
+   * @generated from field: optional int32 age = 5 [deprecated = true];
+   * @deprecated
    */
   age?: number;
 
@@ -141,8 +151,7 @@ export type UserUpdated = Message<"tropis.events.v1.UserUpdated"> & {
 };
 
 /**
- * A user changed: the full current profile, not the patch, so a consumer can
- * re-index from the event alone.
+ * A user changed. The state after the change, without what is personal.
  *
  * @generated from message tropis.events.v1.UserUpdated
  */
@@ -158,17 +167,20 @@ export type UserUpdatedJson = {
   tenantId?: string;
 
   /**
-   * @generated from field: string name = 3;
+   * @generated from field: string name = 3 [deprecated = true];
+   * @deprecated
    */
   name?: string;
 
   /**
-   * @generated from field: string email = 4;
+   * @generated from field: string email = 4 [deprecated = true];
+   * @deprecated
    */
   email?: string;
 
   /**
-   * @generated from field: optional int32 age = 5;
+   * @generated from field: optional int32 age = 5 [deprecated = true];
+   * @deprecated
    */
   age?: number;
 
@@ -216,9 +228,6 @@ export type UserDeleted = Message<"tropis.events.v1.UserDeleted"> & {
   tenantId: string;
 
   /**
-   * No longer filled: the event that removes a person's data from every store
-   * must not carry it into the broker and its dead letters.
-   *
    * @generated from field: string email = 3 [deprecated = true];
    * @deprecated
    */
@@ -242,9 +251,6 @@ export type UserDeletedJson = {
   tenantId?: string;
 
   /**
-   * No longer filled: the event that removes a person's data from every store
-   * must not carry it into the broker and its dead letters.
-   *
    * @generated from field: string email = 3 [deprecated = true];
    * @deprecated
    */

@@ -16,6 +16,7 @@ import { realtimeEnv } from './env/realtime.env';
 import { redisEnv } from './env/redis.env';
 import { rpcEnv } from './env/rpc.env';
 import { signInEnv } from './env/sign-in.env';
+import { userDataEnv } from './env/user-data.env';
 
 export { LOCAL_ENVS } from './env/rules';
 
@@ -40,6 +41,7 @@ const ROLE_ENV: Record<Role, Joi.SchemaMap> = {
     ...processEnv,
     ...redisEnv,
     ...domainEnv,
+    ...userDataEnv,
     ...accessEnv,
     ...rpcEnv,
     ...messagingEnv,
@@ -54,6 +56,7 @@ const ROLE_ENV: Record<Role, Joi.SchemaMap> = {
     ...processEnv,
     ...redisEnv,
     ...domainEnv,
+    ...userDataEnv,
     ...accessEnv,
     ...rpcEnv,
     ...messagingEnv,
@@ -65,6 +68,7 @@ const ROLE_ENV: Record<Role, Joi.SchemaMap> = {
     ...processEnv,
     ...redisEnv,
     ...domainEnv,
+    ...userDataEnv,
     ...accessEnv,
     ...rpcEnv,
     ...internalEnv,
@@ -81,6 +85,7 @@ const ROLE_ENV: Record<Role, Joi.SchemaMap> = {
     ...processEnv,
     ...redisEnv,
     ...domainEnv,
+    ...userDataEnv,
     ...messagingEnv,
     ...integrationEnv,
     ...backgroundEnv,
@@ -116,6 +121,9 @@ const SECRET_KEYS = [
   'PULSAR_TOKEN',
   'KEYS_SERVICE_TOKEN',
   'KEYS_ADMIN_TOKEN',
+  'KEYS_DATA_TOKEN',
+  'USER_DATA_KEY',
+  'USER_DATA_KEY_PREVIOUS',
   'TEMPORAL_API_KEY',
   'GOOGLE_CLIENT_SECRET',
   'GITHUB_CLIENT_SECRET',

@@ -4,6 +4,7 @@
  * at all. The other stores' own deletes are tested with them
  * (features/tracking, features/analytics, conformance/objects).
  */
+import { USER_MODELS, USER_STORE } from '../support/user-store';
 import {
   getConnectionToken,
   getModelToken,
@@ -28,10 +29,7 @@ import {
 } from '../../src/foundation/identity/schemas/credentials.schema';
 import { CredentialsService } from '../../src/foundation/identity/services/credentials.service';
 import { UserRepository } from '../../src/foundation/user/repositories/user.repository';
-import {
-  User,
-  UserSchema,
-} from '../../src/foundation/user/schemas/user.schema';
+import { User } from '../../src/foundation/user/schemas/user.schema';
 import { UserErasureService } from '../../src/foundation/user/services/user-erasure.service';
 import { toTenantId } from '../../src/kernel/keyspace';
 import { runGlobal } from '../../src/kernel/tenant/tenant.context';
@@ -62,12 +60,12 @@ describeWithDocker('User erasure (integration)')(
             directConnection: true,
           }),
           MongooseModule.forFeature([
-            { name: User.name, schema: UserSchema },
+            ...USER_MODELS,
             { name: Credentials.name, schema: CredentialsSchema },
           ]),
           CryptoModule.forRoot(),
         ],
-        providers: [UserRepository, CredentialsRepository, CredentialsService],
+        providers: [...USER_STORE, CredentialsRepository, CredentialsService],
       }).compile();
       await moduleRef.init();
       connection = moduleRef.get<Connection>(getConnectionToken());
@@ -117,12 +115,16 @@ describeWithDocker('User erasure (integration)')(
       );
       // As a document from before credentials moved to their own collection
       // still looks: fields the schema no longer knows.
-      await connection
-        .collection('users')
-        .updateOne(
-          { _id: user._id },
-          { $set: { passwordHash: 'hash', providerId: 'gh-1' } },
-        );
+      await connection.collection('users').updateOne(
+        { _id: user._id },
+        {
+          $set: {
+            passwordHash: 'hash',
+            providerId: 'gh-1',
+            personal: { key: 'wrapped', name: 'sealed' },
+          },
+        },
+      );
       await connection
         .collection('credentials')
         .insertOne({ _id: user._id, tenantId, passwordHash: 'hash' });
@@ -148,7 +150,7 @@ describeWithDocker('User erasure (integration)')(
         tenantId: A,
       });
       expect(gone?.anonymizedAt).toBeInstanceOf(Date);
-      for (const field of ['passwordHash', 'age', 'providerId']) {
+      for (const field of ['passwordHash', 'age', 'providerId', 'personal']) {
         expect(gone).not.toHaveProperty(field);
       }
       expect(await credentialsOf(id)).toBe(0);

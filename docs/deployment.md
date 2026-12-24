@@ -238,8 +238,8 @@ done
 
 The keys service runs under the Compose `keys` profile locally. In a cluster
 it is the optional `infra/k8s/components/keys` component (two replicas,
-`keys-svc:50052`, a PDB and a NetworkPolicy admitting only backend-public,
-backend-admin and Prometheus); an overlay that lists it in `components:` also sets
+`keys-svc:50052`, a PDB and a NetworkPolicy admitting only the four roles that
+use it and Prometheus); an overlay that lists it in `components:` also sets
 `KEYS_ADAPTER=native` and `KEYS_SERVICE_URL` for the backend. `JWT_PUBLIC_KEYS`
 must list the public half of its `JWT_PRIVATE_KEY`. CI
 builds, scans and publishes its image with the others, and the deploys pin it by
@@ -890,9 +890,12 @@ The rest is the operator's, against the target environment.
    also administer that tenant, its admin:
 
    ```bash
-   MONGODB_URI='<production uri>' make promote-operator EMAIL=<email> TENANT_ID=<tenant>
-   MONGODB_URI='<production uri>' make promote-admin EMAIL=<email> TENANT_ID=<tenant>
+   MONGODB_URI='<production uri>' make promote-operator USER_ID=<id> TENANT_ID=<tenant>
+   MONGODB_URI='<production uri>' make promote-admin USER_ID=<id> TENANT_ID=<tenant>
    ```
+
+   The id is on the account's profile page: MongoDB holds the email encrypted,
+   so it cannot be looked up there.
 
    Every further tenant goes through `TenantAdminService` as that operator,
    from a network `admin-rpc.` admits:
@@ -918,10 +921,12 @@ The rest is the operator's, against the target environment.
      );'
    ```
 
-5. **Per-role Secrets and `API_KEY_SEAL_KEY`.** Write `API_KEY_SEAL_KEY` (and
-   an empty `API_KEY_SEAL_KEY_PREVIOUS`) to Vault before applying the overlay,
-   or `api-keys-secret` does not sync and backend-public and backend-admin do
-   not start.
+5. **Per-role Secrets, `API_KEY_SEAL_KEY` and `USER_DATA_KEY`.** Write both keys
+   (and an empty `_PREVIOUS` of each) and `KEYS_DATA_TOKEN` to Vault before
+   applying the overlay, or their Secrets do not sync and the backend does not
+   start. Users from before `USER_DATA_KEY` stay readable in MongoDB until
+   `users:reseal` ([Rotation](#rotation)) has run. An older release cannot find
+   users created or changed since: rolling back past this one locks them out.
    A cluster that ran with the single `backend-secret` deletes it once every
    Deployment runs on its own. Partner keys from the former `API_KEYS`
    variable are not carried over: issue each partner a new one.
@@ -1109,19 +1114,20 @@ component, so a production apply cannot reset one to a placeholder.
 Each workload has its own Secret with the keys it uses and no other, so a
 compromised pod gives away one role's credentials, not all of them:
 
-| Secret                     | Read by                                                              |
-| -------------------------- | -------------------------------------------------------------------- |
-| `backend-public-secret`    | backend-public                                                       |
-| `session-keys-secret`      | backend-public, or the keys service in its place (`components/keys`) |
-| `api-keys-secret`          | backend-public and backend-admin, or the keys service in their place |
-| `backend-admin-secret`     | backend-admin                                                        |
-| `backend-internal-secret`  | backend-internal                                                     |
-| `backend-realtime-secret`  | backend-realtime                                                     |
-| `backend-worker-secret`    | backend-worker                                                       |
-| `backend-scheduler-secret` | backend-scheduler                                                    |
-| `backend-migrate-secret`   | the backend-migrate Job: accounts that may change a schema           |
-| `harbor-secret`            | harbor (optional: without it the poll is closed)                     |
-| `backup-stores-secret`     | the backup CronJob, with `backup-s3`                                 |
+| Secret                     | Read by                                                                                                |
+| -------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `backend-public-secret`    | backend-public                                                                                         |
+| `session-keys-secret`      | backend-public, or the keys service in its place (`components/keys`)                                   |
+| `api-keys-secret`          | backend-public and backend-admin, or the keys service in their place                                   |
+| `user-data-secret`         | backend-public, backend-admin, backend-internal and backend-worker, or the keys service in their place |
+| `backend-admin-secret`     | backend-admin                                                                                          |
+| `backend-internal-secret`  | backend-internal                                                                                       |
+| `backend-realtime-secret`  | backend-realtime                                                                                       |
+| `backend-worker-secret`    | backend-worker                                                                                         |
+| `backend-scheduler-secret` | backend-scheduler                                                                                      |
+| `backend-migrate-secret`   | the backend-migrate Job: accounts that may change a schema                                             |
+| `harbor-secret`            | harbor (optional: without it the poll is closed)                                                       |
+| `backup-stores-secret`     | the backup CronJob, with `backup-s3`                                                                   |
 
 `ROLE_ENV` (`apps/backend/src/config/env.validation.ts`) says which keys a role
 is configured with, and the role validates only those at startup. Two unit
@@ -1169,6 +1175,7 @@ The keys are listed one by one, so only these reach the pods' environment:
 | `PULSAR_PUBLIC_TOKEN`, `PULSAR_ADMIN_TOKEN`, `PULSAR_WORKER_TOKEN`                                                                    | never empty in production: each role's `PULSAR_TOKEN` ([Pulsar access](#pulsar-access))                                                                                                                                                                                      |
 | `KEYS_SERVICE_TOKEN`                                                                                                                  | the keys service is not used; with `KEYS_ADAPTER=native`, what the public role sends it, at least 32 characters. Whoever holds it can open a session as anyone                                                                                                               |
 | `KEYS_ADMIN_TOKEN`                                                                                                                    | the same for the admin role, a different value: it issues partner API keys and cannot sign a token                                                                                                                                                                           |
+| `KEYS_DATA_TOKEN`                                                                                                                     | the same for every role that reads users: opens the keys of user records and nothing else                                                                                                                                                                                    |
 | `MONGODB_URI`                                                                                                                         | never empty: production refuses a URI without credentials                                                                                                                                                                                                                    |
 | `REDIS_PASSWORD`, `REDIS_STATE_PASSWORD`, `REDIS_CACHE_PASSWORD`, `CLICKHOUSE_PASSWORD`                                               | no password (an empty per-role Redis password means `REDIS_PASSWORD`)                                                                                                                                                                                                        |
 | `POSTGRES_PASSWORD`                                                                                                                   | no password                                                                                                                                                                                                                                                                  |
@@ -1176,6 +1183,8 @@ The keys are listed one by one, so only these reach the pods' environment:
 | `BACKUP_POSTGRES_USER`, `BACKUP_POSTGRES_PASSWORD`                                                                                    | PostgreSQL is off; otherwise the account of the nightly dump ([Backups](#nightly-off-site-backup))                                                                                                                                                                           |
 | `API_KEY_SEAL_KEY`                                                                                                                    | never empty in the public and admin roles: encrypts partner API key secrets in the registry (32 bytes, base64url)                                                                                                                                                            |
 | `API_KEY_SEAL_KEY_PREVIOUS`                                                                                                           | no rotation in progress                                                                                                                                                                                                                                                      |
+| `USER_DATA_KEY`                                                                                                                       | never empty in the public, admin, internal and worker roles: encrypts the names, emails and ages of users (32 bytes, base64url)                                                                                                                                              |
+| `USER_DATA_KEY_PREVIOUS`                                                                                                              | no rotation in progress                                                                                                                                                                                                                                                      |
 | `SERVICE_TOKEN`                                                                                                                       | backend-internal refuses to start unless `SERVICE_CALLER_TOKENS` names callers; in production it needs them anyway                                                                                                                                                           |
 | `SERVICE_CALLER_TOKENS`                                                                                                               | one token, tenant list and method list per internal caller (`{"<caller>": {"token": "...", "tenants": ["<tenant>"], "methods": ["<service>/*"]}}`, [api-conventions.md](api-conventions.md)); empty: `SERVICE_TOKEN` is the single caller `shared`, which production refuses |
 | `LOG_HASH_KEY`                                                                                                                        | never empty in production: the key of the email hashes in logs (at least 32 characters). A new key changes every hash from then on, so a search spans one key                                                                                                                |
@@ -1198,7 +1207,7 @@ default instead of falling back to it.
    helm repo add stakater https://stakater.github.io/stakater-charts
    helm upgrade --install reloader stakater/reloader --version 2.2.21 -n reloader --create-namespace
    ```
-2. Write every key in the table to Vault: `vault kv put secret/tropis JWT_PRIVATE_KEY=... API_KEY_SEAL_KEY=... ...` (staging: `secret/tropis-staging`).
+2. Write every key in the table to Vault: `vault kv put secret/tropis JWT_PRIVATE_KEY=... API_KEY_SEAL_KEY=... USER_DATA_KEY=... ...` (staging: `secret/tropis-staging`).
 3. Enable Kubernetes auth and bind the role to the `vault-eso` account, with the read-only `tropis-app` policy (`infra/vault/policy.hcl` shows the commands; staging gets its own policy for `secret/data/tropis-staging` and role `tropis-staging-eso`).
 4. Set the Vault address in `components/external-secrets/external-secret.yaml`; a Vault certificate from a private CA goes in the `SecretStore`'s `caProvider`.
 5. Apply the overlay, then verify: `kubectl -n tropis get externalsecret` reports `SecretSynced` for each.
@@ -1381,6 +1390,22 @@ dropping it, open the Points page of whoever has notes, or accept that the
 notes not read since are lost (the balances are not: they are not encrypted).
 Rotating one partner's key needs no rollout
 ([api-conventions.md](api-conventions.md#api-keys)).
+
+**`USER_DATA_KEY`** wraps the key of each user record. Move the current value to
+`USER_DATA_KEY_PREVIOUS` and set a new one in the same rollout. A record is
+wrapped anew when it is next read; this reaches all the others, after which the
+previous key can be emptied (without `--confirm` it only counts the users still
+unencrypted):
+
+```bash
+MONGODB_URI='<uri>' USER_DATA_KEY=<new> USER_DATA_KEY_PREVIOUS=<old> \
+  pnpm --filter @tropis/backend users:reseal --confirm
+```
+
+**Losing `USER_DATA_KEY` loses every name, email and age**, and with them every
+sign-in; a database backup does not hold it. Keep a copy apart from both Vault
+and the backups. If it leaks together with a copy of the database, those
+records count as read: rotating protects only what is written from then on.
 
 **Vault**:
 
@@ -1766,7 +1791,7 @@ is redelivered until it succeeds.
 
 | Store                                   | About a person                            | On deletion        | On erasure                                                                                           | By                           |
 | --------------------------------------- | ----------------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------- | ---------------------------- |
-| MongoDB `users`                         | name, email, age, roles                   | hidden             | name, email, age removed; id, roles and dates kept                                                   | `UserErasureService`         |
+| MongoDB `users`                         | name, email and age, encrypted; roles     | hidden             | name, email, age and their key removed; id, roles and dates kept                                     | `UserErasureService`         |
 | MongoDB `credentials`                   | password hash, provider identity          | disabled           | deleted                                                                                              | `UserErasureService`         |
 | Object storage `avatars/<userId>/`      | pictures                                  | kept               | deleted                                                                                              | `user-avatars-sub`           |
 | ClickHouse `user_behavior_v2`           | pages, clicks, user agent, browser id     | kept               | deleted, with the signed-out events of the same browsers; rows the lake put back, by `lake_maintain` | `tracking-user-erasure-sub`  |
@@ -1929,7 +1954,7 @@ result written in the on-call log (the time taken is the real RTO):
 - [ ] The `MIGRATE_*` accounts are in Vault ([Before a rollout](#before-a-rollout))
 - [ ] The environment's Pulsar namespace and rights created (`infra/pulsar/setup.sh`), and the broker asks for tokens
 - [ ] `SERVICE_CALLER_TOKENS` set, each caller with its tenants and methods: in production backend-internal does not start on the shared `SERVICE_TOKEN` alone
-- [ ] `API_KEY_SEAL_KEY` in Vault (`make auth-keys` prints one); partner keys issued per tenant ([API keys](api-conventions.md#api-keys))
+- [ ] `API_KEY_SEAL_KEY` and `USER_DATA_KEY` in Vault (`make auth-keys` prints them), and a copy of `USER_DATA_KEY` kept elsewhere ([Rotation](#rotation)); partner keys issued per tenant ([API keys](api-conventions.md#api-keys))
 - [ ] Release tags start CI, and so `deploy-prod.yml`: `RELEASE_PLEASE_TOKEN` set to a PAT or App token, or tags pushed by hand ([Pipeline](#pipeline))
 - [ ] Datastores provisioned (managed or self-hosted) and every endpoint set in the ConfigMap
 - [ ] Kubernetes ≥ 1.30 when the overlay includes `components/keys` (its `preStop` uses the kubelet `sleep` action)

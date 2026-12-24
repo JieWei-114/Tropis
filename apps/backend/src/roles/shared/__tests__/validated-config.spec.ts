@@ -20,6 +20,7 @@ describe('validatedConfigModule', () => {
     delete process.env.JWT_PRIVATE_KEY;
     process.env.AUTH_HMAC_KEY = 'h'.repeat(32);
     delete process.env.API_KEY_SEAL_KEY;
+    process.env.USER_DATA_KEY = 'k'.repeat(43);
     const preload = jest.fn(() => {
       process.env.JWT_PRIVATE_KEY = VAULT_KEY;
       process.env.API_KEY_SEAL_KEY = VAULT_KEY;
@@ -43,6 +44,7 @@ describe('validatedConfigModule', () => {
     process.env.JWT_PRIVATE_KEY = 'k'.repeat(43);
     process.env.AUTH_HMAC_KEY = 'h'.repeat(32);
     process.env.API_KEY_SEAL_KEY = 'k'.repeat(43);
+    process.env.USER_DATA_KEY = 'k'.repeat(43);
     delete process.env.S3_ENDPOINT;
     process.env.MINIO_ENDPOINT = 's3.example.com';
     const { records } = captureLogs();

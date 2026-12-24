@@ -12,6 +12,10 @@ option java_package = "dev.tropis.contracts.events.v1";
 // these messages with every field written (unset optional fields left out),
 // which is the JSON the publisher wrote before the proto existed.
 //
+// No event says who the person is (name, email, age): an event is copied into
+// the broker, its dead letters and the lake, where a deletion does not reach.
+// A consumer that needs the profile reads the user by its id.
+//
 // Evolution is add-only (buf breaking, FILE): a new field gets a new number,
 // a removed one is reserved; consumers ignore fields they do not know.
 
@@ -24,14 +28,14 @@ message UserCreated {
 
   string user_id = 1;
   string tenant_id = 2;
-  string name = 3;
-  string email = 4;
+  // No longer filled, like every personal field here.
+  string name = 3 [deprecated = true];
+  string email = 4 [deprecated = true];
   // The member who invited this user, when the sign-up came from an invitation.
   optional string invited_by = 5;
 }
 
-// A user changed: the full current profile, not the patch, so a consumer can
-// re-index from the event alone.
+// A user changed. The state after the change, without what is personal.
 message UserUpdated {
   option (event) = {
     type: "identity.user.updated"
@@ -40,9 +44,9 @@ message UserUpdated {
 
   string user_id = 1;
   string tenant_id = 2;
-  string name = 3;
-  string email = 4;
-  optional int32 age = 5;
+  string name = 3 [deprecated = true];
+  string email = 4 [deprecated = true];
+  optional int32 age = 5 [deprecated = true];
   int32 login_count = 6;
   // The user's roles after the change.
   repeated string roles = 7;
@@ -59,8 +63,6 @@ message UserDeleted {
 
   string user_id = 1;
   string tenant_id = 2;
-  // No longer filled: the event that removes a person's data from every store
-  // must not carry it into the broker and its dead letters.
   string email = 3 [deprecated = true];
 }
 

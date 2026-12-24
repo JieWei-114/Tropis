@@ -61,6 +61,9 @@ spec:
                 name: backend-config
             - secretRef:
                 name: backend-internal-secret
+            # Wraps the keys that names, emails and ages are encrypted with.
+            - secretRef:
+                name: user-data-secret
           # No CPU limit, memory limited: see deployment-public.yaml.
           resources:
             requests:

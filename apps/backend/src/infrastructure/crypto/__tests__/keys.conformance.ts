@@ -46,6 +46,7 @@ export const CONFORMANCE_KEYS = {
   AUTH_HMAC_KEY_PREVIOUS: 'conformance-previous-hmac-key-32-chars',
   API_KEY_SEAL_KEY: 'AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI',
   API_KEY_SEAL_KEY_PREVIOUS: 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE',
+  USER_DATA_KEY: 'AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM',
 };
 
 export interface KeyHolder {
@@ -53,6 +54,7 @@ export interface KeyHolder {
   hmac: KeyedHmacPort;
   signatures: RequestSignaturesPort;
   dataKeys: DataKeysPort;
+  userDataKeys: DataKeysPort;
 }
 
 export function localKeyHolder(): KeyHolder {
@@ -70,6 +72,7 @@ export function localKeyHolder(): KeyHolder {
       CONFORMANCE_KEYS.API_KEY_SEAL_KEY,
       CONFORMANCE_KEYS.API_KEY_SEAL_KEY_PREVIOUS,
     ),
+    userDataKeys: new LocalDataKeys(CONFORMANCE_KEYS.USER_DATA_KEY),
   };
 }
 
@@ -278,6 +281,21 @@ export function describeKeyHolder(name: string, make: () => KeyHolder): void {
     });
 
     // One key seals both: only the context tells them apart.
+    // Every role that reads users may open these; nothing the admin role keeps.
+    it('keeps the keys of user records apart from all others', async () => {
+      const local = localKeyHolder();
+      const user = await local.userDataKeys.create(OWNER);
+      const other = await local.dataKeys.create(OWNER);
+
+      const opened = await keys.userDataKeys.open(OWNER, user.wrapped);
+
+      expect(opened!.cipher.tag('email', 'a@b.c')).toBe(
+        user.cipher.tag('email', 'a@b.c'),
+      );
+      expect(await keys.userDataKeys.open(OWNER, other.wrapped)).toBeNull();
+      expect(await keys.dataKeys.open(OWNER, user.wrapped)).toBeNull();
+    });
+
     it('does not open a partner secret as a data key', async () => {
       const { sealedSecret } = await keys.signatures.issueSecret(TENANT, 'ak');
       await expect(

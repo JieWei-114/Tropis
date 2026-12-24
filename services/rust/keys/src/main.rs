@@ -84,6 +84,7 @@ async fn serve_until_signal(config: Config) -> Result<(), Box<dyn std::error::Er
     let options = ServeOptions {
         service_token: config.service_token.clone(),
         admin_token: config.admin_token.clone(),
+        data_token: config.data_token.clone(),
         hardening: Hardening::DEFAULT,
         shutdown_delay: config.shutdown_delay,
         drain_timeout: config.drain_timeout,

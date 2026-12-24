@@ -13,13 +13,14 @@ operation and never receives one of these keys. Why it is a separate service:
 - `IssueApiKeySecret` — a new partner secret, in the clear for the partner and sealed for the registry (AES-256-GCM, bound to its tenant and key id). There is no method to open one.
 - `CreateDataKey`, `OpenDataKey` — a key of its own for one person's data, which the backend stores wrapped. The backend encrypts with it and forgets it; deleting the wrapped key makes the data unreadable for good. `OpenDataKey` answers a key the previous seal key wrapped together with its new wrapping.
 
-Every call must carry `x-service-token` (constant-time compare). Each calling
-role has its own, and it opens only that role's methods:
+Every call must carry `x-service-token` (constant-time compare). Each token
+opens only the methods of who holds it:
 
-| Token                | Held by     | May call                                                               |
-| -------------------- | ----------- | ---------------------------------------------------------------------- |
-| `KEYS_SERVICE_TOKEN` | public role | `SignAccessToken`, `TagHmac`, `VerifyHmac`, `VerifySignature`          |
-| `KEYS_ADMIN_TOKEN`   | admin role  | `IssueApiKeySecret`, `CreateDataKey`, `OpenDataKey`, `VerifySignature` |
+| Token                | Held by                            | May call                                                                                                                     |
+| -------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `KEYS_SERVICE_TOKEN` | public role                        | `SignAccessToken`, `TagHmac`, `VerifyHmac`, `VerifySignature`                                                                |
+| `KEYS_ADMIN_TOKEN`   | admin role                         | `IssueApiKeySecret`, `CreateDataKey`, `OpenDataKey`, `VerifySignature`                                                       |
+| `KEYS_DATA_TOKEN`    | every role that reads user records | `CreateDataKey`, `OpenDataKey`, for user records only: they are wrapped by `USER_DATA_KEY`, all others by `API_KEY_SEAL_KEY` |
 
 Anything else answers `PERMISSION_DENIED` with ErrorInfo `FORBIDDEN`. Whoever
 holds `KEYS_SERVICE_TOKEN` can open a session as anyone, so it is neither the
@@ -56,8 +57,11 @@ malformed one stops startup with an error naming the key and its shape.
 | `AUTH_HMAC_KEY_PREVIOUS`       | unset                   | The one before the last rotation, while its refresh tokens live                                                                                                    |
 | `API_KEY_SEAL_KEY`             | (required)              | Seals partner API key secrets: 32 random bytes in base64url (`make auth-keys`)                                                                                     |
 | `API_KEY_SEAL_KEY_PREVIOUS`    | unset                   | The one before the last rotation: opens what it sealed                                                                                                             |
+| `USER_DATA_KEY`                | (required)              | Wraps the key each user record is encrypted with: 32 random bytes in base64url (`make auth-keys`)                                                                  |
+| `USER_DATA_KEY_PREVIOUS`       | unset                   | The one before the last rotation: opens what it wrapped                                                                                                            |
 | `KEYS_SERVICE_TOKEN`           | (required)              | At least 32 characters; the `x-service-token` of the public role                                                                                                   |
-| `KEYS_ADMIN_TOKEN`             | (required)              | The same for the admin role; must differ from `KEYS_SERVICE_TOKEN`                                                                                                 |
+| `KEYS_ADMIN_TOKEN`             | (required)              | The same for the admin role                                                                                                                                        |
+| `KEYS_DATA_TOKEN`              | (required)              | The same for the roles that read user records; the three must differ                                                                                               |
 | `GRPC_PORT`                    | `50052`                 | gRPC listen port                                                                                                                                                   |
 | `OPS_PORT`                     | `9464`                  | `GET /metrics` (Prometheus); never routed by an ingress                                                                                                            |
 | `SHUTDOWN_DELAY_MS`            | `10000`                 | After SIGTERM, how long health reports NOT_SERVING while calls are still answered, so load balancers stop routing here first                                       |
@@ -103,6 +107,7 @@ malformed one stops startup with an error naming the key and its shape.
 env $(make -s auth-keys) SHUTDOWN_DELAY_MS=0 \
   KEYS_SERVICE_TOKEN=dev-only-keys-service-token-change-me \
   KEYS_ADMIN_TOKEN=dev-only-keys-admin-token-change-me \
+  KEYS_DATA_TOKEN=dev-only-keys-data-token-change-me-32 \
   cargo run -p keys
 
 # Compose (keys profile): the backend's development keys unless set in the

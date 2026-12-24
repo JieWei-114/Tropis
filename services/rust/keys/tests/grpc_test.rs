@@ -30,6 +30,7 @@ const NONCE: &str = "7f9c24e5-1c4b-4c8a-9d3e-2f6a8b1c0d5e";
 const BODY: &str = r#"{"events":[{"eventName":"button_click"}]}"#;
 const TOKEN: &str = "service-token-for-integration-tests-32";
 const ADMIN_TOKEN: &str = "admin-token-for-integration-tests-32-ch";
+const DATA_TOKEN: &str = "data-token-for-integration-tests-32-chr";
 
 type Client = KeysServiceClient<
     InterceptedService<
@@ -54,8 +55,10 @@ async fn spawn() -> (String, Metrics) {
         jwt_private_key: Some("nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A"),
         auth_hmac_key: Some("hmac-key-for-integration-tests-32-chars"),
         api_key_seal_key: Some("AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"),
+        user_data_key: Some("AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"),
         service_token: Some(TOKEN),
         admin_token: Some(ADMIN_TOKEN),
+        data_token: Some(DATA_TOKEN),
         ..RawEnv::default()
     })
     .unwrap();
@@ -66,6 +69,7 @@ async fn spawn() -> (String, Metrics) {
     let options = ServeOptions {
         service_token: TOKEN.into(),
         admin_token: ADMIN_TOKEN.into(),
+        data_token: DATA_TOKEN.into(),
         hardening: Hardening::DEFAULT,
         shutdown_delay: Duration::ZERO,
         drain_timeout: Duration::from_secs(5),

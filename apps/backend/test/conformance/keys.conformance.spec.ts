@@ -17,6 +17,7 @@ jest.setTimeout(120_000);
  */
 const SERVICE_TOKEN = 'conformance-service-token-32-chars!!';
 const ADMIN_TOKEN = 'conformance-admin-token-of-32-chars!!';
+const DATA_TOKEN = 'conformance-data-token-of-32-chars!!!';
 const BINARY = resolve(__dirname, '../../../../target/debug/keys');
 const describeWithBinary = existsSync(BINARY) ? describe : describe.skip;
 if (!existsSync(BINARY)) {
@@ -40,6 +41,7 @@ describeWithBinary('Keys service', () => {
         OPS_PORT: String(await freePort()),
         KEYS_SERVICE_TOKEN: SERVICE_TOKEN,
         KEYS_ADMIN_TOKEN: ADMIN_TOKEN,
+        KEYS_DATA_TOKEN: DATA_TOKEN,
         SHUTDOWN_DELAY_MS: '0',
         RUST_LOG: 'warn',
       },
@@ -49,6 +51,7 @@ describeWithBinary('Keys service', () => {
     adapter = new NativeKeysAdapter(url, {
       signIn: SERVICE_TOKEN,
       admin: ADMIN_TOKEN,
+      data: DATA_TOKEN,
     });
     await waitUntil(
       'keys service',
@@ -80,6 +83,14 @@ describeWithBinary('Keys service', () => {
     });
     await expect(
       signIn.signatures.issueSecret(tenant, 'ak'),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+
+    const data = new NativeKeysAdapter(url, { data: DATA_TOKEN });
+    await expect(data.tokens.sign(claims, 900)).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
+    await expect(
+      data.signatures.issueSecret(tenant, 'ak'),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
 
     const owner = { tenantId: tenant, subject: 'points/u1' };

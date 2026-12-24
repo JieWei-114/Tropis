@@ -1,6 +1,6 @@
 import * as Joi from 'joi';
 import { parseMinimums } from '../../transport/pipeline/client-version';
-import { connection, ED25519_KEYS } from './rules';
+import { connection, ED25519_KEYS, KEYS_ADAPTER } from './rules';
 
 /** What every role that lets callers in needs: how often they may call, and who they are. */
 export const accessEnv = {
@@ -43,10 +43,10 @@ export const accessEnv = {
   ),
 
   // Who holds the private keys (infrastructure/crypto/keys-adapter.ts):
-  // `local`, this process (JWT_PRIVATE_KEY, AUTH_HMAC_KEY, API_KEY_SEAL_KEY), or
-  // `native`, the keys service (services/rust/keys), which needs those three
-  // itself and leaves them out of here.
-  KEYS_ADAPTER: Joi.string().valid('local', 'native').default('local'),
+  // `local`, this process (JWT_PRIVATE_KEY, AUTH_HMAC_KEY, API_KEY_SEAL_KEY,
+  // USER_DATA_KEY), or `native`, the keys service (services/rust/keys), which
+  // needs them itself and leaves them out of here.
+  KEYS_ADAPTER,
   // Public keys access tokens may be signed with, comma-separated: what the
   // admin, internal and realtime roles verify with. The public role adds its own key's; list the
   // next key there before switching to it, and the last one after.

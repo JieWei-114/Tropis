@@ -9,15 +9,17 @@ import { KEYS_ADAPTERS } from '../../crypto/keys-adapter';
 import { VECTOR_ADAPTERS } from '../../vector/vector.port';
 import { WORKFLOW_ADAPTERS } from '../../workflow/workflow.port';
 
-// KEYS_SERVICE_TOKEN, KEYS_ADMIN_TOKEN, JWT_PUBLIC_KEYS: the native keys adapter needs them.
+// The KEYS_ tokens and JWT_PUBLIC_KEYS: the native keys adapter needs them.
 const base = {
   NODE_ENV: 'development',
   JWT_PRIVATE_KEY: 'x'.repeat(43),
   AUTH_HMAC_KEY: 'x'.repeat(32),
   API_KEY_SEAL_KEY: 'x'.repeat(43),
+  USER_DATA_KEY: 'x'.repeat(43),
   JWT_PUBLIC_KEYS: 'x'.repeat(43),
   KEYS_SERVICE_TOKEN: 't'.repeat(32),
   KEYS_ADMIN_TOKEN: 'a'.repeat(32),
+  KEYS_DATA_TOKEN: 'd'.repeat(32),
 };
 
 describe('adapter selectors in env validation', () => {

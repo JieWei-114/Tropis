@@ -13,7 +13,10 @@ import { GraphTenancyError } from '../graph.tenancy';
  */
 export function describeGraphPort(
   adapter: string,
-  target: ConformanceTarget<GraphClient>,
+  target: ConformanceTarget<GraphClient> & {
+    /** Makes (tenantId, id) unique for a label, as a migration does. */
+    unique: (label: string) => Promise<void>;
+  },
 ): void {
   describe(`GraphPort conformance: ${adapter}`, () => {
     let graph: GraphClient;
@@ -93,8 +96,7 @@ export function describeGraphPort(
     // Reproduces the gap: without the constraint, concurrent MERGEs of one
     // key both missed and each created the node.
     it('keeps one node per key under concurrent merges once the key is unique', async () => {
-      await graph.ensureUniqueNodes(['Person']);
-      await graph.ensureUniqueNodes(['Person']); // idempotent
+      await target.unique('Person');
       await Promise.all(
         Array.from({ length: 8 }, () =>
           graph.mergeNode(tenantA, 'Person', 'racer'),

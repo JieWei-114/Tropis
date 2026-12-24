@@ -30,6 +30,7 @@ pub struct KeysServiceImpl {
     hmac: KeyedHmac,
     api_keys: ApiKeySealer,
     data_keys: DataKeys,
+    user_data_keys: DataKeys,
     metrics: Metrics,
 }
 
@@ -47,7 +48,20 @@ impl KeysServiceImpl {
             ),
             api_keys: ApiKeySealer::new(sealer.clone()),
             data_keys: DataKeys::new(sealer),
+            user_data_keys: DataKeys::new(Sealer::new(
+                &config.user_data_key,
+                config.user_data_key_previous.as_ref(),
+            )),
             metrics,
+        }
+    }
+
+    /// The data keys `caller` may use. User records have a wrapping key of their
+    /// own, so the token every role holds opens nothing the admin role keeps.
+    fn data_keys_of(&self, caller: Caller) -> &DataKeys {
+        match caller {
+            Caller::UserData => &self.user_data_keys,
+            Caller::Admin | Caller::SignIn => &self.data_keys,
         }
     }
 
@@ -189,10 +203,14 @@ impl KeysService for KeysServiceImpl {
         &self,
         request: Request<CreateDataKeyRequest>,
     ) -> Result<Response<CreateDataKeyResponse>, Status> {
-        require(&request, "CreateDataKey", &[Caller::Admin])?;
+        let caller = require(
+            &request,
+            "CreateDataKey",
+            &[Caller::Admin, Caller::UserData],
+        )?;
         let req = request.into_inner();
         let made = self
-            .data_keys
+            .data_keys_of(caller)
             .create(&req.tenant_id, &req.subject)
             .map_err(|e| refused("CreateDataKey", e))?;
         tracing::info!(tenant_id = %req.tenant_id, subject = %req.subject, "data key created");
@@ -206,14 +224,18 @@ impl KeysService for KeysServiceImpl {
         &self,
         request: Request<OpenDataKeyRequest>,
     ) -> Result<Response<OpenDataKeyResponse>, Status> {
-        require(&request, "OpenDataKey", &[Caller::Admin])?;
+        let caller = require(&request, "OpenDataKey", &[Caller::Admin, Caller::UserData])?;
         let req = request.into_inner();
         let opened = self
-            .data_keys
+            .data_keys_of(caller)
             .open(&req.tenant_id, &req.subject, &req.wrapped_key);
         // The trail of who read what: the data itself is not read here.
         if let Some(opened) = opened {
-            tracing::info!(tenant_id = %req.tenant_id, subject = %req.subject, rewrapped = opened.rewrapped.is_some(), "data key opened");
+            // Every reader of user records opens keys all day long: a line for
+            // each would bury the ones that matter.
+            if caller != Caller::UserData {
+                tracing::info!(tenant_id = %req.tenant_id, subject = %req.subject, rewrapped = opened.rewrapped.is_some(), "data key opened");
+            }
             return Ok(Response::new(OpenDataKeyResponse {
                 key: opened.key,
                 rewrapped_key: opened.rewrapped.unwrap_or_default(),

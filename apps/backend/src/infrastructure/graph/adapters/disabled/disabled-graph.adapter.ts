@@ -30,12 +30,6 @@ export class DisabledGraphAdapter implements GraphPort {
     return Promise.reject(new CapabilityDisabledError('graph', 'mergeEdge'));
   }
 
-  ensureUniqueNodes(): Promise<void> {
-    return Promise.reject(
-      new CapabilityDisabledError('graph', 'ensureUniqueNodes'),
-    );
-  }
-
   health(): Promise<CapabilityHealth> {
     return Promise.resolve(capabilityDisabled());
   }

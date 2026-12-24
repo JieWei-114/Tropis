@@ -11,7 +11,14 @@ import { RealtimeModule } from '../../infrastructure/realtime/realtime.module';
 import { MEMBER_DIRECTORY } from '../../kernel/auth/member-directory.port';
 import { IdentityModule } from '../identity/identity.module';
 import { TenantDirectoryModule } from '../tenant/tenant-directory.module';
+import { UserDataKeysModule } from '../../infrastructure/crypto/data-keys.module';
 import { User, UserSchema } from './schemas/user.schema';
+import {
+  UserLookupKey,
+  UserLookupKeySchema,
+} from './schemas/user-lookup-key.schema';
+import { PersonalDataCipher } from './repositories/personal-data.cipher';
+import { UserLookupKeysRepository } from './repositories/user-lookup-keys.repository';
 import { UserService } from './services/user.service';
 import { UserErasureService } from './services/user-erasure.service';
 import { UserRepository } from './repositories/user.repository';
@@ -51,13 +58,19 @@ const QueryHandlers = [GetUserHandler, ListUsersPageHandler];
     RealtimeModule.forRoot(),
     IdentityModule,
     TenantDirectoryModule,
-    MongooseModule.forFeature([{ name: User.name, schema: UserSchema }]),
+    UserDataKeysModule.forRoot(),
+    MongooseModule.forFeature([
+      { name: User.name, schema: UserSchema },
+      { name: UserLookupKey.name, schema: UserLookupKeySchema },
+    ]),
   ],
   providers: [
     UserService,
     { provide: MEMBER_DIRECTORY, useExisting: UserService },
     SignupPolicyService,
     UserErasureService,
+    PersonalDataCipher,
+    UserLookupKeysRepository,
     UserRepository,
     UserEventHandlers,
     ...CommandHandlers,

@@ -11,6 +11,7 @@ const base = {
   JWT_PRIVATE_KEY: 'x'.repeat(43),
   AUTH_HMAC_KEY: 'x'.repeat(32),
   API_KEY_SEAL_KEY: 'x'.repeat(43),
+  USER_DATA_KEY: 'x'.repeat(43),
   LOG_HASH_KEY: 'k'.repeat(32),
 };
 
@@ -69,7 +70,9 @@ describe('env validation', () => {
         KEYS_ADAPTER: 'native',
         ...env,
       }).error?.message;
+    const DATA = { KEYS_DATA_TOKEN: 'd'.repeat(32) };
     const PUBLIC = {
+      ...DATA,
       SERVICE_ROLE: 'public',
       JWT_PUBLIC_KEYS: 'x'.repeat(43),
     };
@@ -84,7 +87,11 @@ describe('env validation', () => {
         /at least 32/,
       );
       expect(
-        check({ SERVICE_ROLE: 'public', KEYS_SERVICE_TOKEN: 't'.repeat(32) }),
+        check({
+          ...DATA,
+          SERVICE_ROLE: 'public',
+          KEYS_SERVICE_TOKEN: 't'.repeat(32),
+        }),
       ).toMatch(/"JWT_PUBLIC_KEYS" is required/);
     });
 
@@ -97,9 +104,13 @@ describe('env validation', () => {
       expect(envKeysOf('public')).not.toContain('KEYS_ADMIN_TOKEN');
     });
 
-    it('native: asks no other role for a token', () => {
+    it('native: asks the other roles that read users for the token of that alone', () => {
       expect(check({ ...PUBLIC, SERVICE_ROLE: 'internal' })).toBeUndefined();
-      expect(check({ SERVICE_ROLE: 'worker' })).toBeUndefined();
+      expect(check({ ...DATA, SERVICE_ROLE: 'worker' })).toBeUndefined();
+      expect(check({ SERVICE_ROLE: 'worker' })).toMatch(
+        /"KEYS_DATA_TOKEN" is required/,
+      );
+      expect(check({ SERVICE_ROLE: 'scheduler' })).toBeUndefined();
     });
   });
 
@@ -139,13 +150,17 @@ describe('env validation', () => {
       ['public', {}, /JWT_PRIVATE_KEY.*AUTH_HMAC_KEY.*API_KEY_SEAL_KEY/s],
       ['all', {}, /JWT_PRIVATE_KEY.*AUTH_HMAC_KEY.*API_KEY_SEAL_KEY/s],
       ['internal', {}, /"JWT_PUBLIC_KEYS" is required/],
-      ['internal', { JWT_PUBLIC_KEYS: 'x'.repeat(43) }, null],
+      [
+        'internal',
+        { JWT_PUBLIC_KEYS: 'x'.repeat(43), USER_DATA_KEY: 'x'.repeat(43) },
+        null,
+      ],
       [
         'admin',
         {},
         /"JWT_PUBLIC_KEYS" is required.*"API_KEY_SEAL_KEY" is req/s,
       ],
-      ['worker', {}, null],
+      ['worker', {}, /^"USER_DATA_KEY" is required[^"]*$/],
       ['scheduler', {}, null],
     ])('asks the %s role with %j for its own keys', (role, keys, missing) => {
       const error = validate({
@@ -162,6 +177,7 @@ describe('env validation', () => {
         JWT_PRIVATE_KEY: DEV_SECRETS.JWT_PRIVATE_KEY[0],
         AUTH_HMAC_KEY: DEV_SECRETS.AUTH_HMAC_KEY[0],
         API_KEY_SEAL_KEY: DEV_SECRETS.API_KEY_SEAL_KEY[0],
+        USER_DATA_KEY: DEV_SECRETS.USER_DATA_KEY[0],
       };
       for (const NODE_ENV of ['development', 'test']) {
         expect(validate({ NODE_ENV, ...committed })).toBeUndefined();

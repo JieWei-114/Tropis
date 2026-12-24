@@ -1,4 +1,5 @@
 import * as Joi from 'joi';
+import { backgroundEnv } from './background.env';
 import { domainEnv } from './domain.env';
 import { integrationEnv } from './integration.env';
 import { olapEnv } from './olap.env';
@@ -25,4 +26,8 @@ export const migrateEnvSchema = Joi.object({
   POSTGRES_PASSWORD: integrationEnv.POSTGRES_PASSWORD,
   POSTGRES_SSL: integrationEnv.POSTGRES_SSL,
   POSTGRES_SSL_CA: integrationEnv.POSTGRES_SSL_CA,
+  GRAPH_ADAPTER: backgroundEnv.GRAPH_ADAPTER,
+  NEO4J_URI: backgroundEnv.NEO4J_URI,
+  NEO4J_USER: backgroundEnv.NEO4J_USER,
+  NEO4J_PASSWORD: backgroundEnv.NEO4J_PASSWORD,
 }).unknown();

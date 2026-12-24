@@ -4,9 +4,18 @@
  * and tenant scoping — the behavior unit tests with mocked models can't
  * honestly verify.
  */
+import { USER_DATA_KEY, USER_MODELS, USER_STORE } from '../support/user-store';
+import { LocalDataKeys } from '../../src/infrastructure/crypto/adapters/local/local-data-keys.adapter';
+import { resealUsers } from '../../src/foundation/user/migrations/reseal-users';
+import { UserLookupKeysRepository } from '../../src/foundation/user/repositories/user-lookup-keys.repository';
+import { PersonalDataCipher } from '../../src/foundation/user/repositories/personal-data.cipher';
 import { Test, TestingModule } from '@nestjs/testing';
-import { MongooseModule, getModelToken } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import {
+  MongooseModule,
+  getConnectionToken,
+  getModelToken,
+} from '@nestjs/mongoose';
+import type { Connection, Model } from 'mongoose';
 import {
   MongoDBContainer,
   StartedMongoDBContainer,
@@ -14,7 +23,7 @@ import {
 import { UserRepository } from '../../src/foundation/user/repositories/user.repository';
 import {
   User,
-  UserSchema,
+  UserRole,
   UserStatus,
 } from '../../src/foundation/user/schemas/user.schema';
 import { describeWithDocker } from '../support/docker';
@@ -33,6 +42,7 @@ describeWithDocker('UserRepository (integration)')(
     let moduleRef: TestingModule;
     let repo: UserRepository;
     let model: Model<User>;
+    let connection: Connection;
 
     beforeAll(async () => {
       mongo = await new MongoDBContainer('mongo:7').start();
@@ -42,15 +52,16 @@ describeWithDocker('UserRepository (integration)')(
           MongooseModule.forRoot(mongo.getConnectionString(), {
             directConnection: true,
           }),
-          MongooseModule.forFeature([{ name: User.name, schema: UserSchema }]),
+          MongooseModule.forFeature([...USER_MODELS]),
         ],
-        providers: [UserRepository],
+        providers: [...USER_STORE],
       }).compile();
 
       await moduleRef.init();
 
       repo = moduleRef.get(UserRepository);
       model = moduleRef.get(getModelToken(User.name));
+      connection = moduleRef.get<Connection>(getConnectionToken());
       // Ensure the unique compound index actually exists before testing it
       await runGlobal(() => model.syncIndexes());
     });
@@ -114,6 +125,41 @@ describeWithDocker('UserRepository (integration)')(
       ).rejects.toThrow(/E11000|duplicate key/i);
       // same email in a different tenant is fine
       await expect(repo.create(B, base)).resolves.toBeDefined();
+    });
+
+    // Two role changes in one millisecond: the second finds nothing to modify,
+    // and must not conclude that no other admin is left.
+    it('counts the other admins that are there, not the ones it changed', async () => {
+      const [one, two] = await Promise.all(
+        ['one', 'two'].map((n) =>
+          repo.create(A, {
+            name: n,
+            email: `${n}@example.com`,
+            roles: [UserRole.ADMIN],
+          }),
+        ),
+      );
+      jest.useFakeTimers({
+        now: Date.now(),
+        doNotFake: [
+          'nextTick',
+          'setImmediate',
+          'setTimeout',
+          'clearTimeout',
+          'setInterval',
+          'clearInterval',
+          'queueMicrotask',
+          'performance',
+          'hrtime',
+        ],
+      });
+      try {
+        await repo.touchOtherAdmins(A, one._id.toString());
+        expect(await repo.touchOtherAdmins(A, one._id.toString())).toBe(1);
+      } finally {
+        jest.useRealTimers();
+      }
+      expect(two.tenantId).toBe(A);
     });
 
     it('scopes every query to the tenant', async () => {
@@ -210,6 +256,133 @@ describeWithDocker('UserRepository (integration)')(
       expect(
         (await repo.findPage(toTenantId('tenant-other'), 10)).data,
       ).toHaveLength(0);
+    });
+
+    describe('personal data', () => {
+      const ada = { name: 'Ada Lovelace', email: 'Ada@Example.com', age: 36 };
+      const stored = (id: unknown) =>
+        runGlobal(() =>
+          model
+            .findById(id as string)
+            .lean()
+            .exec(),
+        );
+
+      it('is not readable in MongoDB, and reads back as it was given', async () => {
+        const { _id } = await repo.create(A, ada);
+        const id = _id.toString();
+        await repo.update(A, id, {
+          name: 'Ada King',
+          email: 'ada@new.example',
+        });
+
+        const kept = JSON.stringify(await stored(_id));
+        for (const text of ['Ada Lovelace', 'Ada King', 'example']) {
+          expect(kept).not.toContain(text);
+        }
+        expect(await stored(_id)).not.toHaveProperty('age');
+        const plain = { name: 'Ada King', email: 'ada@new.example', age: 36 };
+        expect(await repo.findById(A, id)).toMatchObject(plain);
+        expect(await repo.findByEmail(A, 'ADA@new.example')).toMatchObject(
+          plain,
+        );
+        expect(await repo.findByEmail(A, 'ada@example.com')).toBeNull();
+        expect((await repo.findPage(A, 10)).data[0]).toMatchObject(plain);
+        expect((await repo.delete(A, id))!.email).toBe('ada@new.example');
+      });
+
+      it('gives one address another fingerprint in every tenant', async () => {
+        const a = await repo.create(A, ada);
+        const b = await repo.create(B, ada);
+        expect((await stored(a._id))!.email).not.toBe(
+          (await stored(b._id))!.email,
+        );
+      });
+
+      it('opens with the key of its own record only', async () => {
+        const a = await repo.create(A, ada);
+        const b = await repo.create(A, { ...ada, email: 'b@example.com' });
+        const { personal } = (await stored(a._id))!;
+        await runGlobal(() =>
+          model.updateOne({ _id: b._id }, { $set: { personal } }).exec(),
+        );
+        const fresh = storeWith(new LocalDataKeys(USER_DATA_KEY));
+        await expect(fresh.findById(A, b._id.toString())).rejects.toMatchObject(
+          { code: 'INTERNAL' },
+        );
+      });
+
+      // Records from before the encryption keep working, and cannot be
+      // signed up again.
+      it('still reads and finds a plain record, and encrypts it on its first change', async () => {
+        const { _id } = await runGlobal(() =>
+          model.create({ ...ada, tenantId: A }),
+        );
+        const id = _id.toString();
+        expect(await repo.findByEmail(A, 'ada@example.com')).toMatchObject({
+          name: 'Ada Lovelace',
+        });
+
+        await repo.update(A, id, { age: 37 });
+
+        expect(JSON.stringify(await stored(_id))).not.toContain('Ada Lovelace');
+        expect(await repo.findByEmail(A, 'ada@example.com')).toMatchObject({
+          name: 'Ada Lovelace',
+          age: 37,
+        });
+      });
+
+      // An older release running beside this one can still let it happen.
+      it('names a plain record whose email somebody else has, and seals the others', async () => {
+        await repo.create(A, ada);
+        const [twin] = await runGlobal(() =>
+          model.create([
+            { ...ada, tenantId: A },
+            { ...ada, email: 'c@example.com', tenantId: A },
+          ]),
+        );
+        await expect(
+          resealUsers(
+            connection.db!,
+            personalWith(new LocalDataKeys(USER_DATA_KEY)),
+          ),
+        ).resolves.toEqual({
+          plain: 1,
+          rewrapped: 0,
+          taken: [twin._id.toString()],
+        });
+      });
+
+      it('is brought to a new master key, so the old one can go', async () => {
+        const plain = await runGlobal(() =>
+          model.create({ ...ada, tenantId: A }),
+        );
+        const sealed = await repo.create(A, { ...ada, email: 'b@example.com' });
+        const NEW_KEY = 'BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ';
+
+        const both = new LocalDataKeys(NEW_KEY, USER_DATA_KEY);
+        await expect(
+          resealUsers(connection.db!, personalWith(both)),
+        ).resolves.toEqual({ plain: 1, rewrapped: 1, taken: [] });
+        await expect(
+          resealUsers(connection.db!, personalWith(both)),
+        ).resolves.toEqual({ plain: 0, rewrapped: 0, taken: [] });
+
+        const onlyNew = storeWith(new LocalDataKeys(NEW_KEY));
+        expect(await onlyNew.findByEmail(A, 'ada@example.com')).toMatchObject({
+          name: 'Ada Lovelace',
+          age: 36,
+          _id: plain._id,
+        });
+        expect(await onlyNew.findById(A, sealed._id.toString())).toMatchObject({
+          email: 'b@example.com',
+        });
+      });
+
+      const personalWith = (keys: LocalDataKeys) =>
+        new PersonalDataCipher(keys, moduleRef.get(UserLookupKeysRepository));
+      const storeWith = (keys: LocalDataKeys) =>
+        new UserRepository(model, personalWith(keys));
     });
   },
 );

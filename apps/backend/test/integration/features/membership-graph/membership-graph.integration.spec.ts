@@ -1,7 +1,9 @@
 import { toTenantId } from '../../../../src/kernel/keyspace';
 import { Neo4jGraphDriver } from '../../../../src/infrastructure/graph/adapters/neo4j/neo4j-graph.driver';
+import { neo4jMigrations } from '../../../../src/infrastructure/migrations/adapters/neo4j-migrations';
 import { GraphClient } from '../../../../src/infrastructure/graph/graph.client';
 import { MembershipGraphService } from '../../../../src/features/membership-graph/services/membership-graph.service';
+import type { MigrationStore } from '../../../../src/infrastructure/migrations/migrations';
 import { describeWithDocker } from '../../../support/docker';
 import {
   readyOrStop,
@@ -20,6 +22,8 @@ describeWithDocker('Membership graph (neo4j)')(
     let container: StartedContainer;
     let graph: GraphClient;
     let membership: MembershipGraphService;
+    let migrations: MigrationStore;
+    let firstRun: string[];
     const acme = toTenantId('mg-acme');
     const globex = toTenantId('mg-globex');
     // Its own tenant, so the membership lists the other cases assert stay exact.
@@ -32,13 +36,12 @@ describeWithDocker('Membership graph (neo4j)')(
         ports: [7687],
         env: { NEO4J_AUTH: `neo4j/${PASSWORD}` },
       });
-      graph = new GraphClient(
-        new Neo4jGraphDriver({
-          uri: `bolt://${container.host}:${container.port(7687)}`,
-          user: 'neo4j',
-          password: PASSWORD,
-        }),
-      );
+      const server = {
+        uri: `bolt://${container.host}:${container.port(7687)}`,
+        user: 'neo4j',
+        password: PASSWORD,
+      };
+      graph = new GraphClient(new Neo4jGraphDriver(server));
       await readyOrStop(container, () =>
         waitUntil(
           'neo4j',
@@ -48,12 +51,25 @@ describeWithDocker('Membership graph (neo4j)')(
         ),
       );
       membership = new MembershipGraphService(graph);
-      await membership.ensureSchema();
+      migrations = neo4jMigrations(server);
+      firstRun = await migrations.up({ log: () => undefined });
     });
 
     afterAll(async () => {
+      await migrations?.close();
       await graph?.onApplicationShutdown();
       await container?.stop();
+    });
+
+    it('has its constraints from the migrations, which run once', async () => {
+      expect(firstRun).toEqual(['0001-unique-members']);
+      await expect(migrations.up({ log: () => undefined })).resolves.toEqual(
+        [],
+      );
+      await expect(migrations.status()).resolves.toMatchObject({
+        applied: firstRun,
+        pending: [],
+      });
     });
 
     it('records one user node when the same event is projected concurrently', async () => {

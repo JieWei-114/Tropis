@@ -66,6 +66,9 @@ spec:
             # components/keys takes this one away too.
             - secretRef:
                 name: api-keys-secret
+            # Wraps the keys that names, emails and ages are encrypted with.
+            - secretRef:
+                name: user-data-secret
           # No CPU limit, memory limited: see deployment-public.yaml.
           resources:
             requests:

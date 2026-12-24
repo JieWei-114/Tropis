@@ -157,13 +157,13 @@ build: ## Build all packages
 seed: ## Seed dev data via the running backend (registers tenant dev with self sign-up, admin@example.com as admin, operator@example.com as operator, 20 demo users, 50 analytics events)
 	pnpm --filter @tropis/devtools seed
 
-promote-admin: ## Grant the admin role to a user: make promote-admin EMAIL=<email> [TENANT_ID=dev] (runs against the DB)
-	@test -n "$(EMAIL)" || { echo "Usage: make promote-admin EMAIL=<email> [TENANT_ID=dev]"; exit 1; }
-	pnpm --filter @tropis/devtools promote admin "$(EMAIL)" "$(or $(TENANT_ID),dev)"
+promote-admin: ## Grant the admin role to a user: make promote-admin EMAIL=<email>|USER_ID=<id> [TENANT_ID=dev] (runs against the DB)
+	@test -n "$(EMAIL)$(USER_ID)" || { echo "Usage: make promote-admin EMAIL=<email>|USER_ID=<id> [TENANT_ID=dev]"; exit 1; }
+	pnpm --filter @tropis/devtools promote admin "$(or $(USER_ID),$(EMAIL))" "$(or $(TENANT_ID),dev)"
 
-promote-operator: ## Grant the platform operator role (every tenant, dead work): make promote-operator EMAIL=<email> [TENANT_ID=dev] (runs against the DB)
-	@test -n "$(EMAIL)" || { echo "Usage: make promote-operator EMAIL=<email> [TENANT_ID=dev]"; exit 1; }
-	pnpm --filter @tropis/devtools promote operator "$(EMAIL)" "$(or $(TENANT_ID),dev)"
+promote-operator: ## Grant the platform operator role (every tenant, dead work): make promote-operator EMAIL=<email>|USER_ID=<id> [TENANT_ID=dev] (runs against the DB)
+	@test -n "$(EMAIL)$(USER_ID)" || { echo "Usage: make promote-operator EMAIL=<email>|USER_ID=<id> [TENANT_ID=dev]"; exit 1; }
+	pnpm --filter @tropis/devtools promote operator "$(or $(USER_ID),$(EMAIL))" "$(or $(TENANT_ID),dev)"
 
 tenant-create: ## Register or update a tenant: make tenant-create ID=<tenant> NAME=<name> [SELF_SIGNUP=true] [STATUS=active|suspended] (admin RPC, as an operator; BOOTSTRAP=true writes the first one to the DB)
 	@test -n "$(ID)" || { echo "Usage: make tenant-create ID=<tenant> NAME=<name> [SELF_SIGNUP=true] [STATUS=active|suspended]"; exit 1; }
@@ -185,7 +185,7 @@ api-key-create: ## Issue a partner API key: make api-key-create NAME=<partner> [
 	@test -n "$(NAME)" || { echo "Usage: make api-key-create NAME=<partner> [SCOPES=tracking:write] [DAYS=<n>] [PER_MINUTE=<n>]"; exit 1; }
 	@pnpm --silent --filter @tropis/devtools api-key-create "$(NAME)" "$(or $(SCOPES),tracking:write)" "$(or $(DAYS),0)" "$(or $(PER_MINUTE),0)"
 
-auth-keys: ## Print a new set of private keys (JWT_PRIVATE_KEY, JWT_PUBLIC_KEYS, AUTH_HMAC_KEY, API_KEY_SEAL_KEY)
+auth-keys: ## Print a new set of private keys (JWT_PRIVATE_KEY, JWT_PUBLIC_KEYS, AUTH_HMAC_KEY, API_KEY_SEAL_KEY, USER_DATA_KEY)
 	@pnpm --silent --filter @tropis/devtools auth-keys
 
 realtime-listen: ## Print everything the server pushes to the seeded admin: the event stream and who is online
@@ -295,7 +295,7 @@ desktop: ## Build the Tauri desktop app (.app/.dmg/.exe/.deb under apps/desktop/
 	# --no-bundle so `pnpm -r build` does not need per-OS installer tooling.
 	pnpm --filter @tropis/desktop run bundle
 
-migrate: ## Bring MongoDB, PostgreSQL and ClickHouse to the current schema (STATUS=1 only lists)
+migrate: ## Bring MongoDB, PostgreSQL, ClickHouse and Neo4j to the current schema (STATUS=1 only lists)
 	pnpm --filter @tropis/backend migrate $(if $(STATUS),status)
 
 backup: ## Dump MongoDB + PostgreSQL + ClickHouse to ./backups/<timestamp>/ (see infra/backup/backup.sh)
