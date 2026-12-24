@@ -202,7 +202,9 @@
       "changeAvatarTitle": "Change the picture",
       "uploadAvatarTitle": "Add a picture",
       "avatarAlt": "{{name}}'s avatar",
-      "person": "Person"
+      "person": "Person",
+      "invitations": "Invitations",
+      "invitationsTitle": "Show who invited them, and whom they invited"
     },
     "presence": {
       "active": "Online",
@@ -262,7 +264,22 @@
       "member": "Member",
       "operator": "Operator"
     },
-    "noSimilar": "Nobody with a similar profile yet."
+    "noSimilar": "Nobody with a similar profile yet.",
+    "invitations": {
+      "open": "Who invited whom",
+      "close": "Hide invitations",
+      "title": "Who invited whom",
+      "help": "Read from the top: each person invited the next one. Whoever adds somebody here counts as the one who invited them. Choose a name to go on from there.",
+      "chain": "How {{name}} got here",
+      "first": "No invitation on record",
+      "earlier": "Show who came before",
+      "removed": "Deleted account",
+      "you": "You",
+      "invited": "Invited by {{name}}",
+      "none": "Nobody yet.",
+      "offTitle": "Invitations are not switched on here",
+      "offBody": "They need the relationship graph, an optional part of the server. Whoever runs the server can switch it on. Everything else on this page works as usual."
+    }
   },
   "points": {
     "title": "Points",

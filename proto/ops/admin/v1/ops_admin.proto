@@ -145,9 +145,9 @@ message RedriveMessagesResponse {
 }
 
 message RebuildProjectionRequest {
-  // user-search | user-similarity
+  // user-search | user-similarity | membership-graph
   string projection = 1 [
-    (buf.validate.field).string = {in: ["user-search", "user-similarity"]}
+    (buf.validate.field).string = {in: ["user-search", "user-similarity", "membership-graph"]}
   ];
   // empty: every tenant
   string tenant_id = 2 [

@@ -43,6 +43,11 @@ test_a_missing_probe_is_named if {
 	deny == {"Deployment/app: container app has no livenessProbe"} with input as object
 }
 
+test_a_stateful_set_is_held_to_the_same if {
+	object := json.remove(json.patch(good, [{"op": "replace", "path": "/kind", "value": "StatefulSet"}]), [concat("/", [container, "readinessProbe"])])
+	deny == {"StatefulSet/app: container app has no readinessProbe"} with input as object
+}
+
 test_an_init_container_is_held_to_the_same if {
 	init := {"name": "dump", "image": "mongo:7", "securityContext": {"readOnlyRootFilesystem": true, "capabilities": {"drop": ["ALL"]}}}
 	object := json.patch(good, [{"op": "add", "path": "/spec/template/spec/initContainers", "value": [init]}])

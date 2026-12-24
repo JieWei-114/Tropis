@@ -17,6 +17,11 @@ import {
   UpdateUserRequestSchema,
   UserSchema,
 } from '../gen/user/admin/v1/user_admin_pb';
+import {
+  InvitationChainSchema,
+  ListMembersRequestSchema,
+  ListMembersResponseSchema,
+} from '../gen/membership/admin/v1/membership_admin_pb';
 import { StackSchema } from '../gen/ops/admin/v1/ops_admin_pb';
 
 /** Answers every call with one message and keeps the requests. */
@@ -149,6 +154,35 @@ describe('api admin', () => {
       role: 'admin',
       status: 'ok',
       capabilities: [capability],
+    });
+  });
+
+  it('asks whom somebody invited, a page at a time', async () => {
+    const calls = answer(ListMembersResponseSchema, {
+      available: true,
+      members: [{ userId: 'u2', removed: true }],
+      nextPageToken: '20',
+    });
+
+    const page = await admin().listMembers({ invitedBy: 'u1', pageSize: 20 });
+
+    expect(page).toEqual({
+      available: true,
+      members: [{ userId: 'u2', name: '', removed: true }],
+      nextPageToken: '20',
+    });
+    expect(
+      fromBinary(ListMembersRequestSchema, await sent(calls[0]!)),
+    ).toMatchObject({ invitedBy: 'u1', pageSize: 20 });
+  });
+
+  it('tells a graph that is switched off from a chain', async () => {
+    answer(InvitationChainSchema, { available: false });
+    expect(await admin().getInvitationChain('u1')).toEqual({
+      available: false,
+      member: null,
+      inviters: [],
+      more: false,
     });
   });
 });

@@ -3,8 +3,8 @@ kind: Kustomization
 
 # Rollout order: the `argocd.argoproj.io/sync-wave` of each object. Argo CD
 # reads it, and so does .github/scripts/rollout.sh for the pipeline, so both
-# deploy the same way. A wave starts once the Deployments before it are up:
-#   0  config, Services, policies, secrets; keys
+# deploy the same way. A wave starts once the Deployments and StatefulSets before it are up:
+#   0  config, Services, policies, secrets; keys, Neo4j
 #   1  migrate: the schema, before the code that needs it
 #   2  worker: a consumer must know an event type before anyone publishes it
 #   3  scheduler, internal, admin, realtime

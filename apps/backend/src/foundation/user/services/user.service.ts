@@ -115,9 +115,13 @@ export class UserService implements MemberDirectory {
   /**
    * Creates a user without the self sign-up checks (callers holding
    * `user:create`). `requester` scopes the idempotency key: `user:<id>` or
-   * `ip:<address>`.
+   * `ip:<address>`. `invitedBy` is the user who adds them.
    */
-  create(dto: CreateUserDto, requester: string): Promise<IUserResponse> {
+  create(
+    dto: CreateUserDto,
+    requester: string,
+    invitedBy?: string,
+  ): Promise<IUserResponse> {
     return this.commandBus.execute(
       new CreateUserCommand(
         dto.name,
@@ -127,6 +131,7 @@ export class UserService implements MemberDirectory {
         dto.idempotencyKey,
         undefined,
         requester,
+        invitedBy,
       ),
     );
   }

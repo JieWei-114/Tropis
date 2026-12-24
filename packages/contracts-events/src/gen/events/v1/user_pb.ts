@@ -44,7 +44,8 @@ export type UserCreated = Message<"tropis.events.v1.UserCreated"> & {
   email: string;
 
   /**
-   * The member who invited this user, when the sign-up came from an invitation.
+   * The admin who added this user, which counts as inviting them. Unset for
+   * somebody who signed up.
    *
    * @generated from field: optional string invited_by = 5;
    */
@@ -82,7 +83,8 @@ export type UserCreatedJson = {
   email?: string;
 
   /**
-   * The member who invited this user, when the sign-up came from an invitation.
+   * The admin who added this user, which counts as inviting them. Unset for
+   * somebody who signed up.
    *
    * @generated from field: optional string invited_by = 5;
    */

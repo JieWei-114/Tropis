@@ -154,6 +154,7 @@ export class UserAdminRpcController implements ServiceImpl<
   @Authorize(USER_RESOURCE, 'create')
   @Audited('user.create')
   async createUser(req: CreateUserRequest, ctx: HandlerContext): Promise<User> {
+    const { sub } = this.authz.caller(ctx);
     const user = await this.users.create(
       {
         name: req.name,
@@ -162,7 +163,8 @@ export class UserAdminRpcController implements ServiceImpl<
         age: req.age || undefined,
         idempotencyKey: req.idempotencyKey || undefined,
       },
-      `user:${this.authz.caller(ctx).sub}`,
+      `user:${sub}`,
+      sub,
     );
     return toMessage(user);
   }

@@ -331,12 +331,13 @@ Cleanup: `kind delete cluster --name tropis`.
 | `infra/k8s/components/external-secrets/` | ESO `SecretStore` (Vault, Kubernetes auth) + an `ExternalSecret` per workload, and the Reloader annotations; used by staging and prod ([Secrets in production](#secrets-in-production))                                                                                                                                                                |
 | `infra/k8s/components/backup/`           | Nightly off-site backup CronJob and its `backup-s3` ExternalSecret; used by staging and prod ([Backups](#backups-and-disaster-recovery))                                                                                                                                                                                                               |
 | `infra/k8s/components/canary/`           | Releases the public API in steps, judged by Prometheus; used by staging and prod ([Canary](#canary))                                                                                                                                                                                                                                                   |
+| `infra/k8s/components/neo4j/`            | Neo4j for the membership graph, with its volume, policy and `neo4j-secret`; in no overlay until one lists it ([Neo4j](#neo4j))                                                                                                                                                                                                                         |
 | `infra/k8s/overlays/dev/`                | The base plus placeholder Secrets and `ALLOW_DEV_SECRETS=true`, for a dev cluster                                                                                                                                                                                                                                                                      |
 | `infra/k8s/overlays/local-kind/`         | The dev overlay pointed at the host's Compose datastores and the `:local` images, for local `kind` only                                                                                                                                                                                                                                                |
 | `infra/k8s/overlays/prod/`               | HPAs, quota and cost labels, Gateway and routes, image pins, ConfigMap overrides, replica counts, Secrets from Vault                                                                                                                                                                                                                                   |
 | `infra/k8s/overlays/staging/`            | Same shape as prod, scaled down, namespace `tropis-staging`, its own Vault path                                                                                                                                                                                                                                                                        |
 
-The repo ships no datastore manifests. MongoDB, PostgreSQL, Redis, ClickHouse,
+The repo ships no datastore manifests but the optional [Neo4j](#neo4j). MongoDB, PostgreSQL, Redis, ClickHouse,
 Pulsar, Elasticsearch, object storage (a managed S3 service), Temporal and
 Aerospike run as managed services or are installed separately, and the backend reaches them through its
 ConfigMap and Secret.
@@ -416,6 +417,7 @@ The Infra job renders every overlay and refuses a pull request when
 - the environment does not fit its quota or its databases' connection limits
   at full scale, prod and staging name the same datastore, or a site is given
   a host its Gateway does not serve (`infra/k8s/check-overlays.mjs`);
+- production with `components/neo4j` fails any of the above;
 - the rollout order is broken (`.github/scripts/rollout.test.sh`).
 
 The `kind` job then runs the images on a cluster together
@@ -1128,6 +1130,7 @@ compromised pod gives away one role's credentials, not all of them:
 | `backend-migrate-secret`   | the backend-migrate Job: accounts that may change a schema                                             |
 | `harbor-secret`            | harbor (optional: without it the poll is closed)                                                       |
 | `backup-stores-secret`     | the backup CronJob, with `backup-s3`                                                                   |
+| `neo4j-secret`             | Neo4j, backend-worker, backend-admin and backend-migrate; only with `components/neo4j`                 |
 
 `ROLE_ENV` (`apps/backend/src/config/env.validation.ts`) says which keys a role
 is configured with, and the role validates only those at startup. Two unit
@@ -1179,6 +1182,7 @@ The keys are listed one by one, so only these reach the pods' environment:
 | `MONGODB_URI`                                                                                                                         | never empty: production refuses a URI without credentials                                                                                                                                                                                                                    |
 | `REDIS_PASSWORD`, `REDIS_STATE_PASSWORD`, `REDIS_CACHE_PASSWORD`, `CLICKHOUSE_PASSWORD`                                               | no password (an empty per-role Redis password means `REDIS_PASSWORD`)                                                                                                                                                                                                        |
 | `POSTGRES_PASSWORD`                                                                                                                   | no password                                                                                                                                                                                                                                                                  |
+| `NEO4J_PASSWORD`                                                                                                                      | read only with `components/neo4j`, and then never empty: at least 8 characters                                                                                                                                                                                               |
 | `MIGRATE_MONGODB_URI`, `MIGRATE_POSTGRES_USER`, `MIGRATE_POSTGRES_PASSWORD`, `MIGRATE_CLICKHOUSE_USER`, `MIGRATE_CLICKHOUSE_PASSWORD` | that store is off; never empty for one that is on: the accounts of the migrations ([Before a rollout](#before-a-rollout))                                                                                                                                                    |
 | `BACKUP_POSTGRES_USER`, `BACKUP_POSTGRES_PASSWORD`                                                                                    | PostgreSQL is off; otherwise the account of the nightly dump ([Backups](#nightly-off-site-backup))                                                                                                                                                                           |
 | `API_KEY_SEAL_KEY`                                                                                                                    | never empty in the public and admin roles: encrypts partner API key secrets in the registry (32 bytes, base64url)                                                                                                                                                            |
@@ -1377,6 +1381,16 @@ kubectl -n tropis rollout restart deployment keys   # with components/keys
 `kv patch` changes one field; `kv put` replaces the whole secret. Env vars are
 read at pod start, so the restart is required after ESO updates the Secret.
 
+**`NEO4J_PASSWORD`**: the backend signs in as the one user `neo4j`, and Neo4j
+reads the variable only at its first start. Change it in the database, then in Vault
+in the same minute; until the pods have restarted, the events wait and the
+console's view fails.
+
+```bash
+kubectl -n tropis exec -it neo4j-0 -- cypher-shell -u neo4j -d system \
+  "ALTER CURRENT USER SET PASSWORD FROM '<old>' TO '<new>'"
+```
+
 **`API_KEY_SEAL_KEY`** encrypts the partner API key secrets in the registry.
 Move the current value to `API_KEY_SEAL_KEY_PREVIOUS` and set a new one in the
 same rollout: new secrets are sealed with the new key, existing ones open with
@@ -1489,6 +1503,37 @@ writes (sign-ins, job enqueues) rather than drop state.
 
 Sizing: state holds small keys with TTLs (a revocation lives as long as the
 token it revokes), so it stays small; the cache takes what memory it is given.
+
+### Neo4j
+
+Only for the membership graph, the console's "Who invited whom", and in no
+overlay. To switch it on, add `../../components/neo4j` to the overlay's
+`components:`, after `external-secrets`. The component runs one Neo4j Community
+instance on a 10 GiB volume, lets only backend-worker, backend-admin and
+backend-migrate reach it, and points them at it.
+
+1. Write `NEO4J_PASSWORD` to Vault with its date
+   (`openssl rand -hex 32 | infra/vault/rotate.sh NEO4J_PASSWORD`). An
+   environment without Neo4j gives it the date `unused`, once
+   (`infra/vault/rotate.sh --date-only NEO4J_PASSWORD unused`).
+2. Deploy: Neo4j first, then backend-migrate, which creates its constraints.
+3. Fill it from MongoDB:
+   `make projection-rebuild PROJECTION=membership-graph`. New users arrive
+   by themselves.
+
+There is no backup, because nothing in it is only there. If the volume is
+lost, delete the StatefulSet's claim (`data-neo4j-0`) and its pod, then run
+backend-migrate and the rebuild again. While Neo4j is down that one view of the
+console fails and the worker's events for it wait in Pulsar.
+
+To switch it off, take the component out of the overlay, then delete the
+StatefulSet, the claim and the subscription `membership-graph-sub`, which would
+otherwise keep every user event.
+
+For a managed Neo4j (Aura) leave the component out and set `GRAPH_ADAPTER`,
+`NEO4J_URI` (`neo4j+s://…`) and `NEO4J_USER` in the overlay, with
+`NEO4J_PASSWORD` in the Secrets of the three roles. What it costs to run:
+[tech-decisions.md](tech-decisions.md#neo4j-relationship-graph).
 
 ### Cluster and add-on upgrades
 
@@ -1791,7 +1836,7 @@ is redelivered until it succeeds.
 
 | Store                                   | About a person                            | On deletion        | On erasure                                                                                           | By                           |
 | --------------------------------------- | ----------------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------- | ---------------------------- |
-| MongoDB `users`                         | name, email and age, encrypted; roles     | hidden             | name, email, age and their key removed; id, roles and dates kept                                     | `UserErasureService`         |
+| MongoDB `users`                         | name, email and age, encrypted; roles     | hidden             | name, email, age and their key removed; id, roles, dates and who added them kept                     | `UserErasureService`         |
 | MongoDB `credentials`                   | password hash, provider identity          | disabled           | deleted                                                                                              | `UserErasureService`         |
 | Object storage `avatars/<userId>/`      | pictures                                  | kept               | deleted                                                                                              | `user-avatars-sub`           |
 | ClickHouse `user_behavior_v2`           | pages, clicks, user agent, browser id     | kept               | deleted, with the signed-out events of the same browsers; rows the lake put back, by `lake_maintain` | `tracking-user-erasure-sub`  |
@@ -1846,6 +1891,7 @@ system of record. Two lines of defence, because they fail differently:
 | Redis state                        | revocations, sessions, locks, queues         | AOF `everysec` + replica ([Redis](#redis))                                                         | none                                                             | 1 s / failover                                                                   |
 | Vault                              | every secret                                 | none                                                                                               | `vault operator raft snapshot save`, nightly, to the same bucket | 24 h / 1 h                                                                       |
 | Elasticsearch, Redis cache, Pulsar | derived or transient                         | none: rebuilt from MongoDB, repopulated, or the outbox replays                                     | none                                                             | n/a                                                                              |
+| Neo4j (when enabled)               | who invited whom, copied from MongoDB        | none: [rebuilt from MongoDB](#neo4j)                                                               | none                                                             | n/a                                                                              |
 
 ClickHouse misses the 5-minute target: its history is derived from events
 that Pulsar keeps three days after acknowledgement, so a restore replays the

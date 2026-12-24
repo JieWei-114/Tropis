@@ -202,15 +202,26 @@ to do the same: [tech-decisions.md](tech-decisions.md#event-sourcing-points-only
 
 ### `membership-graph`
 
-Projects user events into the graph capability: `(User)-[:MEMBER_OF]->(Tenant)`
-and `(User)-[:INVITED]->(User)`, queried through `MembershipGraphService`.
-Off unless `GRAPH_ADAPTER=neo4j`.
+Who invited whom. Projects user events into the graph capability:
+`(User)-[:MEMBER_OF]->(Tenant)` and `(User)-[:INVITED]->(User)`, queried
+through `MembershipGraphService`. The console asks
+`tropis.membership.admin.v1.MembershipAdminService` (permission
+`membership:read`) and shows it on the Users page.
+Off unless `GRAPH_ADAPTER=neo4j`; the service then answers
+`available: false` and the console says so.
 
 - **Owns:** graph labels `User`, `Tenant` and relationships `MEMBER_OF`,
   `INVITED`; key `dedup:membership-graph:event-seen`; subscription
-  `membership-graph-sub` on `user-events`.
+  `membership-graph-sub` on `user-events`; the read model `membership-graph`
+  ([rebuilding](architecture.md#rebuilding-a-read-model)).
 - **Remove:** delete `apps/backend/src/features/membership-graph/`; delete
-  `MembershipGraphWorkerModule` from `roles/worker/worker.module.ts`; delete
+  `MembershipGraphWorkerModule` from `roles/worker/worker.module.ts` and
+  `MembershipGraphAdminModule` from `roles/admin/admin.module.ts`; delete
+  `membership-graph` from `REBUILDABLE_PROJECTIONS`
+  (`foundation/user/constants/user-effects.constants.ts`), the policy's
+  `membership` and `proto/membership/`; the two methods in
+  `packages/sdk/src/admin.ts` and their mock; `Invitations.tsx` and its uses
+  in the console's Users page; `infra/k8s/components/neo4j/`; delete
   `test/integration/features/membership-graph/`; then the graph
   data and the subscription (`pulsar-admin topics unsubscribe … -s
 membership-graph-sub`).

@@ -19,7 +19,7 @@ case "$*" in
   annotate*) echo "$*" >>"$work/log" ;;
   apply*) jq -r '.items[] | "apply " + .kind + "/" + .metadata.name' >>"$work/log" ;;
   *"rollout status"*)
-    name="${5#deployment/}"
+    name="${5#*/}"
     echo "wait $name" >>"$work/log"
     [[ "$name" != "${FAIL:-}" ]]
     ;;
@@ -63,7 +63,7 @@ export CANARY_POLL=0
 
 run() {
   : >"$work/log"
-  PATH="$work:$PATH" "$root/.github/scripts/rollout.sh" "$root/infra/k8s/overlays/prod" "$@" >/dev/null
+  PATH="$work:$PATH" "$root/.github/scripts/rollout.sh" "${overlay:-$root/infra/k8s/overlays/prod}" "$@" >/dev/null
 }
 line() { grep -nxF "$1" "$work/log" | cut -d: -f1; }
 before() {
@@ -107,6 +107,14 @@ echo "ok: a role that does not come up stops the rollout before the others"
 if FAIL_CANARY=backend-public run 2>/dev/null; then echo "FAIL: a canary that went back must fail the rollout" >&2; exit 1; fi
 [[ -z "$(line 'apply Deployment/helm')" ]] || { echo "FAIL: the console was updated without its API" >&2; exit 1; }
 echo "ok: a canary that goes back stops it too"
+
+# With a store of its own in the cluster: the schema job needs it up.
+cp -R "$root/infra/k8s" "$work/k8s"
+mkdir "$work/k8s/overlays/with-neo4j"
+printf '%s\n' 'resources: [../prod]' 'components: [../../components/neo4j]' >"$work/k8s/overlays/with-neo4j/kustomization.yaml"
+overlay="$work/k8s/overlays/with-neo4j" run
+before "wait neo4j" "apply Job/backend-migrate"
+echo "ok: a StatefulSet is waited for like a Deployment"
 
 # A deploy pins every image of the environment and says what runs there. On a
 # copy: it edits the overlay.

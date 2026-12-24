@@ -75,6 +75,9 @@ export type {
   OnboardingWorkflows,
   UserPage,
   UserPoint,
+  InvitationChain,
+  Member,
+  MemberPage,
   MovePointsPayload,
   PointsAccount,
   PointsEntry,
@@ -110,6 +113,10 @@ export const listOnboardingWorkflows = api.admin.listOnboardingWorkflows;
 export const watchOnboarding = api.admin.watchOnboarding;
 export const getStack = api.admin.getStack;
 export const getUser = api.admin.getUser;
+
+// Admin tier: who invited whom
+export const listMembers = api.admin.listMembers;
+export const getInvitationChain = api.admin.getInvitationChain;
 
 // Admin tier: the points ledger
 export const getPointsAccount = api.admin.getPointsAccount;

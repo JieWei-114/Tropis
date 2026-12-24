@@ -220,8 +220,8 @@ messaging-dlq-redrive: ## Republish dead-lettered messages: make messaging-dlq-r
 	@test -n "$(TOPIC)" && test -n "$(SUB)" || { echo "Usage: make messaging-dlq-redrive TOPIC=<topic> SUB=<subscription> [COUNT=n]"; exit 1; }
 	TOPIC=$(TOPIC) SUB=$(SUB) COUNT=$(or $(COUNT),1) pnpm --filter @tropis/devtools messaging-dlq redrive
 
-projection-rebuild: ## Write a read model again from MongoDB: make projection-rebuild PROJECTION=user-search|user-similarity [TENANT=<id>]
-	@test -n "$(PROJECTION)" || { echo "Usage: make projection-rebuild PROJECTION=user-search|user-similarity [TENANT=<id>]"; exit 1; }
+projection-rebuild: ## Write a read model again from MongoDB: make projection-rebuild PROJECTION=user-search|user-similarity|membership-graph [TENANT=<id>]
+	@test -n "$(PROJECTION)" || { echo "Usage: make projection-rebuild PROJECTION=user-search|user-similarity|membership-graph [TENANT=<id>]"; exit 1; }
 	PROJECTION=$(PROJECTION) TENANT=$(TENANT) pnpm --filter @tropis/devtools projection-rebuild
 
 wf-demo: ## Demo the Temporal onboarding workflow (add CRASH=1 for the crash-recovery version)

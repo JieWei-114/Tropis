@@ -25,6 +25,7 @@ import type {
   OnboardingRun,
   User as AdminUser,
 } from './gen/user/admin/v1/user_admin_pb';
+import type { Member as RpcMember } from './gen/membership/admin/v1/membership_admin_pb';
 import type { PointsEntry as RpcPointsEntry } from './gen/points/admin/v1/points_admin_pb';
 import type { RequestOptions } from './rest/index';
 
@@ -113,6 +114,40 @@ export interface MovePointsPayload {
   note?: string;
 }
 
+export interface Member {
+  userId: string;
+  /** Empty once removed. */
+  name: string;
+  /** Their account was deleted; the chains they are part of keep them. */
+  removed: boolean;
+}
+
+export interface MemberPage {
+  /** False when the membership graph is switched off. */
+  available: boolean;
+  members: Member[];
+  nextPageToken: string;
+}
+
+/** Who invited somebody, back to whoever came first. */
+export interface InvitationChain {
+  /** False when the membership graph is switched off. */
+  available: boolean;
+  /** The one asked about; null when it is off. */
+  member: Member | null;
+  /** Their inviter first, then the inviter of that one, 10 at most. */
+  inviters: Member[];
+  /** The chain goes on: ask again for the last of `inviters`. */
+  more: boolean;
+}
+
+export interface ListMembersOptions {
+  /** Only the people this user invited; everybody without it. */
+  invitedBy?: string;
+  pageSize?: number;
+  pageToken?: string;
+}
+
 export interface AdminApi {
   /** Raw typed connect clients (tenants, API keys, dead letters included). */
   clients: AdminSdk;
@@ -168,6 +203,16 @@ export interface AdminApi {
   ) => AsyncIterable<OnboardingWorkflow>;
   getStack: (request?: RequestOptions) => Promise<Stack>;
 
+  /** The members in the order they joined, or those one of them invited. */
+  listMembers: (
+    options?: ListMembersOptions,
+    request?: RequestOptions,
+  ) => Promise<MemberPage>;
+  getInvitationChain: (
+    userId: string,
+    request?: RequestOptions,
+  ) => Promise<InvitationChain>;
+
   /** What somebody has, or had at `at`. */
   getPointsAccount: (
     userId: string,
@@ -219,6 +264,12 @@ const toOnboarding = (r: OnboardingRun): OnboardingWorkflow => ({
   closeTime: iso(r.closeTime),
 });
 
+const toMember = ({ userId, name, removed }: RpcMember): Member => ({
+  userId,
+  name,
+  removed,
+});
+
 const toPointsEntry = (e: RpcPointsEntry): PointsEntry => ({
   number: e.number,
   type: e.type as PointsEntry['type'],
@@ -237,7 +288,7 @@ export function createAdminApi(
   clients: AdminSdk,
   refresh?: Refresher,
 ): AdminApi {
-  const { users, ops, points } = clients;
+  const { users, ops, points, membership } = clients;
   return {
     clients,
 
@@ -377,6 +428,26 @@ export function createAdminApi(
           status: c.status as StackCapability['status'],
           required: c.required,
         })),
+      };
+    },
+
+    async listMembers(options = {}, request) {
+      const { available, members, nextPageToken } =
+        await membership.listMembers(options, { signal: request?.signal });
+      return { available, members: members.map(toMember), nextPageToken };
+    },
+
+    async getInvitationChain(userId, request) {
+      const { available, member, inviters, more } =
+        await membership.getInvitationChain(
+          { userId },
+          { signal: request?.signal },
+        );
+      return {
+        available,
+        member: member ? toMember(member) : null,
+        inviters: inviters.map(toMember),
+        more,
       };
     },
 

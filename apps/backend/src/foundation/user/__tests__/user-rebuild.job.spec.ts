@@ -6,6 +6,7 @@ import { toTenantId } from '../../../kernel/keyspace';
 import { REBUILD_PAGE_SIZE } from '../constants/user-rebuild.constants';
 import { UserRebuildJob } from '../processors/user-rebuild.job';
 import { UserProjectionService } from '../services/user-projection.service';
+import { UserReadModels } from '../services/user-read-models.service';
 import {
   UserRebuildService,
   type RebuildPage,
@@ -36,6 +37,7 @@ function setup(userCount: number) {
     none,
     none,
     none,
+    new UserReadModels(),
   );
   const apply = jest.spyOn(projection, 'apply').mockResolvedValue(undefined);
   const enqueued: { data: RebuildPage; jobId: string }[] = [];

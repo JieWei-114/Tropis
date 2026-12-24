@@ -1,7 +1,7 @@
 import * as Joi from 'joi';
 import { connection } from './rules';
 
-/** What the worker keeps up to date and the admin role reads: workflows, Postgres (vectors), search. */
+/** What the worker keeps up to date and the admin role reads: workflows, Postgres (vectors), search, the graph. */
 export const integrationEnv = {
   WORKFLOW_ADAPTER: Joi.string()
     .valid('temporal', 'disabled')
@@ -99,4 +99,19 @@ export const integrationEnv = {
   ),
   ELASTICSEARCH_USERNAME: Joi.string().optional().allow(''),
   ELASTICSEARCH_PASSWORD: Joi.string().optional().allow(''),
+  // Off by default: the graph server is an optional compose profile.
+  GRAPH_ADAPTER: Joi.string().valid('neo4j', 'disabled').default('disabled'),
+
+  // Neo4j (used when GRAPH_ADAPTER=neo4j)
+  NEO4J_URI: connection(
+    Joi.string(),
+    'bolt://localhost:7687',
+    'a bolt:// or neo4j:// URI',
+    { key: 'GRAPH_ADAPTER', is: 'neo4j' },
+  ),
+  NEO4J_USER: connection(Joi.string(), 'neo4j', 'the Neo4j user', {
+    key: 'GRAPH_ADAPTER',
+    is: 'neo4j',
+  }),
+  NEO4J_PASSWORD: Joi.string().optional().allow(''),
 } satisfies Joi.SchemaMap;

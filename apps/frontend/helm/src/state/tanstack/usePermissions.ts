@@ -6,6 +6,7 @@ import { useAuthStore } from '../zustand/authStore';
 export type Permission =
   | 'analytics:read'
   | 'analytics:write'
+  | 'membership:read'
   | 'points:read'
   | 'points:write'
   | 'user:create'

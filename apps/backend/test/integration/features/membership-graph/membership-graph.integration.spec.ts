@@ -1,3 +1,14 @@
+import { getModelToken, MongooseModule } from '@nestjs/mongoose';
+import { Test, type TestingModule } from '@nestjs/testing';
+import {
+  MongoDBContainer,
+  type StartedMongoDBContainer,
+} from '@testcontainers/mongodb';
+import type { Model } from 'mongoose';
+import { UserRepository } from '../../../../src/foundation/user/repositories/user.repository';
+import { User } from '../../../../src/foundation/user/schemas/user.schema';
+import { UserProjectionService } from '../../../../src/foundation/user/services/user-projection.service';
+import { UserReadModels } from '../../../../src/foundation/user/services/user-read-models.service';
 import { toTenantId } from '../../../../src/kernel/keyspace';
 import { Neo4jGraphDriver } from '../../../../src/infrastructure/graph/adapters/neo4j/neo4j-graph.driver';
 import { neo4jMigrations } from '../../../../src/infrastructure/migrations/adapters/neo4j-migrations';
@@ -5,6 +16,7 @@ import { GraphClient } from '../../../../src/infrastructure/graph/graph.client';
 import { MembershipGraphService } from '../../../../src/features/membership-graph/services/membership-graph.service';
 import type { MigrationStore } from '../../../../src/infrastructure/migrations/migrations';
 import { describeWithDocker } from '../../../support/docker';
+import { USER_MODELS, USER_STORE } from '../../../support/user-store';
 import {
   readyOrStop,
   startContainer,
@@ -143,6 +155,92 @@ describeWithDocker('Membership graph (neo4j)')(
         membership.recordMember(acme, { userId: 'early' }),
       ).resolves.toBe(false);
       expect(await membership.membersOf(acme)).not.toContain('early');
+    });
+
+    it('lists whom a member invited, removed ones included', async () => {
+      expect(await membership.invitedBy(acme, 'b')).toEqual(['c']);
+      expect(await membership.invitedBy(acme, 'd')).toEqual([]);
+      expect(await membership.invitedBy(globex, 'b')).toEqual([]);
+    });
+
+    describe('rebuilt from the user store', () => {
+      const tenant = toTenantId('mg-rebuild');
+      let mongo: StartedMongoDBContainer;
+      let moduleRef: TestingModule;
+      let users: UserRepository;
+      let projection: UserProjectionService;
+
+      beforeAll(async () => {
+        mongo = await new MongoDBContainer('mongo:7').start();
+        moduleRef = await Test.createTestingModule({
+          imports: [
+            MongooseModule.forRoot(mongo.getConnectionString(), {
+              directConnection: true,
+            }),
+            MongooseModule.forFeature(USER_MODELS),
+          ],
+          providers: USER_STORE,
+        }).compile();
+        await moduleRef
+          .get<Model<User>>(getModelToken(User.name))
+          .syncIndexes();
+        await moduleRef.init();
+        users = moduleRef.get(UserRepository);
+        const readModels = new UserReadModels();
+        readModels.register('membership-graph', membership);
+        const none = {} as never;
+        projection = new UserProjectionService(
+          users,
+          none,
+          none,
+          none,
+          none,
+          none,
+          none,
+          readModels,
+        );
+      });
+
+      afterAll(async () => {
+        await moduleRef?.close();
+        await mongo?.stop();
+      });
+
+      const add = async (name: string, invitedBy?: string) => {
+        const email = `${name}@example.com`;
+        const user = await users.create(tenant, { name, email, invitedBy });
+        return user._id.toString();
+      };
+      const rebuild = () =>
+        projection.rebuildPage('membership-graph', tenant, undefined, 100);
+
+      it('is what the events made, twice over, with the removed ones out', async () => {
+        // Arrange: ada added ben, ben added chen, chen added dewi; chen is gone.
+        const ada = await add('ada');
+        const ben = await add('ben', ada);
+        const chen = await add('chen', ben);
+        const dewi = await add('dewi', chen);
+        await users.delete(tenant, chen);
+        const expectWhole = async () => {
+          expect(await membership.membersOf(tenant)).toEqual([ada, ben, dewi]);
+          expect(await membership.invitationChain(tenant, dewi)).toEqual([
+            chen,
+            ben,
+            ada,
+          ]);
+          expect(await membership.invitedBy(tenant, ben)).toEqual([chen]);
+        };
+
+        // Act and assert: into an empty graph, and again over the full one.
+        await rebuild();
+        await expectWhole();
+        await rebuild();
+        await expectWhole();
+        // The event of a removed user that comes late still changes nothing.
+        await expect(
+          membership.recordMember(tenant, { userId: chen, invitedBy: ben }),
+        ).resolves.toBe(false);
+      });
     });
   },
 );

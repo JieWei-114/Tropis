@@ -27,6 +27,7 @@ import {
   UserSearchService,
   type DirectoryEntry,
 } from '../../user-directory/services/user-search.service';
+import { UserReadModels } from './user-read-models.service';
 import { UserAvatarService } from './user-avatar.service';
 import { UserSimilarityService } from '../../user-directory/services/user-similarity.service';
 
@@ -54,6 +55,7 @@ export class UserProjectionService {
     private readonly onboarding: OnboardingService,
     @Inject(CACHE) private readonly cache: CachePort,
     private readonly avatars: UserAvatarService,
+    private readonly readModels: UserReadModels,
   ) {}
 
   /**
@@ -62,7 +64,7 @@ export class UserProjectionService {
    * whose capability is switched off has nothing to do.
    */
   async apply(
-    effect: UserEffect,
+    effect: UserEffect | RebuildableProjection,
     eventType: string,
     tenantId: TenantId,
     userId: string,
@@ -140,7 +142,7 @@ export class UserProjectionService {
   }
 
   private async run(
-    effect: UserEffect,
+    effect: UserEffect | RebuildableProjection,
     eventType: string,
     tenantId: TenantId,
     userId: string,
@@ -152,6 +154,13 @@ export class UserProjectionService {
     if (effect === 'user-avatars') {
       if (eventType !== USER_EVENTS.ERASED) return;
       await this.avatars.removeAll(tenantId, userId);
+      return;
+    }
+    if (effect === 'membership-graph') {
+      const model = this.readModels.find(effect);
+      if (!model) throw new Error(`Nobody registered the read model ${effect}`);
+      const user = await this.users.readModelUser(tenantId, userId);
+      if (user) await model.writeUser(tenantId, user);
       return;
     }
     const current =

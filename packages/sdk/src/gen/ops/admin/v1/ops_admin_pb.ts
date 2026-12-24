@@ -451,7 +451,7 @@ export const RedriveMessagesResponseSchema: GenMessage<RedriveMessagesResponse> 
  */
 export type RebuildProjectionRequest = Message<"tropis.ops.admin.v1.RebuildProjectionRequest"> & {
   /**
-   * user-search | user-similarity
+   * user-search | user-similarity | membership-graph
    *
    * @generated from field: string projection = 1;
    */

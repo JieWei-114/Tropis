@@ -1,0 +1,121 @@
+# One instance: the community edition has no cluster. While it restarts, the
+# console's view of invitations fails and the worker's events wait in Pulsar;
+# nothing else uses it.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: neo4j
+  namespace: tropis
+  labels:
+    app: neo4j
+  annotations:
+    # Before migrate, which creates its constraints (rollout order:
+    # base/kustomization.yaml).
+    argocd.argoproj.io/sync-wave: '0'
+spec:
+  serviceName: neo4j-svc
+  replicas: 1
+  selector:
+    matchLabels:
+      app: neo4j
+  template:
+    metadata:
+      labels:
+        app: neo4j
+    spec:
+      automountServiceAccountToken: false
+      # Neo4j reads every variable that starts with NEO4J_ as a setting and
+      # refuses the ones it does not know, such as the address of neo4j-svc.
+      enableServiceLinks: false
+      # Time to write what is in memory to the disk.
+      terminationGracePeriodSeconds: 120
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 7474 # `neo4j` in the image
+        runAsGroup: 7474
+        fsGroup: 7474
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: neo4j
+          image: neo4j:5.26.35-community
+          ports:
+            - name: bolt
+              containerPort: 7687
+            # Asked by the probes only; no Service or policy opens it.
+            - name: http
+              containerPort: 7474
+          env:
+            - name: GRAPH_PASSWORD # not NEO4J_*, see enableServiceLinks
+              valueFrom:
+                secretKeyRef:
+                  name: neo4j-secret
+                  key: NEO4J_PASSWORD
+            # Read on the first start only; later it is changed in the
+            # database (docs/deployment.md#rotation).
+            - name: NEO4J_AUTH
+              value: neo4j/$(GRAPH_PASSWORD)
+            # Fixed, or Neo4j sizes itself by the memory of the node.
+            - name: NEO4J_server_memory_heap_initial__size
+              value: 512m
+            - name: NEO4J_server_memory_heap_max__size
+              value: 512m
+            - name: NEO4J_server_memory_pagecache_size
+              value: 256m
+            - name: NEO4J_dbms_usage__report_enabled
+              value: 'false'
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          startupProbe:
+            tcpSocket:
+              port: bolt
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: bolt
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 1Gi
+            limits:
+              memory: 1536Mi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            # What the image writes outside /data.
+            - name: scratch
+              mountPath: /logs
+              subPath: logs
+            - name: scratch
+              mountPath: /var/lib/neo4j/conf
+              subPath: conf
+            - name: scratch
+              mountPath: /var/lib/neo4j/run
+              subPath: run
+            - name: scratch
+              mountPath: /tmp
+              subPath: tmp
+      volumes:
+        - name: scratch
+          emptyDir:
+            sizeLimit: 1Gi
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 10Gi
