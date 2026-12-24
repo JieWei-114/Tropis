@@ -11,6 +11,7 @@ import {
   type TokenVerifier,
 } from '../../../kernel/auth/token-verifier.port';
 import type { TenantId } from '../../../kernel/keyspace';
+import { createLogger } from '../../../kernel/observability/logger';
 import { refreshCookieOf } from '../cookies/refresh-cookie';
 import { AuthService } from '../services/auth.service';
 import { sessionClientOf } from './native-client.guard';
@@ -26,6 +27,8 @@ type ActorRequest = Request & {
  */
 @Injectable()
 export class LogoutActorGuard implements CanActivate {
+  private readonly logger = createLogger('auth');
+
   constructor(
     private readonly auth: AuthService,
     @Inject(TOKEN_VERIFIER) private readonly verifier: TokenVerifier,
@@ -39,9 +42,19 @@ export class LogoutActorGuard implements CanActivate {
       req.user = principal;
       return true;
     }
-    const owner = await this.auth.refreshTokenOwner(
-      isNative(req) ? bodyToken(req) : refreshCookieOf(req),
-    );
+    let owner: Awaited<ReturnType<AuthService['refreshTokenOwner']>> = null;
+    try {
+      owner = await this.auth.refreshTokenOwner(
+        isNative(req) ? bodyToken(req) : refreshCookieOf(req),
+      );
+    } catch (err) {
+      this.logger.warn(
+        'logout-actor-unknown',
+        'Logout goes on without naming the user in the audit entry',
+        {},
+        err,
+      );
+    }
     if (owner) req.user = owner;
     return true;
   }

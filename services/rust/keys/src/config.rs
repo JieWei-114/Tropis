@@ -38,8 +38,8 @@ pub struct Config {
     /// `KEYS_SERVICE_TOKEN`: the `x-service-token` of the role people sign in
     /// through.
     pub service_token: String,
-    /// `KEYS_ADMIN_TOKEN`: that of the role that issues partner API keys
-    /// (`grpc/auth.rs` says what each may call).
+    /// `KEYS_ADMIN_TOKEN`: that of the role that issues partner API keys and
+    /// data keys (`grpc/auth.rs` says what each may call).
     pub admin_token: String,
     /// Listen port from `GRPC_PORT` (default 50052).
     pub grpc_port: u16,

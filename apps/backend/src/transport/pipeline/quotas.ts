@@ -18,6 +18,9 @@ export const API_KEY_QUOTA_KEY = defineKey({
   version: 'v1',
 });
 
+/** The highest quota a key can be issued with (api_key_admin.proto). */
+export const API_KEY_QUOTA_MAX = 100_000;
+
 /** HTTP calls of one signed-in user: forTenant(tenant, userId). */
 export const HTTP_USER_QUOTA_KEY = defineKey({
   capability: 'ratelimit',

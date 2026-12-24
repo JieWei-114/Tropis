@@ -23,6 +23,7 @@ import type { MessagingPort } from '../../../infrastructure/messaging/messaging.
 import { TrackingRepository } from '../repositories/tracking.repository';
 import { TrackBatchDto } from '../dto/track-event.dto';
 import {
+  TRACKING_CLOCK_AHEAD_MAX_MS,
   TRACKING_TOPIC,
   TRACKING_INSIGHTS_DEFAULT_DAYS,
   TRACKING_BATCH_EVENT_TYPE,
@@ -100,7 +101,12 @@ export class TrackingService {
       userAgent: e.userAgent ?? '',
       screen: e.screen ?? '',
       props: e.props ?? {},
-      timestamp: e.timestamp,
+      // A clock far ahead would keep the event on top of every recent list
+      // until its date comes.
+      timestamp:
+        e.timestamp > receivedAt + TRACKING_CLOCK_AHEAD_MAX_MS
+          ? receivedAt
+          : e.timestamp,
       receivedAt,
     }));
 

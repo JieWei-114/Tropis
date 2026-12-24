@@ -232,7 +232,7 @@ export const InsightsResponseSchema: GenMessage<InsightsResponse> = /*@__PURE__*
 /**
  * ── Tracking (user-behavior analytics reads) ─────────────────────────────────
  * Ingest is REST (POST /api/v1/track) because navigator.sendBeacon cannot
- * speak gRPC-Web; reads stay gRPC-first per docs/architecture.md.
+ * speak Connect; reads are RPC, see docs/architecture.md.
  *
  * @generated from service tropis.tracking.v1.TrackingService
  */

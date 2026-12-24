@@ -26,6 +26,8 @@ export interface RateLimitResult {
 
 export interface RateLimitPort extends HealthCheckable {
   hit(key: RateLimitKey, policy: RateLimitPolicy): Promise<RateLimitResult>;
+  /** Forgets the hits of the current window. */
+  reset(key: RateLimitKey): Promise<void>;
 }
 
 export const RATE_LIMIT_ADAPTERS = ['redis', 'disabled'] as const;

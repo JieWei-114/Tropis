@@ -26,7 +26,7 @@ import {
  * Implements tropis.auth.v1.AuthService (proto/auth/v1/auth.proto).
  *
  * Login runs the same credential check as the REST login (lockout, password,
- * account status, session record) in the tenant named by X-Tenant-ID, plus a
+ * account status) in the tenant named by X-Tenant-ID, plus a
  * per-email attempt limit, and returns an access token only; the refresh
  * token comes from the REST login.
  */

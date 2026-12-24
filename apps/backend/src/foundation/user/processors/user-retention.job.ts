@@ -18,6 +18,6 @@ export class UserRetentionJob implements JobProcessor {
 
   async process(job: JobContext<unknown>): Promise<void> {
     if (job.name !== ANONYMIZE_DELETED_USERS_JOB) return;
-    await this.retention.anonymizeExpired();
+    await this.retention.anonymizeExpired({ signal: job.signal });
   }
 }

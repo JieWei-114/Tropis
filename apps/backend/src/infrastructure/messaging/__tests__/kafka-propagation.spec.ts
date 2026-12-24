@@ -8,6 +8,7 @@ import {
 } from '../../../kernel/observability/__tests__/harness';
 import { runInExtractedSpan } from '../../../kernel/observability/propagation';
 import { KafkaMessagingAdapter } from '../adapters/kafka/kafka-messaging.adapter';
+import { MESSAGING_PUBLISH_TIMEOUT_MS } from '../messaging.port';
 
 type Headers = Record<string, Buffer | string>;
 interface Sent {
@@ -26,6 +27,12 @@ interface FakeConsumer {
   listeners: Map<string, (event: unknown) => void>;
 }
 
+interface ClientConfig {
+  requestTimeout?: number;
+  retry?: { retries: number; maxRetryTime: number };
+}
+
+const configs: ClientConfig[] = [];
 const sent: Sent[] = [];
 const consumers: FakeConsumer[] = [];
 const heartbeat = jest.fn(() => Promise.resolve());
@@ -38,6 +45,9 @@ const heartbeat = jest.fn(() => Promise.resolve());
 jest.mock('kafkajs', () => ({
   logLevel: { ERROR: 1, WARN: 2 },
   Kafka: class {
+    constructor(config: ClientConfig) {
+      configs.push(config);
+    }
     producer() {
       return {
         connect: () => Promise.resolve(),
@@ -98,6 +108,18 @@ jest.mock('kafkajs', () => ({
 }));
 
 describe('Kafka adapter propagation', () => {
+  // Reproduces the gap: kafkajs went on trying for minutes, and sent an event
+  // the relay had counted as failed and given to the next poll.
+  it('gives a publish up before its caller does', () => {
+    configs.length = 0;
+    new KafkaMessagingAdapter({ brokers: ['x:9092'], clientId: 't' });
+    const [{ requestTimeout, retry }] = configs;
+    expect(
+      requestTimeout! * (retry!.retries + 1) +
+        retry!.maxRetryTime * retry!.retries,
+    ).toBeLessThan(MESSAGING_PUBLISH_TIMEOUT_MS);
+  });
+
   const otel = installTracing();
   afterAll(() => otel.shutdown());
 

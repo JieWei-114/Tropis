@@ -35,8 +35,21 @@ export class RateLimitGate {
     this.logger = createLogger(transport);
   }
 
-  async check(hits: readonly RateLimitHit[], fields: LogFields = {}) {
-    if (hits.length === 0) return;
+  /**
+   * `shared` is a counter others use too (the tenant's): hit only once `hits`
+   * let the call through, or one user or key over its own limit would go on
+   * using up everybody's.
+   */
+  async check(
+    hits: readonly RateLimitHit[],
+    fields: LogFields = {},
+    shared?: RateLimitHit,
+  ) {
+    if (hits.length > 0) await this.count(hits, fields);
+    if (shared) await this.count([shared], fields);
+  }
+
+  private async count(hits: readonly RateLimitHit[], fields: LogFields) {
     let results: RateLimitResult[];
     try {
       results = await Promise.all(

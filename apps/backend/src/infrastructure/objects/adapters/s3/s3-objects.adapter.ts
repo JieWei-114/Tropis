@@ -128,14 +128,33 @@ export class S3ObjectsAdapter implements ObjectsPort, OnModuleInit {
     );
   }
 
-  async deletePrefix(tenantId: TenantId, prefix: string): Promise<number> {
-    const keys: string[] = [];
+  async newest(tenantId: TenantId, prefix: string): Promise<string | null> {
+    let newest: { key: string; at: number } | null = null;
+    for await (const { Key: key, LastModified } of this.list(
+      tenantId,
+      prefix,
+    )) {
+      const at = LastModified?.getTime() ?? 0;
+      if (key && (!newest || at > newest.at)) newest = { key, at };
+    }
+    // Without the tenant's part, as the caller wrote it.
+    return (
+      newest && newest.key.slice(tenantObjectKey(tenantId, 'x').length - 1)
+    );
+  }
+
+  private async *list(tenantId: TenantId, prefix: string) {
     const pages = paginateListObjectsV2(
       { client: this.client, pageSize: PAGE },
       { Bucket: this.bucket, Prefix: tenantObjectPrefix(tenantId, prefix) },
     );
-    for await (const page of pages) {
-      for (const { Key } of page.Contents ?? []) if (Key) keys.push(Key);
+    for await (const page of pages) yield* page.Contents ?? [];
+  }
+
+  async deletePrefix(tenantId: TenantId, prefix: string): Promise<number> {
+    const keys: string[] = [];
+    for await (const { Key } of this.list(tenantId, prefix)) {
+      if (Key) keys.push(Key);
     }
 
     // S3 answers 200 with the keys it could not delete in the body, so a

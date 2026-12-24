@@ -214,14 +214,14 @@ describe('SignatureGuard', () => {
     );
   });
 
-  it('accepts a correctly signed request, claims its nonce for 300 s and records the use of the key', async () => {
+  it('accepts a correctly signed request, remembers its nonce and records the use of the key', async () => {
     const claim = jest.spyOn(dedup, 'claim');
     await expect(
       guard.canActivate(mockContext({ headers: signedHeaders() })),
     ).resolves.toBe(true);
     expect(claim).toHaveBeenCalledWith(
       SIGNATURE_NONCE_KEY.global(VECTOR.keyId, VECTOR.nonce),
-      300,
+      expect.any(Number),
     );
     expect(directory.recordUse).toHaveBeenCalledWith(key);
   });
@@ -255,6 +255,30 @@ describe('SignatureGuard', () => {
       dedup.claim(SIGNATURE_NONCE_KEY.global(VECTOR.keyId, VECTOR.nonce), 300),
     ).resolves.toBe(true);
   });
+
+  // Reproduces the gap: the nonce was forgotten after 300 s, but a request
+  // from a clock running ahead stays valid for up to 600 s.
+  it('refuses a replay for as long as the timestamp is valid', async () => {
+    jest.useFakeTimers();
+    try {
+      const ahead = String(Math.floor(Date.now() / 1000) + 299);
+      const headers = signedHeaders({ 'x-timestamp': ahead });
+      await guard.canActivate(mockContext({ headers }));
+      jest.advanceTimersByTime(590_000);
+      await expectCode(headers, ERROR_CODES.NONCE_REUSED);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it.each(['1.7e9', ' 1700000000', '0x6553f100', '-1', 'soon'])(
+    'refuses the timestamp %j before anything reads it',
+    (timestamp) =>
+      expectCode(
+        signedHeaders({ 'x-timestamp': timestamp }),
+        ERROR_CODES.SIGNATURE_EXPIRED,
+      ),
+  );
 
   it('rejects a replayed nonce with NONCE_REUSED', async () => {
     const headers = signedHeaders();

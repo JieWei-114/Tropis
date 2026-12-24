@@ -7,6 +7,7 @@ import {
   logLevel,
   type Admin,
   type IHeaders,
+  type KafkaConfig,
   type KafkaMessage,
   type LogEntry,
   type Producer,
@@ -90,6 +91,18 @@ async function retryRetriable<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+/**
+ * How the producer's client gives up inside MESSAGING_PUBLISH_TIMEOUT_MS:
+ * kafkajs applies its request timeout to each try and would otherwise go on
+ * for minutes, sending an event the caller has long counted as failed.
+ */
+const PRODUCER_TRIES = 3;
+const PRODUCER_RETRY_WAIT_MS = 500;
+export const PRODUCER_REQUEST_TIMEOUT_MS =
+  MESSAGING_PUBLISH_TIMEOUT_MS / PRODUCER_TRIES - 2 * PRODUCER_RETRY_WAIT_MS;
+/** What the broker is given to replicate a record, less than the request. */
+const PRODUCER_ACK_TIMEOUT_MS = PRODUCER_REQUEST_TIMEOUT_MS - 1_000;
+
 /** Longest wait between heartbeats while a message waits to be retried. */
 const RETRY_HEARTBEAT_MS = 3_000;
 
@@ -166,7 +179,7 @@ export class KafkaMessagingAdapter
   private readonly logger = createLogger('messaging');
   /** The producer's and the admin's client. */
   private readonly kafka: Kafka;
-  private readonly newClient: () => Kafka;
+  private readonly newClient: (config?: Partial<KafkaConfig>) => Kafka;
   private readonly redelivery: RedeliveryOptions;
   private readonly handlerTimeoutMs?: number;
   private readonly concurrency: number;
@@ -176,14 +189,22 @@ export class KafkaMessagingAdapter
   private readonly subscriptions = new Set<MessageSubscription>();
 
   constructor(options: KafkaMessagingOptions) {
-    this.newClient = () =>
+    this.newClient = (config) =>
       new Kafka({
         clientId: options.clientId,
         brokers: options.brokers,
         logLevel: logLevel.WARN,
         logCreator: kafkaLogCreator,
+        ...config,
       });
-    this.kafka = this.newClient();
+    this.kafka = this.newClient({
+      requestTimeout: PRODUCER_REQUEST_TIMEOUT_MS,
+      retry: {
+        retries: PRODUCER_TRIES - 1,
+        initialRetryTime: PRODUCER_RETRY_WAIT_MS,
+        maxRetryTime: PRODUCER_RETRY_WAIT_MS,
+      },
+    });
     this.redelivery = options.redelivery ?? DEFAULT_REDELIVERY;
     this.handlerTimeoutMs = options.handlerTimeoutMs;
     this.concurrency = options.concurrency ?? DEFAULT_CONSUMER_CONCURRENCY;
@@ -436,7 +457,7 @@ export class KafkaMessagingAdapter
     await producer.send({
       topic,
       messages: [message],
-      timeout: MESSAGING_PUBLISH_TIMEOUT_MS,
+      timeout: PRODUCER_ACK_TIMEOUT_MS,
     });
   }
 

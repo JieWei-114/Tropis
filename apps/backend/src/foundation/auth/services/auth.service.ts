@@ -32,7 +32,6 @@ import {
   TOKEN_REVOKED_KEY,
 } from '../constants/auth.constants';
 import { LoginLockoutService } from './login-lockout.service';
-import { SessionService } from './session.service';
 
 interface RefreshTokenClaims {
   tenantId: TenantId;
@@ -68,7 +67,6 @@ export class AuthService {
     config: ConfigService,
     @Inject(KV) private readonly kv: KvPort,
     private readonly lockout: LoginLockoutService,
-    private readonly sessions: SessionService,
     @Inject(TENANT_DIRECTORY) private readonly tenants: TenantDirectory,
     private readonly credentials: CredentialsService,
   ) {
@@ -162,7 +160,6 @@ export class AuthService {
           err,
         ),
       );
-    void this.sessions.create(tenantId, user.id, user.email, ip);
     return user;
   }
 
@@ -191,11 +188,7 @@ export class AuthService {
 
     if (refreshToken) {
       const parsed = await this.decodeRefreshToken(refreshToken);
-      if (parsed) {
-        await this.kv.del(this.refreshKey(parsed));
-        // Fire-and-forget session invalidation (SessionService logs its own failures)
-        void this.sessions.invalidate(parsed.tenantId, parsed.userId);
-      }
+      if (parsed) await this.kv.del(this.refreshKey(parsed));
     }
   }
 
@@ -227,32 +220,38 @@ export class AuthService {
     if (!parsed) throw new AppError('AUTH_TOKEN_INVALID');
     await this.assertTenantActive(parsed.tenantId);
 
-    // Rotate — delete the old token before issuing a new pair. del() reports
-    // whether it existed, so two concurrent refreshes cannot both succeed.
     const key = this.refreshKey(parsed);
     const record = await this.kv.get<RefreshTokenRecord | true>(key);
-    const existed = await this.kv.del(key);
-    if (!existed) throw new AppError('AUTH_TOKEN_REVOKED');
+    if (!record) throw new AppError('AUTH_TOKEN_REVOKED');
 
     const user = await this.members.findAccountById(
       parsed.tenantId,
       parsed.userId,
     );
-    if (!user) throw new AppError('AUTH_TOKEN_INVALID');
-    // A password, email, role or status change since this token was issued
-    // ended its session.
-    if (storedVersion(record) !== user.tokenVersion) {
+    const refused = !user
+      ? 'AUTH_TOKEN_INVALID'
+      : // A password, email, role or status change since this token was
+        // issued ended its session.
+        storedVersion(record) !== user.tokenVersion
+        ? 'AUTH_TOKEN_REVOKED'
+        : user.status !== 'active'
+          ? 'AUTH_ACCOUNT_INACTIVE'
+          : undefined;
+    if (!user || refused) {
+      await this.kv.del(key);
+      throw new AppError(refused ?? 'AUTH_TOKEN_INVALID');
+    }
+
+    // The new pair exists before the old token is spent, so a store or a
+    // keys service that fails on the way costs a retry, not the session.
+    // del() reports whether it existed: of two concurrent refreshes one wins.
+    const next = await this.issueTokenPair(user);
+    if (!(await this.kv.del(key))) {
+      const unused = await this.decodeRefreshToken(next.refreshToken);
+      if (unused) await this.kv.del(this.refreshKey(unused));
       throw new AppError('AUTH_TOKEN_REVOKED');
     }
-    if (user.status !== 'active') {
-      void this.sessions.invalidate(parsed.tenantId, parsed.userId);
-      throw new AppError('AUTH_ACCOUNT_INACTIVE');
-    }
-
-    // Refresh rotation — re-create the session record (fire-and-forget)
-    void this.sessions.create(parsed.tenantId, parsed.userId, user.email);
-
-    return this.issueTokenPair(user);
+    return next;
   }
 
   // ── Private helpers ───────────────────────────────────────────────────────
@@ -292,37 +291,46 @@ export class AuthService {
     );
   }
 
+  /**
+   * What a refresh token names, or null for one we did not sign. Rejects when
+   * the signature could not be checked: an outage of the keys service must not
+   * read as a forged token, which would end the session.
+   */
   private async decodeRefreshToken(
     token: string,
   ): Promise<RefreshTokenClaims | null> {
-    try {
-      const raw = Buffer.from(token, 'base64url').toString('utf8');
-      const parsed = JSON.parse(raw) as Record<string, unknown>;
-      const { tenantId, userId, tokenId, sig } = parsed;
-      if (
-        typeof tenantId !== 'string' ||
-        typeof userId !== 'string' ||
-        typeof tokenId !== 'string' ||
-        typeof sig !== 'string'
-      ) {
-        return null;
-      }
-      const claims: RefreshTokenClaims = {
-        tenantId: toTenantId(tenantId),
-        userId,
-        tokenId,
-      };
-      // A tampered or forged structure is rejected before any store lookup.
-      const genuine = await this.hmac.verify(
-        'refresh-token',
-        this.refreshPayload(claims),
-        sig,
-      );
-      if (!genuine) return null;
-      return claims;
-    } catch {
+    const parsed = parseRefreshToken(token);
+    if (!parsed) return null;
+    // A tampered or forged structure is rejected before any store lookup.
+    const genuine = await this.hmac.verify(
+      'refresh-token',
+      this.refreshPayload(parsed.claims),
+      parsed.sig,
+    );
+    return genuine ? parsed.claims : null;
+  }
+}
+
+function parseRefreshToken(
+  token: string,
+): { claims: RefreshTokenClaims; sig: string } | null {
+  try {
+    const raw = Buffer.from(token, 'base64url').toString('utf8');
+    const { tenantId, userId, tokenId, sig } = JSON.parse(raw) as Record<
+      string,
+      unknown
+    >;
+    if (
+      typeof tenantId !== 'string' ||
+      typeof userId !== 'string' ||
+      typeof tokenId !== 'string' ||
+      typeof sig !== 'string'
+    ) {
       return null;
     }
+    return { claims: { tenantId: toTenantId(tenantId), userId, tokenId }, sig };
+  } catch {
+    return null;
   }
 }
 

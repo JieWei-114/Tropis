@@ -12,6 +12,9 @@ import type { StateStore } from 'passport-oauth2';
 import { SignedOAuthStateStore } from './oauth-state.store';
 import { nativeOAuthRedirectList } from '../../../config/cors.constants';
 
+/** Someone waits in front of a blank page meanwhile. */
+const GITHUB_TIMEOUT_MS = 10_000;
+
 interface FailingStrategy {
   fail(challenge: { message: string }): void;
 }
@@ -61,31 +64,20 @@ export class GithubStrategy extends PassportStrategy(Strategy, 'github') {
     done: VerifyCallback,
   ): Promise<void> {
     try {
-      const [userRes, emailsRes] = await Promise.all([
-        fetch('https://api.github.com/user', {
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            'User-Agent': 'tropis',
-          },
-        }),
-        fetch('https://api.github.com/user/emails', {
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            'User-Agent': 'tropis',
-          },
-        }),
+      const [githubUser, emails] = await Promise.all([
+        githubApi<{ id: number; login: string; name?: string }>(
+          '/user',
+          accessToken,
+        ),
+        githubApi<
+          Array<{ email: string; primary: boolean; verified: boolean }>
+        >('/user/emails', accessToken),
       ]);
-
-      const githubUser = (await userRes.json()) as {
-        id: number;
-        login: string;
-        name?: string;
-      };
-      const emails = (await emailsRes.json()) as Array<{
-        email: string;
-        primary: boolean;
-        verified: boolean;
-      }>;
+      // The id is what the account is linked by: one that is missing would
+      // sign everyone without an id in to the same account.
+      if (!Number.isSafeInteger(githubUser.id)) {
+        throw new Error('GitHub answered without a user id');
+      }
 
       const primary = emails.find((e) => e.primary && e.verified);
       if (!primary) {
@@ -107,4 +99,14 @@ export class GithubStrategy extends PassportStrategy(Strategy, 'github') {
       done(err as Error);
     }
   }
+}
+
+/** One read of GitHub's API; anything but a success rejects. */
+async function githubApi<T>(path: string, accessToken: string): Promise<T> {
+  const res = await fetch(`https://api.github.com${path}`, {
+    headers: { Authorization: `Bearer ${accessToken}`, 'User-Agent': 'tropis' },
+    signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
+  });
+  if (!res.ok) throw new Error(`GitHub answered ${res.status} for ${path}`);
+  return (await res.json()) as T;
 }

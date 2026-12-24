@@ -136,6 +136,25 @@ describeWithDocker('Outbox (integration)')('Outbox (integration)', () => {
     });
   };
 
+  // Reproduces the gap: a relay that had lost its lease put a head back that
+  // another had retired, and one of a dead row holds the aggregate for good.
+  it('settles only the head it read', async () => {
+    const id = await record('home');
+    const row = await outboxService.headOf(id);
+    const headOf = jest
+      .spyOn(outboxService, 'headOf')
+      .mockImplementationOnce(async () => {
+        await outboxService.markDispatched(row!._id.toString());
+        await headModel.deleteOne({ _id: id });
+        return row; // read before the other relay published it
+      });
+
+    await outboxService.settleHead(id);
+
+    expect(headOf).toHaveBeenCalled();
+    expect(await headModel.findById(id)).toBeNull();
+  });
+
   it('writes the domain record and outbox row atomically in one transaction', async () => {
     const recordId = await record('home');
 

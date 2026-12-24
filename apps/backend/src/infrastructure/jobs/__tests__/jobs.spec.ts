@@ -103,6 +103,47 @@ describe('BullmqJobsAdapter', () => {
     );
   });
 
+  // Reproduces the gap: BullMQ lists state by state, so with a limit the
+  // answer had up to five times as many jobs, and not the oldest.
+  it('lists the oldest dead jobs, whatever their state', async () => {
+    const dead = (id: string, timestamp: number) => ({
+      id,
+      name: 'n',
+      timestamp,
+      data: { __sourceQueue: QUEUE_NOTIFICATION, __failReason: 'x' },
+    });
+    const listed = [dead('b', 2), dead('d', 4), undefined, dead('a', 1)];
+    Object.assign(queues[QUEUE_DLQ], {
+      getJobs: jest.fn().mockResolvedValue(listed),
+    });
+    expect((await adapter.deadJobs(2)).map((j) => j.id)).toEqual(['a', 'b']);
+  });
+
+  // Reproduces the gap: a replayed job was kept in Redis for ever.
+  it("replays a dead job under its queue's retention", async () => {
+    Object.assign(queues[QUEUE_DLQ], {
+      getJob: jest.fn().mockResolvedValue({
+        name: 'n',
+        data: {
+          a: 1,
+          __sourceQueue: QUEUE_NOTIFICATION,
+          __sourceOpts: { attempts: 7 },
+        },
+        remove: jest.fn().mockResolvedValue(undefined),
+      }),
+    });
+    await adapter.redriveDeadJob('dead-1');
+    expect(queues[QUEUE_NOTIFICATION].add).toHaveBeenCalledWith(
+      'n',
+      { a: 1 },
+      expect.objectContaining({
+        attempts: 7,
+        removeOnComplete: 100,
+        removeOnFail: 500,
+      }),
+    );
+  });
+
   it('rejects an enqueue whose tenant went missing', async () => {
     await expect(
       adapter.enqueue(undefined as never, QUEUE_NOTIFICATION, 'n', {}),
@@ -147,7 +188,7 @@ describe('BullmqWorkersService', () => {
       registry(),
     );
     service.onApplicationBootstrap();
-    return { handler, dlq: createdQueues[QUEUE_DLQ] };
+    return { service, handler, dlq: createdQueues[QUEUE_DLQ] };
   };
 
   const job = (attemptsMade: number) => ({
@@ -301,6 +342,22 @@ describe('BullmqWorkersService', () => {
         },
       }),
     ).toThrow(/timeoutMs below lockDurationMs/);
+  });
+
+  // Reproduces the gap: a shutdown closed the queues under the copy, and the
+  // failed job was in no list anybody looks at.
+  it('finishes a copy to the DLQ before it closes the queues', async () => {
+    const { service, dlq } = start(QUEUE_NOTIFICATION);
+    let written!: () => void;
+    dlq.add.mockReturnValue(new Promise<void>((r) => (written = r)));
+    workerHandlers.failed(job(3), new Error('smtp down'));
+
+    const stopped = service.onModuleDestroy();
+    await new Promise((r) => setImmediate(r));
+    expect(dlq.close).not.toHaveBeenCalled();
+    written();
+    await stopped;
+    expect(dlq.close).toHaveBeenCalled();
   });
 
   it('moves a job to the DLQ once its last attempt fails', async () => {

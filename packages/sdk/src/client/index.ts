@@ -114,8 +114,8 @@ function transportOf(options: SdkOptions): Transport {
 
   // Refresh-on-401: on an Unauthenticated unary call, mint a new access token
   // and retry ONCE. Retrying re-enters authInterceptor, which re-reads the
-  // (now refreshed) token — no manual header juggling needed. Outermost so it
-  // wraps the auth interceptor.
+  // (now refreshed) token — no manual header juggling needed. It must stay
+  // before the auth interceptor in the list, so that it wraps it.
   const refreshInterceptor: Interceptor = (next) => async (req) => {
     try {
       return await next(req);

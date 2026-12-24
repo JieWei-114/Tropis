@@ -63,10 +63,16 @@ export class ApiKeyService implements ApiKeyDirectory {
     @Inject(DOCUMENTS) private readonly documents: DocumentsPort,
   ) {}
 
+  /** Every live key, and the latest of the ended ones, newest first. */
   async list(tenantId: TenantId): Promise<IApiKey[]> {
-    return (await this.repo.list(tenantId, API_KEYS_PER_TENANT_MAX)).map(
-      toView,
-    );
+    const now = new Date();
+    const [live, ended] = await Promise.all([
+      this.repo.listLive(tenantId, now),
+      this.repo.listEnded(tenantId, now, API_KEYS_PER_TENANT_MAX),
+    ]);
+    return [...live, ...ended]
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .map(toView);
   }
 
   async create(
@@ -75,6 +81,13 @@ export class ApiKeyService implements ApiKeyDirectory {
     actorId: string,
   ): Promise<IIssuedApiKey> {
     const now = new Date();
+    // Not exact under concurrent creates; it bounds the list, no more. A
+    // rotation is not held to it: it ends one key for each it makes.
+    if ((await this.repo.countLive(tenantId, now)) >= API_KEYS_PER_TENANT_MAX) {
+      throw new AppError('CONFLICT', {
+        detail: `A tenant holds at most ${API_KEYS_PER_TENANT_MAX} API keys`,
+      });
+    }
     const { doc, secret } = await this.newKey(tenantId, actorId, now, {
       name: input.name,
       scopes: [...new Set(input.scopes)],
@@ -190,12 +203,6 @@ export class ApiKeyService implements ApiKeyDirectory {
     createdAt: Date,
     rest: Pick<ApiKey, 'name' | 'scopes' | 'requestsPerMinute' | 'expiresAt'>,
   ): Promise<{ doc: Omit<ApiKey, 'tenantId'>; secret: string }> {
-    // Not exact under concurrent creates; it bounds the list, no more.
-    if ((await this.repo.count(tenantId)) >= API_KEYS_PER_TENANT_MAX) {
-      throw new AppError('CONFLICT', {
-        detail: `A tenant holds at most ${API_KEYS_PER_TENANT_MAX} API keys`,
-      });
-    }
     const _id = `ak_${randomBytes(12).toString('hex')}`;
     const issued = await this.signatures.issueSecret(tenantId, _id);
     return {

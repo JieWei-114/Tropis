@@ -9,7 +9,6 @@ import { UserModule } from '../user/user.module';
 import { AuthService } from './services/auth.service';
 import { LoginLockoutService } from './services/login-lockout.service';
 import { OAuthService } from './services/oauth.service';
-import { SessionService } from './services/session.service';
 import { TokenVerifierModule } from './token-verifier.module';
 
 /**
@@ -34,7 +33,6 @@ import { TokenVerifierModule } from './token-verifier.module';
     AuthService,
     LoginLockoutService,
     { provide: CREDENTIAL_ATTEMPTS, useExisting: LoginLockoutService },
-    SessionService,
     OAuthService,
   ],
   exports: [

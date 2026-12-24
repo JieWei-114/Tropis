@@ -22,7 +22,7 @@ export type UserDocument = HydratedDocument<User>;
  *
  * How it works here:
  *   UserRepository.delete() sets deletedAt = new Date() (soft delete)
- *   UserRepository.hardDelete() removes the document entirely
+ *   UserRepository.anonymize() removes the personal data later; the document stays
  *   All find queries filter { deletedAt: null } automatically
  */
 
@@ -72,7 +72,7 @@ export class User {
 
   /**
    * When the personal data of this deleted user was removed
-   * (UserRepository.anonymizeDeleted); null while it is still held.
+   * (UserRepository.anonymize); null while it is still held.
    */
   @Prop({ type: Date, default: null })
   anonymizedAt: Date | null;

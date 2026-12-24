@@ -273,7 +273,8 @@ export class PresenceGateway
       return this.refuse(client, traceId, code, principal);
     }
     client.data.principal = principal;
-    client.data.state = 'active';
+    // It may have said otherwise while its token was verified.
+    client.data.state ??= 'active';
     await this.write(client);
     await this.showOnline(client, principal);
   }

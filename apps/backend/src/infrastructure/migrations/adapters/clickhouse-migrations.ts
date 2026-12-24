@@ -50,12 +50,6 @@ export async function clickhouseMigrations(options: {
     max_open_connections: 1,
     request_timeout: 30 * 60_000,
   });
-  await ch.command({ query: 'CREATE DATABASE IF NOT EXISTS logs' });
-  await ch.command({
-    query: `CREATE TABLE IF NOT EXISTS ${TABLE}
-      (id String, applied_at DateTime DEFAULT now())
-      ENGINE = MergeTree() ORDER BY id`,
-  });
   const migrations = loadClickHouseMigrations();
 
   const rows = async <T>(query: string, params: Record<string, string> = {}) =>
@@ -71,9 +65,12 @@ export async function clickhouseMigrations(options: {
   };
 
   const status = async (): Promise<MigrationStatus> => {
-    const done = await rows<{ id: string }>(
-      `SELECT DISTINCT id FROM ${TABLE} ORDER BY id`,
-    );
+    // Looking changes nothing: a server nobody migrated has no table yet.
+    const done = (await exists(TABLE))
+      ? await rows<{ id: string }>(
+          `SELECT DISTINCT id FROM ${TABLE} ORDER BY id`,
+        )
+      : [];
     const applied = done.map((row) => row.id);
     const open = migrations.filter((m) => !applied.includes(m.id));
     return {
@@ -89,6 +86,12 @@ export async function clickhouseMigrations(options: {
     name: 'clickhouse',
     status,
     up: async ({ log, confirmed = [] }) => {
+      await ch.command({ query: 'CREATE DATABASE IF NOT EXISTS logs' });
+      await ch.command({
+        query: `CREATE TABLE IF NOT EXISTS ${TABLE}
+          (id String, applied_at DateTime DEFAULT now())
+          ENGINE = MergeTree() ORDER BY id`,
+      });
       const before = await status();
       const ran: string[] = [];
       for (const migration of migrations) {

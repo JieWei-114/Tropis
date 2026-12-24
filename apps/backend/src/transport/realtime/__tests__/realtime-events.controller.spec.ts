@@ -72,6 +72,29 @@ describe('GET /realtime/events', () => {
     expect(t.audit.record).not.toHaveBeenCalled();
   });
 
+  // Reproduces the gap: a client that left while it was let in kept its place
+  // among the connections until the token ran out.
+  it('keeps nothing for a caller who left before the stream began', async () => {
+    let answer!: (on: boolean) => void;
+    t.flags.isOn.mockImplementation(
+      () => new Promise<boolean>((r) => (answer = r)),
+    );
+    const admit = jest.spyOn(t.connections, 'admit');
+    const abort = new AbortController();
+    const gone = fetch(`${t.url}/realtime/events`, {
+      signal: abort.signal,
+      headers: { Authorization: `Bearer ${tokenOf(ACME, 'u1')}` },
+    }).catch(() => undefined);
+    await eventually(() => t.flags.isOn.mock.calls.length > 0);
+    abort.abort();
+    await gone;
+    await new Promise((r) => setTimeout(r, 50));
+
+    answer(true);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(admit).not.toHaveBeenCalled();
+  });
+
   it('refuses a caller without a valid token', async () => {
     expect((await open()).res.status).toBe(401);
     expect((await open('nonsense')).res.status).toBe(401);

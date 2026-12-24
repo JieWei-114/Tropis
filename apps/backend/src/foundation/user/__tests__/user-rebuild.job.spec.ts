@@ -22,6 +22,9 @@ function setup(userCount: number) {
         ids.filter((id) => after === undefined || id > after).slice(0, limit),
       ),
     ),
+    findById: jest.fn(() =>
+      Promise.resolve<unknown>({ updatedAt: new Date(1) }),
+    ),
   };
   // The real walk over the users, with the write to the store faked.
   const none = {} as never;
@@ -56,12 +59,26 @@ function setup(userCount: number) {
   const job = new UserRebuildJob(projection, rebuilds, lock as never);
   const run = (data: RebuildPage) =>
     job.process({ data, tenantId: TENANT } as never);
-  return { ids, apply, enqueued, lock, release, run };
+  return { ids, users, apply, enqueued, lock, release, run };
 }
 
 const FIRST: RebuildPage = { projection: 'user-search', run: 'r1' };
 
 describe('UserRebuildJob', () => {
+  // Reproduces the gap: an event stored the newer state, or removed the user,
+  // between this job's read and its write, and the older state stayed for good.
+  it('writes a user again who changed or went while being written', async () => {
+    const { users, apply, run } = setup(1);
+    users.findById
+      .mockResolvedValueOnce({ updatedAt: new Date(1) })
+      .mockResolvedValueOnce({ updatedAt: new Date(2) })
+      .mockResolvedValue(null);
+
+    await run(FIRST);
+
+    expect(apply).toHaveBeenCalledTimes(3); // as read, as changed, as gone
+  });
+
   it('walks every user once, a page per job', async () => {
     const { ids, apply, enqueued, release, run } = setup(REBUILD_PAGE_SIZE + 3);
 

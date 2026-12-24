@@ -93,9 +93,9 @@ export async function withJobTimeout<T>(
  * A failure is handled by its class (capability/failure-class.ts). While a
  * dependency is unreachable the job waits, without spending an attempt, for up
  * to OUTAGE_MAX_MS; only that job waits, since the next one in the queue may
- * need something else. A permanent failure (the input is wrong) is not retried. When a job of a `deadLetter` queue fails its last attempt, or
- * fails permanently, it is copied to
- * QUEUE_DLQ with `__sourceQueue`, `__sourceJobId`, `__sourceOpts` and
+ * need something else. A permanent failure (the input is wrong) is not
+ * retried. When a job of a `deadLetter` queue fails its last attempt, or fails
+ * permanently, it is copied to QUEUE_DLQ with `__sourceQueue`, `__sourceJobId`, `__sourceOpts` and
  * `__failReason`, where DeadLetterJob logs it and an operator replays it with
  * the devtools `jobs-dlq` tool.
  */
@@ -105,6 +105,8 @@ export class BullmqWorkersService
 {
   private readonly logger = createLogger('jobs');
   private readonly workers: Worker[] = [];
+  /** Copies to the dead-letter queue still being written. */
+  private readonly deadLetters = new Set<Promise<void>>();
   private readonly queues: BullmqQueues;
   private readonly prefix = bullmqPrefix();
 
@@ -136,6 +138,9 @@ export class BullmqWorkersService
       this.workers.map((w) => w.close().catch(() => undefined)),
     );
     this.workers.length = 0;
+    // A closing worker does not wait for its event handlers, and the copies
+    // need the queues.
+    await Promise.all(this.deadLetters);
     await this.queues.close();
   }
 
@@ -230,7 +235,10 @@ export class BullmqWorkersService
     );
     worker.on('failed', (job, err) => {
       if (!job || !definition.deadLetter) return;
-      void this.deadLetter(queue, job, err);
+      const copy = this.deadLetter(queue, job, err).finally(() =>
+        this.deadLetters.delete(copy),
+      );
+      this.deadLetters.add(copy);
     });
     worker.on('error', (err) =>
       this.logger.warn(

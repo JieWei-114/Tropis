@@ -29,8 +29,15 @@ export class UserRetentionService {
     private readonly config: ConfigService,
   ) {}
 
-  /** Returns how many accounts it anonymized (0 when the period is unset). */
-  async anonymizeExpired(now = new Date()): Promise<number> {
+  /**
+   * Returns how many accounts it anonymized (0 when the period is unset).
+   * Stops between two accounts once `signal` aborts; the next run takes up
+   * the rest.
+   */
+  async anonymizeExpired({
+    now = new Date(),
+    signal,
+  }: { now?: Date; signal?: AbortSignal } = {}): Promise<number> {
     const days = this.config.get<number>('DELETED_USER_RETENTION_DAYS');
     if (!days) {
       this.logger.info(
@@ -50,7 +57,10 @@ export class UserRetentionService {
             before,
             ANONYMIZE_BATCH,
           );
-          for (const id of ids) await this.erasure.erase(tenantId, id);
+          for (const id of ids) {
+            signal?.throwIfAborted();
+            await this.erasure.erase(tenantId, id);
+          }
           return ids.length;
         });
         count += found;

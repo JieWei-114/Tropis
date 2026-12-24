@@ -6,6 +6,7 @@ import {
   type DocumentsPort,
 } from '../../../infrastructure/documents/documents.port';
 import { CredentialsService } from '../../identity/services/credentials.service';
+import { forgetProfile } from './forget-profile';
 import { UserRepository } from '../repositories/user.repository';
 import { UserTransformer } from '../transformers/user.transformer';
 import { IUserResponse } from '../interfaces/user.interface';
@@ -13,7 +14,6 @@ import { AppError } from '../../../kernel/errors';
 import {
   USER_ERROR_CODES,
   USER_EVENTS,
-  USER_PROFILE_CACHE,
   USER_TOPIC,
 } from '../constants/user.constants';
 import { UserUpdatedEvent } from '../events/user.events';
@@ -116,7 +116,7 @@ export class UpdateUserHandler implements ICommandHandler<
 
     const updatedUser = user!;
 
-    await this.cache.del(USER_PROFILE_CACHE.forTenant(tenant, cmd.id));
+    await forgetProfile(this.cache, tenant, cmd.id);
 
     this.eventEmitter.emit(
       UserUpdatedEvent.EVENT,

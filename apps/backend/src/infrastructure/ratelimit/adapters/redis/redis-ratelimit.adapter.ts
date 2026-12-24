@@ -48,6 +48,10 @@ export class RedisRateLimitAdapter implements RateLimitPort {
     return toRateLimitResult(policy, count, ttl);
   }
 
+  async reset(key: RateLimitKey): Promise<void> {
+    await this.redis.del(key);
+  }
+
   health(): Promise<CapabilityHealth> {
     return probeCapability('redis', () => this.redis.ping());
   }

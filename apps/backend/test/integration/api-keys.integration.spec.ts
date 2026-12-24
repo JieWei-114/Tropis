@@ -18,6 +18,7 @@ import {
   DOCUMENTS,
   type DocumentsTransaction,
 } from '../../src/infrastructure/documents/documents.port';
+import { API_KEYS_PER_TENANT_MAX } from '../../src/foundation/api-keys/constants/api-key.constants';
 import { ApiKeyRepository } from '../../src/foundation/api-keys/repositories/api-key.repository';
 import {
   ApiKey,
@@ -164,6 +165,42 @@ describeWithDocker('API keys (integration)')('API keys (integration)', () => {
       'rejected',
     ]);
     await expect(service.list(ACME)).resolves.toHaveLength(2);
+  });
+
+  // Reproduces the gap: revoked keys counted, so a tenant that had issued 200
+  // in its life could never make or rotate one again.
+  it('holds a tenant to its live keys, and never hides one behind the ended', async () => {
+    const { key: oldest } = await service.create(ACME, NEW_KEY, 'admin-1');
+    const ended = Array.from(
+      { length: API_KEYS_PER_TENANT_MAX + 5 },
+      (_, i) => ({
+        _id: `ak_ended_${i}`,
+        tenantId: ACME,
+        name: 'Old',
+        scopes: ['tracking:write'],
+        sealedSecret: 'x',
+        createdBy: 'admin-1',
+        createdAt: new Date(Date.now() + 60_000 + i),
+        revokedAt: new Date(),
+      }),
+    );
+    await connection
+      .collection<(typeof ended)[number]>('api_keys')
+      .insertMany(ended);
+
+    await expect(
+      service.create(ACME, NEW_KEY, 'admin-1'),
+    ).resolves.toBeDefined();
+    const listed = await service.list(ACME);
+    expect(listed).toHaveLength(API_KEYS_PER_TENANT_MAX + 2);
+    expect(listed.map((k) => k.id)).toContain(oldest.id);
+
+    await connection
+      .collection('api_keys')
+      .updateMany({ name: 'Old' }, { $unset: { revokedAt: 1 } });
+    await expect(
+      service.create(ACME, NEW_KEY, 'admin-1'),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
   });
 
   it('notes the last use about once an hour', async () => {

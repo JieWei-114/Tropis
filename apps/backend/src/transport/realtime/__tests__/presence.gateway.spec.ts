@@ -79,6 +79,25 @@ describe('PresenceGateway', () => {
     ]);
   });
 
+  // Reproduces the gap: "away" sent before the token was checked was lost.
+  it('keeps what a client said while its token was verified', async () => {
+    let verified!: () => void;
+    const held = new Promise<void>((r) => (verified = r));
+    const verify = t.verify.getMockImplementation()!;
+    t.verify.mockImplementationOnce(async (token) => {
+      await held;
+      return verify(token);
+    });
+    const ada = connect(tokenOf('acme', 'ada'));
+    await eventually(() => t.verify.mock.calls.length === 1);
+    ada.socket.emit('presence.set', { state: 'PRESENCE_STATE_AWAY' });
+    await new Promise((r) => setTimeout(r, 50));
+    verified();
+    await eventually(() => t.audit.record.mock.calls.length === 1);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(await online()).toEqual({ ada: 'away' });
+  });
+
   it('shows nobody to a member or to another tenant', async () => {
     const member = connect(tokenOf('acme', 'ada'));
     const elsewhere = connect(tokenOf('globex', 'boss', 'admin'));

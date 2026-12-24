@@ -87,7 +87,7 @@ export function rateLimitInterceptor(
     }
     const { tenantId } = principal;
     try {
-      await gate.check([...hits, tenantHit(tenantId)], fields);
+      await gate.check(hits, fields, tenantHit(tenantId));
     } catch (err) {
       usageMetrics.tenantRequest(tenantId, 'rpc', 'limited');
       throw err;

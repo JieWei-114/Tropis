@@ -36,11 +36,14 @@ use crate::observability::Metrics;
 use crate::pb::keys_service_server::SERVICE_NAME;
 
 const HEALTH_PREFIX: &str = "/grpc.health.v1.Health/";
-const METHODS: [&str; 4] = [
+const METHODS: [&str; 7] = [
     "SignAccessToken",
     "TagHmac",
     "VerifyHmac",
+    "IssueApiKeySecret",
     "VerifySignature",
+    "CreateDataKey",
+    "OpenDataKey",
 ];
 const UNKNOWN: &str = "unknown";
 
@@ -268,6 +271,18 @@ mod tests {
         );
         assert_eq!(labels("/evil.Service/VerifySignature"), (UNKNOWN, UNKNOWN));
         assert_eq!(labels("/"), (UNKNOWN, UNKNOWN));
+    }
+
+    // Reproduces the gap: calls of three methods were counted as `unknown`.
+    #[test]
+    fn every_method_of_the_contract_has_its_label() {
+        let proto = include_str!("../../../../../proto/keys/internal/v1/keys.proto");
+        let methods: Vec<&str> = proto
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("rpc "))
+            .map(|rest| rest.split([' ', '(']).next().unwrap())
+            .collect();
+        assert_eq!(methods, METHODS);
     }
 
     #[test]

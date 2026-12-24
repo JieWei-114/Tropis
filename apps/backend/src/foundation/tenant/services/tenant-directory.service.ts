@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { AppError } from '../../../kernel/errors';
 import { toTenantId, type TenantId } from '../../../kernel/keyspace';
+import { createLogger } from '../../../kernel/observability/logger';
 import { parseTenantId } from '../../../kernel/tenant/tenant.context';
 import type {
   RegisterTenantInput,
@@ -35,6 +36,8 @@ function toRecord(doc: TenantDocument): TenantRecord {
  */
 @Injectable()
 export class TenantDirectoryService implements TenantDirectory {
+  private readonly logger = createLogger('tenant');
+
   constructor(
     private readonly repo: TenantRepository,
     @Inject(CACHE) private readonly cache: CachePort,
@@ -102,6 +105,13 @@ export class TenantDirectoryService implements TenantDirectory {
   private async forget(id: TenantId): Promise<void> {
     await this.cache
       .del(TENANT_RECORD_CACHE.forTenant(id))
-      .catch(() => undefined);
+      .catch((err: unknown) =>
+        this.logger.warn(
+          'tenant-cache-stale',
+          'The tenant changed, but its cached record could not be removed; it applies once that expires',
+          { 'tenant.id': id, 'cache.ttl_s': TENANT_RECORD_CACHE_TTL_SECONDS },
+          err,
+        ),
+      );
   }
 }

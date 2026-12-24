@@ -24,14 +24,6 @@ export const REFRESH_TOKEN_KEY = defineKey({
   version: 'v1',
 });
 
-/** Active session record per user: forTenant(tenantId, userId). */
-export const SESSION_KEY = defineKey({
-  capability: 'kv',
-  module: 'auth',
-  name: 'session',
-  version: 'v1',
-});
-
 /** Failed logins per email across all IPs: forTenant(tenantId, email). */
 export const LOGIN_EMAIL_RATE_LIMIT = defineKey({
   capability: 'ratelimit',
@@ -69,7 +61,6 @@ export const RPC_LOGIN_RATE_LIMIT = defineKey({
 });
 
 export const REFRESH_TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
-export const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
 
 export const LOCKOUT_MAX_ATTEMPTS = 5; // per email+IP (targeted brute force)
 export const LOCKOUT_EMAIL_MAX = 30; // per email across ALL IPs (blunts IP rotation)

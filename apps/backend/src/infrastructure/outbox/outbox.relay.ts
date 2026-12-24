@@ -174,6 +174,8 @@ export class OutboxRelay implements OnApplicationBootstrap, OnModuleDestroy {
   private disabledLogged = false;
   /** Consecutive polls that found the broker unreachable. */
   private brokerDownPolls = 0;
+  /** The broker took, or itself refused, a message in this poll. */
+  private brokerAnswered = false;
   /** An event arrived during a poll, which may have looked too early. */
   private woken = false;
   private watch: { close(): Promise<void> } | null = null;
@@ -288,6 +290,7 @@ export class OutboxRelay implements OnApplicationBootstrap, OnModuleDestroy {
 
   private async poll(): Promise<PollOutcome> {
     let full = false;
+    this.brokerAnswered = false;
     try {
       if (!this.headsRepaired) {
         await this.outboxService.repairHeads();
@@ -318,14 +321,17 @@ export class OutboxRelay implements OnApplicationBootstrap, OnModuleDestroy {
       await Promise.all(
         Array.from({ length: RELAY_CONCURRENCY }, () => worker()),
       );
+      if (stop === 'lease-down') return { full: false };
+      // Heartbeat of a poll that could read the outbox and take leases; one
+      // that cannot lets it go stale, which is what OutboxRelayStalled
+      // watches. An outage of the broker has its own alert.
+      this.lastPollGauge.set(Date.now() / 1000);
       if (stop === 'broker-down') return this.brokerDown();
       if (stop) return { full: false };
-      this.brokerRecovered();
+      // A poll with nothing to publish says nothing about the broker.
+      if (this.brokerAnswered) this.brokerRecovered();
       const relayed = reserved;
       if (relayed >= AGGREGATES_PER_POLL) full = true;
-      // Heartbeat of a completed poll: a relay that cannot read the outbox or
-      // take leases lets it go stale, which is what OutboxRelayStalled watches.
-      this.lastPollGauge.set(Date.now() / 1000);
     } catch (err) {
       this.logger.error('relay-poll-failed', 'Outbox relay poll failed', err);
       return { full: false };
@@ -455,9 +461,11 @@ export class OutboxRelay implements OnApplicationBootstrap, OnModuleDestroy {
         }
         return 'broker-down';
       }
+      this.brokerAnswered = true;
       await this.recordFailure(row, err, fields, kind === 'permanent');
       return 'failed';
     }
+    this.brokerAnswered = true;
     metrics.published.inc();
     try {
       await this.outboxService.markDispatched(row._id.toString());

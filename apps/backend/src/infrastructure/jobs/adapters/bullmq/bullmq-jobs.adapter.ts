@@ -93,8 +93,13 @@ export class BullmqJobsAdapter implements JobsPort, OnApplicationShutdown {
         limit - 1,
         true,
       )) as Job<DeadLetterData>[];
-    // A job can expire between the listing and the read of its data.
-    return jobs.filter(Boolean).map((job) => ({
+    // BullMQ answers with up to `limit` jobs of each state, one state after the
+    // other. A job can expire between the listing and the read of its data.
+    const oldest = jobs
+      .filter(Boolean)
+      .sort((a, b) => a.timestamp - b.timestamp)
+      .slice(0, limit);
+    return oldest.map((job) => ({
       id: String(job.id),
       queue: job.data.__sourceQueue ?? '',
       name: job.name,
@@ -121,11 +126,11 @@ export class BullmqJobsAdapter implements JobsPort, OnApplicationShutdown {
       redriven = { queue: source, id: failed.id };
     } else {
       // BullMQ no longer holds it: a new job with what the first one was given.
-      const job = await queue.add(
-        dead.name,
-        withoutMarkers(dead.data),
-        __sourceOpts ?? {},
-      );
+      // The queue's defaults too: they say how long a finished job is kept.
+      const job = await queue.add(dead.name, withoutMarkers(dead.data), {
+        ...toJobsOptions(this.registry.get(source).defaults ?? {}),
+        ...__sourceOpts,
+      });
       redriven = { queue: source, id: job.id };
     }
     await dead.remove();

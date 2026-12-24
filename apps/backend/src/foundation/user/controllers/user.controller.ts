@@ -22,6 +22,7 @@ import {
   UserAvatarService,
   type AvatarFile,
   type AvatarUrl,
+  type NoAvatar,
 } from '../services/user-avatar.service';
 
 /** Largest avatar upload accepted. */
@@ -80,16 +81,19 @@ export class UserController {
     return this.avatars.upload(userId, file);
   }
 
-  /** GET /api/users/:id/avatar-url?key=avatars/<userId>/<file> — a fresh presigned URL. */
+  /**
+   * GET /api/users/:id/avatar-url: a fresh presigned URL of the user's latest
+   * picture, or of the one named by ?key=avatars/<userId>/<file>.
+   */
   @Get(':id/avatar-url')
   @Authorize(AVATAR_RESOURCE, 'read', { field: 'id' })
   @ApiOperation({
-    summary: 'Get a fresh pre-signed URL for an existing avatar',
+    summary: "A fresh pre-signed URL of the user's avatar; null without one",
   })
   getAvatarUrl(
     @Param('id') userId: string,
-    @Query('key') objectName: string,
-  ): Promise<AvatarUrl> {
+    @Query('key') objectName?: string,
+  ): Promise<AvatarUrl | NoAvatar> {
     return this.avatars.url(userId, objectName);
   }
 }

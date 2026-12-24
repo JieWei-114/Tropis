@@ -20,6 +20,10 @@ export class DisabledObjectsAdapter implements ObjectsPort {
     return Promise.reject(new CapabilityDisabledError('objects', 'delete'));
   }
 
+  newest(): Promise<string | null> {
+    return Promise.reject(new CapabilityDisabledError('objects', 'newest'));
+  }
+
   deletePrefix(): Promise<number> {
     return Promise.reject(
       new CapabilityDisabledError('objects', 'deletePrefix'),

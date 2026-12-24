@@ -20,9 +20,10 @@ import { RateLimitGate } from '../../pipeline/rate-limit';
 
 /**
  * Counts a signed-in HTTP call per user and per tenant, as the RPC pipeline
- * does. A global guard after JwtAuthGuard, which sets `req.user`; the count
- * per address (ThrottlerBehindProxyGuard) came before it, so an invalid token
- * is refused before it costs a lookup.
+ * does. A global guard after JwtAuthGuard, which sets `req.user`. The count
+ * per address (ThrottlerBehindProxyGuard) comes before it, but after the
+ * middleware that reads the tenant from the token: unlike on RPC, a call over
+ * its address limit has cost that check.
  */
 @Injectable()
 export class PrincipalQuotaGuard implements CanActivate {
@@ -46,14 +47,17 @@ export class PrincipalQuotaGuard implements CanActivate {
     const { user } = context.switchToHttp().getRequest<{ user?: Principal }>();
     if (!user) return true;
     try {
-      await this.gate.check([
-        {
-          key: HTTP_USER_QUOTA_KEY.forTenant(user.tenantId, user.userId),
-          limit: this.userLimit,
-          windowSeconds: this.windowSeconds,
-        },
+      await this.gate.check(
+        [
+          {
+            key: HTTP_USER_QUOTA_KEY.forTenant(user.tenantId, user.userId),
+            limit: this.userLimit,
+            windowSeconds: this.windowSeconds,
+          },
+        ],
+        {},
         this.tenantHit(user.tenantId),
-      ]);
+      );
     } catch (err) {
       usageMetrics.tenantRequest(user.tenantId, 'http', 'limited');
       throw err;

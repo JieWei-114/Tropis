@@ -1,5 +1,6 @@
 # Called by the role people sign in through and by the one that issues partner
-# API keys (KEYS_SERVICE_TOKEN and KEYS_ADMIN_TOKEN); Prometheus scrapes
+# API keys and data keys (KEYS_SERVICE_TOKEN and KEYS_ADMIN_TOKEN);
+# Prometheus scrapes
 # its ops port from the monitoring namespace. Outbound: DNS
 # (allow-dns-egress) and the OTel collector (OTLP/HTTP) when
 # OTEL_EXPORTER_OTLP_* is set.

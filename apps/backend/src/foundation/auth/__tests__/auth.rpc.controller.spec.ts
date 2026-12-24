@@ -15,7 +15,6 @@ import {
   LOCKOUT_MAX_ATTEMPTS,
   LoginLockoutService,
 } from '../services/login-lockout.service';
-import { SessionService } from '../services/session.service';
 import type { MemberDirectory } from '../../../kernel/auth/member-directory.port';
 import { UserStatus } from '../../user/constants/user.enums';
 import { AuthorizationService } from '../../../transport/http/authz/authorization.service';
@@ -86,7 +85,6 @@ describe('AuthRpcController', () => {
       { getOrThrow: () => '15m' } as unknown as ConfigService,
       kv,
       lockout,
-      new SessionService(kv),
       tenants as unknown as TenantDirectory,
       credentials.service,
     );

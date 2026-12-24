@@ -7,6 +7,7 @@ import {
   OBJECTS,
   type ObjectsPort,
 } from '../../../infrastructure/objects/objects.port';
+import { CapabilityDisabledError } from '../../../infrastructure/capability';
 import { UserService } from './user.service';
 
 export interface AvatarFile {
@@ -19,6 +20,11 @@ export interface AvatarFile {
 export interface AvatarUrl {
   url: string;
   objectName: string;
+}
+
+export interface NoAvatar {
+  url: null;
+  objectName: null;
 }
 
 /** Lifetime of a presigned avatar URL. */
@@ -103,13 +109,7 @@ export class UserAvatarService {
       file.buffer.length,
       image.contentType,
     );
-    const url = await this.objects.presignedGet(
-      tenant,
-      objectName,
-      AVATAR_URL_TTL_SECONDS,
-      { contentDisposition: AVATAR_DISPOSITION },
-    );
-    return { url, objectName };
+    return this.sign(objectName);
   }
 
   /** Removes every picture the user ever uploaded, when their data is erased. */
@@ -117,16 +117,24 @@ export class UserAvatarService {
     await this.objects.deletePrefix(tenantId, avatarPrefix(userId));
   }
 
-  /** A fresh presigned URL for an avatar of this user. */
+  /**
+   * A fresh presigned URL for an avatar of this user: the one named, or the
+   * latest. Without any picture both fields are null, which is an answer and
+   * not an error.
+   */
   async url(
     userId: string,
     objectName: string | undefined,
-  ): Promise<AvatarUrl> {
+  ): Promise<AvatarUrl | NoAvatar> {
     await this.users.findById(userId);
+    if (objectName === undefined) {
+      const newest = await this.newest(userId);
+      return newest ? this.sign(newest) : { url: null, objectName: null };
+    }
     // A repeated or nested query param reaches here as an array or an object.
     if (typeof objectName !== 'string' || !objectName) {
       throw AppError.validation([
-        { field: 'key', description: 'One ?key= query param is required' },
+        { field: 'key', description: 'At most one ?key= query param' },
       ]);
     }
     if (
@@ -137,6 +145,23 @@ export class UserAvatarService {
         { field: 'key', description: 'Invalid object key' },
       ]);
     }
+    return this.sign(objectName);
+  }
+
+  /** Without a store for pictures nobody has one. */
+  private async newest(userId: string): Promise<string | null> {
+    try {
+      return await this.objects.newest(
+        this.tenantCtx.tenant,
+        avatarPrefix(userId),
+      );
+    } catch (err) {
+      if (err instanceof CapabilityDisabledError) return null;
+      throw err;
+    }
+  }
+
+  private async sign(objectName: string): Promise<AvatarUrl> {
     const url = await this.objects.presignedGet(
       this.tenantCtx.tenant,
       objectName,

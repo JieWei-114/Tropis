@@ -131,7 +131,7 @@ export class Idempotency {
         .catch((releaseErr: unknown) =>
           createLogger('messaging').error(
             'dedup-release-failed',
-            'Dedup claims not released; the redelivery is dropped as a duplicate until they expire',
+            'Dedup claims not released; the redelivery waits until they expire',
             releaseErr,
           ),
         );
