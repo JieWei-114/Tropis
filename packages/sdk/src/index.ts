@@ -44,9 +44,15 @@ export type {
 // Admin facade (the admin tier)
 export {
   createAdminApi,
+  POINTS_REASONS,
   type AdminApi,
+  type MovePointsPayload,
   type OnboardingWorkflow,
   type OnboardingWorkflows,
+  type PointsAccount,
+  type PointsEntry,
+  type PointsEntryPage,
+  type PointsReason,
   type Stack,
   type StackCapability,
 } from './admin';

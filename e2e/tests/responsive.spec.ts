@@ -20,7 +20,7 @@ const VIEWPORTS = [
   { name: 'laptop', width: 1024, height: 768 },
 ];
 
-const PAGES = ['/analytics', '/events', '/users', '/stack'];
+const PAGES = ['/analytics', '/events', '/users', '/points', '/stack'];
 
 test.describe('responsive shell', () => {
   test.setTimeout(120_000);
@@ -46,7 +46,7 @@ test.describe('responsive shell', () => {
           )
           .toBeGreaterThan(200);
 
-        const metrics = await page.evaluate(() => {
+        const metrics = await page.evaluate((pages) => {
           const vw = document.documentElement.clientWidth;
           const main = document.querySelector('main')!.getBoundingClientRect();
           // A destination only counts if it is inside the viewport: the mobile
@@ -54,7 +54,7 @@ test.describe('responsive shell', () => {
           // discoverable.
           const visibleNav = Array.from(
             document.querySelectorAll(
-              'a[href="/analytics"],a[href="/events"],a[href="/users"],a[href="/stack"]',
+              pages.map((path) => `a[href="${path}"]`).join(','),
             ),
           ).filter((a) => {
             const r = a.getBoundingClientRect();
@@ -66,7 +66,7 @@ test.describe('responsive shell', () => {
             viewportWidth: vw,
             visibleNav,
           };
-        });
+        }, PAGES);
 
         // Wide content (tables, charts) must scroll inside its own container.
         expect(
@@ -76,7 +76,9 @@ test.describe('responsive shell', () => {
         expect(metrics.mainWidth, `${label} main width`).toBeGreaterThan(
           metrics.viewportWidth * 0.5,
         );
-        expect(metrics.visibleNav, `${label} visible nav links`).toBe(4);
+        expect(metrics.visibleNav, `${label} visible nav links`).toBe(
+          PAGES.length,
+        );
       }
     }
   });

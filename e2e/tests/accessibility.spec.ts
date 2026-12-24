@@ -39,7 +39,13 @@ for (const theme of ['light', 'dark']) {
     test('every page', async ({ page }) => {
       test.setTimeout(120_000);
       await loginAsAdmin(page);
-      for (const path of ['/analytics', '/users', '/stack']) {
+      for (const path of [
+        '/analytics',
+        '/events',
+        '/users',
+        '/points',
+        '/stack',
+      ]) {
         await page.goto(path);
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
         // Not while it loads: that would check skeletons and greyed-out buttons.

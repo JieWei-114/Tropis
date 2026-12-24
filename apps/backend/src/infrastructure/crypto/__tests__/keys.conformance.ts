@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'crypto';
 import { isAppError } from '../../../kernel/errors';
 import { toTenantId } from '../../../kernel/keyspace';
+import type { DataKeyOwner, DataKeysPort } from '../data-keys.port';
 import type { KeyedHmacPort } from '../keyed-hmac.port';
 import type {
   RequestSignaturesPort,
@@ -10,6 +11,7 @@ import type {
 } from '../request-signatures.port';
 import { buildCanonicalString, computeSignature } from '../signature.canonical';
 import type { TokenSignerPort } from '../token.port';
+import { LocalDataKeys } from '../adapters/local/local-data-keys.adapter';
 import { LocalKeyedHmac } from '../adapters/local/local-keyed-hmac.adapter';
 import { LocalRequestSignatures } from '../adapters/local/local-request-signatures.adapter';
 import {
@@ -50,6 +52,7 @@ export interface KeyHolder {
   tokens: TokenSignerPort;
   hmac: KeyedHmacPort;
   signatures: RequestSignaturesPort;
+  dataKeys: DataKeysPort;
 }
 
 export function localKeyHolder(): KeyHolder {
@@ -60,6 +63,10 @@ export function localKeyHolder(): KeyHolder {
       CONFORMANCE_KEYS.AUTH_HMAC_KEY_PREVIOUS,
     ),
     signatures: new LocalRequestSignatures(
+      CONFORMANCE_KEYS.API_KEY_SEAL_KEY,
+      CONFORMANCE_KEYS.API_KEY_SEAL_KEY_PREVIOUS,
+    ),
+    dataKeys: new LocalDataKeys(
       CONFORMANCE_KEYS.API_KEY_SEAL_KEY,
       CONFORMANCE_KEYS.API_KEY_SEAL_KEY_PREVIOUS,
     ),
@@ -231,6 +238,51 @@ export function describeKeyHolder(name: string, make: () => KeyHolder): void {
         codeOf(verify(r, 'x', { ...key, sealedSecret: '' })),
       ]);
       expect(refusals).toEqual(Array<string>(4).fill('API_KEY_UNKNOWN'));
+    });
+
+    const OWNER: DataKeyOwner = { tenantId: TENANT, subject: 'points/u1' };
+
+    it('opens a data key either adapter wrapped, for its owner only', async () => {
+      for (const [maker, opener] of [
+        [keys, keys],
+        [keys, local],
+        [local, keys],
+      ]) {
+        const { cipher, wrapped } = await maker.dataKeys.create(OWNER);
+        const sealed = cipher.seal('note/1', 'schön');
+        const opened = await opener.dataKeys.open(OWNER, wrapped);
+        expect(opened!.rewrapped).toBeUndefined();
+        expect(opened!.cipher.open('note/1', sealed)).toBe('schön');
+        // Moved to another entry, or read with another person's key.
+        expect(opened!.cipher.open('note/2', sealed)).toBeNull();
+        const other = await opener.dataKeys.create(OWNER);
+        expect(other.cipher.open('note/1', sealed)).toBeNull();
+        for (const wrong of [
+          { ...OWNER, subject: 'points/u2' },
+          { ...OWNER, tenantId: toTenantId('globex') },
+        ]) {
+          expect(await opener.dataKeys.open(wrong, wrapped)).toBeNull();
+        }
+      }
+    });
+
+    it('rewraps a data key the previous seal key had wrapped', async () => {
+      const { cipher, wrapped } = await new LocalDataKeys(
+        CONFORMANCE_KEYS.API_KEY_SEAL_KEY_PREVIOUS,
+      ).create(OWNER);
+      const { rewrapped } = (await keys.dataKeys.open(OWNER, wrapped))!;
+      const after = await new LocalDataKeys(
+        CONFORMANCE_KEYS.API_KEY_SEAL_KEY,
+      ).open(OWNER, rewrapped!);
+      expect(after!.cipher.open('n', cipher.seal('n', 'text'))).toBe('text');
+    });
+
+    // One key seals both: only the context tells them apart.
+    it('does not open a partner secret as a data key', async () => {
+      const { sealedSecret } = await keys.signatures.issueSecret(TENANT, 'ak');
+      await expect(
+        keys.dataKeys.open({ tenantId: TENANT, subject: 'ak' }, sealedSecret),
+      ).resolves.toBeNull();
     });
 
     it('reports up', async () => {

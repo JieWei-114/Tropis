@@ -1,5 +1,6 @@
 /**
- * i18n convention: react-i18next with statically bundled resources.
+ * i18n convention: react-i18next; English comes with the app, another
+ * language is loaded when it is the one in use.
  *
  * - Default (and fallback) language is **English** — the e2e suite selects by
  *   visible EN text, so `en/common.json` strings are contract-stable.
@@ -12,22 +13,39 @@
  *   when the language changes. See LoginForm.tsx / UserModal.tsx.
  * - `<html lang>` is kept in sync via the `languageChanged` listener below.
  */
-import i18n from 'i18next';
+import i18n, { type BackendModule } from 'i18next';
 import LanguageDetector from 'i18next-browser-languagedetector';
 import { initReactI18next } from 'react-i18next';
 import en from '../locales/en/common.json';
-import zh from '../locales/zh/common.json';
 
 const SUPPORTED_LANGUAGES = ['en', 'zh'] as const;
 
-void i18n
+/** One entry per language that is not English, the fallback of them all. */
+const load: Record<string, () => Promise<{ default: object }>> = {
+  zh: () => import('../locales/zh/common.json'),
+};
+
+const backend: BackendModule = {
+  type: 'backend',
+  init: () => undefined,
+  read: (language, _namespace, done) => {
+    // Where it cannot be loaded, the app speaks English instead of nothing.
+    load[language]?.().then(
+      (file) => done(null, file.default),
+      (err: Error) => done(err, null),
+    );
+  },
+};
+
+/** Settles once the first language is there: render after it. */
+export const i18nReady = i18n
+  .use(backend)
   .use(LanguageDetector)
   .use(initReactI18next)
   .init({
-    resources: {
-      en: { translation: en },
-      zh: { translation: zh },
-    },
+    resources: { en: { translation: en } },
+    partialBundledLanguages: true, // the rest come from `backend`
+    load: 'languageOnly', // zh-CN reads zh
     fallbackLng: 'en',
     supportedLngs: [...SUPPORTED_LANGUAGES],
     detection: {

@@ -30,6 +30,7 @@ inputs:
     # contracts are never exposed to partners.
     exclude_paths:
       - proto/apikey/admin
+      - proto/points/admin
       - proto/ops/admin
       - proto/tenant/admin
       - proto/user/admin

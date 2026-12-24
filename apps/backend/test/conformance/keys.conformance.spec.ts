@@ -82,6 +82,15 @@ describeWithBinary('Keys service', () => {
       signIn.signatures.issueSecret(tenant, 'ak'),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
 
+    const owner = { tenantId: tenant, subject: 'points/u1' };
+    await expect(signIn.dataKeys.create(owner)).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
+    const { wrapped } = await admin.dataKeys.create(owner);
+    await expect(signIn.dataKeys.open(owner, wrapped)).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
+
     await expect(signIn.tokens.sign(claims, 900)).resolves.toBeTruthy();
     await expect(
       admin.signatures.issueSecret(tenant, 'ak'),

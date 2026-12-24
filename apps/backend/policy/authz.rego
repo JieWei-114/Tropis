@@ -53,6 +53,7 @@ role_permissions := {
     "user":      {"list", "read", "create", "update", "delete", "purge", "manage_roles"},
     "api_key":   {"list", "create", "rotate", "revoke"},
     "analytics": {"read", "write"},
+    "points":    {"read", "write"},
     "stack":     {"read"},
     "presence":  {"list"},
   }),

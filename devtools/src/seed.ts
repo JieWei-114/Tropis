@@ -6,7 +6,8 @@
  * their roles directly in the database, the one step the API cannot do; then
  * as that admin creates 20 demo users (UserAdminService/CreateUser) and ~50
  * analytics events of mixed types
- * (AnalyticsService/CreateEvent).
+ * (AnalyticsService/CreateEvent), and a few points ledgers
+ * (PointsAdminService).
  *
  * Requires the backend to be running (`make up && make dev`); it checks
  * http://localhost:3100/api/health first and exits with a friendly message
@@ -114,6 +115,25 @@ run('seed', async () => {
   console.log(
     `\nUsers: ${created.length} created, ${skipped} skipped (already exist)\n`,
   );
+
+  // ── Points ────────────────────────────────────────────────────────
+  // Repeated with the same keys, a second run adds no entry.
+  for (const { id: userId, email } of created.slice(2, 7)) {
+    const entry = (n: number) => ({ userId, idempotencyKey: `seed-${n}` });
+    await admin.points.grantPoints({
+      ...entry(1),
+      points: 500,
+      reason: 'reward',
+      note: 'Welcome gift',
+    });
+    await admin.points.spendPoints({
+      ...entry(2),
+      points: 120,
+      reason: 'purchase',
+      note: 'Coffee voucher',
+    });
+    console.log(`  + points for ${email}`);
+  }
 
   // ── Analytics events ──────────────────────────────────────────────
   const userIds = created.map((u) => u.id);

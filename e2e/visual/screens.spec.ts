@@ -13,6 +13,7 @@ const PAGES = {
   analytics: 'Visitors per day',
   events: 'user-000078',
   users: 'admin@example.com',
+  points: 'viewer@example.com',
   stack: 'Temporal',
 };
 
@@ -31,6 +32,8 @@ async function signIn(page: Page, who = 'admin') {
   await page.getByTestId('login-email').fill(`${who}@example.com`);
   await page.getByTestId('login-password').fill('Password123!');
   await page.getByRole('button', { name: 'Sign in' }).last().click();
+  // Left there, it would sometimes open the tooltip of a chart below it.
+  await page.mouse.move(0, 0);
 }
 
 for (const theme of ['light', 'dark']) {
@@ -52,9 +55,11 @@ for (const theme of ['light', 'dark']) {
         );
         await page.goto('/?mock-too-old=1');
         await expect(page.getByText('Time to update Tropis')).toBeVisible();
-        await expect(page).toHaveScreenshot(`update-${size}-${theme}.png`, {
-          mask: [page.getByText(/^Your version/)], // changes with each release
-        });
+        // It changes with each release, and a mask over it would change width.
+        await page
+          .getByText(/^Your version/)
+          .evaluate((el) => (el.textContent = 'Your version: 1.2.3'));
+        await expect(page).toHaveScreenshot(`update-${size}-${theme}.png`);
       });
 
       for (const [name, content] of Object.entries(PAGES)) {
@@ -88,6 +93,16 @@ for (const theme of ['light', 'dark']) {
         // everything around the dots.
         await expect(page).toHaveScreenshot(`map-${size}-${theme}.png`, {
           mask: [page.getByRole('img', { name: /^Map of/ })],
+        });
+      });
+
+      test('one ledger', async ({ page }) => {
+        await start(page, theme, '/points');
+        await signIn(page);
+        await page.getByText('viewer@example.com').click();
+        await expect(page.getByText('Welcome gift')).toBeVisible();
+        await expect(page).toHaveScreenshot(`ledger-${size}-${theme}.png`, {
+          fullPage: true,
         });
       });
 

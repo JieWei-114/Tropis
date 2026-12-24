@@ -4,32 +4,21 @@
 //! Sealed and not hashed: checking an HMAC signature needs the secret
 //! itself, which a hash does not give back.
 //!
-//! ```text
-//! sealed = "v1." base64url(nonce[12] || AES-256-GCM(secret) || tag[16])
-//! ```
-//!
-//! The tenant and the key id are the associated data: a sealed value copied
-//! to another key's record, or a record moved to another tenant, does not
-//! open, so writing to the database is not enough to act for a tenant.
-//!
-//! Byte-for-byte the backend's local adapter
-//! (`apps/backend/src/infrastructure/crypto/adapters/local/api-key-sealer.ts`);
-//! the conformance suite opens with one what the other sealed.
-
-use std::fmt;
+//! The tenant and the key id are its context (`sealer.rs`): a sealed value
+//! copied to another key's record, or a record moved to another tenant, does
+//! not open, so writing to the database is not enough to act for a tenant.
 
 use aes_gcm::aead::rand_core::RngCore as _;
-use aes_gcm::aead::{Aead as _, KeyInit as _, OsRng, Payload};
-use aes_gcm::{Aes256Gcm, Nonce};
+use aes_gcm::aead::OsRng;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 
+use super::sealer::{check_part, context, Sealer};
 use crate::error::DomainError;
 
 /// Marks a secret for what it is, for a person and for secret scanners.
 const SECRET_PREFIX: &str = "tropis_sk_";
-const SEALED_PREFIX: &str = "v1.";
-const NONCE_LEN: usize = 12;
+const PURPOSE: &str = "tropis/api-key/v1";
 
 /// A new key's secret: shown to the partner once, and as it is stored.
 pub(crate) struct IssuedSecret {
@@ -37,86 +26,32 @@ pub(crate) struct IssuedSecret {
     pub(crate) sealed: String,
 }
 
-/// Seals with the current key; opens what the previous one sealed too, so
-/// `API_KEY_SEAL_KEY` can be rotated without breaking a partner.
-#[derive(Clone)]
-pub(crate) struct ApiKeySealer {
-    current: Aes256Gcm,
-    previous: Option<Aes256Gcm>,
-}
-
-impl fmt::Debug for ApiKeySealer {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("ApiKeySealer")
-            .field("rotating", &self.previous.is_some())
-            .finish_non_exhaustive()
-    }
-}
-
-fn associated_data(tenant_id: &str, key_id: &str) -> Vec<u8> {
-    format!("tropis/api-key/v1\0{tenant_id}\0{key_id}").into_bytes()
-}
+#[derive(Clone, Debug)]
+pub(crate) struct ApiKeySealer(Sealer);
 
 impl ApiKeySealer {
-    pub(crate) fn new(current: &[u8; 32], previous: Option<&[u8; 32]>) -> Self {
-        Self {
-            current: Aes256Gcm::new(current.into()),
-            previous: previous.map(|key| Aes256Gcm::new(key.into())),
-        }
+    pub(crate) fn new(sealer: Sealer) -> Self {
+        Self(sealer)
     }
 
     /// Makes the secret of a new key of a tenant.
     pub(crate) fn issue(&self, tenant_id: &str, key_id: &str) -> Result<IssuedSecret, DomainError> {
-        // A NUL would make the associated data ambiguous.
-        for (value, missing) in [
-            (tenant_id, "tenant_id is required"),
-            (key_id, "key_id is required"),
-        ] {
-            if value.is_empty() || value.contains('\0') {
-                return Err(DomainError::InvalidRequest(missing));
-            }
-        }
+        check_part(tenant_id, "tenant_id is required")?;
+        check_part(key_id, "key_id is required")?;
         let mut random = [0u8; 32];
         OsRng.fill_bytes(&mut random);
         let secret = format!("{SECRET_PREFIX}{}", URL_SAFE_NO_PAD.encode(random));
-
-        let mut nonce = [0u8; NONCE_LEN];
-        OsRng.fill_bytes(&mut nonce);
-        let ciphertext = self
-            .current
-            .encrypt(
-                Nonce::from_slice(&nonce),
-                Payload {
-                    msg: secret.as_bytes(),
-                    aad: &associated_data(tenant_id, key_id),
-                },
-            )
-            .expect("a short message is within AES-GCM's limits");
-        let sealed = format!(
-            "{SEALED_PREFIX}{}",
-            URL_SAFE_NO_PAD.encode([&nonce[..], &ciphertext].concat())
-        );
+        let sealed = self
+            .0
+            .seal(&context(PURPOSE, tenant_id, key_id), secret.as_bytes());
         Ok(IssuedSecret { secret, sealed })
     }
 
     /// The secret, or None when the value was not sealed for this tenant and
     /// key id by a key this service holds.
     pub(crate) fn open(&self, tenant_id: &str, key_id: &str, sealed: &str) -> Option<String> {
-        let raw = URL_SAFE_NO_PAD
-            .decode(sealed.strip_prefix(SEALED_PREFIX)?)
-            .ok()?;
-        let (nonce, ciphertext) = raw.split_at_checked(NONCE_LEN)?;
-        let aad = associated_data(tenant_id, key_id);
-        std::iter::once(&self.current)
-            .chain(&self.previous)
-            .find_map(|key| {
-                let payload = Payload {
-                    msg: ciphertext,
-                    aad: &aad,
-                };
-                key.decrypt(Nonce::from_slice(nonce), payload).ok()
-            })
-            .and_then(|secret| String::from_utf8(secret).ok())
+        let opened = self.0.open(&context(PURPOSE, tenant_id, key_id), sealed)?;
+        String::from_utf8(opened.plaintext).ok()
     }
 }
 
@@ -126,7 +61,7 @@ mod tests {
 
     #[test]
     fn a_sealed_secret_opens_for_its_tenant_and_key_only() {
-        let sealer = ApiKeySealer::new(&[1; 32], None);
+        let sealer = ApiKeySealer::new(Sealer::new(&[1; 32], None));
         let IssuedSecret { secret, sealed } = sealer.issue("acme", "ak_1").unwrap();
         assert!(secret.starts_with(SECRET_PREFIX));
         assert!(!sealed.contains(&secret));
@@ -137,7 +72,7 @@ mod tests {
 
     #[test]
     fn two_issues_share_nothing() {
-        let sealer = ApiKeySealer::new(&[1; 32], None);
+        let sealer = ApiKeySealer::new(Sealer::new(&[1; 32], None));
         let (a, b) = (
             sealer.issue("acme", "ak_1").unwrap(),
             sealer.issue("acme", "ak_1").unwrap(),
@@ -148,7 +83,7 @@ mod tests {
 
     #[test]
     fn a_malformed_or_altered_value_does_not_open() {
-        let sealer = ApiKeySealer::new(&[1; 32], None);
+        let sealer = ApiKeySealer::new(Sealer::new(&[1; 32], None));
         let sealed = sealer.issue("acme", "ak_1").unwrap().sealed;
         let altered = format!(
             "{}{}",
@@ -162,8 +97,8 @@ mod tests {
 
     #[test]
     fn a_rotation_opens_what_the_previous_key_sealed() {
-        let old = ApiKeySealer::new(&[1; 32], None);
-        let rotated = ApiKeySealer::new(&[2; 32], Some(&[1; 32]));
+        let old = ApiKeySealer::new(Sealer::new(&[1; 32], None));
+        let rotated = ApiKeySealer::new(Sealer::new(&[2; 32], Some(&[1; 32])));
         let issued = old.issue("acme", "ak_1").unwrap();
         assert_eq!(
             rotated.open("acme", "ak_1", &issued.sealed),
@@ -175,7 +110,7 @@ mod tests {
 
     #[test]
     fn a_key_needs_a_tenant_and_an_id() {
-        let sealer = ApiKeySealer::new(&[1; 32], None);
+        let sealer = ApiKeySealer::new(Sealer::new(&[1; 32], None));
         for (tenant, key) in [("", "ak"), ("acme", ""), ("ac\0me", "ak")] {
             assert!(sealer.issue(tenant, key).is_err());
         }

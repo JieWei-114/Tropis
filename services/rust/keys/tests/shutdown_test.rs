@@ -13,7 +13,8 @@ use keys::observability::Metrics;
 use keys::pb::keys_service_client::KeysServiceClient;
 use keys::pb::keys_service_server::KeysService;
 use keys::pb::{
-    IssueApiKeySecretRequest, IssueApiKeySecretResponse, SignAccessTokenRequest,
+    CreateDataKeyRequest, CreateDataKeyResponse, IssueApiKeySecretRequest,
+    IssueApiKeySecretResponse, OpenDataKeyRequest, OpenDataKeyResponse, SignAccessTokenRequest,
     SignAccessTokenResponse, TagHmacRequest, TagHmacResponse, VerifyHmacRequest,
     VerifyHmacResponse, VerifySignatureRequest, VerifySignatureResponse,
 };
@@ -75,6 +76,20 @@ impl KeysService for Slow {
         &self,
         _: Request<VerifyHmacRequest>,
     ) -> Result<Response<VerifyHmacResponse>, Status> {
+        Ok(Response::new(Default::default()))
+    }
+
+    async fn create_data_key(
+        &self,
+        _: Request<CreateDataKeyRequest>,
+    ) -> Result<Response<CreateDataKeyResponse>, Status> {
+        Ok(Response::new(Default::default()))
+    }
+
+    async fn open_data_key(
+        &self,
+        _: Request<OpenDataKeyRequest>,
+    ) -> Result<Response<OpenDataKeyResponse>, Status> {
         Ok(Response::new(Default::default()))
     }
 }

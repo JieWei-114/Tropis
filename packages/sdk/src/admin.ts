@@ -4,7 +4,11 @@
  * because it talks to another endpoint, which may not be reachable from where
  * the public one is.
  */
-import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
+import {
+  timestampDate,
+  timestampFromDate,
+  type Timestamp,
+} from '@bufbuild/protobuf/wkt';
 import type {
   CreateUserPayload,
   ListUsersOptions,
@@ -21,6 +25,7 @@ import type {
   OnboardingRun,
   User as AdminUser,
 } from './gen/user/admin/v1/user_admin_pb';
+import type { PointsEntry as RpcPointsEntry } from './gen/points/admin/v1/points_admin_pb';
 import type { RequestOptions } from './rest/index';
 
 export interface OnboardingWorkflow {
@@ -56,6 +61,56 @@ export interface Stack {
   role: string;
   status: 'ok' | 'error';
   capabilities: StackCapability[];
+}
+
+export const POINTS_REASONS = [
+  'reward',
+  'purchase',
+  'correction',
+  'other',
+] as const;
+export type PointsReason = (typeof POINTS_REASONS)[number];
+
+/** What somebody has in the points ledger. */
+export interface PointsAccount {
+  userId: string;
+  balance: number;
+  entryCount: number;
+  /** ISO 8601 UTC, or null while there is no entry. */
+  lastEntryAt: string | null;
+}
+
+/** One line of a ledger. It never changes; a mistake is undone by another. */
+export interface PointsEntry {
+  number: number;
+  type: 'granted' | 'spent' | 'reversed';
+  /** Signed: what it did to the balance. */
+  change: number;
+  /** After it. */
+  balance: number;
+  /** Null for an undo. */
+  reason: PointsReason | null;
+  note: string;
+  /** It had a note, which went with the person's erased data. */
+  noteErased: boolean;
+  /** The entry it takes back, or null. */
+  undoes: number | null;
+  /** The entry that took this one back, or null. */
+  undoneBy: number | null;
+  createdBy: string;
+  createdAt: string | null;
+}
+
+export interface PointsEntryPage {
+  entries: PointsEntry[];
+  nextPageToken: string;
+}
+
+export interface MovePointsPayload {
+  userId: string;
+  points: number;
+  reason: PointsReason;
+  note?: string;
 }
 
 export interface AdminApi {
@@ -112,6 +167,33 @@ export interface AdminApi {
     request?: RequestOptions,
   ) => AsyncIterable<OnboardingWorkflow>;
   getStack: (request?: RequestOptions) => Promise<Stack>;
+
+  /** What somebody has, or had at `at`. */
+  getPointsAccount: (
+    userId: string,
+    at?: Date,
+    request?: RequestOptions,
+  ) => Promise<PointsAccount>;
+  /** Their entries, newest first. */
+  listPointsEntries: (
+    options: { userId: string; pageSize?: number; pageToken?: string },
+    request?: RequestOptions,
+  ) => Promise<PointsEntryPage>;
+  /** `idempotencyKey` makes a retry safe, as in createUser. */
+  grantPoints: (
+    body: MovePointsPayload,
+    idempotencyKey?: string,
+  ) => Promise<PointsEntry>;
+  /** Refused (FailedPrecondition) when the balance is not enough. */
+  spendPoints: (
+    body: MovePointsPayload,
+    idempotencyKey?: string,
+  ) => Promise<PointsEntry>;
+  /** Takes an entry back with an opposite one. */
+  reversePointsEntry: (
+    body: { userId: string; number: number; note?: string },
+    idempotencyKey?: string,
+  ) => Promise<PointsEntry>;
 }
 
 const iso = (time: Timestamp | undefined): string | null =>
@@ -137,11 +219,25 @@ const toOnboarding = (r: OnboardingRun): OnboardingWorkflow => ({
   closeTime: iso(r.closeTime),
 });
 
+const toPointsEntry = (e: RpcPointsEntry): PointsEntry => ({
+  number: e.number,
+  type: e.type as PointsEntry['type'],
+  change: e.change,
+  balance: e.balance,
+  reason: (e.reason || null) as PointsReason | null,
+  note: e.note,
+  noteErased: e.noteErased,
+  undoes: e.undoes || null,
+  undoneBy: e.undoneBy || null,
+  createdBy: e.createdBy,
+  createdAt: iso(e.createdAt),
+});
+
 export function createAdminApi(
   clients: AdminSdk,
   refresh?: Refresher,
 ): AdminApi {
-  const { users, ops } = clients;
+  const { users, ops, points } = clients;
   return {
     clients,
 
@@ -282,6 +378,51 @@ export function createAdminApi(
           required: c.required,
         })),
       };
+    },
+
+    async getPointsAccount(userId, at, request) {
+      const res = await points.getPointsAccount(
+        { userId, at: at && timestampFromDate(at) },
+        { signal: request?.signal },
+      );
+      return {
+        userId: res.userId,
+        balance: res.balance,
+        entryCount: res.entryCount,
+        lastEntryAt: iso(res.lastEntryAt),
+      };
+    },
+
+    async listPointsEntries({ userId, pageSize = 0, pageToken = '' }, request) {
+      const res = await points.listPointsEntries(
+        { userId, pageSize, pageToken },
+        { signal: request?.signal },
+      );
+      return {
+        entries: res.entries.map(toPointsEntry),
+        nextPageToken: res.nextPageToken,
+      };
+    },
+
+    async grantPoints(body, idempotencyKey = globalThis.crypto.randomUUID()) {
+      return toPointsEntry(
+        await points.grantPoints({ ...body, idempotencyKey }),
+      );
+    },
+
+    async spendPoints(body, idempotencyKey = globalThis.crypto.randomUUID()) {
+      return toPointsEntry(
+        await points.spendPoints({ ...body, idempotencyKey }),
+      );
+    },
+
+    async reversePointsEntry(
+      body,
+      idempotencyKey = globalThis.crypto.randomUUID(),
+    ) {
+      return toPointsEntry(
+        await points.reversePointsEntry({ ...body, idempotencyKey }),
+      );
     },
   };
 }

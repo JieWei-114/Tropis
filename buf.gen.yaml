@@ -20,6 +20,7 @@ plugins:
       - tropis.user.v1
       - tropis.apikey.admin.v1
       - tropis.ops.admin.v1
+      - tropis.points.admin.v1
       - tropis.tenant.admin.v1
       - tropis.user.admin.v1
       - google.rpc

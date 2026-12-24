@@ -27,6 +27,10 @@ import {
 } from '../gen/analytics/v1/analytics_pb';
 import { AuthService } from '../gen/auth/v1/auth_pb';
 import { OpsAdminService } from '../gen/ops/admin/v1/ops_admin_pb';
+import {
+  PointsAdminService,
+  type PointsEntrySchema,
+} from '../gen/points/admin/v1/points_admin_pb';
 import { RealtimeEventSchema } from '../gen/realtime/v1/realtime_pb';
 import { TrackingService } from '../gen/tracking/v1/tracking_pb';
 import {
@@ -67,6 +71,11 @@ type MockUser = MessageInitShape<typeof UserSchema> & {
 type MockEvent = MessageInitShape<typeof EventResponseSchema> & {
   eventType: string;
 };
+type MockEntry = MessageInitShape<typeof PointsEntrySchema> & {
+  number: number;
+  change: number;
+  balance: number;
+};
 type MockRun = MessageInitShape<typeof OnboardingRunSchema>;
 
 const OWN = ['account:read', 'account:update', 'realtime:subscribe'];
@@ -77,6 +86,8 @@ const PERMISSIONS: Record<string, string[]> = {
     ),
     'analytics:read',
     'analytics:write',
+    'points:read',
+    'points:write',
     'presence:list',
     'stack:read',
   ],
@@ -244,6 +255,55 @@ export function createMockBackend({
     createdAt: createTime,
     updatedAt: updateTime,
   });
+
+  const ledgers = new Map<string, MockEntry[]>();
+  /** Somebody's entries, oldest first; a short history the first time. */
+  const ledger = (userId: string): MockEntry[] => {
+    let entries = ledgers.get(userId);
+    if (!entries) {
+      entries = [];
+      ledgers.set(userId, entries);
+      const history: [string, number, string, string][] = [
+        ['granted', 500, 'reward', 'Welcome gift'],
+        ['spent', 120, 'purchase', 'Coffee voucher'],
+        ['granted', 80, 'correction', ''],
+      ];
+      history.forEach(([type, points, reason, note], i) =>
+        move(
+          userId,
+          { type, reason, note },
+          points,
+          start - (20 - i * 6) * DAY,
+        ),
+      );
+    }
+    return entries;
+  };
+  const move = (
+    userId: string,
+    what: Pick<MockEntry, 'type' | 'reason' | 'note' | 'undoes'>,
+    points: number,
+    at = Date.now(),
+  ): MockEntry => {
+    const entries = ledger(userId);
+    const change = what.type === 'spent' ? -points : points;
+    const balance = (entries.at(-1)?.balance ?? 0) + change;
+    if (balance < 0)
+      throw new ConnectError(
+        `Not enough points: the balance is ${balance - change}`,
+        Code.FailedPrecondition,
+      );
+    const made: MockEntry = {
+      ...what,
+      number: entries.length + 1,
+      change,
+      balance,
+      createdBy: users[0].id,
+      createdAt: timestampFromMs(at),
+    };
+    entries.push(made);
+    return made;
+  };
 
   // ── What it pushes ───────────────────────────────────────────────────────
 
@@ -541,6 +601,51 @@ export function createMockBackend({
             capability('vector', 'pgvector'),
           ],
         };
+      },
+    })
+    .service(PointsAdminService, {
+      getPointsAccount({ userId, at }, ctx) {
+        need(ctx, 'points:read');
+        const until = at ? Number(at.seconds) : Infinity;
+        const entries = ledger(userId).filter(
+          (e) => Number(e.createdAt?.seconds) <= until,
+        );
+        return {
+          userId,
+          balance: entries.at(-1)?.balance ?? 0,
+          entryCount: entries.length,
+          lastEntryAt: entries.at(-1)?.createdAt,
+        };
+      },
+      listPointsEntries({ userId, pageSize, pageToken }, ctx) {
+        need(ctx, 'points:read');
+        const entries = ledger(userId);
+        const to = pageToken ? Number(pageToken) : entries.length;
+        const from = Math.max(0, to - (pageSize || 20));
+        return {
+          entries: entries.slice(from, to).reverse(),
+          nextPageToken: from > 0 ? String(from) : '',
+        };
+      },
+      grantPoints({ userId, points, reason, note }, ctx) {
+        need(ctx, 'points:write');
+        return move(userId, { type: 'granted', reason, note }, points);
+      },
+      spendPoints({ userId, points, reason, note }, ctx) {
+        need(ctx, 'points:write');
+        return move(userId, { type: 'spent', reason, note }, points);
+      },
+      reversePointsEntry({ userId, number, note }, ctx) {
+        need(ctx, 'points:write');
+        const entry = ledger(userId)[number - 1];
+        if (!entry) throw new ConnectError('No such entry', Code.NotFound);
+        const made = move(
+          userId,
+          { type: 'reversed', note, undoes: number },
+          -entry.change,
+        );
+        entry.undoneBy = made.number;
+        return made;
       },
     });
   const rpcs = new Map(

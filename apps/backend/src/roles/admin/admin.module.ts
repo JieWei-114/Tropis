@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { PointsAdminModule } from '../../features/points/points-admin.module';
 import { ApiKeysAdminModule } from '../../foundation/api-keys/api-keys-admin.module';
 import { TokenVerifierModule } from '../../foundation/auth/token-verifier.module';
 import { HealthRpcModule } from '../../foundation/health/health-rpc.module';
@@ -25,6 +26,8 @@ import { CoreModule } from '../shared/core.module';
     TenantAdminModule,
     ApiKeysAdminModule,
     OpsAdminModule,
+
+    PointsAdminModule,
   ],
 })
 export class AdminModule {}

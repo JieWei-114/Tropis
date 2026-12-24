@@ -920,7 +920,8 @@ The rest is the operator's, against the target environment.
    `user-processor-sub` keeps the search index. The new ones
    (`user-similarity-sub`, `user-profile-cache-sub`, `user-avatars-sub`,
    `user-welcome-email-sub`, `user-onboarding-sub`, and the features'
-   `tracking-user-erasure-sub` and `analytics-user-erasure-sub`) are created by the first new worker and start at the
+   `tracking-user-erasure-sub`, `analytics-user-erasure-sub` and
+   `points-user-erasure-sub`) are created by the first new worker and start at the
    oldest event the topic still holds. During the rollout an old worker may
    apply the same event too; every effect is safe to repeat.
 
@@ -1271,7 +1272,12 @@ same rollout: new secrets are sealed with the new key, existing ones open with
 either. A record is not re-sealed, so keep the previous value until every key
 issued before the rotation was rotated or revoked; dropping it earlier answers
 those partners `API_KEY_UNKNOWN`. If it leaks together with a copy of the
-database, rotate every partner key. Rotating one partner's key needs no rollout
+database, rotate every partner key. The same key wraps the per-person keys
+of the points ledger's notes; those are wrapped anew when next read, so while
+the previous value is still needed for a partner it also serves them. Before
+dropping it, open the Points page of whoever has notes, or accept that the
+notes not read since are lost (the balances are not: they are not encrypted).
+Rotating one partner's key needs no rollout
 ([api-conventions.md](api-conventions.md#api-keys)).
 
 **Vault**:
@@ -1606,6 +1612,7 @@ a change here and in the setting named, nothing else.
 | ------------------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | MongoDB `users`                 | accounts                                            | while live; a deleted account's personal data (email, name, password hash, age, OAuth identity) is removed `DELETED_USER_RETENTION_DAYS` after deletion (30 agreed), the document kept with its id for the audit trail | the daily `UserRetentionJob` (off until the variable is set)                          |
 | MongoDB `eventlogs`             | analytics events                                    | no limit; a user's go when the user is erased                                                                                                                                                                          | [Personal data](#personal-data)                                                       |
+| MongoDB `points_events`         | the points ledger                                   | no limit; an erased user's notes become unreadable, the amounts stay                                                                                                                                                   | [Personal data](#personal-data)                                                       |
 | Object storage                  | uploaded avatars                                    | until the user is erased                                                                                                                                                                                               | [Personal data](#personal-data)                                                       |
 | MongoDB `outbox`                | events to publish                                   | open rows until dispatched; dispatched and skipped rows 7 days                                                                                                                                                         | TTL index on `expireAt`, `OUTBOX_RETENTION_DAYS`                                      |
 | MongoDB `notification_ledger`   | which notification was sent under which key         | 90 days                                                                                                                                                                                                                | TTL index on `expireAt`, `NOTIFICATION_LEDGER_RETENTION_DAYS`                         |
@@ -1641,20 +1648,21 @@ who asks). MongoDB is cleaned in one transaction with the event
 `identity.user.erased`; every other store has a consumer of that event, which
 is redelivered until it succeeds.
 
-| Store                                | About a person                        | On deletion        | On erasure                                                               | By                           |
-| ------------------------------------ | ------------------------------------- | ------------------ | ------------------------------------------------------------------------ | ---------------------------- |
-| MongoDB `users`                      | name, email, age, roles               | hidden             | name, email, age removed; id, roles and dates kept                       | `UserErasureService`         |
-| MongoDB `credentials`                | password hash, provider identity      | disabled           | deleted                                                                  | `UserErasureService`         |
-| Object storage `avatars/<userId>/`   | pictures                              | kept               | deleted                                                                  | `user-avatars-sub`           |
-| ClickHouse `user_behavior_v2`        | pages, clicks, user agent, browser id | kept               | deleted, with the signed-out events of the same browsers                 | `tracking-user-erasure-sub`  |
-| ClickHouse `analytics_events_v2`     | recorded events and their payload     | kept               | deleted                                                                  | `analytics-user-erasure-sub` |
-| MongoDB `eventlogs`                  | the same events                       | kept               | deleted                                                                  | `analytics-user-erasure-sub` |
-| Elasticsearch, pgvector, Redis cache | name, email, profile vector           | deleted            | deleted again (a restored store)                                         | `UserProjectionService`      |
-| Neo4j                                | user id, who invited whom             | membership deleted | ids kept, so invitation chains stay whole                                | `membership-graph-sub`       |
-| ClickHouse `audit_log`               | who did what, by id                   | kept               | kept for its 2 years: the record that access, and this erasure, happened | table `TTL`                  |
-| Outbox, Pulsar, BullMQ, Temporal     | ids; the events of 3 days             | kept               | gone by their retention above                                            | retention                    |
-| Backups                              | all of the above                      | kept               | gone after 14 days                                                       | the backup job               |
-| Logs, traces                         | ids; emails as a keyed hash           | kept               | gone by their retention                                                  | the LGTM stack               |
+| Store                                | About a person                        | On deletion        | On erasure                                                                                        | By                           |
+| ------------------------------------ | ------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------- | ---------------------------- |
+| MongoDB `users`                      | name, email, age, roles               | hidden             | name, email, age removed; id, roles and dates kept                                                | `UserErasureService`         |
+| MongoDB `credentials`                | password hash, provider identity      | disabled           | deleted                                                                                           | `UserErasureService`         |
+| Object storage `avatars/<userId>/`   | pictures                              | kept               | deleted                                                                                           | `user-avatars-sub`           |
+| ClickHouse `user_behavior_v2`        | pages, clicks, user agent, browser id | kept               | deleted, with the signed-out events of the same browsers                                          | `tracking-user-erasure-sub`  |
+| ClickHouse `analytics_events_v2`     | recorded events and their payload     | kept               | deleted                                                                                           | `analytics-user-erasure-sub` |
+| MongoDB `eventlogs`                  | the same events                       | kept               | deleted                                                                                           | `analytics-user-erasure-sub` |
+| MongoDB `points_events`              | points given and used, with a note    | kept               | the key of the notes deleted, so they cannot be read; id and amounts kept, so totals still add up | `points-user-erasure-sub`    |
+| Elasticsearch, pgvector, Redis cache | name, email, profile vector           | deleted            | deleted again (a restored store)                                                                  | `UserProjectionService`      |
+| Neo4j                                | user id, who invited whom             | membership deleted | ids kept, so invitation chains stay whole                                                         | `membership-graph-sub`       |
+| ClickHouse `audit_log`               | who did what, by id                   | kept               | kept for its 2 years: the record that access, and this erasure, happened                          | table `TTL`                  |
+| Outbox, Pulsar, BullMQ, Temporal     | ids; the events of 3 days             | kept               | gone by their retention above                                                                     | retention                    |
+| Backups                              | all of the above                      | kept               | gone after 14 days                                                                                | the backup job               |
+| Logs, traces                         | ids; emails as a keyed hash           | kept               | gone by their retention                                                                           | the LGTM stack               |
 
 So a person's data is gone from the running stores within minutes of an
 erasure (longer only while a store is down) and from the backups 14 days later.

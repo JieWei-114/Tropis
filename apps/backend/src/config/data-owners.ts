@@ -61,6 +61,9 @@ export const DATA_OWNERS = {
     keys: ['membership-graph'],
     graph: ['User', 'Tenant', 'MEMBER_OF', 'INVITED'],
   },
+  'features/points': {
+    mongo: ['points_events', 'points_snapshots', 'points_keys'],
+  },
   'features/tracking': {
     keys: ['tracking'],
     olap: ['logs.user_behavior_v2'],

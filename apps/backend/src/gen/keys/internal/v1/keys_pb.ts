@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file keys/internal/v1/keys.proto.
  */
 export const file_keys_internal_v1_keys: GenFile = /*@__PURE__*/
-  fileDesc("ChtrZXlzL2ludGVybmFsL3YxL2tleXMucHJvdG8SF3Ryb3Bpcy5rZXlzLmludGVybmFsLnYxIokBChZTaWduQWNjZXNzVG9rZW5SZXF1ZXN0Eg8KB3VzZXJfaWQYASABKAkSDQoFZW1haWwYAiABKAkSEQoJdGVuYW50X2lkGAMgASgJEhAKCHRva2VuX2lkGAQgASgJEhUKDXRva2VuX3ZlcnNpb24YBSABKAMSEwoLdHRsX3NlY29uZHMYBiABKAUiKAoXU2lnbkFjY2Vzc1Rva2VuUmVzcG9uc2USDQoFdG9rZW4YASABKAkiVQoOVGFnSG1hY1JlcXVlc3QSNQoHcHVycG9zZRgBIAEoDjIkLnRyb3Bpcy5rZXlzLmludGVybmFsLnYxLkhtYWNQdXJwb3NlEgwKBGRhdGEYAiABKAkiHgoPVGFnSG1hY1Jlc3BvbnNlEgsKA3RhZxgBIAEoCSJlChFWZXJpZnlIbWFjUmVxdWVzdBI1CgdwdXJwb3NlGAEgASgOMiQudHJvcGlzLmtleXMuaW50ZXJuYWwudjEuSG1hY1B1cnBvc2USDAoEZGF0YRgCIAEoCRILCgN0YWcYAyABKAkiIwoSVmVyaWZ5SG1hY1Jlc3BvbnNlEg0KBXZhbGlkGAEgASgIIj0KGElzc3VlQXBpS2V5U2VjcmV0UmVxdWVzdBIRCgl0ZW5hbnRfaWQYASABKAkSDgoGa2V5X2lkGAIgASgJIkIKGUlzc3VlQXBpS2V5U2VjcmV0UmVzcG9uc2USDgoGc2VjcmV0GAEgASgJEhUKDXNlYWxlZF9zZWNyZXQYAiABKAkiswEKFlZlcmlmeVNpZ25hdHVyZVJlcXVlc3QSDgoGbWV0aG9kGAEgASgJEgwKBHBhdGgYAiABKAkSEQoJdGltZXN0YW1wGAMgASgDEg0KBW5vbmNlGAQgASgJEgwKBGJvZHkYBSABKAwSDgoGa2V5X2lkGAYgASgJEhEKCXNpZ25hdHVyZRgHIAEoCRIRCgl0ZW5hbnRfaWQYCCABKAkSFQoNc2VhbGVkX3NlY3JldBgJIAEoCSI4ChdWZXJpZnlTaWduYXR1cmVSZXNwb25zZRINCgV2YWxpZBgBIAEoCBIOCgZyZWFzb24YAiABKAkqaQoLSG1hY1B1cnBvc2USHAoYSE1BQ19QVVJQT1NFX1VOU1BFQ0lGSUVEEAASHgoaSE1BQ19QVVJQT1NFX1JFRlJFU0hfVE9LRU4QARIcChhITUFDX1BVUlBPU0VfT0FVVEhfU1RBVEUQAjK6BAoLS2V5c1NlcnZpY2USdAoPU2lnbkFjY2Vzc1Rva2VuEi8udHJvcGlzLmtleXMuaW50ZXJuYWwudjEuU2lnbkFjY2Vzc1Rva2VuUmVxdWVzdBowLnRyb3Bpcy5rZXlzLmludGVybmFsLnYxLlNpZ25BY2Nlc3NUb2tlblJlc3BvbnNlElwKB1RhZ0htYWMSJy50cm9waXMua2V5cy5pbnRlcm5hbC52MS5UYWdIbWFjUmVxdWVzdBooLnRyb3Bpcy5rZXlzLmludGVybmFsLnYxLlRhZ0htYWNSZXNwb25zZRJlCgpWZXJpZnlIbWFjEioudHJvcGlzLmtleXMuaW50ZXJuYWwudjEuVmVyaWZ5SG1hY1JlcXVlc3QaKy50cm9waXMua2V5cy5pbnRlcm5hbC52MS5WZXJpZnlIbWFjUmVzcG9uc2USegoRSXNzdWVBcGlLZXlTZWNyZXQSMS50cm9waXMua2V5cy5pbnRlcm5hbC52MS5Jc3N1ZUFwaUtleVNlY3JldFJlcXVlc3QaMi50cm9waXMua2V5cy5pbnRlcm5hbC52MS5Jc3N1ZUFwaUtleVNlY3JldFJlc3BvbnNlEnQKD1ZlcmlmeVNpZ25hdHVyZRIvLnRyb3Bpcy5rZXlzLmludGVybmFsLnYxLlZlcmlmeVNpZ25hdHVyZVJlcXVlc3QaMC50cm9waXMua2V5cy5pbnRlcm5hbC52MS5WZXJpZnlTaWduYXR1cmVSZXNwb25zZWIGcHJvdG8z");
+  fileDesc("ChtrZXlzL2ludGVybmFsL3YxL2tleXMucHJvdG8SF3Ryb3Bpcy5rZXlzLmludGVybmFsLnYxIokBChZTaWduQWNjZXNzVG9rZW5SZXF1ZXN0Eg8KB3VzZXJfaWQYASABKAkSDQoFZW1haWwYAiABKAkSEQoJdGVuYW50X2lkGAMgASgJEhAKCHRva2VuX2lkGAQgASgJEhUKDXRva2VuX3ZlcnNpb24YBSABKAMSEwoLdHRsX3NlY29uZHMYBiABKAUiKAoXU2lnbkFjY2Vzc1Rva2VuUmVzcG9uc2USDQoFdG9rZW4YASABKAkiVQoOVGFnSG1hY1JlcXVlc3QSNQoHcHVycG9zZRgBIAEoDjIkLnRyb3Bpcy5rZXlzLmludGVybmFsLnYxLkhtYWNQdXJwb3NlEgwKBGRhdGEYAiABKAkiHgoPVGFnSG1hY1Jlc3BvbnNlEgsKA3RhZxgBIAEoCSJlChFWZXJpZnlIbWFjUmVxdWVzdBI1CgdwdXJwb3NlGAEgASgOMiQudHJvcGlzLmtleXMuaW50ZXJuYWwudjEuSG1hY1B1cnBvc2USDAoEZGF0YRgCIAEoCRILCgN0YWcYAyABKAkiIwoSVmVyaWZ5SG1hY1Jlc3BvbnNlEg0KBXZhbGlkGAEgASgIIj0KGElzc3VlQXBpS2V5U2VjcmV0UmVxdWVzdBIRCgl0ZW5hbnRfaWQYASABKAkSDgoGa2V5X2lkGAIgASgJIkIKGUlzc3VlQXBpS2V5U2VjcmV0UmVzcG9uc2USDgoGc2VjcmV0GAEgASgJEhUKDXNlYWxlZF9zZWNyZXQYAiABKAkiswEKFlZlcmlmeVNpZ25hdHVyZVJlcXVlc3QSDgoGbWV0aG9kGAEgASgJEgwKBHBhdGgYAiABKAkSEQoJdGltZXN0YW1wGAMgASgDEg0KBW5vbmNlGAQgASgJEgwKBGJvZHkYBSABKAwSDgoGa2V5X2lkGAYgASgJEhEKCXNpZ25hdHVyZRgHIAEoCRIRCgl0ZW5hbnRfaWQYCCABKAkSFQoNc2VhbGVkX3NlY3JldBgJIAEoCSI4ChdWZXJpZnlTaWduYXR1cmVSZXNwb25zZRINCgV2YWxpZBgBIAEoCBIOCgZyZWFzb24YAiABKAkiOgoUQ3JlYXRlRGF0YUtleVJlcXVlc3QSEQoJdGVuYW50X2lkGAEgASgJEg8KB3N1YmplY3QYAiABKAkiOQoVQ3JlYXRlRGF0YUtleVJlc3BvbnNlEgsKA2tleRgBIAEoDBITCgt3cmFwcGVkX2tleRgCIAEoCSJNChJPcGVuRGF0YUtleVJlcXVlc3QSEQoJdGVuYW50X2lkGAEgASgJEg8KB3N1YmplY3QYAiABKAkSEwoLd3JhcHBlZF9rZXkYAyABKAkiOQoTT3BlbkRhdGFLZXlSZXNwb25zZRILCgNrZXkYASABKAwSFQoNcmV3cmFwcGVkX2tleRgCIAEoCSppCgtIbWFjUHVycG9zZRIcChhITUFDX1BVUlBPU0VfVU5TUEVDSUZJRUQQABIeChpITUFDX1BVUlBPU0VfUkVGUkVTSF9UT0tFThABEhwKGEhNQUNfUFVSUE9TRV9PQVVUSF9TVEFURRACMpQGCgtLZXlzU2VydmljZRJ0Cg9TaWduQWNjZXNzVG9rZW4SLy50cm9waXMua2V5cy5pbnRlcm5hbC52MS5TaWduQWNjZXNzVG9rZW5SZXF1ZXN0GjAudHJvcGlzLmtleXMuaW50ZXJuYWwudjEuU2lnbkFjY2Vzc1Rva2VuUmVzcG9uc2USXAoHVGFnSG1hYxInLnRyb3Bpcy5rZXlzLmludGVybmFsLnYxLlRhZ0htYWNSZXF1ZXN0GigudHJvcGlzLmtleXMuaW50ZXJuYWwudjEuVGFnSG1hY1Jlc3BvbnNlEmUKClZlcmlmeUhtYWMSKi50cm9waXMua2V5cy5pbnRlcm5hbC52MS5WZXJpZnlIbWFjUmVxdWVzdBorLnRyb3Bpcy5rZXlzLmludGVybmFsLnYxLlZlcmlmeUhtYWNSZXNwb25zZRJ6ChFJc3N1ZUFwaUtleVNlY3JldBIxLnRyb3Bpcy5rZXlzLmludGVybmFsLnYxLklzc3VlQXBpS2V5U2VjcmV0UmVxdWVzdBoyLnRyb3Bpcy5rZXlzLmludGVybmFsLnYxLklzc3VlQXBpS2V5U2VjcmV0UmVzcG9uc2USdAoPVmVyaWZ5U2lnbmF0dXJlEi8udHJvcGlzLmtleXMuaW50ZXJuYWwudjEuVmVyaWZ5U2lnbmF0dXJlUmVxdWVzdBowLnRyb3Bpcy5rZXlzLmludGVybmFsLnYxLlZlcmlmeVNpZ25hdHVyZVJlc3BvbnNlEm4KDUNyZWF0ZURhdGFLZXkSLS50cm9waXMua2V5cy5pbnRlcm5hbC52MS5DcmVhdGVEYXRhS2V5UmVxdWVzdBouLnRyb3Bpcy5rZXlzLmludGVybmFsLnYxLkNyZWF0ZURhdGFLZXlSZXNwb25zZRJoCgtPcGVuRGF0YUtleRIrLnRyb3Bpcy5rZXlzLmludGVybmFsLnYxLk9wZW5EYXRhS2V5UmVxdWVzdBosLnRyb3Bpcy5rZXlzLmludGVybmFsLnYxLk9wZW5EYXRhS2V5UmVzcG9uc2ViBnByb3RvMw");
 
 /**
  * @generated from message tropis.keys.internal.v1.SignAccessTokenRequest
@@ -312,6 +312,110 @@ export const VerifySignatureResponseSchema: GenMessage<VerifySignatureResponse> 
   messageDesc(file_keys_internal_v1_keys, 9);
 
 /**
+ * @generated from message tropis.keys.internal.v1.CreateDataKeyRequest
+ */
+export type CreateDataKeyRequest = Message<"tropis.keys.internal.v1.CreateDataKeyRequest"> & {
+  /**
+   * @generated from field: string tenant_id = 1;
+   */
+  tenantId: string;
+
+  /**
+   * whose data, and which: "points/<user id>"
+   *
+   * @generated from field: string subject = 2;
+   */
+  subject: string;
+};
+
+/**
+ * Describes the message tropis.keys.internal.v1.CreateDataKeyRequest.
+ * Use `create(CreateDataKeyRequestSchema)` to create a new message.
+ */
+export const CreateDataKeyRequestSchema: GenMessage<CreateDataKeyRequest> = /*@__PURE__*/
+  messageDesc(file_keys_internal_v1_keys, 10);
+
+/**
+ * @generated from message tropis.keys.internal.v1.CreateDataKeyResponse
+ */
+export type CreateDataKeyResponse = Message<"tropis.keys.internal.v1.CreateDataKeyResponse"> & {
+  /**
+   * 32 random bytes
+   *
+   * @generated from field: bytes key = 1;
+   */
+  key: Uint8Array;
+
+  /**
+   * Encrypted for this tenant and subject: it opens for no other.
+   *
+   * @generated from field: string wrapped_key = 2;
+   */
+  wrappedKey: string;
+};
+
+/**
+ * Describes the message tropis.keys.internal.v1.CreateDataKeyResponse.
+ * Use `create(CreateDataKeyResponseSchema)` to create a new message.
+ */
+export const CreateDataKeyResponseSchema: GenMessage<CreateDataKeyResponse> = /*@__PURE__*/
+  messageDesc(file_keys_internal_v1_keys, 11);
+
+/**
+ * @generated from message tropis.keys.internal.v1.OpenDataKeyRequest
+ */
+export type OpenDataKeyRequest = Message<"tropis.keys.internal.v1.OpenDataKeyRequest"> & {
+  /**
+   * @generated from field: string tenant_id = 1;
+   */
+  tenantId: string;
+
+  /**
+   * @generated from field: string subject = 2;
+   */
+  subject: string;
+
+  /**
+   * @generated from field: string wrapped_key = 3;
+   */
+  wrappedKey: string;
+};
+
+/**
+ * Describes the message tropis.keys.internal.v1.OpenDataKeyRequest.
+ * Use `create(OpenDataKeyRequestSchema)` to create a new message.
+ */
+export const OpenDataKeyRequestSchema: GenMessage<OpenDataKeyRequest> = /*@__PURE__*/
+  messageDesc(file_keys_internal_v1_keys, 12);
+
+/**
+ * @generated from message tropis.keys.internal.v1.OpenDataKeyResponse
+ */
+export type OpenDataKeyResponse = Message<"tropis.keys.internal.v1.OpenDataKeyResponse"> & {
+  /**
+   * empty: it does not open for this tenant and subject
+   *
+   * @generated from field: bytes key = 1;
+   */
+  key: Uint8Array;
+
+  /**
+   * Set when the previous seal key wrapped it: the same key wrapped with the
+   * current one, to store in its place.
+   *
+   * @generated from field: string rewrapped_key = 2;
+   */
+  rewrappedKey: string;
+};
+
+/**
+ * Describes the message tropis.keys.internal.v1.OpenDataKeyResponse.
+ * Use `create(OpenDataKeyResponseSchema)` to create a new message.
+ */
+export const OpenDataKeyResponseSchema: GenMessage<OpenDataKeyResponse> = /*@__PURE__*/
+  messageDesc(file_keys_internal_v1_keys, 13);
+
+/**
  * What a tagged value is for. Each purpose has its own derived key, so a
  * value made for one never passes as another.
  *
@@ -343,12 +447,13 @@ export const HmacPurposeSchema: GenEnum<HmacPurpose> = /*@__PURE__*/
 /**
  * ── Keys: the one holder of the system's private keys ────────────────────────
  * Implemented by services/rust/keys. A caller asks for an operation and never
- * receives a key, so a compromised backend can use the keys while it is
- * compromised but cannot take them away.
+ * receives one of these keys, so a compromised backend can use them while it is
+ * compromised but cannot take them away. (A data key is made for the caller to
+ * use; the key that wraps it stays here.)
  *
  * Each call carries the caller's `x-service-token`; anything else answers
  * PERMISSION_DENIED. Each calling role has its own token: IssueApiKeySecret
- * answers the admin role only, VerifySignature both, the rest only the role
+ * and the data key calls answer the admin role only, VerifySignature both, the rest only the role
  * people sign in through. Every operation is narrow on purpose: the service builds
  * the token from typed fields and never signs bytes the caller chose, and no
  * method signs a partner request, since either would be a signing oracle.
@@ -409,6 +514,30 @@ export const KeysService: GenService<{
     methodKind: "unary";
     input: typeof VerifySignatureRequestSchema;
     output: typeof VerifySignatureResponseSchema;
+  },
+  /**
+   * Makes a data key: a key that encrypts one person's data in the caller's
+   * store. The caller keeps only the wrapped form, which this service alone
+   * opens; deleting it makes everything the key encrypted unreadable, in
+   * every copy and backup.
+   *
+   * @generated from rpc tropis.keys.internal.v1.KeysService.CreateDataKey
+   */
+  createDataKey: {
+    methodKind: "unary";
+    input: typeof CreateDataKeyRequestSchema;
+    output: typeof CreateDataKeyResponseSchema;
+  },
+  /**
+   * Opens a wrapped data key. The bulk of the data never comes here: the
+   * caller encrypts it with the key and then forgets the key.
+   *
+   * @generated from rpc tropis.keys.internal.v1.KeysService.OpenDataKey
+   */
+  openDataKey: {
+    methodKind: "unary";
+    input: typeof OpenDataKeyRequestSchema;
+    output: typeof OpenDataKeyResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_keys_internal_v1_keys, 0);

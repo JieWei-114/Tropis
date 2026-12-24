@@ -7,7 +7,9 @@ use tonic::{Request, Response, Status};
 
 use crate::config::Config;
 use crate::domain::api_key::ApiKeySealer;
+use crate::domain::data_key::DataKeys;
 use crate::domain::keyed_hmac::{KeyedHmac, Purpose};
+use crate::domain::sealer::Sealer;
 use crate::domain::signature::{now_secs, verify, SigningInput, VerifyOutcome};
 use crate::domain::token::{AccessTokenClaims, TokenSigner};
 use crate::error::DomainError;
@@ -15,7 +17,8 @@ use crate::grpc::auth::{require, Caller};
 use crate::observability::Metrics;
 use crate::pb::keys_service_server::KeysService;
 use crate::pb::{
-    HmacPurpose, IssueApiKeySecretRequest, IssueApiKeySecretResponse, SignAccessTokenRequest,
+    CreateDataKeyRequest, CreateDataKeyResponse, HmacPurpose, IssueApiKeySecretRequest,
+    IssueApiKeySecretResponse, OpenDataKeyRequest, OpenDataKeyResponse, SignAccessTokenRequest,
     SignAccessTokenResponse, TagHmacRequest, TagHmacResponse, VerifyHmacRequest,
     VerifyHmacResponse, VerifySignatureRequest, VerifySignatureResponse,
 };
@@ -26,21 +29,24 @@ pub struct KeysServiceImpl {
     tokens: TokenSigner,
     hmac: KeyedHmac,
     api_keys: ApiKeySealer,
+    data_keys: DataKeys,
     metrics: Metrics,
 }
 
 impl KeysServiceImpl {
     pub fn new(config: &Config, metrics: Metrics) -> Self {
+        let sealer = Sealer::new(
+            &config.api_key_seal_key,
+            config.api_key_seal_key_previous.as_ref(),
+        );
         Self {
             tokens: TokenSigner::new(&config.jwt_private_key),
             hmac: KeyedHmac::new(
                 &config.auth_hmac_key,
                 config.auth_hmac_key_previous.as_deref(),
             ),
-            api_keys: ApiKeySealer::new(
-                &config.api_key_seal_key,
-                config.api_key_seal_key_previous.as_ref(),
-            ),
+            api_keys: ApiKeySealer::new(sealer.clone()),
+            data_keys: DataKeys::new(sealer),
             metrics,
         }
     }
@@ -177,5 +183,43 @@ impl KeysService for KeysServiceImpl {
             valid,
             reason: reason.to_string(),
         }))
+    }
+
+    async fn create_data_key(
+        &self,
+        request: Request<CreateDataKeyRequest>,
+    ) -> Result<Response<CreateDataKeyResponse>, Status> {
+        require(&request, "CreateDataKey", &[Caller::Admin])?;
+        let req = request.into_inner();
+        let made = self
+            .data_keys
+            .create(&req.tenant_id, &req.subject)
+            .map_err(|e| refused("CreateDataKey", e))?;
+        tracing::info!(tenant_id = %req.tenant_id, subject = %req.subject, "data key created");
+        Ok(Response::new(CreateDataKeyResponse {
+            key: made.key.to_vec(),
+            wrapped_key: made.wrapped,
+        }))
+    }
+
+    async fn open_data_key(
+        &self,
+        request: Request<OpenDataKeyRequest>,
+    ) -> Result<Response<OpenDataKeyResponse>, Status> {
+        require(&request, "OpenDataKey", &[Caller::Admin])?;
+        let req = request.into_inner();
+        let opened = self
+            .data_keys
+            .open(&req.tenant_id, &req.subject, &req.wrapped_key);
+        // The trail of who read what: the data itself is not read here.
+        if let Some(opened) = opened {
+            tracing::info!(tenant_id = %req.tenant_id, subject = %req.subject, rewrapped = opened.rewrapped.is_some(), "data key opened");
+            return Ok(Response::new(OpenDataKeyResponse {
+                key: opened.key,
+                rewrapped_key: opened.rewrapped.unwrap_or_default(),
+            }));
+        }
+        tracing::warn!(tenant_id = %req.tenant_id, subject = %req.subject, "data key does not open");
+        Ok(Response::new(OpenDataKeyResponse::default()))
     }
 }

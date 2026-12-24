@@ -1,0 +1,89 @@
+syntax = "proto3";
+
+package tropis.points.admin.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+
+// ── Points ledger ────────────────────────────────────────────────────────────
+// The points of the people of the caller's own tenant. Nothing in a ledger is
+// ever changed: a balance is what its entries add up to, and a mistake is
+// undone by an entry that takes it back. Reading needs `points:read`, the rest
+// `points:write`. Served on the admin listener only.
+service PointsAdminService {
+  // What a person has, now or at a time in the past.
+  rpc GetPointsAccount (GetPointsAccountRequest) returns (PointsAccount);
+  // Their entries, newest first.
+  rpc ListPointsEntries (ListPointsEntriesRequest) returns (ListPointsEntriesResponse);
+  rpc GrantPoints (GrantPointsRequest) returns (PointsEntry);
+  // Refused (FAILED_PRECONDITION) when the balance is not enough.
+  rpc SpendPoints (SpendPointsRequest) returns (PointsEntry);
+  // Takes an entry back with an opposite one. An entry is undone once, and an
+  // undo not at all; refused when the points were spent meanwhile.
+  rpc ReversePointsEntry (ReversePointsEntryRequest) returns (PointsEntry);
+}
+
+message PointsAccount {
+  string user_id     = 1;
+  int32  balance     = 2;
+  int32  entry_count = 3;
+  google.protobuf.Timestamp last_entry_at = 4; // unset: no entry yet
+}
+
+message PointsEntry {
+  int32  number  = 1; // 1, 2, 3, … per person
+  string type    = 2; // granted | spent | reversed
+  int32  change  = 3; // signed: what it did to the balance
+  int32  balance = 4; // after it
+  string reason  = 5; // reward | purchase | correction | other; empty for an undo
+  string note    = 6;
+  // It had a note, and the person's data was erased since: it cannot be read
+  // any more, by anyone.
+  bool  note_erased = 7;
+  int32 undoes      = 8; // the entry this one takes back; 0: none
+  int32 undone_by   = 9; // the entry that took this one back; 0: none
+  string created_by = 10; // user id
+  google.protobuf.Timestamp created_at = 11;
+}
+
+message GetPointsAccountRequest {
+  string user_id = 1 [(buf.validate.field).string = {min_len: 1, max_len: 64}];
+  // The account as it was then; unset: now.
+  google.protobuf.Timestamp at = 2;
+}
+
+message ListPointsEntriesRequest {
+  string user_id    = 1 [(buf.validate.field).string = {min_len: 1, max_len: 64}];
+  int32  page_size  = 2 [(buf.validate.field).int32 = {gte: 0}]; // 0: 20; at most 100
+  string page_token = 3 [(buf.validate.field).string = {max_len: 512}];
+}
+
+message ListPointsEntriesResponse {
+  repeated PointsEntry entries = 1;
+  string next_page_token = 2; // empty: no more
+}
+
+message GrantPointsRequest {
+  string user_id = 1 [(buf.validate.field).string = {min_len: 1, max_len: 64}];
+  int32  points  = 2 [(buf.validate.field).int32 = {gte: 1, lte: 1000000}];
+  string reason  = 3 [(buf.validate.field).string = {in: ["reward", "purchase", "correction", "other"]}];
+  // Free text, stored encrypted; unreadable once the person is erased.
+  string note    = 4 [(buf.validate.field).string.max_len = 200];
+  // A repeat with the same key answers the entry the first one made.
+  string idempotency_key = 5 [(buf.validate.field).string.max_len = 128];
+}
+
+message SpendPointsRequest {
+  string user_id = 1 [(buf.validate.field).string = {min_len: 1, max_len: 64}];
+  int32  points  = 2 [(buf.validate.field).int32 = {gte: 1, lte: 1000000}];
+  string reason  = 3 [(buf.validate.field).string = {in: ["reward", "purchase", "correction", "other"]}];
+  string note    = 4 [(buf.validate.field).string.max_len = 200];
+  string idempotency_key = 5 [(buf.validate.field).string.max_len = 128];
+}
+
+message ReversePointsEntryRequest {
+  string user_id = 1 [(buf.validate.field).string = {min_len: 1, max_len: 64}];
+  int32  number  = 2 [(buf.validate.field).int32.gte = 1];
+  string note    = 3 [(buf.validate.field).string.max_len = 200];
+  string idempotency_key = 4 [(buf.validate.field).string.max_len = 128];
+}

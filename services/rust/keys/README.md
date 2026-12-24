@@ -2,7 +2,7 @@
 
 `tropis.keys.internal.v1.KeysService` — the one holder of the system's private
 keys, for a backend that runs with `KEYS_ADAPTER=native`. A caller asks for an
-operation and never receives a key. Why it is a separate service:
+operation and never receives one of these keys. Why it is a separate service:
 [docs/tech-decisions.md → Private keys](../../../docs/tech-decisions.md#private-keys).
 
 ## What it does
@@ -11,14 +11,15 @@ operation and never receives a key. Why it is a separate service:
 - `TagHmac` / `VerifyHmac` — HMAC-SHA256 tags for refresh tokens and the OAuth state, each purpose with its own derived key (HKDF). During a rotation the previous key still verifies.
 - `VerifySignature` — a partner's request signature ([docs/api-conventions.md](../../../docs/api-conventions.md), § Request signing): timestamp window ±300 s, then a constant-time compare with the key's secret, which the caller sends sealed as the registry stores it. Returns `valid` and `reason` (`OK | SIGNATURE_EXPIRED | API_KEY_UNKNOWN | SIGNATURE_INVALID`). There is no method to sign one.
 - `IssueApiKeySecret` — a new partner secret, in the clear for the partner and sealed for the registry (AES-256-GCM, bound to its tenant and key id). There is no method to open one.
+- `CreateDataKey`, `OpenDataKey` — a key of its own for one person's data, which the backend stores wrapped. The backend encrypts with it and forgets it; deleting the wrapped key makes the data unreadable for good. `OpenDataKey` answers a key the previous seal key wrapped together with its new wrapping.
 
 Every call must carry `x-service-token` (constant-time compare). Each calling
 role has its own, and it opens only that role's methods:
 
-| Token                | Held by     | May call                                                      |
-| -------------------- | ----------- | ------------------------------------------------------------- |
-| `KEYS_SERVICE_TOKEN` | public role | `SignAccessToken`, `TagHmac`, `VerifyHmac`, `VerifySignature` |
-| `KEYS_ADMIN_TOKEN`   | admin role  | `IssueApiKeySecret`, `VerifySignature`                        |
+| Token                | Held by     | May call                                                               |
+| -------------------- | ----------- | ---------------------------------------------------------------------- |
+| `KEYS_SERVICE_TOKEN` | public role | `SignAccessToken`, `TagHmac`, `VerifyHmac`, `VerifySignature`          |
+| `KEYS_ADMIN_TOKEN`   | admin role  | `IssueApiKeySecret`, `CreateDataKey`, `OpenDataKey`, `VerifySignature` |
 
 Anything else answers `PERMISSION_DENIED` with ErrorInfo `FORBIDDEN`. Whoever
 holds `KEYS_SERVICE_TOKEN` can open a session as anyone, so it is neither the
