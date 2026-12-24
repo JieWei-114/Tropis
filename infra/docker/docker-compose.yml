@@ -255,7 +255,7 @@ services:
 
   # ── Flink JobManager ───────────────────────────────────────────────
   flink-jobmanager:
-    profiles: ['stream']
+    profiles: ['stream', 'lakehouse']
     image: flink:1.20.6-java17
     container_name: tropis_flink_jm
     ports:
@@ -268,6 +268,21 @@ services:
       CLICKHOUSE_PASSWORD: '${CLICKHOUSE_PASSWORD:-}'
       # Only for a broker that asks for one (docs/deployment.md#pulsar-access).
       PULSAR_TOKEN: '${PULSAR_TOKEN:-}'
+      # The jobs jar is past the upload limit of 100 MB (Iceberg and the AWS
+      # SDK). Rows reach the lake with each checkpoint.
+      FLINK_PROPERTIES: |
+        rest.server.max-content-length: 314572800
+      # What the jobs that write to the lake read (TrackingToLakeJob).
+      PULSAR_URL: pulsar://pulsar:6650
+      PULSAR_ADMIN_URL: http://pulsar:8080
+      POLARIS_URL: http://polaris:8181
+      S3_URL: http://seaweedfs:8333
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: tropis
+      AWS_SECRET_ACCESS_KEY: tropis_dev_password
+      LAKE_FLINK_SECRET: flink_dev_secret
+      LAKE_PERSON_KEY: dev-only-lake-person-key-change-me-32chars
+      LAKE_CHECKPOINT_MS: 10000
     volumes:
       - flink_data:/opt/flink/data
     healthcheck:
@@ -279,7 +294,7 @@ services:
 
   # ── Flink TaskManager ──────────────────────────────────────────────
   flink-taskmanager:
-    profiles: ['stream']
+    profiles: ['stream', 'lakehouse']
     image: flink:1.20.6-java17
     container_name: tropis_flink_tm
     depends_on:
@@ -573,6 +588,19 @@ services:
     volumes:
       - ../../data/trino/catalog:/etc/trino/catalog:ro
     mem_limit: 2g
+
+  # Makes the lake's tables from their contract; a rerun changes nothing.
+  lake-tables:
+    profiles: ['lakehouse']
+    image: trinodb/trino:484
+    container_name: tropis_lake_tables
+    depends_on:
+      trino:
+        condition: service_healthy
+    volumes:
+      - ../../data/lake:/lake:ro
+    entrypoint:
+      ['trino', '--server', 'http://trino:8080', '--file', '/lake/bronze.sql']
 
   # ── Mailpit (dev SMTP trap) ────────────────────────────────────────
   # Catches all outbound email in dev — no real emails are sent.

@@ -140,22 +140,23 @@ which is enough for `make dev`, login and the users page. A plain
 `docker compose up -d` (`make up-core`, `pnpm docker:up`) starts core only, and
 the backend does not boot on core alone.
 
-| Profile         | Start with       | Services (compose service names)                                                                                                                  |
-| --------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| _(core)_        | `make up-core`   | `mongodb`, `mongo-rs-reconfig` (one-shot), `redis`, `pulsar`, `mailpit`                                                                           |
-| `relational`    | `make up`        | `postgres`                                                                                                                                        |
-| `search`        | `make up`        | `elasticsearch`                                                                                                                                   |
-| `olap`          | `make up`        | `clickhouse`                                                                                                                                      |
-| `objects`       | `make up`        | `seaweedfs`                                                                                                                                       |
-| `workflow`      | `make up`        | `temporal`, `postgresql-temporal`                                                                                                                 |
-| `secrets`       | `make up`        | `vault`, `vault-init` (one-shot)                                                                                                                  |
-| `kv-scale`      | `make up`        | `aerospike`                                                                                                                                       |
-| `graph`         | `make up-graph`  | `neo4j`; the backend uses it with `GRAPH_ADAPTER=neo4j` (membership projection)                                                                   |
-| `kafka`         | `make up-kafka`  | `kafka`                                                                                                                                           |
-| `stream`        | `make up-stream` | `flink-jobmanager`, `flink-taskmanager`; the job owns OLAP writes only with `STREAM_ENGINE=flink` ([Flink](#flink))                               |
-| `keys`          | `make up-keys`   | `keys` (Rust gRPC, holds the private keys; used with `KEYS_ADAPTER=native`) — see [services/rust/keys/README.md](../services/rust/keys/README.md) |
-| `observability` | `make up-obs`    | `otel-collector`, `jaeger`, `loki`, `prometheus`, `alertmanager`, `grafana`                                                                       |
-| `tools`         | `make up-tools`  | `grpcui`, `pulsar-manager`, `redisinsight`, `mongo-express`, `pgadmin`, `kibana`, `clickhouse-ui`, `metabase`, `temporal-ui`, `dozzle`            |
+| Profile         | Start with          | Services (compose service names)                                                                                                                             |
+| --------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| _(core)_        | `make up-core`      | `mongodb`, `mongo-rs-reconfig` (one-shot), `redis`, `pulsar`, `mailpit`                                                                                      |
+| `relational`    | `make up`           | `postgres`                                                                                                                                                   |
+| `search`        | `make up`           | `elasticsearch`                                                                                                                                              |
+| `olap`          | `make up`           | `clickhouse`                                                                                                                                                 |
+| `objects`       | `make up`           | `seaweedfs`                                                                                                                                                  |
+| `workflow`      | `make up`           | `temporal`, `postgresql-temporal`                                                                                                                            |
+| `secrets`       | `make up`           | `vault`, `vault-init` (one-shot)                                                                                                                             |
+| `kv-scale`      | `make up`           | `aerospike`                                                                                                                                                  |
+| `graph`         | `make up-graph`     | `neo4j`; the backend uses it with `GRAPH_ADAPTER=neo4j` (membership projection)                                                                              |
+| `kafka`         | `make up-kafka`     | `kafka`                                                                                                                                                      |
+| `stream`        | `make up-stream`    | `flink-jobmanager`, `flink-taskmanager`; the job owns OLAP writes only with `STREAM_ENGINE=flink` ([Flink](#flink))                                          |
+| `lakehouse`     | `make up-lakehouse` | `polaris`, `polaris-db`, `trino`, `seaweedfs`, `clickhouse`, `flink-*`; one-shots `polaris-bootstrap`, `polaris-init`, `lake-tables` ([the lake](#the-lake)) |
+| `keys`          | `make up-keys`      | `keys` (Rust gRPC, holds the private keys; used with `KEYS_ADAPTER=native`) — see [services/rust/keys/README.md](../services/rust/keys/README.md)            |
+| `observability` | `make up-obs`       | `otel-collector`, `jaeger`, `loki`, `prometheus`, `alertmanager`, `grafana`                                                                                  |
+| `tools`         | `make up-tools`     | `grpcui`, `pulsar-manager`, `redisinsight`, `mongo-express`, `pgadmin`, `kibana`, `clickhouse-ui`, `metabase`, `temporal-ui`, `dozzle`                       |
 
 - `make up-all` enables every profile.
 - Images are pinned to explicit versions (only the `tools` UIs follow
@@ -209,6 +210,8 @@ reachable from the network.
 | Vault                       | 8200             | `secrets`       | http://localhost:8200 — dev root token `dev-root-token`                                                                                                            |
 | Temporal gRPC               | 7233             | `workflow`      | the backend's client and in-process worker connect here                                                                                                            |
 | Flink Web UI                | 8081             | `stream`        | http://localhost:8081                                                                                                                                              |
+| Trino SQL / Web UI          | 8090             | `lakehouse`     | http://localhost:8090, any user name                                                                                                                               |
+| Polaris (Iceberg REST)      | 8182             | `lakehouse`     | `root` / `polaris_dev_secret`                                                                                                                                      |
 | OTel Collector gRPC / HTTP  | 4317 / 4318      | `observability` | the backend sends traces to `:4318/v1/traces`                                                                                                                      |
 | OTel Collector, browsers    | 4319             | `observability` | the console sends its telemetry here (`VITE_OTLP_URL`)                                                                                                             |
 | OTel Collector metrics      | 8888 / 8889      | `observability` | self-metrics / exported app metrics (Prometheus scrapes both in-network)                                                                                           |
@@ -529,6 +532,26 @@ on the subscription `flink-analytics-clickhouse-local`. Skipped messages show
 in the job's `analytics.*` metrics and as `event=flink.analytics.*` warn lines
 in the TaskManager log. Switching engines:
 [architecture.md](architecture.md#stream-engine-handover).
+
+### The lake
+
+`make up-lakehouse` starts it beside core; the one-shot containers make the
+bucket, the catalog and the tables. Then send tracking events into it:
+
+```bash
+JOB=TrackingToLakeJob bash services/flink/submit-job.sh
+docker exec -it tropis_trino trino --catalog lake --schema bronze
+```
+
+```sql
+SELECT event_name, count(DISTINCT event_id) FROM tracking_events GROUP BY 1;
+SELECT committed_at, operation FROM "tracking_events$snapshots";  -- one per checkpoint with rows
+SELECT count(*) FROM tracking_events FOR VERSION AS OF <snapshot_id>;  -- the table as it was then
+```
+
+Rows appear with the next checkpoint, 10 s apart here and 60 s by default
+(`LAKE_CHECKPOINT_MS`). The profile takes about 4 GB of Docker memory, core
+included; stop Trino when nobody asks it anything.
 
 ### gRPC
 

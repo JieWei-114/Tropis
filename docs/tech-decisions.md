@@ -35,6 +35,7 @@ directory per technology under `adapters/` ([project-structure.md](project-struc
 | Event bus                      | Apache Pulsar (default) or Kafka behind `MESSAGING`                                                        | `infrastructure/messaging/adapters/{pulsar,kafka}/`; relay in `infrastructure/outbox/outbox.relay.ts`                                              | `pulsar`; `kafka` (kafka); `pulsar-manager` (tools)                 |
 | Background jobs                | BullMQ (on Redis) behind `JOBS`                                                                            | `infrastructure/jobs/adapters/bullmq/`; Bull Board at `/api/queues` (`all` role, outside production, localhost only)                               | uses `redis`                                                        |
 | Durable workflows              | Temporal behind `WORKFLOW` (client in every role, worker in the worker role)                               | `infrastructure/workflow/adapters/temporal/`                                                                                                       | `temporal`, `postgresql-temporal` (workflow); `temporal-ui` (tools) |
+| Lake (optional)                | Iceberg tables in S3, Polaris catalog, Trino ([the lake](#data-platform-the-lake))                         | `data/`, `services/flink/`                                                                                                                         |
 | Stream processing              | Apache Flink (Java) or the Node `AnalyticsProcessor`, one at a time (`STREAM_ENGINE`)                      | `services/flink/` (`PulsarToClickHouseJob`), `features/analytics/processors/`                                                                      | `flink-jobmanager`, `flink-taskmanager` (stream)                    |
 | Realtime                       | Event stream (SSE) behind `REALTIME`, presence (Socket.IO) behind `PRESENCE`; Redis between processes      | `infrastructure/realtime/`; `transport/realtime/`, run by the `realtime` role                                                                      | `redis`                                                             |
 | Relationship graph             | Neo4j Community behind `GRAPH` (openCypher only)                                                           | `infrastructure/graph/`; membership projection `features/membership-graph/`                                                                        | `neo4j` (graph)                                                     |
@@ -225,6 +226,28 @@ Dead-lettering of exhausted jobs: [architecture.md](architecture.md#dead-letter-
 - **Use when**: continuous transformation of a stream that one Node consumer cannot keep up with: windowing, joins, enrichment.
 - **Not for**: one-off batch jobs or per-request logic.
 
+## Data platform: the lake
+
+ClickHouse answers the console, fast, and forgets after its retention. The lake
+keeps the history in open files that any engine can read, for questions nobody
+planned for and for rebuilding what was derived. It is optional (compose profile
+`lakehouse`) and no user request waits for it.
+
+| Layer           | Choice                                              | Why, and why not the others                                                                                                                                                        |
+| --------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Table format    | Apache Iceberg                                      | Flink, Spark, Trino and ClickHouse all read it. Delta Lake is strongest inside Databricks; Hudi is built for frequent upserts, which bronze has none of                            |
+| Catalog         | Apache Polaris                                      | Iceberg's own REST protocol, so engines need no plugin for it, and a login per engine. Hive Metastore brings its own old protocol; Nessie adds branches nobody here needs          |
+| Files           | S3 API: SeaweedFS locally, managed S3 in production | As for uploads ([SeaweedFS](#seaweedfs-object-storage)). HDFS ties storage to a cluster that must keep running                                                                     |
+| Writing streams | Flink                                               | Already here; commits a table with each checkpoint, so a crash neither loses nor doubles rows                                                                                      |
+| Asking          | Trino                                               | Joins the lake with ClickHouse in one query, keeps nothing itself, so it can be off. No catalog for MongoDB or PostgreSQL: it would go past the tenant fence of their repositories |
+
+Decisions:
+
+- **Tracking comes from the bus, not from Debezium.** It is published straight to Pulsar and never passes the outbox, so there is no database change to capture. `TrackingToLakeJob` reads `tracking-events` on a subscription of its own.
+- **Bronze is append-only; silver removes duplicates.** A job submitted anew reads again from its subscription, so a row can be there twice, and Iceberg has no primary key that would refuse it. An upsert sink could, at the price of a delete file per commit that every reader then has to apply.
+- **No name and no email enters the lake.** A person is an HMAC of tenant and user id (`PersonKey`), made before anything is written. The table contracts are `data/lake/*.sql`.
+- **Not carried into the lake yet: erasure and retention.** Until both are, run it on demo data only.
+
 ## Tracking (user behavior instrumentation)
 
 Two deliberate deviations from the defaults above, both scoped to `features/tracking/`:
@@ -236,7 +259,7 @@ Sink: `TrackingProcessor` batch-inserts into ClickHouse `logs.user_behavior_v2`
 and nudges dashboards through the realtime port. Its `TRACKING_EVENT_WRITTEN`
 claim skips most redeliveries, and the table deduplicates by `event_id` for the
 rest ([architecture.md](architecture.md#clickhouse-deduplication)); a failed push
-is logged and does not nack the batch. The Flink job consumes `analytics-events` only, not `tracking-events`. Event names are governed contracts:
+is logged and does not nack the batch. `PulsarToClickHouseJob` consumes `analytics-events` only, not `tracking-events`. Event names are governed contracts:
 [tracking-plan.md](tracking-plan.md).
 
 ---

@@ -28,11 +28,11 @@ BACKEND_PROFILES := --profile relational --profile search --profile olap --profi
 ALL_PROFILES := --profile '*'
 # One-shot init containers exit when done, which `up --wait` reports as a
 # failure, so readiness waits name every other service instead.
-COMPOSE_ONESHOTS := mongo-rs-reconfig|vault-init
+COMPOSE_ONESHOTS := mongo-rs-reconfig|vault-init|polaris-bootstrap|polaris-init|lake-tables
 COMPOSE_WAIT_TIMEOUT ?= 300
 
 .DEFAULT_GOAL := help
-.PHONY: help start install dev up up-wait up-core up-all up-graph up-kafka up-stream up-keys up-obs up-tools down logs test test-int test-e2e test-visual load-test lint build seed promote-admin promote-operator policy tenant-create api-key-create migrate proto backup restore rust-build rust-test android desktop pulsar-tail pulsar-send auth-keys realtime-listen outbox-status outbox-dead outbox-redrive outbox-skip jobs-dlq jobs-dlq-replay messaging-dlq messaging-dlq-redrive projection-rebuild sdk-repl symbolicate wf-demo kind kind-open kind-down k8s k8s-ui
+.PHONY: help start install dev up up-wait up-core up-all up-graph up-kafka up-stream up-lakehouse up-keys up-obs up-tools down logs test test-int test-e2e test-visual load-test lint build seed promote-admin promote-operator policy tenant-create api-key-create migrate proto backup restore rust-build rust-test android desktop pulsar-tail pulsar-send auth-keys realtime-listen outbox-status outbox-dead outbox-redrive outbox-skip jobs-dlq jobs-dlq-replay messaging-dlq messaging-dlq-redrive projection-rebuild sdk-repl symbolicate wf-demo kind kind-open kind-down k8s k8s-ui
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -70,6 +70,9 @@ up-kafka: ## Start core + single-node Kafka in KRaft mode (kafka profile, localh
 
 up-stream: ## Start core + Flink jobmanager/taskmanager (stream profile; jobs live in services/flink)
 	$(COMPOSE) --profile stream up -d
+
+up-lakehouse: ## Start core + the lake: Polaris, Trino, Flink, object storage, ClickHouse (needs ~5GB Docker memory)
+	$(COMPOSE) --profile lakehouse up -d
 
 up-keys: ## Build and start core + the Rust keys service (keys profile, :50052)
 	$(COMPOSE) --profile keys up -d --build
