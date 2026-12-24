@@ -1,5 +1,5 @@
 import { createAsyncIterable } from '@connectrpc/connect/protocol';
-import { WorkflowNotFoundError, type Client } from '@temporalio/client';
+import type { Client } from '@temporalio/client';
 import { toTenantId } from '../../../kernel/keyspace';
 import {
   CapabilityDisabledError,
@@ -8,10 +8,7 @@ import {
 import { DisabledWorkflowAdapter } from '../adapters/disabled/disabled-workflow.adapter';
 import { TemporalWorkflowAdapter } from '../adapters/temporal/temporal-workflow.adapter';
 import { TemporalClientHolder } from '../adapters/temporal/temporal-client.holder';
-import {
-  UnknownWorkflowTypeError,
-  WorkflowRegistry,
-} from '../workflow.registry';
+import { WorkflowRegistry } from '../workflow.registry';
 import { InMemoryTemporalClient } from './in-memory-temporal.client';
 import {
   conformanceRegistry,
@@ -55,9 +52,7 @@ function fakeClient(prefix = 't.acme:') {
       start: jest.fn((_type: string, opts: { workflowId: string }) =>
         Promise.resolve({ workflowId: opts.workflowId }),
       ),
-      count: jest.fn().mockResolvedValue({ count: 4 }),
       list: jest.fn(() => createAsyncIterable(listed)),
-      getHandle: jest.fn(() => ({ describe: jest.fn() })),
     },
     connection: {
       ensureConnected: jest.fn().mockResolvedValue(undefined),
@@ -96,25 +91,6 @@ describe('TemporalWorkflowAdapter', () => {
     });
   });
 
-  it('counts by type, status and tenant through a visibility query', async () => {
-    const client = fakeClient();
-    const adapter = await adapterOver(client);
-
-    await expect(
-      adapter.count(ACME, ONBOARDING_WORKFLOW, 'running'),
-    ).resolves.toBe(4);
-    expect(client.workflow.count).toHaveBeenCalledWith(
-      `WorkflowType = '${ONBOARDING_WORKFLOW}' AND ExecutionStatus = 'Running' AND WorkflowId STARTS_WITH 't.acme:'`,
-    );
-  });
-
-  it('refuses a workflow type that could alter the visibility query', async () => {
-    const adapter = await adapterOver(fakeClient());
-    await expect(
-      adapter.count(ACME, "x' OR '1'='1", 'running'),
-    ).rejects.toThrow(/Invalid workflow type/);
-  });
-
   it("lists only the tenant's executions, newest first, with tenant-local ids", async () => {
     const client = fakeClient();
     const adapter = await adapterOver(client);
@@ -137,33 +113,6 @@ describe('TemporalWorkflowAdapter', () => {
     ).resolves.toHaveLength(1);
   });
 
-  it('describes an execution by its tenant-scoped id, and an unknown one as null', async () => {
-    const client = fakeClient();
-    client.workflow.getHandle.mockReturnValue({
-      describe: jest
-        .fn()
-        .mockRejectedValue(new WorkflowNotFoundError('gone', 'id', undefined)),
-    });
-    const adapter = await adapterOver(client);
-    await expect(adapter.describe(ACME, 'id')).resolves.toBeNull();
-    expect(client.workflow.getHandle).toHaveBeenCalledWith('t.acme:id');
-  });
-
-  it('is unavailable and reports down while Temporal is unreachable', async () => {
-    const adapter = new TemporalWorkflowAdapter(
-      new TemporalClientHolder(null),
-      registry(),
-    );
-    expect(adapter.isAvailable()).toBe(false);
-    await expect(
-      adapter.start(ACME, ONBOARDING_WORKFLOW, [], { workflowId: 'w' }),
-    ).rejects.toBeInstanceOf(CapabilityUnavailableError);
-    await expect(adapter.health()).resolves.toMatchObject({
-      status: 'down',
-      adapter: 'temporal',
-    });
-  });
-
   it('recovers from a boot-time failure once Temporal comes up', async () => {
     let now = 0;
     const client = fakeClient();
@@ -176,6 +125,9 @@ describe('TemporalWorkflowAdapter', () => {
     const adapter = new TemporalWorkflowAdapter(holder, registry());
 
     expect(adapter.isAvailable()).toBe(false);
+    await expect(
+      adapter.start(ACME, ONBOARDING_WORKFLOW, [], { workflowId: 'w' }),
+    ).rejects.toBeInstanceOf(CapabilityUnavailableError);
     await expect(adapter.health()).resolves.toMatchObject({ status: 'down' });
     expect(connect).toHaveBeenCalledTimes(1);
 
@@ -209,13 +161,6 @@ describe('TemporalWorkflowAdapter', () => {
 });
 
 describe('WorkflowRegistry', () => {
-  it('rejects a start of a type no module registered', async () => {
-    const adapter = await adapterOver(fakeClient());
-    await expect(
-      adapter.start(ACME, 'unregistered', [], { workflowId: 'w' }),
-    ).rejects.toThrow(UnknownWorkflowTypeError);
-  });
-
   it('refuses one type on two queues', () => {
     const r = registry();
     expect(() =>

@@ -81,13 +81,11 @@ describe('authorizationInterceptor', () => {
     expect(ok.policy.decide).not.toHaveBeenCalled();
   });
 
-  it('rejects an unauthenticated call to a protected method', async () => {
-    const { result, next } = await run(permission('user', 'read'), {});
-    expect((result as ConnectError).code).toBe(Code.Unauthenticated);
-    expect(next).not.toHaveBeenCalled();
-  });
+  it('rejects a protected method without a caller, or when the policy denies', async () => {
+    const anonymous = await run(permission('user', 'read'), {});
+    expect((anonymous.result as ConnectError).code).toBe(Code.Unauthenticated);
+    expect(anonymous.next).not.toHaveBeenCalled();
 
-  it('asks the policy who and what, and denies', async () => {
     const { result, policy, next } = await run(
       permission('user', 'delete'),
       { token: 't', principal },
@@ -102,18 +100,11 @@ describe('authorizationInterceptor', () => {
     expect(next).not.toHaveBeenCalled();
   });
 
-  it('runs the handler when the policy allows', async () => {
-    const { result, next } = await run(permission('user', 'read'), {
-      token: 't',
-      principal,
-    });
-    expect(result).toEqual({ ok: true });
-    expect(next).toHaveBeenCalled();
-  });
-
+  // The policy refuses an owned resource without an owner.
   it.each([
-    ['the caller', 'caller' as const, {}, 'u1'],
-    ['the user a field names', { field: 'id' }, { id: 'u2' }, 'u2'],
+    ['the caller', 'caller' as const, {}, { owner: 'u1' }],
+    ['the user a field names', { field: 'id' }, { id: 'u2' }, { owner: 'u2' }],
+    ['nobody when the field is empty', { field: 'id' }, { id: '' }, {}],
   ])('names %s as the owner', async (_who, owner, message, expected) => {
     const { policy } = await run(
       permission('account', 'read', owner),
@@ -123,21 +114,8 @@ describe('authorizationInterceptor', () => {
     );
     expect(policy.decide).toHaveBeenCalledWith(
       expect.objectContaining({
-        resource: { type: 'account', owner: expected },
+        resource: { type: 'account', ...expected },
       }),
-    );
-  });
-
-  // The policy refuses an owned resource without an owner.
-  it('names no owner when the request leaves the field empty', async () => {
-    const { policy } = await run(
-      permission('account', 'read', { field: 'id' }),
-      { token: 't', principal },
-      true,
-      { id: '' },
-    );
-    expect(policy.decide).toHaveBeenCalledWith(
-      expect.objectContaining({ resource: { type: 'account' } }),
     );
   });
 });

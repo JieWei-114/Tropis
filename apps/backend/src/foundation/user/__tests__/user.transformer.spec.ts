@@ -13,7 +13,7 @@ const doc = (extra: Record<string, unknown> = {}) =>
   }) as unknown as UserDocument;
 
 describe('UserTransformer', () => {
-  it('exposes the schema timestamps as ISO 8601 UTC strings', () => {
+  it('exposes timestamps as ISO 8601 UTC strings, and omits a missing one', () => {
     const res = UserTransformer.toResponse(
       doc({
         createdAt: new Date(Date.UTC(2026, 8, 30, 8, 15)),
@@ -22,11 +22,9 @@ describe('UserTransformer', () => {
     );
     expect(res.createdAt).toBe('2026-09-30T08:15:00.000Z');
     expect(res.updatedAt).toBe('2026-10-01T09:00:00.500Z');
-  });
 
-  it('omits a timestamp the record lacks', () => {
-    const res = UserTransformer.toResponse(doc());
-    expect(res).not.toHaveProperty('createdAt');
-    expect(res).not.toHaveProperty('updatedAt');
+    const bare = UserTransformer.toResponse(doc());
+    expect(bare).not.toHaveProperty('createdAt');
+    expect(bare).not.toHaveProperty('updatedAt');
   });
 });

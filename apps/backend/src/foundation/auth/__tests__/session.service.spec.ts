@@ -14,7 +14,7 @@ describe('SessionService', () => {
     service = new SessionService(kv);
   });
 
-  it('stores the session under a tenant-scoped key with the 7-day TTL', async () => {
+  it('stores the session per tenant for 7 days, until invalidated', async () => {
     const set = jest.spyOn(kv, 'set');
     await service.create(ACME, 'user-1', 'a@example.com', '10.0.0.1');
 
@@ -30,15 +30,8 @@ describe('SessionService', () => {
     await expect(service.get(ACME, 'user-1')).resolves.toMatchObject({
       userId: 'user-1',
     });
-  });
-
-  it('keeps sessions of the same user id apart per tenant', async () => {
-    await service.create(ACME, 'user-1', 'a@example.com');
     await expect(service.get(GLOBEX, 'user-1')).resolves.toBeNull();
-  });
 
-  it('removes the session on invalidate', async () => {
-    await service.create(ACME, 'user-1', 'a@example.com');
     await service.invalidate(ACME, 'user-1');
     await expect(service.get(ACME, 'user-1')).resolves.toBeNull();
   });

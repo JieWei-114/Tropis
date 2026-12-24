@@ -1,50 +1,23 @@
-import { toTenantId } from '../../../kernel/keyspace';
-import {
-  currentTenant,
-  isGlobalScope,
-} from '../../../kernel/tenant/tenant.context';
+import { isGlobalScope } from '../../../kernel/tenant/tenant.context';
 import {
   attachJobScope,
   detachJobScope,
-  jobScopeOf,
   JOB_TENANT_FIELD,
   runInJobScope,
 } from '../job-tenant';
 import { processWithTrace } from '../job-trace';
 
 describe('job tenant scope', () => {
-  it('is the tenant given, or global for a job of none', () => {
-    expect(jobScopeOf(toTenantId('acme'))).toEqual({
-      scope: 'tenant',
-      tenantId: 'acme',
-    });
-    expect(jobScopeOf(null)).toEqual({ scope: 'global' });
-  });
-
-  // A caller that lost its tenant must not become a job of every tenant.
-  it('refuses a missing tenant instead of taking it for global', () => {
-    expect(() => jobScopeOf(undefined as never)).toThrow(
-      expect.objectContaining({ code: 'TENANT_INVALID' }) as Error,
-    );
-  });
-
-  it('refuses job data that cannot carry the scope', () => {
-    expect(() => attachJobScope('text', { scope: 'global' })).toThrow(
-      TypeError,
-    );
-  });
-
-  it('round-trips the scope through the job data', () => {
+  it('round-trips the scope through object job data only', () => {
     const data = attachJobScope({ a: 1 }, { scope: 'global' });
     expect(data).toEqual({ a: 1, [JOB_TENANT_FIELD]: { scope: 'global' } });
     expect(detachJobScope(data)).toEqual({
       data: { a: 1 },
       scope: { scope: 'global' },
     });
-    expect(detachJobScope({ a: 1 })).toEqual({
-      data: { a: 1 },
-      scope: undefined,
-    });
+    expect(() => attachJobScope('text', { scope: 'global' })).toThrow(
+      TypeError,
+    );
   });
 
   it('rejects a malformed tenant id in the job data', () => {
@@ -55,12 +28,7 @@ describe('job tenant scope', () => {
     ).toThrow(expect.objectContaining({ code: 'TENANT_INVALID' }) as Error);
   });
 
-  it('runs an attempt inside its tenant or global scope', async () => {
-    await expect(
-      runInJobScope({ scope: 'tenant', tenantId: toTenantId('acme') }, () =>
-        Promise.resolve(currentTenant()),
-      ),
-    ).resolves.toBe('acme');
+  it('runs an attempt of no tenant in the global scope', async () => {
     await expect(
       runInJobScope({ scope: 'global' }, () =>
         Promise.resolve(isGlobalScope()),

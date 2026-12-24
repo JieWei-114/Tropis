@@ -32,12 +32,17 @@ describe('OAuthConfiguredGuard', () => {
     return new OAuthConfiguredGuard(reflector, config);
   };
 
-  it('passes through routes that are not OAuth routes', () => {
+  it('allows non-OAuth routes and configured providers', () => {
     expect(build(undefined, {}).canActivate(context())).toBe(true);
+    const configured = build('google', {
+      GOOGLE_CLIENT_ID: 'id',
+      GOOGLE_CLIENT_SECRET: 'secret',
+    });
+    expect(configured.canActivate(context('google'))).toBe(true);
   });
 
-  it('throws 501 with an actionable code when credentials are absent', () => {
-    const guard = build('google', {});
+  it('throws 501 with an actionable code unless both credentials are set', () => {
+    const guard = build('google', { GOOGLE_CLIENT_ID: 'id-only' });
 
     try {
       guard.canActivate(context('google'));
@@ -51,20 +56,5 @@ describe('OAuthConfiguredGuard', () => {
       expect(appErr.detail).toContain('GOOGLE_CLIENT_ID');
       expect(appErr.detail).toContain('GOOGLE_CLIENT_SECRET');
     }
-  });
-
-  it('throws when only one half of the credential pair is set', () => {
-    const guard = build('github', { GITHUB_CLIENT_ID: 'id-only' });
-
-    expect(() => guard.canActivate(context('github'))).toThrow(AppError);
-  });
-
-  it('allows the route once both credentials are present', () => {
-    const guard = build('google', {
-      GOOGLE_CLIENT_ID: 'id',
-      GOOGLE_CLIENT_SECRET: 'secret',
-    });
-
-    expect(guard.canActivate(context('google'))).toBe(true);
   });
 });

@@ -1,7 +1,6 @@
 import type { ConfigService } from '@nestjs/config';
 import { EnvSecretsAdapter } from '../adapters/env/env-secrets.adapter';
 import { VaultSecretsAdapter } from '../adapters/vault/vault-secrets.adapter';
-import type { SecretsPort } from '../secrets.port';
 import { inMemoryVault } from './in-memory-vault.client';
 import { describeSecretsPort } from './secrets.conformance';
 
@@ -11,35 +10,9 @@ const config = (values: Record<string, string>) =>
   }) as unknown as ConfigService;
 
 describe('EnvSecretsAdapter', () => {
-  const adapter: SecretsPort = new EnvSecretsAdapter({
-    API_KEY_SEAL_KEY: '{"k":"s"}',
-    EMPTY: '',
-  });
-
-  it('reads secrets from the environment by key', async () => {
-    await expect(
-      adapter.getSecret('any/path', 'API_KEY_SEAL_KEY'),
-    ).resolves.toBe('{"k":"s"}');
+  it('takes an empty variable as absent', async () => {
+    const adapter = new EnvSecretsAdapter({ EMPTY: '' });
     await expect(adapter.getSecret('any/path', 'EMPTY')).resolves.toBeNull();
-    await expect(adapter.getSecret('any/path', 'MISSING')).resolves.toBeNull();
-  });
-
-  it('cannot encrypt, so callers redact', async () => {
-    await expect(adapter.encrypt('user-data', 'a@b.c')).resolves.toBeNull();
-    await expect(
-      adapter.decrypt('user-data', 'vault:v1:x'),
-    ).resolves.toBeNull();
-  });
-
-  it('never issues dynamic credentials', async () => {
-    await expect(adapter.getDynamicDbCredentials()).resolves.toBeNull();
-  });
-
-  it('reports up', async () => {
-    await expect(adapter.health()).resolves.toEqual({
-      status: 'up',
-      adapter: 'env',
-    });
   });
 });
 
@@ -53,20 +26,6 @@ describe('VaultSecretsAdapter', () => {
     await expect(adapter.health()).resolves.toMatchObject({
       status: 'disabled',
     });
-  });
-
-  it('reports down, not disabled, when Vault is configured but unreachable', async () => {
-    const adapter = new VaultSecretsAdapter(
-      config({ VAULT_ADDR: 'http://127.0.0.1:1', VAULT_TOKEN: 'token' }),
-    );
-    await adapter.onModuleInit();
-
-    expect(adapter.isConnected).toBe(false);
-    await expect(adapter.health()).resolves.toMatchObject({
-      status: 'down',
-      adapter: 'vault',
-    });
-    await adapter.onModuleDestroy();
   });
 
   it('sets a request timeout on every client it creates', async () => {

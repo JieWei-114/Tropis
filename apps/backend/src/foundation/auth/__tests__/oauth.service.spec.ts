@@ -110,15 +110,11 @@ describe('OAuthService', () => {
       refreshToken: 'rt',
     });
     expect(users.findAccountById).toHaveBeenCalledWith(ACME, 'u1');
-    await expect(service.exchange(code, VERIFIER)).rejects.toMatchObject({
-      code: 'OAUTH_CODE_INVALID',
-    });
-  });
-
-  it('rejects an unknown code', async () => {
-    await expect(service.exchange('nope', VERIFIER)).rejects.toMatchObject({
-      code: 'OAUTH_CODE_INVALID',
-    });
+    for (const spent of [code, 'nope']) {
+      await expect(service.exchange(spent, VERIFIER)).rejects.toMatchObject({
+        code: 'OAUTH_CODE_INVALID',
+      });
+    }
   });
 
   it('refuses a code whose account was suspended in the meantime', async () => {
@@ -143,14 +139,11 @@ describe('OAuthService', () => {
     await expect(service.exchange(code, VERIFIER)).rejects.toMatchObject({
       code: 'OAUTH_CODE_INVALID',
     });
-    expect(auth.issueTokenPair).not.toHaveBeenCalled();
-  });
-
-  it('rejects a missing or malformed verifier', async () => {
-    const code = await service.signIn(profile, 'ip', CHALLENGE, ACME);
-    await expect(service.exchange(code, '')).rejects.toMatchObject({
+    const other = await service.signIn(profile, 'ip', CHALLENGE, ACME);
+    await expect(service.exchange(other, '')).rejects.toMatchObject({
       code: 'OAUTH_CODE_INVALID',
     });
+    expect(auth.issueTokenPair).not.toHaveBeenCalled();
   });
 
   it('trades a native code only through a native exchange, and a web code only through a web one', async () => {
@@ -185,19 +178,12 @@ describe('OAuthService', () => {
     // Reproduces the pre-hijack: an OAuth sign-in linked itself to any
     // existing account with the same email, so whoever registered that email
     // with a password first (or the provider account holder, later) got in.
-    it('refuses to link to an account created with a password', async () => {
+    it('refuses to link to an existing account that does not hold this provider identity', async () => {
       users.findAccountByEmail.mockResolvedValue(account());
       await expect(
         service.signIn(profile, 'ip', CHALLENGE, ACME),
       ).rejects.toMatchObject({ code: 'OAUTH_ACCOUNT_EXISTS' });
       expect(users.signUpWithProvider).not.toHaveBeenCalled();
-    });
-
-    it('refuses to link to an account created through another provider', async () => {
-      users.findAccountByEmail.mockResolvedValue(account());
-      await expect(
-        service.signIn(profile, 'ip', CHALLENGE, ACME),
-      ).rejects.toMatchObject({ code: 'OAUTH_ACCOUNT_EXISTS' });
     });
 
     it('signs in to the account of the same provider and subject', async () => {

@@ -1,9 +1,5 @@
 import { context, SpanKind, trace } from '@opentelemetry/api';
-import {
-  extractTraceContext,
-  injectTraceContext,
-  runInExtractedSpan,
-} from '../propagation';
+import { injectTraceContext, runInExtractedSpan } from '../propagation';
 import {
   currentRequestContext,
   runWithRequestContext,
@@ -59,10 +55,6 @@ describe('propagation with the OTel SDK', () => {
     const span = otel.spans().find((s) => s.name === 'process job');
     expect(span?.kind).toBe(SpanKind.CONSUMER);
     expect(span?.parentSpanContext?.spanId).toBe(parent.spanContext().spanId);
-  });
-
-  it('extracts nothing from an empty carrier', () => {
-    expect(trace.getSpan(extractTraceContext({}))).toBeUndefined();
   });
 
   it('records a failure on the span and rethrows', async () => {

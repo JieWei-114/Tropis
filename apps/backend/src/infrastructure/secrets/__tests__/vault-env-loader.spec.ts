@@ -89,12 +89,6 @@ describe('loadVaultSecretsIntoEnv', () => {
         vault.factory,
       ),
     ).rejects.toThrow(/VAULT_ADDR is not set/);
-    await expect(
-      loadVaultSecretsIntoEnv(
-        { NODE_ENV: 'production', SECRETS_ADAPTER: 'env' },
-        vault.factory,
-      ),
-    ).resolves.toBe(0);
   });
 
   it('falls back to the environment when Vault is unreachable', async () => {

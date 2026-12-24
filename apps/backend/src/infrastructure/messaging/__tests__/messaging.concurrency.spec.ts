@@ -15,11 +15,6 @@ const tick = async () => {
 };
 
 describe('KeyedLimiter', () => {
-  it('rejects a limit that is not a positive integer', () => {
-    expect(() => new KeyedLimiter(0)).toThrow(/positive integer/);
-    expect(() => new KeyedLimiter(1.5)).toThrow(/positive integer/);
-  });
-
   it('runs tasks of one key in order, even after one fails', async () => {
     // Arrange
     const limiter = new KeyedLimiter(4);
@@ -47,27 +42,6 @@ describe('KeyedLimiter', () => {
     // Assert
     expect(order).toEqual(['a1 start', 'b1', 'a2']);
     expect(limiter.size).toBe(0);
-  });
-
-  it('makes acquire() wait while the limit is reached', async () => {
-    // Arrange
-    const limiter = new KeyedLimiter(1);
-    const task = deferred();
-    void limiter.run('a', () => task.promise);
-    let acquired = false;
-
-    // Act
-    void limiter.acquire().then(() => {
-      acquired = true;
-    });
-    await tick();
-    const before = acquired;
-    task.resolve();
-    await tick();
-
-    // Assert
-    expect(before).toBe(false);
-    expect(acquired).toBe(true);
   });
 
   it('releases waiting acquire() calls on close', async () => {

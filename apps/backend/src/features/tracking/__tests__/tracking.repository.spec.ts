@@ -7,36 +7,26 @@ import { TrackingRepository } from '../repositories/tracking.repository';
 const TENANT = toTenantId('acme');
 
 describe('TrackingRepository reads', () => {
-  // TRACKING_TABLE deduplicates by event_id only when parts merge; without
-  // FINAL a retried batch that is not merged yet would count twice.
-  it.each([
-    ['getTopPages', (r: TrackingRepository) => r.getTopPages(7, TENANT)],
-    [
-      'getEventsByName',
-      (r: TrackingRepository) => r.getEventsByName(7, TENANT),
-    ],
-    [
-      'getDailyUniques',
-      (r: TrackingRepository) => r.getDailyUniques(7, TENANT),
-    ],
-    ['getRecent', (r: TrackingRepository) => r.getRecent(7, TENANT)],
-    ['getFunnel', (r: TrackingRepository) => r.getFunnel(7, TENANT)],
-  ])('%s reads the table with FINAL', async (_name, read) => {
-    // Arrange
+  it('reads the table with FINAL in every query', async () => {
     const query = jest
       .fn<Promise<unknown[]>, [unknown, string, unknown?]>()
       .mockResolvedValue([]);
     const repo = new TrackingRepository({ query } as unknown as OlapPort);
 
-    // Act
-    await read(repo);
+    await repo.getTopPages(7, TENANT);
+    await repo.getEventsByName(7, TENANT);
+    await repo.getDailyUniques(7, TENANT);
+    await repo.getRecent(7, TENANT);
+    await repo.getFunnel(7, TENANT);
 
-    // Assert
-    const sql = query.mock.calls[0][1];
-    expect(sql).toContain(`FROM ${TRACKING_TABLE} FINAL`);
-    expect(sql.split(`FROM ${TRACKING_TABLE}`).length).toBe(
-      sql.split(`FROM ${TRACKING_TABLE} FINAL`).length,
-    );
+    const sqls = query.mock.calls.map((c) => c[1]);
+    expect(sqls.length).toBeGreaterThanOrEqual(5);
+    for (const sql of sqls) {
+      expect(sql).toContain(`FROM ${TRACKING_TABLE} FINAL`);
+      expect(sql.split(`FROM ${TRACKING_TABLE}`).length).toBe(
+        sql.split(`FROM ${TRACKING_TABLE} FINAL`).length,
+      );
+    }
   });
 });
 
@@ -51,26 +41,16 @@ describe('TrackingRepository query cost', () => {
     };
   };
 
-  it('bounds the recent read to the last day when it has events', async () => {
-    // Arrange: an unbounded ORDER BY timestamp DESC read the whole history
-    const { query, repo } = repoWith(() => [
-      { eventId: 'e1', timestampMs: '5' },
-    ]);
+  // An unbounded ORDER BY timestamp DESC read the whole history.
+  it('bounds the recent read to the last day, widening only when it is empty', async () => {
+    const full = repoWith(() => [{ eventId: 'e1', timestampMs: '5' }]);
+    await expect(full.repo.getRecent(7, TENANT)).resolves.toHaveLength(1);
+    expect(full.query.mock.calls[0][1]).toContain('INTERVAL {days:Int32} DAY');
+    expect(full.query.mock.calls.map((c) => c[2])).toEqual([{ days: 1 }]);
 
-    // Act
-    const recent = await repo.getRecent(7, TENANT);
-
-    // Assert
-    expect(recent).toHaveLength(1);
-    expect(query).toHaveBeenCalledTimes(1);
-    expect(query.mock.calls[0][1]).toContain('INTERVAL {days:Int32} DAY');
-    expect(query.mock.calls[0][2]).toEqual({ days: 1 });
-  });
-
-  it('widens the recent read to the insights window only when the last day is empty', async () => {
-    const { query, repo } = repoWith(() => []);
-    await repo.getRecent(7, TENANT);
-    expect(query.mock.calls.map((c) => c[2])).toEqual([
+    const empty = repoWith(() => []);
+    await empty.repo.getRecent(7, TENANT);
+    expect(empty.query.mock.calls.map((c) => c[2])).toEqual([
       { days: 1 },
       { days: 7 },
     ]);

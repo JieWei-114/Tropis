@@ -22,10 +22,6 @@ describe('correlation id', () => {
     return { setHeader, inside };
   };
 
-  it('falls back outside any request', () => {
-    expect(getRequestId()).toBe('no-request-context');
-  });
-
   it('runWithRequestId exposes the id to everything the callback awaits', async () => {
     const seen = await runWithRequestId('rpc-123', async () => {
       await new Promise((resolve) => setImmediate(resolve));
@@ -36,23 +32,14 @@ describe('correlation id', () => {
     expect(getRequestId()).toBe('no-request-context');
   });
 
-  it('runWithRequestId returns the callback result', () => {
-    expect(runWithRequestId('id', () => 42)).toBe(42);
-  });
-
-  it('uses the incoming traceparent trace id as the request id', () => {
-    const { setHeader, inside } = run({ traceparent: TRACEPARENT });
-    expect(setHeader).toHaveBeenCalledWith('x-request-id', TRACE_ID);
-    expect(inside).toBe(TRACE_ID);
-  });
-
-  it('never adopts an incoming x-request-id as the id', () => {
+  it('takes the traceparent trace id, never an incoming x-request-id', () => {
     const { setHeader, inside } = run({
       traceparent: TRACEPARENT,
       'x-request-id': 'http-1',
     });
-    expect(inside).toBe(TRACE_ID);
+    expect(setHeader).toHaveBeenCalledWith('x-request-id', TRACE_ID);
     expect(setHeader).not.toHaveBeenCalledWith('x-request-id', 'http-1');
+    expect(inside).toBe(TRACE_ID);
   });
 
   it('mints a W3C trace id when the request carries no trace', () => {

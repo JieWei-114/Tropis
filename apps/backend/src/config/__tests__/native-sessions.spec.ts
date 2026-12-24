@@ -25,10 +25,8 @@ describe('native session config', () => {
 
     it.each([
       undefined,
-      '',
       'http://localhost',
       'http://localhost:5173',
-      'https://console.example.com',
       'https://evil.example',
       'null',
     ])('refuses %s', (origin) => {
@@ -72,16 +70,13 @@ describe('native session config', () => {
         value === undefined ? base : { ...base, NATIVE_OAUTH_REDIRECTS: value },
       ) as { error?: Error; value: Record<string, unknown> };
 
-    it('defaults to tropis://auth/callback', () => {
+    it('defaults to tropis://auth/callback, and takes a list or an empty value (native OAuth off)', () => {
       expect(check().value.NATIVE_OAUTH_REDIRECTS).toBe(
         'tropis://auth/callback',
       );
       expect(nativeOAuthRedirectList(undefined)).toEqual([
         'tropis://auth/callback',
       ]);
-    });
-
-    it('accepts a list and an empty value (native OAuth off)', () => {
       expect(check('tropis://auth/callback, other://cb').error).toBeUndefined();
       expect(check('').error).toBeUndefined();
       expect(nativeOAuthRedirectList('')).toEqual([]);

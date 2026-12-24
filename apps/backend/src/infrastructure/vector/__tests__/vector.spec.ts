@@ -16,25 +16,15 @@ describe('VectorClient validation', () => {
   const client = new VectorClient(new InMemoryVectorDriver());
   const T = toTenantId('acme');
 
-  it('rejects an unbranded, malformed tenant id', async () => {
-    await expect(
-      client.get('bad tenant' as never, 'users', 'a'),
-    ).rejects.toBeInstanceOf(VectorValidationError);
-  });
-
-  it('rejects a collection that is not kebab-case', async () => {
-    await expect(client.get(T, 'Users_1', 'a')).rejects.toBeInstanceOf(
-      VectorValidationError,
-    );
-  });
-
-  it('bounds k', async () => {
-    await expect(
-      client.similar(T, 'users', axisVector(0), 0),
-    ).rejects.toBeInstanceOf(VectorValidationError);
-    await expect(
-      client.similar(T, 'users', axisVector(0), 101),
-    ).rejects.toBeInstanceOf(VectorValidationError);
+  it('rejects a malformed tenant, a non-kebab collection and an unbounded k', async () => {
+    for (const call of [
+      () => client.get('bad tenant' as never, 'users', 'a'),
+      () => client.get(T, 'Users_1', 'a'),
+      () => client.similar(T, 'users', axisVector(0), 0),
+      () => client.similar(T, 'users', axisVector(0), 101),
+    ]) {
+      await expect(call()).rejects.toBeInstanceOf(VectorValidationError);
+    }
   });
 });
 
@@ -71,7 +61,11 @@ describe('PgvectorVectorDriver', () => {
     for (const { sql, params, tenant } of data) {
       expect(tenant).toBe('acme');
       expect(params).toContain('acme');
-      if (!sql.startsWith('INSERT')) expect(sql).toMatch(/tenant_id = \$\d/);
+      expect(sql).toMatch(
+        sql.startsWith('INSERT')
+          ? /ON CONFLICT \(tenant_id, collection, id\)/
+          : /tenant_id = \$\d/,
+      );
     }
   });
 
@@ -82,11 +76,6 @@ describe('PgvectorVectorDriver', () => {
       rows.map((r) => r.sql.trim().split(/\s+/).slice(0, 3).join(' ')),
     ).toEqual(['SET LOCAL hnsw.iterative_scan', 'WITH nearest AS']);
     expect(rows.every((r) => r.tenant === 'acme')).toBe(true);
-  });
-
-  it('makes the tenant part of the upsert conflict target', async () => {
-    await driver.upsert(acme, 'users', 'a', axisVector(0), {});
-    expect(rows[0].sql).toContain('ON CONFLICT (tenant_id, collection, id)');
   });
 
   describe('schema verification', () => {
@@ -112,22 +101,17 @@ describe('PgvectorVectorDriver', () => {
       return { driver: new PgvectorVectorDriver(fake), statements };
     };
 
-    it('issues no DDL on init', async () => {
+    it('reports up over the migrated schema, and issues no DDL on init', async () => {
       const { driver: e, statements } = engineOver(schemaRow);
-      await e.onModuleInit();
-      expect(statements.length).toBeGreaterThan(0);
-      for (const sql of statements) {
-        expect(sql).not.toMatch(/\b(CREATE|ALTER|DROP|TRUNCATE|GRANT)\b/i);
-      }
-    });
-
-    it('reports up when the migrated table, width and RLS are present', async () => {
-      const { driver: e } = engineOver(schemaRow);
       await e.onModuleInit();
       await expect(e.health()).resolves.toEqual({
         status: 'up',
         adapter: 'pgvector',
       });
+      expect(statements.length).toBeGreaterThan(0);
+      for (const sql of statements) {
+        expect(sql).not.toMatch(/\b(CREATE|ALTER|DROP|TRUNCATE|GRANT)\b/i);
+      }
     });
 
     it.each([

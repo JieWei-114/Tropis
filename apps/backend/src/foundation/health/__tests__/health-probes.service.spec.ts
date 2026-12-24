@@ -2,7 +2,6 @@ import { KvHealthIndicator } from '../../../infrastructure/kv/kv.health';
 import type { ModuleRef } from '@nestjs/core';
 import { HealthCheckError } from '@nestjs/terminus';
 import { GraphHealthIndicator } from '../../../infrastructure/graph/graph.health';
-import { MessagingHealthIndicator } from '../../../infrastructure/messaging/messaging.health';
 import {
   CHEAP_PROBES,
   PROBE_CACHE_MS,
@@ -72,6 +71,8 @@ describe('HealthProbesService', () => {
       expect.arrayContaining(['documents', 'kv', 'policy', 'messaging']),
     );
     expect(requiredProbes('unknown')).toBe(READINESS_PROBES.all);
+    expect(requiredProbes('worker')).toContain('consumers');
+    expect(requiredProbes('public')).not.toContain('consumers');
   });
 
   // Reproduces #37: a required probe whose module the role does not load
@@ -111,13 +112,6 @@ describe('HealthProbesService', () => {
     expect(report.details.graph).toBeUndefined();
   });
 
-  it('does not check a required capability the role does not load', async () => {
-    const { probes } = service({}, [MessagingHealthIndicator]);
-    const report = await probes.report(READINESS_PROBES.public);
-    expect(report.status).toBe('ok');
-    expect(report.details.messaging).toBeUndefined();
-  });
-
   it('shares one probe run between concurrent and recent callers', async () => {
     jest.useFakeTimers({ now: 0 });
     const { probes, calls } = service({});
@@ -151,10 +145,5 @@ describe('HealthProbesService', () => {
     );
     expect(calls).not.toContain('mail');
     expect(report.status).toBe('ok');
-  });
-
-  it('requires the worker consumers to be running', () => {
-    expect(requiredProbes('worker')).toContain('consumers');
-    expect(requiredProbes('public')).not.toContain('consumers');
   });
 });

@@ -1,18 +1,15 @@
 import { MongooseDocumentsAdapter } from '../adapters/mongoose/mongoose-documents.adapter';
 
 describe('MongooseDocumentsAdapter', () => {
-  it('reports up when the server answers ping', async () => {
+  it('reports up only when the open connection answers ping', async () => {
     const command = jest.fn().mockResolvedValue({ ok: 1 });
-    const adapter = new MongooseDocumentsAdapter({ db: { command } } as never);
-    await expect(adapter.health()).resolves.toEqual({
+    const open = new MongooseDocumentsAdapter({ db: { command } } as never);
+    await expect(open.health()).resolves.toEqual({
       status: 'up',
       adapter: 'mongodb',
     });
     expect(command).toHaveBeenCalledWith({ ping: 1 });
-  });
-
-  it('reports down before the connection is open', async () => {
-    const adapter = new MongooseDocumentsAdapter({ db: undefined } as never);
-    await expect(adapter.health()).resolves.toMatchObject({ status: 'down' });
+    const closed = new MongooseDocumentsAdapter({ db: undefined } as never);
+    await expect(closed.health()).resolves.toMatchObject({ status: 'down' });
   });
 });

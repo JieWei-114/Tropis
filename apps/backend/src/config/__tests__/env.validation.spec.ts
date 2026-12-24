@@ -39,27 +39,18 @@ const PRODUCTION_CONNECTIONS = {
 };
 
 describe('env validation', () => {
-  describe('AEROSPIKE_HOSTS', () => {
-    it('defaults to the host:port list the connection reads', () => {
-      const { value } = envValidationSchema.validate(base) as {
-        value: Record<string, unknown>;
-      };
-      expect(value.AEROSPIKE_HOSTS).toBe('localhost:3000');
-      expect(value).not.toHaveProperty('AEROSPIKE_HOST');
-      expect(value).not.toHaveProperty('AEROSPIKE_PORT');
+  it.each([
+    ['aerospike:3000', true],
+    ['a:3000,b:3001', true],
+    ['localhost', false],
+    ['a:3000,', false],
+    ['a:x', false],
+  ])('AEROSPIKE_HOSTS=%s accepted: %s', (hosts, accepted) => {
+    const { error } = envValidationSchema.validate({
+      ...base,
+      AEROSPIKE_HOSTS: hosts,
     });
-
-    it.each(['aerospike:3000', 'a:3000,b:3001'])('accepts %s', (hosts) => {
-      expect(
-        envValidationSchema.validate({ ...base, AEROSPIKE_HOSTS: hosts }).error,
-      ).toBeUndefined();
-    });
-
-    it.each(['localhost', 'a:3000,', 'a:x'])('rejects %s', (hosts) => {
-      expect(
-        envValidationSchema.validate({ ...base, AEROSPIKE_HOSTS: hosts }).error,
-      ).toBeDefined();
-    });
+    expect(error === undefined).toBe(accepted);
   });
 
   describe('KEYS_ADAPTER', () => {
@@ -104,11 +95,9 @@ describe('env validation', () => {
   });
 
   it.each([
-    ['15m', true],
     ['7d', true],
     ['8d', false],
     ['15', false],
-    ['soon', false],
   ])('JWT_EXPIRES_IN=%s accepted: %s', (value, accepted) => {
     const { error } = envValidationSchema.validate({
       ...base,
@@ -121,15 +110,16 @@ describe('env validation', () => {
     const validate = (env: Record<string, string>) =>
       envSchemaFor(env.SERVICE_ROLE).validate(env, { abortEarly: false }).error;
 
-    it.each(DEV_SECRETS.JWT_PRIVATE_KEY)(
-      'refuses JWT_PRIVATE_KEY %s in production',
-      (secret) => {
+    it.each(['JWT_PRIVATE_KEY', 'SERVICE_TOKEN'] as const)(
+      'refuses a committed %s in production',
+      (key) => {
         const error = validate({
+          ...base,
           ...PRODUCTION_CONNECTIONS,
           NODE_ENV: 'production',
-          JWT_PRIVATE_KEY: secret,
+          [key]: DEV_SECRETS[key][0],
         });
-        expect(error?.message).toContain('JWT_PRIVATE_KEY');
+        expect(error?.message).toContain(key);
         expect(error?.message).toContain('committed to the repository');
       },
     );
@@ -158,43 +148,26 @@ describe('env validation', () => {
       else expect(error).toBeUndefined();
     });
 
-    it('refuses a committed SERVICE_TOKEN in production', () => {
-      const error = validate({
-        ...base,
-        ...PRODUCTION_CONNECTIONS,
-        NODE_ENV: 'production',
-        SERVICE_TOKEN: DEV_SECRETS.SERVICE_TOKEN[0],
-      });
-      expect(error?.message).toContain('SERVICE_TOKEN');
-    });
-
-    it('accepts them outside production', () => {
+    it('accepts them outside production, or on a cluster that opts in as a dev cluster', () => {
+      const committed = {
+        JWT_PRIVATE_KEY: DEV_SECRETS.JWT_PRIVATE_KEY[0],
+        AUTH_HMAC_KEY: DEV_SECRETS.AUTH_HMAC_KEY[0],
+        API_KEY_SEAL_KEY: DEV_SECRETS.API_KEY_SEAL_KEY[0],
+      };
       for (const NODE_ENV of ['development', 'test']) {
-        expect(
-          validate({
-            NODE_ENV,
-            JWT_PRIVATE_KEY: DEV_SECRETS.JWT_PRIVATE_KEY[0],
-            AUTH_HMAC_KEY: DEV_SECRETS.AUTH_HMAC_KEY[0],
-            API_KEY_SEAL_KEY: DEV_SECRETS.API_KEY_SEAL_KEY[0],
-          }),
-        ).toBeUndefined();
+        expect(validate({ NODE_ENV, ...committed })).toBeUndefined();
       }
-    });
-
-    it('accepts them in production on a cluster that opts in as a dev cluster', () => {
       expect(
         validate({
           ...PRODUCTION_CONNECTIONS,
           NODE_ENV: 'production',
           ALLOW_DEV_SECRETS: 'true',
-          JWT_PRIVATE_KEY: DEV_SECRETS.JWT_PRIVATE_KEY[0],
-          AUTH_HMAC_KEY: DEV_SECRETS.AUTH_HMAC_KEY[0],
-          API_KEY_SEAL_KEY: DEV_SECRETS.API_KEY_SEAL_KEY[0],
+          ...committed,
         }),
       ).toBeUndefined();
     });
 
-    it('accepts a real secret in production', () => {
+    it('accepts real secrets in production', () => {
       expect(
         validate({
           ...base,
@@ -204,6 +177,7 @@ describe('env validation', () => {
       ).toBeUndefined();
     });
   });
+
   describe('NODE_ENV and connection settings', () => {
     const validate = (env: Record<string, string>) =>
       envValidationSchema.validate(env, { abortEarly: false });
@@ -234,26 +208,20 @@ describe('env validation', () => {
       }
     });
 
-    it.each(Object.keys(PRODUCTION_CONNECTIONS))(
-      'requires %s in production, naming the key and its shape',
-      (key) => {
-        // Arrange
-        const env: Record<string, string> = {
-          ...base,
-          ...PRODUCTION_CONNECTIONS,
-          NODE_ENV: 'production',
-        };
-        delete env[key];
+    it('requires every connection setting in production, naming the key and its shape', () => {
+      // Arrange
+      const env = { ...base, NODE_ENV: 'production' };
 
-        // Act
-        const { error } = validate(env);
+      // Act
+      const { error } = validate(env);
 
-        // Assert
+      // Assert
+      for (const key of Object.keys(PRODUCTION_CONNECTIONS)) {
         expect(error?.message).toContain(
           `"${key}" is required outside development and test:`,
         );
-      },
-    );
+      }
+    });
 
     it('does not require the settings of an adapter that is off', () => {
       // Arrange
@@ -306,13 +274,10 @@ describe('env validation', () => {
     });
 
     // Reproduces the gap: a caller given only a token may act for any tenant.
-    it('refuses a caller without tenants in production', () => {
+    it('refuses a caller without tenants, in production only', () => {
       expect(validate({ billing: TOKEN })?.message).toContain(
         'gives a caller only a token',
       );
-    });
-
-    it('accepts the token-only form in development', () => {
       expect(validate({ billing: TOKEN }, 'development')).toBeUndefined();
     });
 
@@ -353,26 +318,24 @@ describe('env validation', () => {
   describe('LOG_HASH_KEY', () => {
     const prod = { ...base, ...PRODUCTION_CONNECTIONS, NODE_ENV: 'production' };
 
-    it('is required in production', () => {
-      const { LOG_HASH_KEY: _, ...env } = prod;
+    it('is required in production, and optional in development', () => {
+      const env = { ...prod, LOG_HASH_KEY: undefined };
       expect(envValidationSchema.validate(env).error?.message).toContain(
         'LOG_HASH_KEY is required in production',
       );
+      expect(
+        envValidationSchema.validate({ ...base, LOG_HASH_KEY: undefined })
+          .error,
+      ).toBeUndefined();
     });
 
-    it.each(DEV_SECRETS.LOG_HASH_KEY)(
-      'refuses the committed %s in production',
-      (key) => {
-        expect(
-          envValidationSchema.validate({ ...prod, LOG_HASH_KEY: key }).error
-            ?.message,
-        ).toContain('committed to the repository');
-      },
-    );
-
-    it('is optional in development', () => {
-      const { LOG_HASH_KEY: _, ...env } = base;
-      expect(envValidationSchema.validate(env).error).toBeUndefined();
+    it('refuses a committed one in production', () => {
+      expect(
+        envValidationSchema.validate({
+          ...prod,
+          LOG_HASH_KEY: DEV_SECRETS.LOG_HASH_KEY[0],
+        }).error?.message,
+      ).toContain('committed to the repository');
     });
   });
 

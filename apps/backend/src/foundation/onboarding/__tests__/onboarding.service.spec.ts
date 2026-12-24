@@ -40,7 +40,7 @@ describe('OnboardingService', () => {
     service = new OnboardingService(
       port as unknown as WorkflowPort,
       {
-        getOrThrow: () => 1234,
+        getOrThrow: () => 30_000,
       } as unknown as ConfigService,
     );
   });
@@ -114,35 +114,31 @@ describe('OnboardingService', () => {
   });
 
   // #39: ids only, so no address or name sits in the workflow history.
-  it('starts the follow-up with a per-user id, ids only and the configured delay', async () => {
-    await service.start(ACME, 'u1');
-    expect(port.start).toHaveBeenCalledWith(
-      ACME,
-      ONBOARDING_WORKFLOW,
-      [{ tenantId: ACME, userId: 'u1', delayMs: 1234 }],
-      {
-        workflowId: 'onboarding-u1',
-        executionTimeoutMs: 1234 + ONBOARDING_TIMEOUT_MARGIN_MS,
-      },
-    );
-  });
-
   // Reproduces the kill: the default 10-minute execution timeout ended the
   // workflow during a follow-up delay longer than that.
-  it('outlives a follow-up delay longer than the default execution timeout', async () => {
+  it('starts the follow-up with ids only, under a per-user id, outliving the delay', async () => {
     const delayMs = 24 * 60 * 60 * 1000;
     const long = new OnboardingService(
       port as unknown as WorkflowPort,
       { getOrThrow: () => delayMs } as unknown as ConfigService,
     );
-    await long.start(ACME, 'u2');
-    const [, , , options] = port.start.mock.calls[0] as [
-      unknown,
-      unknown,
-      unknown,
-      { executionTimeoutMs: number },
-    ];
-    expect(options.executionTimeoutMs).toBeGreaterThan(delayMs + 5 * 60 * 1000);
+
+    await long.start(ACME, 'u1');
+
+    expect(port.start).toHaveBeenCalledWith(
+      ACME,
+      ONBOARDING_WORKFLOW,
+      [{ tenantId: ACME, userId: 'u1', delayMs }],
+      {
+        workflowId: 'onboarding-u1',
+        executionTimeoutMs: delayMs + ONBOARDING_TIMEOUT_MARGIN_MS,
+      },
+    );
+    expect(ONBOARDING_TIMEOUT_MARGIN_MS).toBeGreaterThan(5 * 60 * 1000);
+    // The type started is one the workflow bundle implements.
+    expect(
+      typeof (workflows as Record<string, unknown>)[ONBOARDING_WORKFLOW],
+    ).toBe('function');
   });
 
   // Reproduces #26: the start was fire-and-forget after the event was
@@ -158,13 +154,5 @@ describe('OnboardingService', () => {
       alreadyStarted: true,
     });
     await expect(service.start(ACME, 'u1')).resolves.toBeUndefined();
-  });
-});
-
-describe('onboarding workflow definitions', () => {
-  it('implements the type the service starts', () => {
-    expect(
-      typeof (workflows as Record<string, unknown>)[ONBOARDING_WORKFLOW],
-    ).toBe('function');
   });
 });

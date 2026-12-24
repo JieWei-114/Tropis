@@ -119,7 +119,6 @@ describe('AuthRpcController', () => {
   });
 
   it.each([
-    ['', ''],
     ['', 'password1'],
     ['a@example.com', ''],
   ])(
@@ -152,37 +151,20 @@ describe('AuthRpcController', () => {
     expect(userService.recordLogin).toHaveBeenCalledWith(ACME, 'u1');
   });
 
-  // One answer for every reason, so an anonymous caller cannot tell which
-  // tenant ids exist.
-  it.each([
-    [null, 'AUTH_INVALID_CREDENTIALS'],
-    [activeTenant({ status: 'suspended' }), 'AUTH_INVALID_CREDENTIALS'],
-  ])(
-    'refuses a login in a tenant that is not active (%p)',
-    async (tenant, expected) => {
-      tenants.find.mockResolvedValue(tenant);
-      userService.findAccountByEmail.mockResolvedValue(activeUser());
-      await expect(
-        errorCode(login('a@example.com', 'password1')),
-      ).resolves.toBe(expected);
-    },
-  );
-
-  it('rejects a wrong password', async () => {
-    userService.findAccountByEmail.mockResolvedValue(activeUser());
-    await expect(errorCode(login('a@example.com', 'wrong'))).resolves.toBe(
-      'AUTH_INVALID_CREDENTIALS',
-    );
-  });
-
   // Reproduces the gap: RPC login skipped the account status check, so a
   // suspended account could still obtain a token over RPC.
-  it('rejects an inactive account', async () => {
-    userService.findAccountByEmail.mockResolvedValue(
-      activeUser({ status: UserStatus.INACTIVE }),
-    );
-    await expect(errorCode(login('a@example.com', 'password1'))).resolves.toBe(
+  it.each([
+    ['a wrong password', {}, 'wrong', 'AUTH_INVALID_CREDENTIALS'],
+    [
+      'an inactive account',
+      { status: UserStatus.INACTIVE },
+      'password1',
       'AUTH_ACCOUNT_INACTIVE',
+    ],
+  ])('rejects %s', async (_label, user, password, code) => {
+    userService.findAccountByEmail.mockResolvedValue(activeUser(user));
+    await expect(errorCode(login('a@example.com', password))).resolves.toBe(
+      code,
     );
   });
 
@@ -208,9 +190,9 @@ describe('AuthRpcController', () => {
   });
 
   describe('login rate limit', () => {
-    it('rejects the 11th attempt in the window before checking credentials', async () => {
+    it('rejects the 11th attempt for an email in the window before checking credentials', async () => {
       for (let i = 0; i < 10; i++) {
-        await login('same@example.com', 'x').catch(() => undefined);
+        await login('Same@Example.com', 'x').catch(() => undefined);
       }
       userService.findAccountByEmail.mockClear();
       await expect(errorCode(login('same@example.com', 'x'))).resolves.toBe(

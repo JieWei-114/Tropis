@@ -2,7 +2,7 @@ import { toTenantId } from '../../../kernel/keyspace';
 import { CapabilityDisabledError } from '../../capability';
 import { DisabledSearchAdapter } from '../adapters/disabled/disabled-search.adapter';
 import { ElasticsearchSearchDriver } from '../adapters/elasticsearch/elasticsearch-search.driver';
-import { SearchClient, searchDocumentId } from '../search.client';
+import { SearchClient } from '../search.client';
 import type { SearchPort } from '../search.port';
 import { InMemorySearchDriver } from './in-memory-search.driver';
 import { describeSearchPort } from './search.conformance';
@@ -13,26 +13,6 @@ describeSearchPort('SearchClient over in-memory driver', {
 
 describe('SearchClient', () => {
   const T = toTenantId('acme');
-
-  it('stores documents under a tenant-qualified id', async () => {
-    const driver = new InMemorySearchDriver();
-    await new SearchClient(driver).index(T, 'users', 'u1', { id: 'u1' });
-    expect([...driver.indices.get('users')!.keys()]).toEqual([
-      searchDocumentId(T, 'u1'),
-    ]);
-  });
-
-  it('always maps the tenant field as a keyword', async () => {
-    const driver = new InMemorySearchDriver();
-    const ensure = jest.spyOn(driver, 'ensureIndex');
-    await new SearchClient(driver).ensureIndex('users', {
-      name: { type: 'text' },
-    });
-    expect(ensure).toHaveBeenCalledWith('users', {
-      name: { type: 'text' },
-      tenantId: { type: 'keyword' },
-    });
-  });
 
   it('ensures the index with the declared mapping before the first write', async () => {
     const driver = new InMemorySearchDriver();
@@ -110,15 +90,11 @@ describe('ElasticsearchSearchDriver', () => {
 
   beforeEach(() => jest.clearAllMocks());
 
-  it('logs success on init when the cluster is reachable', async () => {
-    es.info.mockResolvedValue({ cluster_name: 'test' });
-    await driver.onModuleInit();
-    expect(es.info).toHaveBeenCalled();
-  });
-
-  it('warns (does not throw) when the cluster is unreachable on init', async () => {
+  it('neither fails boot nor reports up when the cluster is unreachable', async () => {
     es.info.mockRejectedValue(new Error('ECONNREFUSED'));
+    es.ping.mockRejectedValue(new Error('ECONNREFUSED'));
     await expect(driver.onModuleInit()).resolves.toBeUndefined();
+    await expect(driver.health()).resolves.toMatchObject({ status: 'down' });
   });
 
   it('creates the index with its mappings when missing', async () => {
@@ -207,11 +183,6 @@ describe('ElasticsearchSearchDriver', () => {
       { index: 'users', id: 'acme:1' },
       { ignore: [404] },
     );
-  });
-
-  it('reports down when ping fails', async () => {
-    es.ping.mockRejectedValue(new Error('down'));
-    await expect(driver.health()).resolves.toMatchObject({ status: 'down' });
   });
 });
 

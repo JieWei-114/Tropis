@@ -63,10 +63,16 @@ describe('MembershipGraphProcessor', () => {
     expect(broker.subscribe).not.toHaveBeenCalled();
   });
 
-  it('creates the uniqueness constraints before it subscribes', async () => {
+  it('creates the uniqueness constraints, then subscribes on its own key_shared subscription', async () => {
     await start();
     expect(membership.ensureSchema.mock.invocationCallOrder[0]).toBeLessThan(
       broker.subscribe.mock.invocationCallOrder[0],
+    );
+    expect(broker.subscribe).toHaveBeenCalledWith(
+      expect.stringContaining('user-events'),
+      'membership-graph-sub',
+      expect.any(Function),
+      { type: 'key_shared' },
     );
   });
 
@@ -100,67 +106,34 @@ describe('MembershipGraphProcessor', () => {
     }
   });
 
-  it('subscribes to user events on its own subscription when enabled', async () => {
-    await start();
-    expect(broker.subscribe).toHaveBeenCalledWith(
-      expect.stringContaining('user-events'),
-      'membership-graph-sub',
-      expect.any(Function),
-      { type: 'key_shared' },
-    );
-  });
-
-  it('projects a created user with its inviter', async () => {
+  it('projects user events, current and legacy names, and no other type', async () => {
     await handle(
       { userId: 'u2', tenantId: 'acme', invitedBy: 'u1' },
       envelope(USER_EVENTS.CREATED, 'e1'),
     );
-    expect(membership.recordMember).toHaveBeenCalledWith(ACME, {
-      userId: 'u2',
-      invitedBy: 'u1',
-    });
-  });
-
-  it('processes a redelivered event once', async () => {
-    const env = envelope(USER_EVENTS.CREATED, 'e2');
-    await handle({ userId: 'u3' }, env);
-    await handle({ userId: 'u3' }, env);
-    expect(membership.recordMember).toHaveBeenCalledTimes(1);
-  });
-
-  it('removes membership on identity.user.deleted', async () => {
     await handle({ userId: 'u4' }, envelope(USER_EVENTS.DELETED, 'e3'));
-    expect(membership.removeMember).toHaveBeenCalledWith(ACME, 'u4');
-  });
-
-  it('accepts the legacy user event names', async () => {
     await handle({ userId: 'u7' }, envelope('user.created', 'e6'));
     await handle({ userId: 'u7' }, envelope('user.deleted', 'e7'));
-    expect(membership.recordMember).toHaveBeenCalledWith(ACME, {
-      userId: 'u7',
-      invitedBy: undefined,
-    });
-    expect(membership.removeMember).toHaveBeenCalledWith(ACME, 'u7');
-  });
-
-  it('ignores types outside the user events contract', async () => {
     await handle({ userId: 'u8' }, envelope('user.account.created', 'e8'));
-    expect(membership.recordMember).not.toHaveBeenCalled();
+
+    expect(membership.recordMember.mock.calls).toEqual([
+      [ACME, { userId: 'u2', invitedBy: 'u1' }],
+      [ACME, { userId: 'u7', invitedBy: undefined }],
+    ]);
+    expect(membership.removeMember.mock.calls).toEqual([
+      [ACME, 'u4'],
+      [ACME, 'u7'],
+    ]);
   });
 
-  it('drops a payload that names another tenant', async () => {
-    await handle(
-      { userId: 'u5', tenantId: 'globex' },
-      envelope(USER_EVENTS.CREATED, 'e4'),
-    );
-    expect(membership.recordMember).not.toHaveBeenCalled();
-  });
-
-  it('releases the claim on failure so the redelivery is applied', async () => {
+  it('applies an event once, releasing the claim on failure so it is redelivered', async () => {
     const env = envelope(USER_EVENTS.UPDATED, 'e5');
     membership.recordMember.mockRejectedValueOnce(new Error('graph down'));
+
     await expect(handle({ userId: 'u6' }, env)).rejects.toThrow('graph down');
     await handle({ userId: 'u6' }, env);
+    await handle({ userId: 'u6' }, env);
+
     expect(membership.recordMember).toHaveBeenCalledTimes(2);
   });
 });

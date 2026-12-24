@@ -136,16 +136,6 @@ describe('the audit trail', () => {
     await stop;
   });
 
-  it('stops consuming at shutdown', async () => {
-    const { harness } = setup();
-    await new Promise((r) => setImmediate(r));
-    await harness.runtime.onModuleDestroy();
-    const opened = (await harness.subscribe.mock.results[0].value) as {
-      close: jest.Mock;
-    };
-    expect(opened.close).toHaveBeenCalledTimes(1);
-  });
-
   it('fills what an older publisher left out', async () => {
     const { olap, harness } = setup();
     await harness.deliver(

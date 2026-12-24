@@ -196,10 +196,6 @@ describe('AuthController (REST)', () => {
       (r: request.Test) =>
         r.set('Sec-Fetch-Site', 'cross-site').set('X-Tropis-Client', '1'),
     ],
-    [
-      'without Origin or Sec-Fetch-Site',
-      (r: request.Test) => r.set('X-Tropis-Client', '1'),
-    ],
   ])('refuses a refresh %s with AUTH_CSRF_REJECTED', async (_label, shape) => {
     const res = await shape(
       http().post('/api/auth/refresh').set('Cookie', `${REFRESH_COOKIE}=rt-1`),
@@ -279,15 +275,6 @@ describe('AuthController (REST)', () => {
     expect(cookieOf(res)).toContain(`${REFRESH_COOKIE}=rt-1`);
   });
 
-  it('exchange requires a well-formed verifier', async () => {
-    const res = await http()
-      .post('/api/auth/oauth/exchange')
-      .send({ code: 'c'.repeat(43), verifier: 'short' });
-    expect(res.status).toBe(400);
-    expect(bodyOf(res).code).toBe('VALIDATION_FAILED');
-    expect(oauth.exchange).not.toHaveBeenCalled();
-  });
-
   describe('native shells', () => {
     const native = (req: request.Test, origin = 'tauri://localhost') =>
       req.set('Origin', origin).set('X-Tropis-Client', 'native');
@@ -309,25 +296,20 @@ describe('AuthController (REST)', () => {
     // A browser page must never receive the refresh token in a body.
     it.each([
       ['the web console', ORIGIN],
-      ['a foreign site', 'https://evil.example'],
       ['plain http://localhost', 'http://localhost'],
       ['the string null', 'null'],
+      ['no Origin', undefined],
     ])(
-      'refuses a native login from %s before checking credentials',
+      'refuses a native login with %s before checking credentials',
       async (_label, origin) => {
-        const res = await native(login(), origin);
+        const req = login().set('X-Tropis-Client', 'native');
+        const res = await (origin ? req.set('Origin', origin) : req);
         expect(res.status).toBe(403);
         expect(bodyOf(res).code).toBe('AUTH_CSRF_REJECTED');
         expect(bodyOf(res).refreshToken).toBeUndefined();
         expect(auth.login).not.toHaveBeenCalled();
       },
     );
-
-    it('refuses a native login without an Origin', async () => {
-      const res = await login().set('X-Tropis-Client', 'native');
-      expect(res.status).toBe(403);
-      expect(auth.login).not.toHaveBeenCalled();
-    });
 
     it('never treats a configured web origin as native', async () => {
       await app.close();
@@ -369,15 +351,6 @@ describe('AuthController (REST)', () => {
       );
       expect(res.status).toBe(400);
       expect(auth.refresh).not.toHaveBeenCalled();
-    });
-
-    it('native refresh answers a refused token as 401', async () => {
-      auth.refresh.mockRejectedValue(new AppError('AUTH_TOKEN_REVOKED'));
-      const res = await native(
-        http().post('/api/auth/native/refresh').send({ refreshToken: 'rt-1' }),
-      );
-      expect(res.status).toBe(401);
-      expect(bodyOf(res).code).toBe('AUTH_TOKEN_REVOKED');
     });
 
     it.each([

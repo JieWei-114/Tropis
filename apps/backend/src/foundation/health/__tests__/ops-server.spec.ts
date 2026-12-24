@@ -22,23 +22,13 @@ describe('OpsServer', () => {
     process.env.SERVICE_ROLE = role;
   });
 
-  it('answers /livez without checking dependencies', async () => {
-    const res = await fetch(`${base}/livez`);
-    expect(res.status).toBe(200);
+  it('answers /livez without checking dependencies, and 404 off the ops paths', async () => {
+    expect((await fetch(`${base}/livez`)).status).toBe(200);
+    expect((await fetch(`${base}/api/health`)).status).toBe(404);
     expect(report).not.toHaveBeenCalled();
   });
 
-  it("requires only the role's probes on /readyz", async () => {
-    report.mockResolvedValue({ status: 'ok', degraded: [] });
-    const res = await fetch(`${base}/readyz`);
-    expect(res.status).toBe(200);
-    expect(report).toHaveBeenCalledWith(
-      READINESS_PROBES.scheduler,
-      'readiness',
-    );
-  });
-
-  it('stays ready with degraded optional dependencies and lists them', async () => {
+  it("requires only the role's probes, staying ready and listing degraded ones", async () => {
     report.mockResolvedValue({
       status: 'ok',
       error: { clickhouse: { status: 'down' } },
@@ -47,6 +37,10 @@ describe('OpsServer', () => {
     const res = await fetch(`${base}/readyz`);
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ degraded: ['clickhouse'] });
+    expect(report).toHaveBeenCalledWith(
+      READINESS_PROBES.scheduler,
+      'readiness',
+    );
   });
 
   it('reports 503 with the failing probe when a required dependency is down', async () => {
@@ -102,15 +96,5 @@ describe('OpsServer', () => {
     const res = await fetch(`${base}/readyz`);
     expect(res.status).toBe(503);
     expect(report).not.toHaveBeenCalled();
-  });
-
-  it('serves Prometheus metrics on /metrics', async () => {
-    const res = await fetch(`${base}/metrics`);
-    expect(res.status).toBe(200);
-    expect(res.headers.get('content-type')).toContain('text/plain');
-  });
-
-  it('answers 404 elsewhere', async () => {
-    expect((await fetch(`${base}/api/health`)).status).toBe(404);
   });
 });

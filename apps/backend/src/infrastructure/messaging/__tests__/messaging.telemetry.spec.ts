@@ -212,24 +212,22 @@ describe('messaging trace propagation and envelope', () => {
     expect(JSON.parse(foreign.data.toString())).toEqual(outboxMessage);
   });
 
-  it('leaves the tenant out of an event of none, whatever scope it is published in', () => {
-    const msg = runInTenant(toTenantId('ambient'), () =>
+  it('names the tenant it is given, never the ambient one, and refuses a lost one', () => {
+    const none = runInTenant(toTenantId('ambient'), () =>
       encodeOutgoing(null, TOPIC, { any: 1 }),
     );
-    expect(msg.envelope.tenantid).toBeUndefined();
-    expect(msg.properties.ce_tenantid).toBeUndefined();
-  });
+    expect(none.envelope.tenantid).toBeUndefined();
+    expect(none.properties.ce_tenantid).toBeUndefined();
 
-  it('names the tenant it is given, and refuses one that went missing', () => {
     const msg = runWithRequestContext({ traceId: TRACE_ID }, () =>
       encodeOutgoing(toTenantId('acme'), TOPIC, { any: 1 }),
     );
     expect(msg.envelope.tenantid).toBe('acme');
+    expect(msg.properties.traceparent).toMatch(new RegExp(`^00-${TRACE_ID}-`));
     // Lost, not left out: it must not turn into a platform event.
     expect(() => encodeOutgoing(undefined as never, TOPIC, { any: 1 })).toThrow(
       expect.objectContaining({ code: 'TENANT_INVALID' }) as Error,
     );
-    expect(msg.properties.traceparent).toMatch(new RegExp(`^00-${TRACE_ID}-`));
   });
 });
 

@@ -7,12 +7,20 @@ import {
 const STATIC = { username: 'tropis', password: 'static' };
 
 describe('resolvePostgresCredentials', () => {
-  it('uses the static credentials without asking Vault', async () => {
-    const lease = jest.fn();
+  it('asks Vault only when told to, and then uses what it leases', async () => {
+    const leased = {
+      username: 'v-1',
+      password: 'p',
+      leaseDurationSeconds: 3600,
+    };
+    const lease = jest.fn().mockResolvedValue(leased);
     await expect(
       resolvePostgresCredentials('static', STATIC, lease),
     ).resolves.toBe(STATIC);
     expect(lease).not.toHaveBeenCalled();
+    await expect(
+      resolvePostgresCredentials('vault', STATIC, lease),
+    ).resolves.toBe(leased);
   });
 
   it('fails boot instead of falling back when Vault issues nothing', async () => {
@@ -20,19 +28,6 @@ describe('resolvePostgresCredentials', () => {
     await expect(
       resolvePostgresCredentials('vault', STATIC, () => Promise.resolve(null)),
     ).rejects.toThrow(/POSTGRES_CREDENTIALS=vault/);
-  });
-
-  it('uses the leased credentials', async () => {
-    const leased = {
-      username: 'v-1',
-      password: 'p',
-      leaseDurationSeconds: 3600,
-    };
-    await expect(
-      resolvePostgresCredentials('vault', STATIC, () =>
-        Promise.resolve(leased),
-      ),
-    ).resolves.toBe(leased);
   });
 });
 

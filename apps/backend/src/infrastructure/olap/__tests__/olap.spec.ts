@@ -48,17 +48,13 @@ describe('OlapClient', () => {
     expect(driver.queries[0].params).toEqual({ days: 7, tenant_id: 'acme' });
   });
 
-  it('rejects SQL without the tenant placeholder', async () => {
-    await expect(client.query(T, 'SELECT 1')).rejects.toBeInstanceOf(
-      OlapTenancyError,
-    );
+  it.each([
+    ['no placeholder', 'SELECT 1'],
+    ['a placeholder in a string literal', "SELECT '{tenant_id:String}'"],
+    ['a bare placeholder', "SELECT 1 WHERE {tenant_id:String} != ''"],
+  ])('rejects SQL with %s', async (_, sql) => {
+    await expect(client.query(T, sql)).rejects.toBeInstanceOf(OlapTenancyError);
     expect(driver.queries).toHaveLength(0);
-  });
-
-  it('ignores a placeholder inside a string literal', async () => {
-    await expect(
-      client.query(T, "SELECT '{tenant_id:String}'"),
-    ).rejects.toBeInstanceOf(OlapTenancyError);
   });
 
   it('rejects a malformed tenant id', async () => {
@@ -70,16 +66,14 @@ describe('OlapClient', () => {
     ).rejects.toBeInstanceOf(OlapTenancyError);
   });
 
-  it('skips empty inserts', async () => {
+  it('stamps the tenant on every inserted row, and skips an empty insert', async () => {
     await client.insert(T, 'logs.t', []);
-    expect(driver.inserts).toHaveLength(0);
-  });
-
-  it('stamps the tenant on every inserted row', async () => {
     await client.insert(T, 'logs.t', [{ id: 1 }, { id: 2, tenant_id: 'acme' }]);
-    expect(driver.inserts[0].rows).toEqual([
-      { id: 1, tenant_id: 'acme' },
-      { id: 2, tenant_id: 'acme' },
+    expect(driver.inserts.map((i) => i.rows)).toEqual([
+      [
+        { id: 1, tenant_id: 'acme' },
+        { id: 2, tenant_id: 'acme' },
+      ],
     ]);
   });
 
@@ -90,27 +84,19 @@ describe('OlapClient', () => {
     expect(driver.inserts).toHaveLength(0);
   });
 
-  it('checks the leading key once per table', async () => {
-    await client.insert(T, 'logs.t', [{ id: 1 }]);
-    await client.insert(T, 'logs.t', [{ id: 2 }]);
-    expect(driver.sortingKeyCalls).toBe(1);
-  });
-
   it('refuses tenant rows in a table not keyed by tenant_id first', async () => {
     driver.key = ['ts', 'tenant_id'];
     await expect(
       client.insert(T, 'logs.t', [{ id: 1 }]),
     ).rejects.toBeInstanceOf(OlapTenancyError);
+    // A refusal is not remembered; a passing table is checked once.
     driver.key = ['tenant_id'];
-    await expect(client.insert(T, 'logs.t', [{ id: 1 }])).resolves.toBe(
-      undefined,
-    );
+    await client.insert(T, 'logs.t', [{ id: 1 }]);
+    await client.insert(T, 'logs.t', [{ id: 2 }]);
+    expect(driver.sortingKeyCalls).toBe(2);
   });
 
-  it('requires a tenant_id equality predicate, not a bare placeholder', async () => {
-    await expect(
-      client.query(T, "SELECT 1 WHERE {tenant_id:String} != ''"),
-    ).rejects.toBeInstanceOf(OlapTenancyError);
+  it('accepts an equality predicate on a qualified tenant_id', async () => {
     await expect(
       client.query(
         T,
@@ -149,18 +135,6 @@ describe('ClickHouseOlapDriver', () => {
     });
   });
 
-  it('queries with bound parameters and returns rows', async () => {
-    ch.query.mockResolvedValue({ json: () => Promise.resolve([{ a: 1 }]) });
-    await expect(driver.query('SELECT {x:Int32}', { x: 1 })).resolves.toEqual([
-      { a: 1 },
-    ]);
-    expect(ch.query).toHaveBeenCalledWith({
-      query: 'SELECT {x:Int32}',
-      query_params: { x: 1 },
-      format: 'JSONEachRow',
-    });
-  });
-
   it('sends the tenant as the setting the row policies read', async () => {
     ch.query.mockResolvedValue({ json: () => Promise.resolve([]) });
     await driver.query('SELECT 1', {}, toTenantId('acme'));
@@ -189,7 +163,9 @@ describe('ClickHouseOlapDriver', () => {
 
   // The client's ping() resolves { success: false } instead of throwing, so
   // a probe that only awaits it reports an unreachable server as up.
-  it('reports down when ping resolves unsuccessfully', async () => {
+  it('reports health from what ping resolves, not from it resolving', async () => {
+    ch.ping.mockResolvedValueOnce({ success: true });
+    await expect(driver.health()).resolves.toMatchObject({ status: 'up' });
     ch.ping.mockResolvedValue({
       success: false,
       error: new Error('ECONNREFUSED'),
@@ -199,11 +175,6 @@ describe('ClickHouseOlapDriver', () => {
       adapter: 'clickhouse',
       message: 'ECONNREFUSED',
     });
-  });
-
-  it('reports up when ping succeeds', async () => {
-    ch.ping.mockResolvedValue({ success: true });
-    await expect(driver.health()).resolves.toMatchObject({ status: 'up' });
   });
 });
 

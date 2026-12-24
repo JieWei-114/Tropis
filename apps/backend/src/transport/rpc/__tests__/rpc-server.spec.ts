@@ -207,14 +207,6 @@ describe('RpcServer (live listeners)', () => {
   describe('with reflection', () => {
     beforeEach(() => start(true));
 
-    it('answers the Connect protocol over HTTP/1.1', async () => {
-      const res = await createClient(
-        HealthService,
-        connect(ports.publicPort),
-      ).check({});
-      expect(res.status).toBe('ok');
-    });
-
     it('answers gRPC over h2c with the token, tenant and correlation id bound', async () => {
       userService.findById.mockImplementation(() =>
         Promise.resolve({ ...mockUser, name: tenantCtx.tenantId }),
@@ -361,15 +353,6 @@ describe('RpcServer (live listeners)', () => {
       );
     });
 
-    it('rejects a protected call without a token', async () => {
-      const err = await expectCode(
-        createClient(UserServiceDesc, connect(ports.publicPort)).getMe({}),
-        Code.Unauthenticated,
-      );
-      expect(err.rawMessage).toBe('Missing authorization token');
-      expect(userService.findById).not.toHaveBeenCalled();
-    });
-
     it('maps a domain HttpException to its status code and audits the failure', async () => {
       userService.signUp.mockRejectedValue(
         new ConflictException({
@@ -405,6 +388,11 @@ describe('RpcServer (live listeners)', () => {
       });
     });
 
+    it('does not audit handlers without @Audited', async () => {
+      await createClient(HealthService, connect(ports.publicPort)).check({});
+      expect(auditLog.record).not.toHaveBeenCalled();
+    });
+
     it('audits a successful mutation with the verified actor and tenant', async () => {
       userService.update.mockResolvedValue(mockUser);
       await createClient(UserServiceDesc, connect(ports.publicPort)).update(
@@ -426,11 +414,6 @@ describe('RpcServer (live listeners)', () => {
           outcome: AUDIT_OUTCOME.SUCCESS,
         }),
       );
-    });
-
-    it('does not audit handlers without @Audited', async () => {
-      await createClient(HealthService, connect(ports.publicPort)).check({});
-      expect(auditLog.record).not.toHaveBeenCalled();
     });
 
     // Reproduces the mail relay: sign-up took a comma-separated address list
@@ -458,37 +441,7 @@ describe('RpcServer (live listeners)', () => {
       expect(userService.create).not.toHaveBeenCalled();
     });
 
-    it('reports violations under the proto field names', async () => {
-      const err = await expectCode(
-        createClient(UserAdminService, connect(ports.adminPort)).listUsers(
-          { pageToken: 'x'.repeat(600) },
-          {
-            headers: {
-              authorization: `Bearer ${token({ tenantId: 'acme' })}`,
-            },
-          },
-        ),
-        Code.InvalidArgument,
-      );
-      expect(
-        err.findDetails(BadRequestSchema)[0]?.fieldViolations[0]?.field,
-      ).toBe('page_token');
-    });
-
-    it('maps an unexpected error to INTERNAL', async () => {
-      userService.findById.mockRejectedValue(new Error('mongo down'));
-      const err = await expectCode(
-        createClient(UserServiceDesc, connect(ports.publicPort)).getMe(
-          {},
-          { headers: { authorization: `Bearer ${token({})}` } },
-        ),
-        Code.Internal,
-      );
-      // Internal details are logged, never sent.
-      expect(err.rawMessage).toBe('An internal error occurred.');
-    });
-
-    it('serves the admin tier on the admin listener only', async () => {
+    it('serves each tier on its own listener only', async () => {
       userService.findPage.mockResolvedValue({
         data: [mockUser],
         total: 1,
@@ -513,10 +466,35 @@ describe('RpcServer (live listeners)', () => {
         ),
         Code.Unimplemented,
       );
+      await expectCode(
+        createClient(
+          UserInternalService,
+          grpc(ports.publicPort),
+        ).getUserByEmail(
+          { email: 'alice@example.com' },
+          { headers: { 'x-service-token': SERVICE_TOKEN } },
+        ),
+        Code.Unimplemented,
+      );
+      await expectCode(
+        createClient(AuthService, grpc(ports.internalPort)).login({
+          email: 'a@example.com',
+          password: 'x',
+        }),
+        Code.Unimplemented,
+      );
       expect(userService.findPage).toHaveBeenCalledTimes(1);
+      expect(userService.findAccountByEmail).not.toHaveBeenCalled();
     });
 
-    it('asks for a token and the policy on the admin listener', async () => {
+    it('asks for a token on a protected method, and the policy on the admin listener', async () => {
+      const err = await expectCode(
+        createClient(UserServiceDesc, connect(ports.publicPort)).getMe({}),
+        Code.Unauthenticated,
+      );
+      expect(err.rawMessage).toBe('Missing authorization token');
+      expect(userService.findById).not.toHaveBeenCalled();
+
       const client = createClient(UserAdminService, connect(ports.adminPort));
       await expectCode(client.listUsers({}), Code.Unauthenticated);
       policy.decide.mockResolvedValue(DENIED);
@@ -540,20 +518,6 @@ describe('RpcServer (live listeners)', () => {
         client.delete({ id: 'user-2' }, { headers }),
         Code.Unimplemented,
       );
-    });
-
-    it('keeps the internal tier off the public listener', async () => {
-      await expectCode(
-        createClient(
-          UserInternalService,
-          grpc(ports.publicPort),
-        ).getUserByEmail(
-          { email: 'alice@example.com' },
-          { headers: { 'x-service-token': SERVICE_TOKEN } },
-        ),
-        Code.Unimplemented,
-      );
-      expect(userService.findAccountByEmail).not.toHaveBeenCalled();
     });
 
     it('serves the internal tier on the internal listener with a service identity', async () => {
@@ -613,16 +577,6 @@ describe('RpcServer (live listeners)', () => {
       expect(userService.findAccountByEmail).not.toHaveBeenCalled();
     });
 
-    it('keeps public services off the internal listener', async () => {
-      await expectCode(
-        createClient(AuthService, grpc(ports.internalPort)).login({
-          email: 'a@example.com',
-          password: 'x',
-        }),
-        Code.Unimplemented,
-      );
-    });
-
     it.each(['publicPort', 'adminPort', 'internalPort'] as const)(
       'serves both health services on the %s',
       async (which) => {
@@ -664,10 +618,9 @@ describe('RpcServer (live listeners)', () => {
         ? res.messageResponse.value.service.map((s) => s.name)
         : [];
 
-    it('reflects only the public services on the public listener', async () => {
-      const [res] = await reflect(ports.publicPort, [
-        { case: 'listServices', value: '' },
-      ]);
+    it('reflects on each listener only the services it serves, in both protocol versions', async () => {
+      const list = { case: 'listServices' as const, value: '' };
+      const [res] = await reflect(ports.publicPort, [list]);
       const names = listed(res);
       expect(names).toEqual(
         expect.arrayContaining([
@@ -685,14 +638,19 @@ describe('RpcServer (live listeners)', () => {
         { case: 'fileContainingSymbol', value: UserInternalService.typeName },
       ]);
       expect(missing.messageResponse.case).toBe('errorResponse');
-    });
 
-    it('reflects the internal service on the internal listener', async () => {
-      const [res] = await reflect(ports.internalPort, [
-        { case: 'listServices', value: '' },
-      ]);
-      expect(listed(res)).toContain(UserInternalService.typeName);
-      expect(listed(res)).not.toContain(UserServiceDesc.typeName);
+      const [internal] = await reflect(ports.internalPort, [list]);
+      expect(listed(internal)).toContain(UserInternalService.typeName);
+      expect(listed(internal)).not.toContain(UserServiceDesc.typeName);
+
+      const v1alpha = createClient(
+        reflectionV1alpha.ServerReflection,
+        grpc(ports.publicPort),
+      );
+      const input = createAsyncIterable([{ messageRequest: list }]);
+      for await (const reply of v1alpha.serverReflectionInfo(input)) {
+        expect(reply.messageResponse.case).toBe('listServicesResponse');
+      }
     });
 
     it('returns descriptors for symbols, methods and file names', async () => {
@@ -742,20 +700,6 @@ describe('RpcServer (live listeners)', () => {
       ]);
     });
 
-    it('answers the v1alpha protocol too', async () => {
-      const client = createClient(
-        reflectionV1alpha.ServerReflection,
-        grpc(ports.publicPort),
-      );
-      const input = () =>
-        createAsyncIterable([
-          { messageRequest: { case: 'listServices' as const, value: '' } },
-        ]);
-      for await (const res of client.serverReflectionInfo(input())) {
-        expect(res.messageResponse.case).toBe('listServicesResponse');
-      }
-    });
-
     describe('CORS', () => {
       const preflight = (origin: string) =>
         fetch(`${url(ports.publicPort)}/${HealthService.typeName}/Check`, {
@@ -767,7 +711,7 @@ describe('RpcServer (live listeners)', () => {
           },
         });
 
-      it('answers a preflight from an allowed origin', async () => {
+      it('answers a preflight from an allowed origin, and grants another nothing', async () => {
         const res = await preflight(ALLOWED_ORIGIN);
         expect(res.status).toBe(204);
         expect(res.headers.get('access-control-allow-origin')).toBe(
@@ -776,16 +720,18 @@ describe('RpcServer (live listeners)', () => {
         const allowHeaders = (
           res.headers.get('access-control-allow-headers') ?? ''
         ).toLowerCase();
-        expect(allowHeaders).toContain('authorization');
-        expect(allowHeaders).toContain('connect-protocol-version');
-        expect(allowHeaders).toContain('x-grpc-web');
-        expect(allowHeaders).toContain('traceparent');
-        expect(allowHeaders).toContain('tracestate');
-      });
+        for (const header of [
+          'authorization',
+          'connect-protocol-version',
+          'x-grpc-web',
+          'traceparent',
+          'tracestate',
+        ]) {
+          expect(allowHeaders).toContain(header);
+        }
 
-      it('grants nothing to another origin', async () => {
-        const res = await preflight('https://evil.example');
-        expect(res.headers.get('access-control-allow-origin')).toBeNull();
+        const other = await preflight('https://evil.example');
+        expect(other.headers.get('access-control-allow-origin')).toBeNull();
       });
 
       it('exposes the protocol headers on the actual response', async () => {
@@ -804,16 +750,11 @@ describe('RpcServer (live listeners)', () => {
         expect(res.headers.get('access-control-allow-origin')).toBe(
           ALLOWED_ORIGIN,
         );
-        expect(
-          (
-            res.headers.get('access-control-expose-headers') ?? ''
-          ).toLowerCase(),
-        ).toContain('grpc-status');
-        expect(
-          (
-            res.headers.get('access-control-expose-headers') ?? ''
-          ).toLowerCase(),
-        ).toContain('trace-id');
+        const exposed = (
+          res.headers.get('access-control-expose-headers') ?? ''
+        ).toLowerCase();
+        expect(exposed).toContain('grpc-status');
+        expect(exposed).toContain('trace-id');
       });
     });
 

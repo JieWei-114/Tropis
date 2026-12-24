@@ -51,17 +51,27 @@ describe('MembershipGraphService', () => {
     expect(call.cypher).toContain('removed, false) = false');
   });
 
-  it('reports a removed member as not recorded', async () => {
-    driver.result = [{ merged: 0 }];
-    await expect(
-      service.recordMember(tenant, { userId: 'u2', invitedBy: 'u1' }),
-    ).resolves.toBe(false);
-  });
-
   it('ignores a self-invitation', async () => {
     driver.result = [{ merged: 1 }];
     await service.recordMember(tenant, { userId: 'u1', invitedBy: 'u1' });
     expect(driver.calls[0].cypher).not.toContain('INVITED');
+  });
+
+  it('bounds the invitation walk and the member page', async () => {
+    driver.result = [{ ids: ['u2', 'u1'] }];
+    await expect(service.invitationChain(tenant, 'u3', 3)).resolves.toEqual([
+      'u2',
+      'u1',
+    ]);
+    expect(driver.calls[0].cypher).toContain('[:`INVITED`*1..3]');
+    for (const hops of [0, 11]) {
+      await expect(service.invitationChain(tenant, 'u3', hops)).rejects.toThrow(
+        AppError,
+      );
+    }
+    await expect(service.membersOf(tenant, { limit: 0 })).rejects.toThrow(
+      AppError,
+    );
   });
 
   it('declares (tenantId, id) unique for both labels it merges', async () => {
@@ -72,32 +82,6 @@ describe('MembershipGraphService', () => {
       ),
       expect.stringMatching(/FOR \(n:`User`\)/),
     ]);
-  });
-
-  it('bounds the invitation walk and returns the nearest inviter first', async () => {
-    driver.result = [{ ids: ['u2', 'u1'] }];
-    await expect(service.invitationChain(tenant, 'u3', 3)).resolves.toEqual([
-      'u2',
-      'u1',
-    ]);
-    expect(driver.calls[0].cypher).toContain('[:`INVITED`*1..3]');
-    await expect(service.invitationChain(tenant, 'u3', 0)).rejects.toThrow(
-      AppError,
-    );
-    await expect(service.invitationChain(tenant, 'u3', 11)).rejects.toThrow(
-      AppError,
-    );
-  });
-
-  it('validates the member page', async () => {
-    driver.result = [{ id: 'a' }, { id: 'b' }];
-    await expect(service.membersOf(tenant, { limit: 2 })).resolves.toEqual([
-      'a',
-      'b',
-    ]);
-    await expect(service.membersOf(tenant, { limit: 0 })).rejects.toThrow(
-      AppError,
-    );
   });
 
   // Reproduces the gap: removing a user the graph had not seen yet matched

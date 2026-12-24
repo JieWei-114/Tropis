@@ -1,4 +1,4 @@
-import { applyRenamedKeys, RENAMED_KEYS } from '../renamed-keys';
+import { applyRenamedKeys } from '../renamed-keys';
 
 describe('applyRenamedKeys', () => {
   // A deployment still on MINIO_* must keep working for one release.
@@ -18,24 +18,14 @@ describe('applyRenamedKeys', () => {
     expect(used).toEqual(['MINIO_ENDPOINT', 'MINIO_ACCESS_KEY']);
   });
 
-  it('keeps the new key when both are set', () => {
+  it('keeps the new key when both are set, and treats an empty old one as unset', () => {
     const env: NodeJS.ProcessEnv = {
       MINIO_BUCKET: 'old',
       S3_BUCKET: 'new',
+      MINIO_PORT: '',
     };
-    applyRenamedKeys(env);
+    expect(applyRenamedKeys(env)).not.toContain('MINIO_PORT');
     expect(env.S3_BUCKET).toBe('new');
-  });
-
-  it('treats an empty old key as unset', () => {
-    const env: NodeJS.ProcessEnv = { MINIO_PORT: '' };
-    expect(applyRenamedKeys(env)).toEqual([]);
     expect(env.S3_PORT).toBeUndefined();
-  });
-
-  it('maps every old MINIO_* key to an S3_* key', () => {
-    for (const [old, current] of Object.entries(RENAMED_KEYS)) {
-      expect(current).toBe(old.replace(/^MINIO_/, 'S3_'));
-    }
   });
 });

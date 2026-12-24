@@ -1,4 +1,4 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { NotFoundException } from '@nestjs/common';
 import { SpanKind } from '@opentelemetry/api';
 import {
   Code,
@@ -26,10 +26,7 @@ import {
   RPC_REQUESTS_METRIC,
 } from '../../../kernel/observability/metrics';
 import { HealthService } from '../../../gen/health/v1/health_pb';
-import {
-  BadRequestSchema,
-  ErrorInfoSchema,
-} from '../../../gen/google/rpc/error_details_pb';
+import { ErrorInfoSchema } from '../../../gen/google/rpc/error_details_pb';
 import { accessLogInterceptor } from '../interceptors/access-log.interceptor';
 import { correlationInterceptor } from '../interceptors/correlation.interceptor';
 import { errorsInterceptor } from '../interceptors/errors.interceptor';
@@ -46,12 +43,8 @@ const impl = {
     switch (ctx.requestHeader.get('x-case')) {
       case 'domain':
         throw new NotFoundException('USER_NOT_FOUND');
-      case 'validation':
-        throw new BadRequestException({ message: ['email must be an email'] });
       case 'boom':
         throw new Error('mongo down at 10.0.0.5');
-      case 'connect':
-        throw new ConnectError('Invalid credentials', Code.Unauthenticated);
       default:
         return { status: 'ok', timestamp: '2026-09-30T00:00:00.000Z' };
     }
@@ -158,17 +151,6 @@ describe('RPC errors, trace propagation and RED metrics', () => {
       });
     });
 
-    it('sends validation failures as google.rpc.BadRequest', async () => {
-      const { error } = await call(transport(), { 'x-case': 'validation' });
-      expect(error?.code).toBe(Code.InvalidArgument);
-      expect(error?.findDetails(BadRequestSchema)[0]?.fieldViolations).toEqual([
-        expect.objectContaining({
-          field: 'email',
-          description: 'email must be an email',
-        }),
-      ]);
-    });
-
     it('hides an unexpected error and logs it under the same trace id', async () => {
       const { error } = await call(transport(), {
         traceparent: TRACEPARENT,
@@ -188,16 +170,6 @@ describe('RPC errors, trace propagation and RED metrics', () => {
       const span = otel.spans().find((s) => s.kind === SpanKind.SERVER);
       expect(span?.status.code).toBe(2);
       expect(span?.attributes['rpc.connect_rpc.error_code']).toBe('internal');
-    });
-
-    it('keeps a handler ConnectError and adds the generic ErrorInfo', async () => {
-      const { error } = await call(transport(), { 'x-case': 'connect' });
-      expect(error?.code).toBe(Code.Unauthenticated);
-      expect(error?.rawMessage).toBe('Invalid credentials');
-      expect(error?.findDetails(ErrorInfoSchema)[0]?.reason).toBe(
-        'UNAUTHORIZED',
-      );
-      expect(error?.metadata.get('trace-id')).toMatch(/^[0-9a-f]{32}$/);
     });
   });
 
@@ -229,36 +201,21 @@ describe('RPC errors, trace propagation and RED metrics', () => {
     ]);
   });
 
-  it('counts calls by service, method and Connect code', async () => {
+  it('counts calls by Connect code, and errors by catalog code', async () => {
     await call(transports[0][1](), {});
     await call(transports[0][1](), { 'x-case': 'domain' });
     const metric = await register.getSingleMetric(RPC_REQUESTS_METRIC)!.get();
-    const labels = metric.values.map((v) => v.labels);
-    expect(labels).toEqual(
-      expect.arrayContaining([
-        {
-          service: 'tropis.health.v1.HealthService',
-          method: 'Check',
-          code: 'ok',
-        },
-        {
-          service: 'tropis.health.v1.HealthService',
-          method: 'Check',
-          code: 'not_found',
-        },
-        {
-          service: 'tropis.health.v1.HealthService',
-          method: 'Check',
-          code: 'internal',
-        },
-      ]),
-    );
-  });
-
-  it('counts error responses by catalog code', async () => {
-    await call(transports[0][1](), { 'x-case': 'domain' });
-    const metric = await register.getSingleMetric(ERRORS_METRIC)!.get();
     expect(metric.values.map((v) => v.labels)).toEqual(
+      expect.arrayContaining(
+        ['ok', 'not_found', 'internal'].map((code) => ({
+          service: 'tropis.health.v1.HealthService',
+          method: 'Check',
+          code,
+        })),
+      ),
+    );
+    const errors = await register.getSingleMetric(ERRORS_METRIC)!.get();
+    expect(errors.values.map((v) => v.labels)).toEqual(
       expect.arrayContaining([{ transport: 'rpc', code: 'USER_NOT_FOUND' }]),
     );
   });

@@ -13,27 +13,20 @@ const ACME = toTenantId('acme');
 const GLOBEX = toTenantId('globex');
 
 describe('realtime rooms and keys', () => {
-  it('scopes every room to one tenant', () => {
+  it('scopes every room to one tenant, which no id can escape', () => {
     expect(tenantRoom(ACME)).toBe('t.acme');
     expect(userRoom(ACME, 'u1')).toBe('t.acme:user:u1');
     expect(userRoom(ACME, 'u1')).not.toBe(userRoom(GLOBEX, 'u1'));
-  });
-
-  it('escapes ids so a user id cannot forge another room or key', () => {
     expect(userRoom(ACME, 'x:user:y')).toBe('t.acme:user:x%3Auser%3Ay');
-    const keys = realtimeKeys({ app: 'tropis', env: 'prod' });
-    expect(keys.connections(ACME, 'a:b')).toBe(
-      'tropis:prod:t.acme:realtime:connections:v1:a%3Ab',
-    );
-  });
-
-  it('rejects an unbranded or invalid tenant', () => {
     expect(() => tenantRoom('a:b' as never)).toThrow();
   });
 
-  it('prefixes channels with the keyspace app and env', () => {
+  it('prefixes keys with the keyspace app, env and tenant, escaping ids', () => {
     const keys = realtimeKeys({ app: 'tropis', env: 'prod' });
     expect(keys.feed(ACME)).toBe('tropis:prod:t.acme:realtime:feed:v1');
+    expect(keys.connections(ACME, 'a:b')).toBe(
+      'tropis:prod:t.acme:realtime:connections:v1:a%3Ab',
+    );
   });
 });
 

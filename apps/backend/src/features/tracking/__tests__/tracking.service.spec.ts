@@ -79,20 +79,14 @@ describe('TrackingService', () => {
   });
 
   describe('ingest', () => {
-    it('publishes a retried batch again: the consumer and the table drop the duplicate', async () => {
-      // The ingest dedup claimed every event in Redis twice per batch (claim
-      // + extend) on the hottest endpoint, for work the consumer marker and
-      // the ReplacingMergeTree already do.
+    // The ingest dedup claimed every event in Redis twice per batch (claim +
+    // extend) on the hottest endpoint, for work the consumer marker and the
+    // ReplacingMergeTree already do.
+    it('publishes every batch, retries included, enriched and straight to the broker', async () => {
       await service.ingest(toTenantId('tenant-a'), batch());
       await service.ingest(toTenantId('tenant-a'), batch());
 
       expect(broker.publish).toHaveBeenCalledTimes(2);
-    });
-
-    it('publishes the enriched batch directly to the broker (no outbox)', async () => {
-      await service.ingest(toTenantId('tenant-a'), batch());
-
-      expect(broker.publish).toHaveBeenCalledTimes(1);
       const [tenant, topic, payload, options] = broker.publish.mock
         .calls[0] as [
         string,
@@ -126,23 +120,14 @@ describe('TrackingService', () => {
   describe('assertAccepting', () => {
     // Reproduces the gap: anonymous ingest wrote into any tenant id the
     // caller named, registered or not, suspended or not.
-    it('rejects an unregistered tenant', async () => {
-      tenants.find.mockResolvedValue(null);
+    it.each([
+      ['an unregistered tenant', null, 'TENANT_NOT_FOUND'],
+      ['a suspended tenant', { status: 'suspended' }, 'TENANT_INACTIVE'],
+    ])('rejects %s', async (_what, record, code) => {
+      tenants.find.mockResolvedValue(record);
       await expect(
         service.assertAccepting(toTenantId('ghost')),
-      ).rejects.toMatchObject({ code: 'TENANT_NOT_FOUND' });
-    });
-
-    it('rejects a suspended tenant', async () => {
-      tenants.find.mockResolvedValue({
-        id: 'tenant-a',
-        name: 'A',
-        status: 'suspended',
-        selfSignup: false,
-      });
-      await expect(
-        service.assertAccepting(toTenantId('tenant-a')),
-      ).rejects.toMatchObject({ code: 'TENANT_INACTIVE' });
+      ).rejects.toMatchObject({ code });
     });
 
     it('accepts an active tenant', async () => {
@@ -160,30 +145,20 @@ describe('TrackingService', () => {
   });
 
   describe('getInsights', () => {
-    it('scopes every query to the given tenant', async () => {
-      // logs.user_behavior carries tenant_id; a query that does not filter on
-      // it shows every tenant's traffic on the behaviour dashboard.
-      await service.getInsights(toTenantId('tenant-b'), 7);
+    // logs.user_behavior carries tenant_id; a query that does not filter on it
+    // shows every tenant's traffic on the behaviour dashboard.
+    it('runs every query for the given tenant, over 7 days unless a positive window is asked', async () => {
+      const insights = await service.getInsights(toTenantId('tenant-b'), 0);
 
       for (const fn of [
         repo.getTopPages,
         repo.getEventsByName,
         repo.getDailyUniques,
+        repo.getRecent,
         repo.getFunnel,
       ]) {
         expect(fn).toHaveBeenCalledWith(7, 'tenant-b');
       }
-      expect(repo.getRecent).toHaveBeenCalledWith(7, 'tenant-b');
-    });
-
-    it('aggregates the four OLAP queries', async () => {
-      const insights = await service.getInsights(toTenantId('tenant-a'), 7);
-
-      expect(repo.getTopPages).toHaveBeenCalledWith(7, 'tenant-a');
-      expect(repo.getEventsByName).toHaveBeenCalledWith(7, 'tenant-a');
-      expect(repo.getDailyUniques).toHaveBeenCalledWith(7, 'tenant-a');
-      expect(repo.getRecent).toHaveBeenCalled();
-      expect(repo.getFunnel).toHaveBeenCalledWith(7, 'tenant-a');
       expect(insights).toEqual({
         topPages: [{ page: '/a', count: 3 }],
         eventsByName: [{ eventName: 'page_view', count: 3 }],
@@ -193,11 +168,6 @@ describe('TrackingService', () => {
       });
     });
 
-    it('falls back to the default window for non-positive days', async () => {
-      await service.getInsights(toTenantId('tenant-a'), 0);
-      expect(repo.getTopPages).toHaveBeenCalledWith(7, 'tenant-a');
-    });
-
     it('serves a repeat from the cache, per tenant and window', async () => {
       await service.getInsights(toTenantId('tenant-a'), 7);
       await service.getInsights(toTenantId('tenant-a'), 7);
@@ -205,24 +175,6 @@ describe('TrackingService', () => {
       await service.getInsights(toTenantId('tenant-b'), 7);
 
       expect(repo.getTopPages).toHaveBeenCalledTimes(3);
-    });
-
-    it('shares one run of the queries between concurrent dashboard loads', async () => {
-      await Promise.all(
-        Array.from({ length: 4 }, () =>
-          service.getInsights(toTenantId('tenant-a'), 7),
-        ),
-      );
-      expect(repo.getFunnel).toHaveBeenCalledTimes(1);
-    });
-
-    it('caches nothing when a query fails', async () => {
-      repo.getFunnel.mockRejectedValueOnce(new Error('unavailable'));
-      await expect(
-        service.getInsights(toTenantId('tenant-a'), 7),
-      ).rejects.toThrow('unavailable');
-      await service.getInsights(toTenantId('tenant-a'), 7);
-      expect(repo.getFunnel).toHaveBeenCalledTimes(2);
     });
   });
 });

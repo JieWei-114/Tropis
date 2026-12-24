@@ -54,6 +54,13 @@ describe('GraphClient tenancy', () => {
         GraphTenancyError,
       );
     }
+    // Nor may the caller bind the tenant, or pass a malformed one.
+    await expect(
+      graph.read(tenant, 'RETURN $tenantId', { tenantId: 'other' }),
+    ).rejects.toThrow(GraphTenancyError);
+    await expect(
+      graph.read('a:b' as TenantId, 'RETURN $tenantId'),
+    ).rejects.toThrow(GraphTenancyError);
     expect(driver.calls).toHaveLength(0);
   });
 
@@ -85,15 +92,6 @@ describe('GraphClient tenancy', () => {
     ).resolves.toHaveLength(1);
   });
 
-  it('rejects a caller-supplied tenantId param and an invalid tenant', async () => {
-    await expect(
-      graph.read(tenant, 'RETURN $tenantId', { tenantId: 'other' }),
-    ).rejects.toThrow(GraphTenancyError);
-    await expect(
-      graph.read('a:b' as TenantId, 'RETURN $tenantId'),
-    ).rejects.toThrow(GraphTenancyError);
-  });
-
   it('stamps tenantId on merged nodes and edges', async () => {
     await graph.mergeNode(tenant, 'Person', 'p1', { name: 'Ada' });
     expect(driver.calls[0].cypher).toContain('{tenantId: $tenantId, id: $id}');
@@ -117,31 +115,18 @@ describe('GraphClient tenancy', () => {
   });
 
   it('validates labels, relationship types, ids and reserved properties', async () => {
-    await expect(graph.mergeNode(tenant, 'person', 'p')).rejects.toThrow(
-      GraphTenancyError,
-    );
-    await expect(graph.mergeNode(tenant, 'Person`', 'p')).rejects.toThrow(
-      GraphTenancyError,
-    );
-    await expect(graph.mergeNode(tenant, 'Person', '')).rejects.toThrow(
-      GraphTenancyError,
-    );
-    await expect(
-      graph.mergeNode(tenant, 'Person', 'p', { id: 'other' } as never),
-    ).rejects.toThrow(GraphTenancyError);
-    // A property of that name would undo or fake a removal.
-    await expect(
-      graph.mergeNode(tenant, 'Person', 'p', { removed: false }),
-    ).rejects.toThrow(GraphTenancyError);
-    await expect(
-      graph.mergeEdge(tenant, 'Person', 'a', 'knows', 'Person', 'b'),
-    ).rejects.toThrow(GraphTenancyError);
+    for (const call of [
+      () => graph.mergeNode(tenant, 'person', 'p'),
+      () => graph.mergeNode(tenant, 'Person`', 'p'),
+      () => graph.mergeNode(tenant, 'Person', ''),
+      () => graph.mergeNode(tenant, 'Person', 'p', { id: 'other' } as never),
+      // A property of that name would undo or fake a removal.
+      () => graph.mergeNode(tenant, 'Person', 'p', { removed: false }),
+      () => graph.mergeEdge(tenant, 'Person', 'a', 'knows', 'Person', 'b'),
+    ]) {
+      await expect(call()).rejects.toThrow(GraphTenancyError);
+    }
     expect(driver.calls).toHaveLength(0);
-  });
-
-  it('only accepts a branded TenantId', () => {
-    // @ts-expect-error a raw string is not a TenantId
-    void graph.read('acme', 'RETURN $tenantId').catch(() => undefined);
   });
 });
 

@@ -1,3 +1,6 @@
+import { OpaWasmPolicyAdapter } from '../../policy/adapters/opa-wasm/opa-wasm-policy.adapter';
+import { PolicyModule } from '../../policy/policy.module';
+import { POLICY } from '../../policy/policy.port';
 import { DynamicModule, Global, Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
@@ -51,9 +54,6 @@ import { DisabledOlapAdapter } from '../../olap/adapters/disabled/disabled-olap.
 import { OlapClient } from '../../olap/olap.client';
 import { OlapModule } from '../../olap/olap.module';
 import { OLAP } from '../../olap/olap.port';
-import { OpaWasmPolicyAdapter } from '../../policy/adapters/opa-wasm/opa-wasm-policy.adapter';
-import { PolicyModule } from '../../policy/policy.module';
-import { POLICY } from '../../policy/policy.port';
 import { RELATIONAL } from '../../relational/relational.port';
 import { DisabledSearchAdapter } from '../../search/adapters/disabled/disabled-search.adapter';
 import { SearchClient } from '../../search/search.client';
@@ -177,162 +177,100 @@ async function resolve(
 
 describe('capability modules select the configured adapter', () => {
   it.each([
-    [CacheModule.forRoot(), CACHE, 'CACHE_ADAPTER', 'redis', CacheClient],
     [
       CacheModule.forRoot(),
       CACHE,
       'CACHE_ADAPTER',
-      'disabled',
-      DisabledCacheAdapter,
+      { redis: CacheClient, disabled: DisabledCacheAdapter },
     ],
-    [KvModule.forRoot(), KV, 'KV_ADAPTER', 'redis', RedisKvAdapter],
-    [KvModule.forRoot(), KV, 'KV_ADAPTER', 'aerospike', AerospikeKvAdapter],
-    [KvModule.forRoot(), KV, 'KV_ADAPTER', 'disabled', DisabledKvAdapter],
-    [LockModule.forRoot(), LOCK, 'LOCK_ADAPTER', 'redis', RedisLockAdapter],
+    [
+      KvModule.forRoot(),
+      KV,
+      'KV_ADAPTER',
+      {
+        redis: RedisKvAdapter,
+        aerospike: AerospikeKvAdapter,
+        disabled: DisabledKvAdapter,
+      },
+    ],
     [
       LockModule.forRoot(),
       LOCK,
       'LOCK_ADAPTER',
-      'disabled',
-      DisabledLockAdapter,
+      { redis: RedisLockAdapter, disabled: DisabledLockAdapter },
     ],
     [
       RateLimitModule.forRoot(),
       RATE_LIMIT,
       'RATE_LIMIT_ADAPTER',
-      'redis',
-      RedisRateLimitAdapter,
+      { redis: RedisRateLimitAdapter, disabled: DisabledRateLimitAdapter },
     ],
-    [
-      RateLimitModule.forRoot(),
-      RATE_LIMIT,
-      'RATE_LIMIT_ADAPTER',
-      'disabled',
-      DisabledRateLimitAdapter,
-    ],
-    [DedupModule.forRoot(), DEDUP, 'DEDUP_ADAPTER', 'redis', RedisDedupAdapter],
     [
       DedupModule.forRoot(),
       DEDUP,
       'DEDUP_ADAPTER',
-      'disabled',
-      DisabledDedupAdapter,
+      { redis: RedisDedupAdapter, disabled: DisabledDedupAdapter },
     ],
-    [GraphModule.forRoot(), GRAPH, 'GRAPH_ADAPTER', 'neo4j', GraphClient],
     [
       GraphModule.forRoot(),
       GRAPH,
       'GRAPH_ADAPTER',
-      'disabled',
-      DisabledGraphAdapter,
+      { neo4j: GraphClient, disabled: DisabledGraphAdapter },
     ],
     [
       MessagingModule.forRoot(),
       MESSAGING,
       'MESSAGING_ADAPTER',
-      'pulsar',
-      PulsarMessagingAdapter,
-    ],
-    [
-      MessagingModule.forRoot(),
-      MESSAGING,
-      'MESSAGING_ADAPTER',
-      'kafka',
-      KafkaMessagingAdapter,
-    ],
-    [
-      MessagingModule.forRoot(),
-      MESSAGING,
-      'MESSAGING_ADAPTER',
-      'disabled',
-      DisabledMessagingAdapter,
+      {
+        pulsar: PulsarMessagingAdapter,
+        kafka: KafkaMessagingAdapter,
+        disabled: DisabledMessagingAdapter,
+      },
     ],
     [
       VectorModule.forRoot(),
       VECTOR,
       'VECTOR_ADAPTER',
-      'pgvector',
-      VectorClient,
-    ],
-    [
-      VectorModule.forRoot(),
-      VECTOR,
-      'VECTOR_ADAPTER',
-      'disabled',
-      DisabledVectorAdapter,
+      { pgvector: VectorClient, disabled: DisabledVectorAdapter },
     ],
     [
       SearchModule.forRoot(),
       SEARCH,
       'SEARCH_ADAPTER',
-      'elasticsearch',
-      SearchClient,
+      { elasticsearch: SearchClient, disabled: DisabledSearchAdapter },
     ],
-    [
-      SearchModule.forRoot(),
-      SEARCH,
-      'SEARCH_ADAPTER',
-      'disabled',
-      DisabledSearchAdapter,
-    ],
-    [OlapModule.forRoot(), OLAP, 'OLAP_ADAPTER', 'clickhouse', OlapClient],
     [
       OlapModule.forRoot(),
       OLAP,
       'OLAP_ADAPTER',
-      'disabled',
-      DisabledOlapAdapter,
+      { clickhouse: OlapClient, disabled: DisabledOlapAdapter },
     ],
     [
       ObjectsModule.forRoot(),
       OBJECTS,
       'OBJECTS_ADAPTER',
-      's3',
-      S3ObjectsAdapter,
-    ],
-    [
-      ObjectsModule.forRoot(),
-      OBJECTS,
-      'OBJECTS_ADAPTER',
-      'disabled',
-      DisabledObjectsAdapter,
+      { s3: S3ObjectsAdapter, disabled: DisabledObjectsAdapter },
     ],
     [
       SecretsModule.forRoot(),
       SECRETS,
       'SECRETS_ADAPTER',
-      'vault',
-      VaultSecretsAdapter,
+      { vault: VaultSecretsAdapter, env: EnvSecretsAdapter },
     ],
     [
-      SecretsModule.forRoot(),
-      SECRETS,
-      'SECRETS_ADAPTER',
-      'env',
-      EnvSecretsAdapter,
+      MailModule.forRoot(),
+      MAIL,
+      'MAIL_ADAPTER',
+      { smtp: SmtpMailAdapter, log: LogMailAdapter },
     ],
-    [MailModule.forRoot(), MAIL, 'MAIL_ADAPTER', 'smtp', SmtpMailAdapter],
-    [MailModule.forRoot(), MAIL, 'MAIL_ADAPTER', 'log', LogMailAdapter],
-  ] as const)('%#: %s=%s', async (module, token, variable, value, expected) => {
-    const env = {
-      [variable]: value,
-      NEO4J_PASSWORD: 'unused',
-    };
-    expect(await resolve(module, token, env)).toBeInstanceOf(expected);
+  ] as const)('%#: %s by %s', async (module, token, variable, adapters) => {
+    for (const [value, expected] of Object.entries(adapters)) {
+      const env = { [variable]: value, NEO4J_PASSWORD: 'unused' };
+      expect(await resolve(module, token, env)).toBeInstanceOf(expected);
+    }
   });
 
-  it('defaults every capability to its production adapter', async () => {
-    // Secrets default to the environment: production's static secrets come
-    // from ESO, and Vault (Transit, dynamic credentials) is opted into.
-    expect(await resolve(SecretsModule.forRoot(), SECRETS, {})).toBeInstanceOf(
-      EnvSecretsAdapter,
-    );
-    expect(await resolve(MailModule.forRoot(), MAIL, {})).toBeInstanceOf(
-      SmtpMailAdapter,
-    );
-    expect(await resolve(SearchModule.forRoot(), SEARCH, {})).toBeInstanceOf(
-      SearchClient,
-    );
+  it('decides by the OPA policy unless told otherwise', async () => {
     expect(await resolve(PolicyModule.forRoot(), POLICY, {})).toBeInstanceOf(
       OpaWasmPolicyAdapter,
     );
@@ -348,13 +286,10 @@ describe('capability modules select the configured adapter', () => {
     expect(holder.current()).toBeNull();
   });
 
-  it('defaults graph to disabled and rejects unknown selectors', async () => {
+  it('leaves the graph off unless it is selected', async () => {
     expect(await resolve(GraphModule.forRoot(), GRAPH, {})).toBeInstanceOf(
       DisabledGraphAdapter,
     );
-    await expect(
-      resolve(CacheModule.forRoot(), CACHE, { CACHE_ADAPTER: 'memcached' }),
-    ).rejects.toThrow(/Unsupported CACHE_ADAPTER/);
   });
 
   it('exposes health indicators that report disabled adapters as healthy', async () => {

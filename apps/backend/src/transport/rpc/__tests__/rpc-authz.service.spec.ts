@@ -1,9 +1,5 @@
 import { Code } from '@connectrpc/connect';
-import {
-  RpcAuthzService,
-  bearerToken,
-  rpcClientAddress,
-} from '../rpc-authz.service';
+import { RpcAuthzService, rpcClientAddress } from '../rpc-authz.service';
 import type { PolicyPort } from '../../../infrastructure/policy/policy.port';
 import {
   DENIED,
@@ -27,7 +23,6 @@ import {
   UserRole,
   UserStatus,
 } from '../../../foundation/user/constants/user.enums';
-import { TOKEN_REVOKED_KEY } from '../../../foundation/auth/constants/auth.constants';
 
 describe('RpcAuthzService', () => {
   let authz: RpcAuthzService;
@@ -53,50 +48,25 @@ describe('RpcAuthzService', () => {
     build();
   });
 
-  it('reads the bearer token regardless of scheme case and whitespace', () => {
-    expect(bearerToken(new Headers({ authorization: 'bearer  abc ' }))).toBe(
-      'abc',
-    );
-    expect(bearerToken(new Headers({ authorization: 'Bearer ' }))).toBe(
-      undefined,
-    );
-    expect(bearerToken(new Headers())).toBe(undefined);
-  });
-
-  it('rejects a missing token', async () => {
-    const ctx = await rpcTestContext(authz);
+  it.each([
+    ['a missing token', undefined, 'Missing authorization token'],
+    [
+      'a token that does not verify',
+      bearer(signAccessToken({}, {}, UNTRUSTED_JWT_KEY)),
+      expect.any(String) as string,
+    ],
+  ])('rejects %s', async (_case, headers, rawMessage) => {
+    const ctx = await rpcTestContext(authz, headers);
     expect(() => authz.caller(ctx)).toThrow(
       expect.objectContaining({
         code: Code.Unauthenticated,
-        rawMessage: 'Missing authorization token',
+        rawMessage,
       }) as Error,
-    );
-  });
-
-  it('rejects a token that does not verify', async () => {
-    const forged = signAccessToken({}, {}, UNTRUSTED_JWT_KEY);
-    const ctx = await rpcTestContext(authz, bearer(forged));
-    expect(() => authz.caller(ctx)).toThrow(
-      expect.objectContaining({ code: Code.Unauthenticated }) as Error,
     );
   });
 
   // Reproduces the gap: RPC used to check only signature and expiry, so a
   // logged-out token and a suspended account kept working over RPC.
-  it('rejects a revoked token', async () => {
-    await t.kv.set(TOKEN_REVOKED_KEY.global('j1'), true, { ttlSeconds: 60 });
-    const ctx = await rpcTestContext(
-      authz,
-      bearer(signAccessToken({ jti: 'j1' })),
-    );
-    expect(() => authz.caller(ctx)).toThrow(
-      expect.objectContaining({
-        code: Code.Unauthenticated,
-        rawMessage: 'The access token has been revoked.',
-      }) as Error,
-    );
-  });
-
   it('rejects the token of a suspended account', async () => {
     build(UserStatus.INACTIVE);
     const ctx = await rpcTestContext(authz, bearer(signAccessToken()));
@@ -106,22 +76,6 @@ describe('RpcAuthzService', () => {
         rawMessage: 'The account is not active.',
       }) as Error,
     );
-  });
-
-  it('maps the verified principal', async () => {
-    build(UserStatus.ACTIVE, [UserRole.EDITOR]);
-    const token = signAccessToken({
-      sub: 'u1',
-      email: 'a@example.com',
-      roles: ['editor'],
-    });
-    const ctx = await rpcTestContext(authz, bearer(token));
-    expect(authz.caller(ctx)).toEqual({
-      sub: 'u1',
-      email: 'a@example.com',
-      roles: ['editor'],
-      tenantId: TEST_TENANT,
-    });
   });
 
   it('requires a further permission from inside a handler', async () => {

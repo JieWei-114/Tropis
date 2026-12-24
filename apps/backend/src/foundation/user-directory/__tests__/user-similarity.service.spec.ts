@@ -1,11 +1,7 @@
 import { toTenantId } from '../../../kernel/keyspace';
-import { VECTOR_DIMENSIONS } from '../../../infrastructure/vector/vector.port';
 import { VectorClient } from '../../../infrastructure/vector/vector.client';
 import { InMemoryVectorDriver } from '../../../infrastructure/vector/__tests__/in-memory-vector.driver';
-import {
-  buildEmbedding,
-  UserSimilarityService,
-} from '../services/user-similarity.service';
+import { UserSimilarityService } from '../services/user-similarity.service';
 
 describe('UserSimilarityService', () => {
   const ACME = toTenantId('acme');
@@ -25,10 +21,6 @@ describe('UserSimilarityService', () => {
     );
   });
 
-  it('builds an embedding of the stored width', () => {
-    expect(buildEmbedding(profile('Ada', 36))).toHaveLength(VECTOR_DIMENSIONS);
-  });
-
   it('finds similar users of the same tenant only, excluding the probe', async () => {
     await service.upsert(ACME, 'ada', profile('Ada', 36));
     await service.upsert(ACME, 'ava', profile('Ava', 35));
@@ -36,6 +28,7 @@ describe('UserSimilarityService', () => {
 
     const similar = await service.findSimilar(ACME, 'ada', 5);
     expect(similar.map((s) => s.userId)).toEqual(['ava']);
+    await expect(service.findSimilar(ACME, 'nobody')).resolves.toEqual([]);
   });
 
   it('places alike users close together, the same way every time', async () => {
@@ -55,10 +48,6 @@ describe('UserSimilarityService', () => {
       true,
     );
     expect(await service.points(ACME, 100)).toEqual(points);
-  });
-
-  it('returns nothing for a user without a stored vector', async () => {
-    await expect(service.findSimilar(ACME, 'nobody')).resolves.toEqual([]);
   });
 
   it('rejects write failures so the projection redelivers, and degrades reads', async () => {

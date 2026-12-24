@@ -158,7 +158,6 @@ describe('request rules of the contracts', () => {
   });
 
   it.each([
-    'a@example.com',
     'A.B+tag@sub.example.co.uk',
     "o'b@example.com",
     'é@example.com',

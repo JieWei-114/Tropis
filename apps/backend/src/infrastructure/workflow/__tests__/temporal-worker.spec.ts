@@ -43,7 +43,7 @@ function fakeWorker() {
   };
 }
 
-function service(available: () => boolean) {
+function service(available: () => boolean, enabled = true) {
   const registry = new WorkflowWorkerRegistry();
   registry.register({
     queue: 'q',
@@ -51,7 +51,7 @@ function service(available: () => boolean) {
     activities: Activities,
   });
   const clients = {
-    enabled: true,
+    enabled,
     get: () => Promise.resolve(available() ? {} : null),
   } as unknown as TemporalClientHolder;
   return new TemporalWorkerService(
@@ -137,18 +137,7 @@ describe('TemporalWorkerService', () => {
   });
 
   it('starts nothing when the workflow capability is disabled', () => {
-    const registry = new WorkflowWorkerRegistry();
-    registry.register({
-      queue: 'q',
-      workflowsPath: '/w.js',
-      activities: Activities,
-    });
-    const workers = new TemporalWorkerService(
-      { enabled: false } as unknown as TemporalClientHolder,
-      registry,
-      {} as ModuleRef,
-      {} as ConfigService,
-    );
+    const workers = service(() => true, false);
     workers.onApplicationBootstrap();
     expect(workers.status()).toEqual({});
   });

@@ -14,22 +14,25 @@ import {
   AEROSPIKE_CLIENT,
 } from '../aerospike/aerospike-connection.module';
 
+const compile = () =>
+  Test.createTestingModule({
+    imports: [
+      ConfigModule.forRoot({
+        isGlobal: true,
+        ignoreEnvFile: true,
+        load: [() => ({ AEROSPIKE_HOSTS: 'localhost:3000' })],
+      }),
+      AerospikeConnectionModule,
+    ],
+  }).compile();
+
 describe('AerospikeConnectionModule', () => {
   beforeEach(() => close.mockClear());
 
   // The client is native: left open, it keeps the process alive after
   // app.close(), so a SIGTERM'd pod never exits on its own.
   it('closes the Aerospike client when the application shuts down', async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [
-        ConfigModule.forRoot({
-          isGlobal: true,
-          ignoreEnvFile: true,
-          load: [() => ({ AEROSPIKE_HOSTS: 'localhost:3000' })],
-        }),
-        AerospikeConnectionModule,
-      ],
-    }).compile();
+    const moduleRef = await compile();
     expect(moduleRef.get(AEROSPIKE_CLIENT)).not.toBeNull();
 
     await moduleRef.close();
@@ -41,16 +44,7 @@ describe('AerospikeConnectionModule', () => {
   // they keep the process alive after app.close().
   it('releases a client that failed to connect, and shuts down cleanly', async () => {
     connect.mockRejectedValueOnce(new Error('connection refused'));
-    const moduleRef = await Test.createTestingModule({
-      imports: [
-        ConfigModule.forRoot({
-          isGlobal: true,
-          ignoreEnvFile: true,
-          load: [() => ({ AEROSPIKE_HOSTS: 'localhost:3000' })],
-        }),
-        AerospikeConnectionModule,
-      ],
-    }).compile();
+    const moduleRef = await compile();
     expect(moduleRef.get(AEROSPIKE_CLIENT)).toBeNull();
 
     expect(close).toHaveBeenCalledTimes(1);

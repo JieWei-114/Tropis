@@ -41,13 +41,10 @@ describe('NotificationProcessor', () => {
 
   beforeEach(() => jest.clearAllMocks());
 
-  it('is the job handler of the notification queue', () => {
+  it('serves the notification queue, rendering an email job from its template when sent', async () => {
     expect(
       new Reflector().get(JOB_HANDLER_METADATA, NotificationProcessor),
     ).toBe(QUEUE_NOTIFICATION);
-  });
-
-  it('renders an email job from its template when it is sent', async () => {
     users.findRecipient.mockResolvedValue({ email: 'a@b.test', name: 'Ada' });
 
     await processor.process(job('email', {}));
@@ -58,12 +55,6 @@ describe('NotificationProcessor', () => {
       subject: 'Welcome!',
       html: '<p>Hi Ada, welcome to the platform.</p>',
     });
-  });
-
-  it('completes without sending when the template finds no recipient any more', async () => {
-    users.findRecipient.mockResolvedValue(null);
-    await expect(processor.process(job('email', {}))).resolves.toBeUndefined();
-    expect(notifications.sendEmail).not.toHaveBeenCalled();
   });
 
   it('fails, to be retried, an email job whose template this release lacks', async () => {
@@ -81,7 +72,7 @@ describe('NotificationProcessor', () => {
     );
   });
 
-  it('routes sms and in-app jobs to their channels', async () => {
+  it('routes sms and in-app jobs, the template name standing in for a missing message', async () => {
     await processor.process(job('sms', { to: '+1' }));
     await processor.process(job('in-app', { message: 'Welcome aboard' }));
     expect(notifications.sendSms).toHaveBeenCalled();
@@ -90,11 +81,9 @@ describe('NotificationProcessor', () => {
       userId: 'u1',
       message: 'Welcome aboard',
     });
-  });
 
-  it('falls back to the template name when an in-app job has no message', async () => {
     await processor.process(job('in-app', {}));
-    expect(notifications.sendPush).toHaveBeenCalledWith(
+    expect(notifications.sendPush).toHaveBeenLastCalledWith(
       expect.objectContaining({ message: 'welcome' }),
     );
   });

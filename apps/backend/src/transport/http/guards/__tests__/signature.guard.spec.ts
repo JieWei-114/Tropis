@@ -162,16 +162,14 @@ describe('SignatureGuard', () => {
       metadata: { retryAfterSeconds: '60' },
     };
 
-    it("refuses calls past the key's own quota, and says when to retry", async () => {
-      key.requestsPerMinute = 2;
-      await call('q-1');
-      await call('q-2');
-      await expect(call('q-3')).rejects.toMatchObject(limited);
-    });
-
-    it('falls back to the default quota for a key without one', async () => {
-      for (const n of ['d-1', 'd-2', 'd-3']) await call(n);
-      await expect(call('d-4')).rejects.toMatchObject(limited);
+    it.each([
+      ["the key's own quota", 2],
+      ['the default quota, for a key without one', undefined],
+    ])('refuses calls past %s, and says when to retry', async (_quota, own) => {
+      key.requestsPerMinute = own;
+      const allowed = own ?? 3;
+      for (let i = 0; i < allowed; i += 1) await call(`q-${i}`);
+      await expect(call('q-over')).rejects.toMatchObject(limited);
     });
 
     it("counts every key against its tenant's quota", async () => {
@@ -216,7 +214,7 @@ describe('SignatureGuard', () => {
     );
   });
 
-  it('accepts a correctly signed request and claims the nonce for 300 s', async () => {
+  it('accepts a correctly signed request, claims its nonce for 300 s and records the use of the key', async () => {
     const claim = jest.spyOn(dedup, 'claim');
     await expect(
       guard.canActivate(mockContext({ headers: signedHeaders() })),
@@ -225,26 +223,25 @@ describe('SignatureGuard', () => {
       SIGNATURE_NONCE_KEY.global(VECTOR.keyId, VECTOR.nonce),
       300,
     );
+    expect(directory.recordUse).toHaveBeenCalledWith(key);
   });
 
-  it('does not consume the nonce of a request with a bad signature', async () => {
+  it.each([
+    ['a missing header set', () => ({}), ERROR_CODES.SIGNATURE_INVALID],
+    [
+      'a bad signature',
+      () => signedHeaders({ 'x-signature': 'f'.repeat(64) }),
+      ERROR_CODES.SIGNATURE_INVALID,
+    ],
+    [
+      'an unknown API key',
+      () => signedHeaders({ 'x-api-key': 'nope' }),
+      ERROR_CODES.API_KEY_UNKNOWN,
+    ],
+  ])('rejects %s, consuming no nonce', async (_case, headers, code) => {
     const claim = jest.spyOn(dedup, 'claim');
-    await expectCode(
-      signedHeaders({ 'x-signature': 'f'.repeat(64) }),
-      ERROR_CODES.SIGNATURE_INVALID,
-    );
+    await expectCode(headers(), code);
     expect(claim).not.toHaveBeenCalled();
-  });
-
-  it('rejects a missing header set with SIGNATURE_INVALID', async () => {
-    await expectCode({}, ERROR_CODES.SIGNATURE_INVALID);
-  });
-
-  it('rejects a bad signature with SIGNATURE_INVALID', async () => {
-    await expectCode(
-      signedHeaders({ 'x-signature': 'f'.repeat(64) }),
-      ERROR_CODES.SIGNATURE_INVALID,
-    );
   });
 
   it('rejects an expired timestamp with SIGNATURE_EXPIRED', async () => {
@@ -269,22 +266,20 @@ describe('SignatureGuard', () => {
 
   // Reproduces the gap: the signed tier took its tenant from the unsigned
   // X-Tenant-ID header, so any key holder could write into any tenant.
-  it('runs the request in the tenant the API key is bound to', async () => {
-    const request: MockRequest = {};
-    await expect(
-      guard.canActivate(mockContext({ headers: signedHeaders() }, request)),
-    ).resolves.toBe(true);
-    expect(request.tenantId).toBe(KEY_TENANT);
-  });
-
-  it('accepts a tenant header that names the key tenant', async () => {
-    const request: MockRequest = {};
-    const headers = { ...signedHeaders(), 'x-tenant-id': KEY_TENANT };
-    await expect(
-      guard.canActivate(mockContext({ headers }, request)),
-    ).resolves.toBe(true);
-    expect(request.tenantId).toBe(KEY_TENANT);
-  });
+  it.each<[string, Record<string, string>]>([
+    ['no tenant header', {}],
+    ['a header naming that tenant', { 'x-tenant-id': KEY_TENANT }],
+  ])(
+    'runs the request in the tenant the API key is bound to, given %s',
+    async (_case, extra) => {
+      const request: MockRequest = {};
+      const headers = { ...signedHeaders(), ...extra };
+      await expect(
+        guard.canActivate(mockContext({ headers }, request)),
+      ).resolves.toBe(true);
+      expect(request.tenantId).toBe(KEY_TENANT);
+    },
+  );
 
   it('rejects a tenant header naming another tenant, without consuming the nonce', async () => {
     const claim = jest.spyOn(dedup, 'claim');
@@ -322,45 +317,23 @@ describe('SignatureGuard', () => {
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 
-  it('records the use of a key once its request is accepted', async () => {
-    await guard.canActivate(mockContext({ headers: signedHeaders() }));
-    expect(directory.recordUse).toHaveBeenCalledWith(key);
-  });
-
   // Reproduces the gap: the key of a suspended tenant kept working.
-  it('rejects a key whose tenant is suspended, without consuming the nonce', async () => {
-    tenants.find.mockResolvedValue({
-      id: KEY_TENANT,
-      name: 'Acme',
-      status: 'suspended',
-      selfSignup: false,
-    });
-    const headers = signedHeaders();
-    await expect(
-      guard.canActivate(mockContext({ headers })),
-    ).rejects.toMatchObject({ code: 'TENANT_INACTIVE' });
-    tenants.find.mockResolvedValue({
-      id: KEY_TENANT,
-      name: 'Acme',
-      status: 'active',
-      selfSignup: false,
-    });
-    await expect(guard.canActivate(mockContext({ headers }))).resolves.toBe(
-      true,
-    );
-  });
-
-  it('rejects a key whose tenant is not registered', async () => {
-    tenants.find.mockResolvedValue(null);
-    await expect(
-      guard.canActivate(mockContext({ headers: signedHeaders() })),
-    ).rejects.toMatchObject({ code: 'TENANT_NOT_FOUND' });
-  });
-
-  it('rejects an unknown API key with API_KEY_UNKNOWN', async () => {
-    await expectCode(
-      signedHeaders({ 'x-api-key': 'nope' }),
-      ERROR_CODES.API_KEY_UNKNOWN,
-    );
-  });
+  it.each([
+    ['suspended', 'TENANT_INACTIVE'],
+    [null, 'TENANT_NOT_FOUND'],
+  ])(
+    'rejects a key whose tenant is %s, without consuming the nonce',
+    async (status, code) => {
+      tenants.find.mockResolvedValueOnce(
+        status && { id: KEY_TENANT, name: 'Acme', status, selfSignup: false },
+      );
+      const headers = signedHeaders();
+      await expect(
+        guard.canActivate(mockContext({ headers })),
+      ).rejects.toMatchObject({ code });
+      await expect(guard.canActivate(mockContext({ headers }))).resolves.toBe(
+        true,
+      );
+    },
+  );
 });
