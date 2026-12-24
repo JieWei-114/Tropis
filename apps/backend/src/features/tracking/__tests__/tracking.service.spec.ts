@@ -5,7 +5,7 @@ import { MESSAGING } from '../../../infrastructure/messaging/messaging.port';
 import { toTenantId } from '../../../kernel/keyspace';
 import { CACHE } from '../../../infrastructure/cache/cache.port';
 import { CacheClient } from '../../../infrastructure/cache/cache.client';
-import { InMemoryCacheStore } from '../../../infrastructure/cache/__tests__/in-memory-cache.store';
+import { InMemoryCacheDriver } from '../../../infrastructure/cache/__tests__/in-memory-cache.driver';
 import { TENANT_DIRECTORY } from '../../../kernel/tenant/tenant-directory.port';
 import { TrackBatchDto } from '../dto/track-event.dto';
 
@@ -70,7 +70,7 @@ describe('TrackingService', () => {
         { provide: TENANT_DIRECTORY, useValue: tenants },
         {
           provide: CACHE,
-          useValue: new CacheClient(new InMemoryCacheStore()),
+          useValue: new CacheClient(new InMemoryCacheDriver()),
         },
       ],
     }).compile();
@@ -93,15 +93,16 @@ describe('TrackingService', () => {
       await service.ingest(toTenantId('tenant-a'), batch());
 
       expect(broker.publish).toHaveBeenCalledTimes(1);
-      const [topic, payload, options] = broker.publish.mock.calls[0] as [
+      const [tenant, topic, payload, options] = broker.publish.mock
+        .calls[0] as [
+        string,
         string,
         { events: Record<string, unknown>[] },
         unknown,
       ];
       expect(topic).toBe('tracking-events');
-      expect(options).toMatchObject({
-        event: { tenantId: 'tenant-a' },
-      });
+      expect(tenant).toBe('tenant-a');
+      expect(options).toEqual({ event: { type: 'tracking.batch.received' } });
       expect(payload.events).toHaveLength(1);
       expect(payload.events[0]).toMatchObject({
         eventId: 'evt-1',

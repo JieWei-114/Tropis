@@ -2,7 +2,10 @@ import type { EventEnvelope } from '@tropis/contracts-events';
 import type { ClaimState, DedupPort } from '../../dedup/dedup.port';
 import { runInTenant } from '../../../kernel/tenant/tenant.context';
 import { toTenantId, type DedupKey } from '../../../kernel/keyspace';
-import { EventConsumer } from '../event-consumer';
+import type { DiscoveryService } from '@nestjs/core';
+import { ConsumerRuntime } from '../consumer-runtime';
+import { EventHandlersService } from '../event-handlers.service';
+import { Idempotency } from '../idempotency';
 import type { MessageHandler, MessagingPort } from '../messaging.port';
 
 /** Dedup fake with real claim, owner and claim-state semantics. */
@@ -91,28 +94,30 @@ function withClaimStates<
 }
 
 /**
- * A real EventConsumer over a messaging fake that captures each subscription's
- * handler; deliver() hands one (the last started, unless named) one decoded message inside the envelope's
+ * The real consumer side over a messaging fake that captures each
+ * subscription's handler: register() starts the @EventHandler methods of a
+ * provider, as the worker role does; deliver() hands one (the last started, unless named) one decoded message inside the envelope's
  * tenant, as the adapters do.
  */
 export function consumerHarness<
   D extends Pick<DedupPort, 'claimMany' | 'extendMany' | 'releaseMany'> =
     ReturnType<typeof inMemoryDedup>,
 >(dedup: D = inMemoryDedup() as unknown as D) {
-  const handlers = new Map<string, MessageHandler>();
+  const subscribed = new Map<string, MessageHandler>();
   let latest = '';
   const subscribe = jest.fn(
     (_topic: string, sub: string, fn: MessageHandler) => {
-      handlers.set(sub, fn);
+      subscribed.set(sub, fn);
       latest = sub;
       return Promise.resolve({ close: jest.fn() });
     },
   );
   const messaging = { subscribe } as unknown as MessagingPort;
-  const consumer = new EventConsumer(
-    messaging,
+  const runtime = new ConsumerRuntime(messaging);
+  const idempotency = new Idempotency(
     withClaimStates(dedup) as unknown as DedupPort,
   );
+  const handlers = new EventHandlersService(runtime, {} as DiscoveryService);
   const started = () => subscribe.mock.calls.length > 0;
   const deliver = (
     data: unknown,
@@ -120,7 +125,7 @@ export function consumerHarness<
     tenant: string | null = 'acme',
     subscription = latest,
   ): Promise<void> => {
-    const handler = handlers.get(subscription);
+    const handler = subscribed.get(subscription);
     if (!handler) throw new Error('not subscribed');
     const full = {
       specversion: '1.0',
@@ -130,6 +135,7 @@ export function consumerHarness<
       time: new Date(0).toISOString(),
       datacontenttype: 'application/json',
       schemaversion: '1',
+      ...(tenant && { tenantid: tenant }),
       ...envelope,
       data,
     } as EventEnvelope;
@@ -138,5 +144,15 @@ export function consumerHarness<
       Promise.resolve(handler(raw, full, new AbortController().signal));
     return tenant ? runInTenant(toTenantId(tenant), run) : run();
   };
-  return { consumer, dedup, subscribe, deliver, started };
+  const register = (instance: object) => handlers.register(instance);
+  return {
+    runtime,
+    handlers,
+    idempotency,
+    register,
+    dedup,
+    subscribe,
+    deliver,
+    started,
+  };
 }

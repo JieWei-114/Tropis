@@ -10,6 +10,7 @@ import {
   TENANT_A,
   uniqueId,
 } from '../../capability/__tests__/conformance-helpers';
+import type { TenantId } from '../../../kernel/keyspace';
 import type { JobContext, JobProcessor, JobsPort } from '../jobs.port';
 import {
   JobQueueRegistry,
@@ -143,41 +144,42 @@ export function describeJobsPort(
       expect((await jobs.health()).status).toBe('up');
     });
 
-    it("runs a job with its data inside the enqueuer's tenant", async () => {
+    it('runs a job with its data inside the tenant it was enqueued for', async () => {
       const name = `run-${uniqueId()}`;
       notification.on(name);
-      const { id } = await inTenant(() =>
-        jobs.enqueue(QUEUE_RETRY, name, { userId: 'u1' }),
-      );
+      const { id } = await jobs.enqueue(TENANT_A, QUEUE_RETRY, name, {
+        userId: 'u1',
+      });
       expect(id).toBeDefined();
 
       const [attempt] = await notification.until(name, 1);
       expect(attempt.job.data).toEqual({ userId: 'u1' });
       expect(attempt.job.id).toBe(id);
       expect(attempt.tenant).toBe(TENANT_A);
+      expect(attempt.job.tenantId).toBe(TENANT_A);
     });
 
-    it('runs a job enqueued in the global scope globally', async () => {
+    it('runs a job of no tenant in the global scope', async () => {
       const name = `global-${uniqueId()}`;
       maintenance.on(name);
-      await runGlobal(() => jobs.enqueue(QUEUE_ONCE, name, {}));
+      await jobs.enqueue(null, QUEUE_ONCE, name, {});
 
       const [attempt] = await maintenance.until(name, 1);
       expect(attempt.tenant).toBeUndefined();
       expect(attempt.global).toBe(true);
     });
 
-    it('refuses to enqueue outside a tenant or global scope', async () => {
+    it('refuses a tenant id that is not one', async () => {
       const err = await jobs
-        .enqueue(QUEUE_RETRY, 'unscoped', {})
+        .enqueue('no such tenant' as TenantId, QUEUE_RETRY, 'unscoped', {})
         .catch((e: unknown) => e);
       expect(err).toBeInstanceOf(AppError);
-      expect((err as AppError).code).toBe('TENANT_REQUIRED');
+      expect((err as AppError).code).toBe('TENANT_INVALID');
     });
 
     it('rejects an unregistered queue', async () => {
       await expect(
-        inTenant(() => jobs.enqueue('no-such-queue', 'x', {})),
+        jobs.enqueue(TENANT_A, 'no-such-queue', 'x', {}),
       ).rejects.toThrow(UnknownJobQueueError);
       await expect(jobs.counts('no-such-queue')).rejects.toThrow(
         UnknownJobQueueError,
@@ -188,11 +190,19 @@ export function describeJobsPort(
       const name = `dedupe-${uniqueId()}`;
       const jobId = `conformance-${uniqueId()}`;
       notification.on(name);
-      const first = await inTenant(() =>
-        jobs.enqueue(QUEUE_RETRY, name, { n: 1 }, { jobId }),
+      const first = await jobs.enqueue(
+        TENANT_A,
+        QUEUE_RETRY,
+        name,
+        { n: 1 },
+        { jobId },
       );
-      const second = await inTenant(() =>
-        jobs.enqueue(QUEUE_RETRY, name, { n: 2 }, { jobId }),
+      const second = await jobs.enqueue(
+        TENANT_A,
+        QUEUE_RETRY,
+        name,
+        { n: 2 },
+        { jobId },
       );
       expect(first.id).toBe(jobId);
       expect(second.id).toBe(jobId);
@@ -211,13 +221,12 @@ export function describeJobsPort(
           ? Promise.reject(new Error('transient'))
           : Promise.resolve(),
       );
-      await inTenant(() =>
-        jobs.enqueue(
-          QUEUE_RETRY,
-          name,
-          {},
-          { attempts: 2, backoff: { type: 'fixed', delayMs: 100 } },
-        ),
+      await jobs.enqueue(
+        TENANT_A,
+        QUEUE_RETRY,
+        name,
+        {},
+        { attempts: 2, backoff: { type: 'fixed', delayMs: 100 } },
       );
 
       const attempts = await notification.until(name, 2);
@@ -236,9 +245,7 @@ export function describeJobsPort(
         return Promise.reject(new CapabilityUnavailableError('mail'));
       });
       deadLetter.on(name);
-      await inTenant(() =>
-        jobs.enqueue(QUEUE_RETRY, name, {}, { attempts: 1 }),
-      );
+      await jobs.enqueue(TENANT_A, QUEUE_RETRY, name, {}, { attempts: 1 });
 
       const attempts = await notification.until(name, 2);
 
@@ -250,8 +257,12 @@ export function describeJobsPort(
       const name = `dead-${uniqueId()}`;
       notification.on(name, () => Promise.reject(new Error('permanent')));
       deadLetter.on(name);
-      await inTenant(() =>
-        jobs.enqueue(QUEUE_RETRY, name, { userId: 'u9' }, { attempts: 1 }),
+      await jobs.enqueue(
+        TENANT_A,
+        QUEUE_RETRY,
+        name,
+        { userId: 'u9' },
+        { attempts: 1 },
       );
 
       const [dead] = await deadLetter.until(name, 1);
@@ -271,8 +282,12 @@ export function describeJobsPort(
         fixed ? Promise.resolve() : Promise.reject(new Error('bad\nstack')),
       );
       deadLetter.on(name);
-      const { id } = await inTenant(() =>
-        jobs.enqueue(QUEUE_RETRY, name, { userId: 'u7' }, { attempts: 1 }),
+      const { id } = await jobs.enqueue(
+        TENANT_A,
+        QUEUE_RETRY,
+        name,
+        { userId: 'u7' },
+        { attempts: 1 },
       );
       await deadLetter.until(name, 1);
       const dead = (await jobs.deadJobs(100)).find((j) => j.name === name)!;
@@ -295,7 +310,7 @@ export function describeJobsPort(
     it('does not dead-letter a queue registered without deadLetter', async () => {
       const name = `kept-${uniqueId()}`;
       maintenance.on(name, () => Promise.reject(new Error('boom')));
-      await runGlobal(() => jobs.enqueue(QUEUE_ONCE, name, {}));
+      await jobs.enqueue(null, QUEUE_ONCE, name, {});
 
       await maintenance.until(name, 1);
       await new Promise((r) => setTimeout(r, 500));

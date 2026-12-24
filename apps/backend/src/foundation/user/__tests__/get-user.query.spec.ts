@@ -1,4 +1,4 @@
-import { InMemoryCacheStore } from '../../../infrastructure/cache/__tests__/in-memory-cache.store';
+import { InMemoryCacheDriver } from '../../../infrastructure/cache/__tests__/in-memory-cache.driver';
 import { CacheClient } from '../../../infrastructure/cache/cache.client';
 import type { TenantContext } from '../../../kernel/tenant/tenant.context';
 import { toTenantId } from '../../../kernel/keyspace';
@@ -53,7 +53,7 @@ describe('GetUserHandler', () => {
     } as unknown as TenantContext;
     handler = new GetUserHandler(
       repo as unknown as UserRepository,
-      new CacheClient(new InMemoryCacheStore()),
+      new CacheClient(new InMemoryCacheDriver()),
       tenantCtx,
     );
   });

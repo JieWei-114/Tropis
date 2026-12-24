@@ -10,7 +10,7 @@ export class GraphTenancyError extends Error {
 /** Parameter the port binds on every query. */
 export const TENANT_PARAM = 'tenantId';
 /** Properties owned by the port on every node/relationship it writes. */
-const RESERVED_PROPERTIES = new Set(['tenantId', 'id']);
+const RESERVED_PROPERTIES = new Set(['tenantId', 'id', 'removed']);
 
 const LABEL_PATTERN = /^[A-Z][A-Za-z0-9]*$/;
 const RELATIONSHIP_TYPE_PATTERN = /^[A-Z][A-Z0-9_]*$/;

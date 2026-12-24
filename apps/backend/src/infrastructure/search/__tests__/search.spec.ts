@@ -1,31 +1,31 @@
 import { toTenantId } from '../../../kernel/keyspace';
 import { CapabilityDisabledError } from '../../capability';
 import { DisabledSearchAdapter } from '../adapters/disabled/disabled-search.adapter';
-import { ElasticsearchSearchEngine } from '../adapters/elasticsearch/elasticsearch-search.engine';
+import { ElasticsearchSearchDriver } from '../adapters/elasticsearch/elasticsearch-search.driver';
 import { SearchClient, searchDocumentId } from '../search.client';
 import type { SearchPort } from '../search.port';
-import { InMemorySearchEngine } from './in-memory-search.engine';
+import { InMemorySearchDriver } from './in-memory-search.driver';
 import { describeSearchPort } from './search.conformance';
 
-describeSearchPort('SearchClient over in-memory engine', {
-  make: () => new SearchClient(new InMemorySearchEngine()),
+describeSearchPort('SearchClient over in-memory driver', {
+  make: () => new SearchClient(new InMemorySearchDriver()),
 });
 
 describe('SearchClient', () => {
   const T = toTenantId('acme');
 
   it('stores documents under a tenant-qualified id', async () => {
-    const engine = new InMemorySearchEngine();
-    await new SearchClient(engine).index(T, 'users', 'u1', { id: 'u1' });
-    expect([...engine.indices.get('users')!.keys()]).toEqual([
+    const driver = new InMemorySearchDriver();
+    await new SearchClient(driver).index(T, 'users', 'u1', { id: 'u1' });
+    expect([...driver.indices.get('users')!.keys()]).toEqual([
       searchDocumentId(T, 'u1'),
     ]);
   });
 
   it('always maps the tenant field as a keyword', async () => {
-    const engine = new InMemorySearchEngine();
-    const ensure = jest.spyOn(engine, 'ensureIndex');
-    await new SearchClient(engine).ensureIndex('users', {
+    const driver = new InMemorySearchDriver();
+    const ensure = jest.spyOn(driver, 'ensureIndex');
+    await new SearchClient(driver).ensureIndex('users', {
       name: { type: 'text' },
     });
     expect(ensure).toHaveBeenCalledWith('users', {
@@ -35,11 +35,11 @@ describe('SearchClient', () => {
   });
 
   it('ensures the index with the declared mapping before the first write', async () => {
-    const engine = new InMemorySearchEngine();
-    const ensure = jest.spyOn(engine, 'ensureIndex');
-    const put = jest.spyOn(engine, 'put');
+    const driver = new InMemorySearchDriver();
+    const ensure = jest.spyOn(driver, 'ensureIndex');
+    const put = jest.spyOn(driver, 'put');
     ensure.mockRejectedValueOnce(new Error('down'));
-    const client = new SearchClient(engine);
+    const client = new SearchClient(driver);
     await expect(
       client.ensureIndex('users', { name: { type: 'text' } }),
     ).rejects.toThrow('down');
@@ -58,27 +58,27 @@ describe('SearchClient', () => {
   });
 
   it('maps the tenant field on a write to an index never declared', async () => {
-    const engine = new InMemorySearchEngine();
-    const ensure = jest.spyOn(engine, 'ensureIndex');
-    await new SearchClient(engine).index(T, 'notes', 'n1', { text: 'x' });
+    const driver = new InMemorySearchDriver();
+    const ensure = jest.spyOn(driver, 'ensureIndex');
+    await new SearchClient(driver).index(T, 'notes', 'n1', { text: 'x' });
     expect(ensure).toHaveBeenCalledWith('notes', {
       tenantId: { type: 'keyword' },
     });
   });
 
   it('does not write when the index cannot be ensured', async () => {
-    const engine = new InMemorySearchEngine();
-    jest.spyOn(engine, 'ensureIndex').mockRejectedValue(new Error('refused'));
-    const put = jest.spyOn(engine, 'put');
+    const driver = new InMemorySearchDriver();
+    jest.spyOn(driver, 'ensureIndex').mockRejectedValue(new Error('refused'));
+    const put = jest.spyOn(driver, 'put');
     await expect(
-      new SearchClient(engine).index(T, 'users', 'u1', { name: 'a' }),
+      new SearchClient(driver).index(T, 'users', 'u1', { name: 'a' }),
     ).rejects.toThrow('refused');
     expect(put).not.toHaveBeenCalled();
   });
 
   it('rejects a malformed tenant id', async () => {
     await expect(
-      new SearchClient(new InMemorySearchEngine()).query(
+      new SearchClient(new InMemorySearchDriver()).query(
         'a:b' as never,
         'users',
         'x',
@@ -88,7 +88,7 @@ describe('SearchClient', () => {
   });
 });
 
-describe('ElasticsearchSearchEngine', () => {
+describe('ElasticsearchSearchDriver', () => {
   const es = {
     info: jest.fn(),
     ping: jest.fn(),
@@ -103,7 +103,7 @@ describe('ElasticsearchSearchEngine', () => {
     search: jest.fn(),
     delete: jest.fn(),
   };
-  const engine = new ElasticsearchSearchEngine(
+  const driver = new ElasticsearchSearchDriver(
     { node: 'http://unused' },
     es as never,
   );
@@ -112,19 +112,19 @@ describe('ElasticsearchSearchEngine', () => {
 
   it('logs success on init when the cluster is reachable', async () => {
     es.info.mockResolvedValue({ cluster_name: 'test' });
-    await engine.onModuleInit();
+    await driver.onModuleInit();
     expect(es.info).toHaveBeenCalled();
   });
 
   it('warns (does not throw) when the cluster is unreachable on init', async () => {
     es.info.mockRejectedValue(new Error('ECONNREFUSED'));
-    await expect(engine.onModuleInit()).resolves.toBeUndefined();
+    await expect(driver.onModuleInit()).resolves.toBeUndefined();
   });
 
   it('creates the index with its mappings when missing', async () => {
     es.indices.exists.mockResolvedValue(false);
     es.indices.create.mockResolvedValue({});
-    await engine.ensureIndex('users', { id: { type: 'keyword' } });
+    await driver.ensureIndex('users', { id: { type: 'keyword' } });
     expect(es.indices.create).toHaveBeenCalledWith({
       index: 'users',
       mappings: {
@@ -148,7 +148,7 @@ describe('ElasticsearchSearchEngine', () => {
       users: { mappings: { properties: { tenantId: { type: 'text' } } } },
     });
     await expect(
-      engine.ensureIndex('users', { tenantId: { type: 'keyword' } }),
+      driver.ensureIndex('users', { tenantId: { type: 'keyword' } }),
     ).rejects.toThrow(/tenantId as text/);
   });
 
@@ -158,7 +158,7 @@ describe('ElasticsearchSearchEngine', () => {
     es.indices.getMapping.mockResolvedValue({
       users: { mappings: { properties: { tenantId: { type: 'keyword' } } } },
     });
-    await engine.ensureIndex('users', { tenantId: { type: 'keyword' } });
+    await driver.ensureIndex('users', { tenantId: { type: 'keyword' } });
     expect(es.indices.create).not.toHaveBeenCalled();
     expect(es.indices.putMapping).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -173,7 +173,7 @@ describe('ElasticsearchSearchEngine', () => {
       hits: { hits: [{ _source: { id: '1' } }], total: { value: 1 } },
     });
 
-    const result = await engine.search('users', {
+    const result = await driver.search('users', {
       text: 'ali',
       fields: ['name^2'],
       fuzzy: true,
@@ -202,7 +202,7 @@ describe('ElasticsearchSearchEngine', () => {
   });
 
   it('treats a delete of a missing document as success', async () => {
-    await engine.delete('users', 'acme:1');
+    await driver.delete('users', 'acme:1');
     expect(es.delete).toHaveBeenCalledWith(
       { index: 'users', id: 'acme:1' },
       { ignore: [404] },
@@ -211,7 +211,7 @@ describe('ElasticsearchSearchEngine', () => {
 
   it('reports down when ping fails', async () => {
     es.ping.mockRejectedValue(new Error('down'));
-    await expect(engine.health()).resolves.toMatchObject({ status: 'down' });
+    await expect(driver.health()).resolves.toMatchObject({ status: 'down' });
   });
 });
 

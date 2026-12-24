@@ -1,5 +1,5 @@
 import { capabilityUp, type CapabilityHealth } from '../../capability';
-import type { VectorEngine, VectorMatch, VectorMetadata } from '../vector.port';
+import type { VectorDriver, VectorMatch, VectorMetadata } from '../vector.port';
 
 function cosineDistance(a: number[], b: number[]): number {
   let dot = 0;
@@ -14,8 +14,8 @@ function cosineDistance(a: number[], b: number[]): number {
   return 1 - dot / Math.sqrt(na * nb);
 }
 
-/** Exact nearest-neighbour engine for unit tests of VectorClient callers. */
-export class InMemoryVectorEngine implements VectorEngine {
+/** Exact nearest-neighbour driver for unit tests of VectorClient callers. */
+export class InMemoryVectorDriver implements VectorDriver {
   private readonly items = new Map<
     string,
     { embedding: number[]; metadata: VectorMetadata }

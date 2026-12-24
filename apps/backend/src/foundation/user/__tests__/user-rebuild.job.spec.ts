@@ -3,7 +3,6 @@ import {
   classifyFailure,
 } from '../../../infrastructure/capability';
 import { toTenantId } from '../../../kernel/keyspace';
-import { runInTenant } from '../../../kernel/tenant/tenant.context';
 import { REBUILD_PAGE_SIZE } from '../constants/user-rebuild.constants';
 import { UserRebuildJob } from '../processors/user-rebuild.job';
 import { UserProjectionService } from '../services/user-projection.service';
@@ -39,7 +38,13 @@ function setup(userCount: number) {
   const enqueued: { data: RebuildPage; jobId: string }[] = [];
   const jobs = {
     enqueue: jest.fn(
-      (_q: string, _n: string, data: RebuildPage, o: { jobId: string }) => {
+      (
+        _t: string,
+        _q: string,
+        _n: string,
+        data: RebuildPage,
+        o: { jobId: string },
+      ) => {
         enqueued.push({ data, jobId: o.jobId });
         return Promise.resolve({ id: o.jobId });
       },
@@ -50,7 +55,7 @@ function setup(userCount: number) {
   const rebuilds = new UserRebuildService(jobs as never, {} as never);
   const job = new UserRebuildJob(projection, rebuilds, lock as never);
   const run = (data: RebuildPage) =>
-    runInTenant(TENANT, () => job.process({ data } as never));
+    job.process({ data, tenantId: TENANT } as never);
   return { ids, apply, enqueued, lock, release, run };
 }
 

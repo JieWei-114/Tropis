@@ -14,7 +14,7 @@ import {
 } from '@testcontainers/mongodb';
 import { createClient, type ClickHouseClient } from '@clickhouse/client';
 import { toTenantId } from '../../../../src/kernel/keyspace';
-import { ClickHouseOlapEngine } from '../../../../src/infrastructure/olap/adapters/clickhouse/clickhouse-olap.engine';
+import { ClickHouseOlapDriver } from '../../../../src/infrastructure/olap/adapters/clickhouse/clickhouse-olap.driver';
 import { OlapClient } from '../../../../src/infrastructure/olap/olap.client';
 import {
   assertIndexes,
@@ -89,7 +89,7 @@ describeWithDocker('Analytics stores')('Analytics stores', () => {
         { input: readFileSync(INIT) },
       );
       repo = new AnalyticsRepository(
-        new OlapClient(new ClickHouseOlapEngine({} as never, ch)),
+        new OlapClient(new ClickHouseOlapDriver({} as never, ch)),
       );
     });
 

@@ -59,7 +59,7 @@ export interface VectorPort extends HealthCheckable {
  * Adapter-facing contract. Arguments are already validated by VectorClient,
  * so engines only translate them; each must still filter on tenantId.
  */
-export interface VectorEngine extends HealthCheckable {
+export interface VectorDriver extends HealthCheckable {
   upsert(
     tenantId: TenantId,
     collection: string,

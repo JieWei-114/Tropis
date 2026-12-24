@@ -1,3 +1,4 @@
+import type { TenantId } from '../../../kernel/keyspace';
 import { capabilityUp, type CapabilityHealth } from '../../capability';
 import {
   deadLetterSubscription,
@@ -73,18 +74,26 @@ export class InMemoryBroker implements MessagingAdapter {
   readonly sent: Array<Delivery & { topic: string }> = [];
 
   publish(
+    tenantId: TenantId | null,
     topic: string,
     payload: Buffer | object,
     opts?: PublishOptions,
   ): Promise<void> {
-    return publishEnveloped('memory', topic, payload, opts, (message) => {
-      this.route(topic, {
-        data: message.data,
-        properties: message.properties,
-        key: opts?.key,
-      });
-      return Promise.resolve();
-    });
+    return publishEnveloped(
+      'memory',
+      tenantId,
+      topic,
+      payload,
+      opts,
+      (message) => {
+        this.route(topic, {
+          data: message.data,
+          properties: message.properties,
+          key: opts?.key,
+        });
+        return Promise.resolve();
+      },
+    );
   }
 
   private route(topic: string, delivery: Delivery): void {

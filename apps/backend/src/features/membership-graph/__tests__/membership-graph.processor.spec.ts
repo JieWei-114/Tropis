@@ -30,6 +30,8 @@ describe('MembershipGraphProcessor', () => {
   let broker: { subscribe: jest.Mock };
   let deliver: ReturnType<typeof consumerHarness>['deliver'];
   let processor: MembershipGraphProcessor;
+  let start: () => Promise<void>;
+  let stop: () => void;
 
   beforeEach(() => {
     membership = {
@@ -41,26 +43,28 @@ describe('MembershipGraphProcessor', () => {
     const h = consumerHarness(new InMemoryDedupAdapter());
     broker = { subscribe: h.subscribe };
     deliver = h.deliver;
+    start = () => h.register(processor);
+    stop = () => h.handlers.onModuleDestroy();
     processor = new MembershipGraphProcessor(
       membership as unknown as MembershipGraphService,
-      h.consumer,
+      h.idempotency,
     );
   });
 
   const handle = async (body: unknown, env: EventEnvelope) => {
-    if (!broker.subscribe.mock.calls.length) await processor.onModuleInit();
+    if (!broker.subscribe.mock.calls.length) await start();
     return deliver(body, env);
   };
 
   it('does not subscribe when the graph capability is disabled', async () => {
     membership.isEnabled.mockResolvedValue(false);
-    await processor.onModuleInit();
+    await start();
     expect(membership.ensureSchema).not.toHaveBeenCalled();
     expect(broker.subscribe).not.toHaveBeenCalled();
   });
 
   it('creates the uniqueness constraints before it subscribes', async () => {
-    await processor.onModuleInit();
+    await start();
     expect(membership.ensureSchema.mock.invocationCallOrder[0]).toBeLessThan(
       broker.subscribe.mock.invocationCallOrder[0],
     );
@@ -72,7 +76,7 @@ describe('MembershipGraphProcessor', () => {
     jest.useFakeTimers();
     try {
       membership.ensureSchema.mockRejectedValueOnce(new Error('neo4j down'));
-      await expect(processor.onModuleInit()).resolves.toBeUndefined();
+      await expect(start()).resolves.toBeUndefined();
       expect(broker.subscribe).not.toHaveBeenCalled();
 
       await jest.advanceTimersByTimeAsync(1000);
@@ -87,8 +91,8 @@ describe('MembershipGraphProcessor', () => {
     jest.useFakeTimers();
     try {
       membership.ensureSchema.mockRejectedValue(new Error('neo4j down'));
-      await processor.onModuleInit();
-      await processor.onModuleDestroy();
+      await start();
+      stop();
       await jest.advanceTimersByTimeAsync(120_000);
       expect(membership.ensureSchema).toHaveBeenCalledTimes(1);
     } finally {
@@ -97,7 +101,7 @@ describe('MembershipGraphProcessor', () => {
   });
 
   it('subscribes to user events on its own subscription when enabled', async () => {
-    await processor.onModuleInit();
+    await start();
     expect(broker.subscribe).toHaveBeenCalledWith(
       expect.stringContaining('user-events'),
       'membership-graph-sub',

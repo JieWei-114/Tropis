@@ -20,17 +20,16 @@ function setup() {
   const model = { deleteMany: jest.fn(() => ({ exec })) };
   const h = consumerHarness();
   const processor = new AnalyticsErasureProcessor(
-    h.consumer,
     new AnalyticsSinkService(
       new AnalyticsRepository(olap as unknown as OlapPort),
       new EventLogRepository(model as unknown as Model<EventLog>),
       {} as RealtimePort,
     ),
   );
-  processor.onModuleInit();
+  void h.register(processor);
   const erased = () =>
     h.deliver({ userId: 'u1' }, { type: EVENT_TYPES.USER_ERASED });
-  return { olap, exec, model, h, processor, erased };
+  return { olap, exec, model, h, erased };
 }
 
 describe('Analytics erasure', () => {
@@ -65,10 +64,4 @@ describe('Analytics erasure', () => {
       await expect(erased()).rejects.toThrow('down');
     },
   );
-
-  it('stops consuming with the module', async () => {
-    const { h, processor } = setup();
-    await processor.onModuleDestroy();
-    expect(h.consumer.status()).toEqual([]);
-  });
 });

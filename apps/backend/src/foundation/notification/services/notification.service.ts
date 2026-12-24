@@ -59,11 +59,16 @@ export class NotificationService {
    * in the notification ledger, so a replay after that does not send again
    * (sendOnce).
    */
-  enqueue(job: NotificationJobData, jobId?: string): Promise<EnqueuedJob> {
+  enqueue(
+    tenantId: TenantId,
+    job: Omit<NotificationJobData, 'tenantId'>,
+    jobId?: string,
+  ): Promise<EnqueuedJob> {
     return this.jobs.enqueue(
+      tenantId,
       QUEUE_NOTIFICATION,
       JOB_SEND_NOTIFICATION,
-      jobId ? { ...job, dedupKey: jobId } : job,
+      { ...job, tenantId, ...(jobId && { dedupKey: jobId }) },
       { jobId },
     );
   }

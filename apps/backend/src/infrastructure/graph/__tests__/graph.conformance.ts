@@ -3,16 +3,20 @@ import {
   uniqueId,
   type ConformanceTarget,
 } from '../../capability/__tests__/conformance-helpers';
-import type { GraphNode, GraphPort } from '../graph.port';
+import type { GraphClient } from '../graph.client';
+import { GRAPH_MAX_HOPS, type GraphNode } from '../graph.port';
 import { GraphTenancyError } from '../graph.tenancy';
 
-/** Behaviour every GraphPort adapter must share. */
+/**
+ * Behaviour GraphPort must have over every driver. It also reads through
+ * GraphClient's own queries, to see what the operations really wrote.
+ */
 export function describeGraphPort(
   adapter: string,
-  target: ConformanceTarget<GraphPort>,
+  target: ConformanceTarget<GraphClient>,
 ): void {
   describe(`GraphPort conformance: ${adapter}`, () => {
-    let graph: GraphPort;
+    let graph: GraphClient;
     const run = uniqueId().slice(0, 8);
     const tenantA: TenantId = toTenantId(`graph-a-${run}`);
     const tenantB: TenantId = toTenantId(`graph-b-${run}`);
@@ -181,6 +185,95 @@ export function describeGraphPort(
          RETURN t.id AS team`,
       );
       expect(fromB).toEqual([]);
+    });
+
+    it('merges a whole change or nothing, and holds back a removed node', async () => {
+      // Arrange
+      const person = { label: 'Person', id: 'joiner' };
+      const team = { label: 'Team', id: 'joined' };
+      const change = {
+        unlessRemoved: person,
+        nodes: [person, { ...team, props: { size: 1 } }],
+        edges: [
+          { from: person, type: 'MEMBER_OF', to: team, props: { since: 1 } },
+        ],
+      };
+      const members = (tenant: TenantId) =>
+        graph.neighbors(
+          tenant,
+          team,
+          { type: 'MEMBER_OF', direction: 'in', label: 'Person' },
+          { limit: 10 },
+        );
+
+      // Act, Assert: repeating it changes nothing
+      expect(await graph.merge(tenantA, change)).toBe(true);
+      expect(await graph.merge(tenantA, change)).toBe(true);
+      expect(await members(tenantA)).toEqual(['joiner']);
+      expect(await members(tenantB)).toEqual([]);
+
+      // Act, Assert: a removed node stays removed, in its tenant only
+      await graph.removeNode(tenantA, person, ['MEMBER_OF']);
+      expect(await members(tenantA)).toEqual([]);
+      expect(await graph.merge(tenantA, change)).toBe(false);
+      expect(await members(tenantA)).toEqual([]);
+      expect(await graph.merge(tenantB, change)).toBe(true);
+    });
+
+    it('refuses an edge to a node that is not in the change', async () => {
+      const node = { label: 'Person', id: 'half' };
+      const nobody = { label: 'Person', id: 'nobody' };
+      await expect(
+        graph.merge(tenantA, {
+          nodes: [node],
+          edges: [{ from: node, type: 'KNOWS', to: nobody }],
+        }),
+      ).rejects.toThrow(/not in the change/);
+      expect(await countPeople(tenantA, 'half')).toBe(0);
+    });
+
+    it('pages neighbors by id, following the relationship the way asked', async () => {
+      const boss = { label: 'Person', id: 'boss' };
+      for (const id of ['r3', 'r1', 'r2']) {
+        const report = { label: 'Person', id };
+        await graph.merge(tenantA, {
+          nodes: [boss, report],
+          edges: [{ from: report, type: 'REPORTS_TO', to: boss }],
+        });
+      }
+      const near = (direction: 'in' | 'out') =>
+        graph.neighbors(
+          tenantA,
+          boss,
+          { type: 'REPORTS_TO', label: 'Person', direction },
+          { limit: 2, offset: direction === 'in' ? 1 : 0 },
+        );
+      expect(await near('in')).toEqual(['r2', 'r3']);
+      expect(await near('out')).toEqual([]);
+    });
+
+    it('walks a path either way, nearest first, through a removed node', async () => {
+      const at = (i: number) => ({ label: 'Person', id: `hop-${i}` });
+      for (const i of [0, 1, 2]) {
+        await graph.merge(tenantA, {
+          nodes: [at(i), at(i + 1)],
+          edges: [{ from: at(i), type: 'FOLLOWED_BY', to: at(i + 1) }],
+        });
+      }
+      await graph.removeNode(tenantA, at(1), ['MEMBER_OF']);
+      const walk = (from: number, direction: 'in' | 'out', maxHops = 10) =>
+        graph.path(tenantA, at(from), {
+          type: 'FOLLOWED_BY',
+          direction,
+          maxHops,
+        });
+
+      expect(await walk(3, 'in')).toEqual(['hop-2', 'hop-1', 'hop-0']);
+      expect(await walk(0, 'out', 2)).toEqual(['hop-1', 'hop-2']);
+      expect(await walk(0, 'in')).toEqual([]);
+      await expect(walk(0, 'out', GRAPH_MAX_HOPS + 1)).rejects.toThrow(
+        RangeError,
+      );
     });
 
     it('runs hand-written writes with $tenantId bound', async () => {

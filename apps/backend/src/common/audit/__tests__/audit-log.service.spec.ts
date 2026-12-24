@@ -41,10 +41,10 @@ function setup() {
   };
   const harness = consumerHarness();
   const processor = new AuditProcessor(
-    harness.consumer,
+    harness.idempotency,
     olap as unknown as OlapPort,
   );
-  processor.onModuleInit();
+  void harness.register(processor);
   const deliver = (row: Written) =>
     harness.deliver(
       row.data,
@@ -55,7 +55,7 @@ function setup() {
       },
       row.tenantId,
     );
-  return { service, write, rows, olap, harness, processor, deliver };
+  return { service, write, rows, olap, harness, deliver };
 }
 
 describe('the audit trail', () => {
@@ -137,9 +137,9 @@ describe('the audit trail', () => {
   });
 
   it('stops consuming at shutdown', async () => {
-    const { harness, processor } = setup();
+    const { harness } = setup();
     await new Promise((r) => setImmediate(r));
-    await processor.onModuleDestroy();
+    await harness.runtime.onModuleDestroy();
     const opened = (await harness.subscribe.mock.results[0].value) as {
       close: jest.Mock;
     };

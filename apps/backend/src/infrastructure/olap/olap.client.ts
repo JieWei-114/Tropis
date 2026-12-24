@@ -5,7 +5,7 @@ import type { CapabilityHealth } from '../capability';
 import {
   OLAP_TENANT_PARAM,
   OLAP_TENANT_SETTING,
-  type OlapEngine,
+  type OlapDriver,
   type OlapParams,
   type OlapPort,
   type OlapRow,
@@ -65,11 +65,11 @@ function assertTenantUnbound(params: OlapParams): void {
   }
 }
 
-/** OlapPort over any OlapEngine; the single place tenancy is enforced. */
+/** OlapPort over any OlapDriver; the single place tenancy is enforced. */
 export class OlapClient implements OlapPort, OnApplicationShutdown {
   private readonly checkedTables = new Map<string, Promise<void>>();
 
-  constructor(private readonly engine: OlapEngine) {}
+  constructor(private readonly driver: OlapDriver) {}
 
   async insert(
     tenantId: TenantId,
@@ -86,13 +86,13 @@ export class OlapClient implements OlapPort, OnApplicationShutdown {
       return { ...row, [OLAP_TENANT_PARAM]: tenantId };
     });
     await this.assertTenantTable(table);
-    await this.engine.insert(table, stamped);
+    await this.driver.insert(table, stamped);
   }
 
   async insertGlobal(table: string, rows: readonly object[]): Promise<void> {
     assertGlobalScope('insertGlobal');
     if (rows.length === 0) return;
-    await this.engine.insert(table, rows);
+    await this.driver.insert(table, rows);
   }
 
   async query<T extends OlapRow = OlapRow>(
@@ -103,7 +103,7 @@ export class OlapClient implements OlapPort, OnApplicationShutdown {
     assertTenant(tenantId);
     assertTenantScopedSql(sql);
     assertTenantUnbound(params);
-    return (await this.engine.query(
+    return (await this.driver.query(
       sql,
       { ...params, [OLAP_TENANT_PARAM]: tenantId },
       tenantId,
@@ -120,7 +120,7 @@ export class OlapClient implements OlapPort, OnApplicationShutdown {
     assertTenantUnbound(params);
     // The row policies do not fence a mutation, so the tenant is put beside
     // the whole predicate, where no OR inside it can reach past it.
-    await this.engine.deleteRows(
+    await this.driver.deleteRows(
       table,
       `${OLAP_TENANT_PARAM} = {${OLAP_TENANT_PARAM}:String} AND (${predicate})`,
       { ...params, [OLAP_TENANT_PARAM]: tenantId },
@@ -132,16 +132,16 @@ export class OlapClient implements OlapPort, OnApplicationShutdown {
     params: OlapParams = {},
   ): Promise<T[]> {
     assertGlobalScope('queryGlobal');
-    return (await this.engine.query(sql, params)) as T[];
+    return (await this.driver.query(sql, params)) as T[];
   }
 
   health(): Promise<CapabilityHealth> {
-    return this.engine.health();
+    return this.driver.health();
   }
 
   async onApplicationShutdown(): Promise<void> {
     await (
-      this.engine as Partial<OnApplicationShutdown>
+      this.driver as Partial<OnApplicationShutdown>
     ).onApplicationShutdown?.();
   }
 
@@ -149,7 +149,7 @@ export class OlapClient implements OlapPort, OnApplicationShutdown {
   private assertTenantTable(table: string): Promise<void> {
     let check = this.checkedTables.get(table);
     if (!check) {
-      check = this.engine.sortingKey(table).then((key) => {
+      check = this.driver.sortingKey(table).then((key) => {
         if (key[0] !== OLAP_TENANT_PARAM) {
           throw new OlapTenancyError(
             `Table ${table} holds tenant rows, so its sorting key must lead with tenant_id (got ${key.join(', ') || 'none'})`,

@@ -1,4 +1,5 @@
 import { context, SpanKind, trace } from '@opentelemetry/api';
+import type { TenantId } from '../../kernel/keyspace';
 import {
   injectTraceContext,
   recordSpanError,
@@ -9,8 +10,8 @@ import {
 import { jobMetrics } from './job-metrics';
 import {
   attachJobScope,
-  captureJobScope,
   detachJobScope,
+  jobScopeOf,
   runInJobScope,
 } from './job-tenant';
 
@@ -63,17 +64,17 @@ export function detachTraceContext(data: unknown): {
 
 /**
  * Runs `enqueue` inside a PRODUCER span, handing it the job data with that
- * span's trace context and the caller's tenant scope attached. Rejects with
- * TENANT_REQUIRED before anything is enqueued when the caller has no scope.
+ * span's trace context and the scope of `tenantId` attached.
  */
 export async function enqueueWithTrace<T, R extends { id?: string }>(
   system: string,
+  tenantId: TenantId | null,
   queue: string,
   name: string,
   data: T,
   enqueue: (traced: T) => Promise<R>,
 ): Promise<R> {
-  const scoped = attachJobScope(data, captureJobScope());
+  const scoped = attachJobScope(data, jobScopeOf(tenantId));
   const span = tracer().startSpan(`publish ${queue}`, {
     kind: SpanKind.PRODUCER,
     attributes: {
@@ -116,7 +117,7 @@ export function processWithTrace<R>(
   system: string,
   queue: string,
   job: TracedJob,
-  fn: (data: unknown) => Promise<R>,
+  fn: (data: unknown, tenantId: TenantId | null) => Promise<R>,
 ): Promise<R> {
   const traced = detachTraceContext(job.data);
   const { data, scope } = detachJobScope(traced.data);
@@ -135,7 +136,7 @@ export function processWithTrace<R>(
     traced.carrier,
     `process ${queue}`,
     { kind: SpanKind.CONSUMER, tenantId, attributes },
-    () => runInJobScope(scope, () => fn(data)),
+    () => runInJobScope(scope, (tenant) => fn(data, tenant)),
   ).then(
     (result) => {
       metrics.completed.inc({ queue });

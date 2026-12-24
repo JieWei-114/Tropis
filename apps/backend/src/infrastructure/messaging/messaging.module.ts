@@ -1,8 +1,7 @@
 import { DynamicModule, Module } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import type { ConfigService } from '@nestjs/config';
 import type Pulsar from 'pulsar-client';
-import { selectAdapter, measured } from '../capability';
-import { importWhenSelected } from '../capability/conditional-import';
+import { adapter, defineCapability } from '../capability';
 import {
   PULSAR_CLIENT,
   PulsarConnectionModule,
@@ -11,14 +10,15 @@ import { DedupModule } from '../dedup/dedup.module';
 import { DisabledMessagingAdapter } from './adapters/disabled/disabled-messaging.adapter';
 import { KafkaMessagingAdapter } from './adapters/kafka/kafka-messaging.adapter';
 import { PulsarMessagingAdapter } from './adapters/pulsar/pulsar-messaging.adapter';
+import { ConsumerRuntime } from './consumer-runtime';
 import { ConsumersHealthIndicator } from './consumers.health';
 import { DEFAULT_CONSUMER_CONCURRENCY } from './messaging.concurrency';
-import { EventConsumer } from './event-consumer';
+import { Idempotency } from './idempotency';
 import { MessagingHealthIndicator } from './messaging.health';
 import {
   DEFAULT_REDELIVERY,
   MESSAGING,
-  MESSAGING_ADAPTERS,
+  type MessagingAdapterName,
   type MessagingAdapter,
   type RedeliveryOptions,
 } from './messaging.port';
@@ -56,9 +56,10 @@ function concurrencyFrom(config: ConfigService): number {
 }
 
 /**
- * Provides MESSAGING (MessagingPort) and EventConsumer, adapter chosen by
- * MESSAGING_ADAPTER: `pulsar` (default) reuses PULSAR_CLIENT, which is
- * opened only when Pulsar is selected, with its topics in PULSAR_NAMESPACE; `kafka` owns its own kafkajs client
+ * Provides MESSAGING (MessagingPort) and what consumers are built from
+ * (ConsumerRuntime, Idempotency), adapter chosen by MESSAGING_ADAPTER:
+ * `pulsar` (default) reuses PULSAR_CLIENT, which is opened only when Pulsar is
+ * selected, with its topics in PULSAR_NAMESPACE; `kafka` owns its own kafkajs client
  * (KAFKA_BROKERS, KAFKA_CLIENT_ID); `disabled` rejects publish/subscribe.
  * Redelivery comes from MESSAGING_MAX_REDELIVERIES,
  * MESSAGING_REDELIVERY_DELAY_MS and MESSAGING_MAX_REDELIVERY_DELAY_MS,
@@ -69,77 +70,48 @@ export class MessagingModule {
   private static root?: DynamicModule;
 
   static forRoot(): DynamicModule {
-    return (MessagingModule.root ??= {
+    return (MessagingModule.root ??= defineCapability<
+      MessagingAdapter,
+      MessagingAdapterName
+    >({
       module: MessagingModule,
-      imports: [
-        importWhenSelected(
-          'MESSAGING_ADAPTER',
-          'pulsar',
-          'pulsar',
-          PulsarConnectionModule,
-        ),
-        DedupModule.forRoot(),
-      ],
-      providers: [
-        {
-          provide: MESSAGING,
-          inject: [ConfigService, { token: PULSAR_CLIENT, optional: true }],
-          useFactory: (
-            config: ConfigService,
-            pulsar?: Pulsar.Client,
-          ): MessagingAdapter => {
-            const adapter = selectAdapter(
-              'MESSAGING_ADAPTER',
-              config.get<string>('MESSAGING_ADAPTER'),
-              MESSAGING_ADAPTERS,
-              'pulsar',
-            );
-            switch (adapter) {
-              case 'disabled':
-                return new DisabledMessagingAdapter();
-              case 'kafka':
-                return measured(
-                  'messaging',
-                  adapter,
-                  new KafkaMessagingAdapter({
-                    brokers: config
-                      .getOrThrow<string>('KAFKA_BROKERS')
-                      .split(',')
-                      .map((b) => b.trim())
-                      .filter(Boolean),
-                    clientId: config.getOrThrow<string>('KAFKA_CLIENT_ID'),
-                    redelivery: redeliveryFrom(config),
-                    concurrency: concurrencyFrom(config),
-                  }),
-                );
-              case 'pulsar':
-                if (!pulsar) {
-                  throw new Error(
-                    'MESSAGING_ADAPTER=pulsar requires PulsarConnectionModule',
-                  );
-                }
-                return measured(
-                  'messaging',
-                  adapter,
-                  new PulsarMessagingAdapter(pulsar, {
-                    namespace: config.getOrThrow<string>('PULSAR_NAMESPACE'),
-                    redelivery: redeliveryFrom(config),
-                    concurrency: concurrencyFrom(config),
-                  }),
-                );
-            }
-          },
-        },
-        EventConsumer,
-        MessagingHealthIndicator,
-        ConsumersHealthIndicator,
-      ],
+      capability: 'messaging',
+      token: MESSAGING,
+      selector: 'MESSAGING_ADAPTER',
+      fallback: 'pulsar',
+      adapters: {
+        pulsar: adapter({
+          connection: PulsarConnectionModule,
+          inject: [PULSAR_CLIENT],
+          create: (config, pulsar: Pulsar.Client) =>
+            new PulsarMessagingAdapter(pulsar, {
+              namespace: config.getOrThrow<string>('PULSAR_NAMESPACE'),
+              redelivery: redeliveryFrom(config),
+              concurrency: concurrencyFrom(config),
+            }),
+        }),
+        kafka: adapter({
+          create: (config) =>
+            new KafkaMessagingAdapter({
+              brokers: config
+                .getOrThrow<string>('KAFKA_BROKERS')
+                .split(',')
+                .map((b) => b.trim())
+                .filter(Boolean),
+              clientId: config.getOrThrow<string>('KAFKA_CLIENT_ID'),
+              redelivery: redeliveryFrom(config),
+              concurrency: concurrencyFrom(config),
+            }),
+        }),
+        disabled: adapter({ create: () => new DisabledMessagingAdapter() }),
+      },
+      imports: [DedupModule.forRoot()],
       exports: [
-        MESSAGING,
-        EventConsumer,
+        ConsumerRuntime,
+        Idempotency,
         MessagingHealthIndicator,
         ConsumersHealthIndicator,
       ],
-    });
+    }));
   }
 }

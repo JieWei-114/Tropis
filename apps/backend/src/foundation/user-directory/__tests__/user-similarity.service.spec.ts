@@ -1,7 +1,7 @@
 import { toTenantId } from '../../../kernel/keyspace';
 import { VECTOR_DIMENSIONS } from '../../../infrastructure/vector/vector.port';
 import { VectorClient } from '../../../infrastructure/vector/vector.client';
-import { InMemoryVectorEngine } from '../../../infrastructure/vector/__tests__/in-memory-vector.engine';
+import { InMemoryVectorDriver } from '../../../infrastructure/vector/__tests__/in-memory-vector.driver';
 import {
   buildEmbedding,
   UserSimilarityService,
@@ -21,7 +21,7 @@ describe('UserSimilarityService', () => {
 
   beforeEach(() => {
     service = new UserSimilarityService(
-      new VectorClient(new InMemoryVectorEngine()),
+      new VectorClient(new InMemoryVectorDriver()),
     );
   });
 

@@ -71,7 +71,7 @@ export interface OlapPort extends HealthCheckable {
 }
 
 /** Adapter-facing contract; tenancy checks live once in OlapClient. */
-export interface OlapEngine extends HealthCheckable {
+export interface OlapDriver extends HealthCheckable {
   insert(table: string, rows: readonly object[]): Promise<void>;
   /** With `tenantId`, the database shows the query that tenant's rows only. */
   query(

@@ -1,7 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { createLogger } from '../../kernel/observability/logger';
-import { runGlobal } from '../../kernel/tenant/tenant.context';
 import { JOBS, type JobsPort } from '../../infrastructure/jobs/jobs.port';
 import {
   ANONYMIZE_DELETED_USERS_JOB,
@@ -24,13 +23,12 @@ export class UserRetentionSchedule {
   async enqueue(): Promise<void> {
     const day = new Date().toISOString().slice(0, 10);
     try {
-      await runGlobal(() =>
-        this.jobs.enqueue(
-          QUEUE_USER_MAINTENANCE,
-          ANONYMIZE_DELETED_USERS_JOB,
-          {},
-          { jobId: `${ANONYMIZE_DELETED_USERS_JOB}-${day}` },
-        ),
+      await this.jobs.enqueue(
+        null,
+        QUEUE_USER_MAINTENANCE,
+        ANONYMIZE_DELETED_USERS_JOB,
+        {},
+        { jobId: `${ANONYMIZE_DELETED_USERS_JOB}-${day}` },
       );
     } catch (err) {
       this.logger.warn(

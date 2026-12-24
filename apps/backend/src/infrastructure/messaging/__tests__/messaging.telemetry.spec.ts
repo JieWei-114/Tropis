@@ -75,7 +75,6 @@ const outboxEvent = {
   id: 'row-1',
   type: 'identity.user.created',
   subject: 'user-9',
-  tenantId: 'acme',
   time: '2026-09-30T08:15:00.000Z',
 };
 
@@ -91,7 +90,9 @@ describe('messaging trace propagation and envelope', () => {
     await broker.subscribe(TOPIC, 'sub', recordingHandler(seen));
 
     await inRequest(() =>
-      broker.publish(TOPIC, outboxMessage, { event: outboxEvent }),
+      broker.publish(toTenantId('acme'), TOPIC, outboxMessage, {
+        event: outboxEvent,
+      }),
     );
     await until(() => seen.length === 1);
 
@@ -144,11 +145,12 @@ describe('messaging trace propagation and envelope', () => {
   it('keeps the wire body unchanged and puts the envelope in properties', async () => {
     const broker = new InMemoryBroker();
     await broker.publish(
+      toTenantId('t1'),
       TOPIC,
       { events: [1] },
       {
         properties: { source: 'test' },
-        event: { type: 'tracking.batch.received', tenantId: 't1', id: 'e-1' },
+        event: { type: 'tracking.batch.received', id: 'e-1' },
       },
     );
     const [sent] = broker.sent;
@@ -173,7 +175,7 @@ describe('messaging trace propagation and envelope', () => {
     await broker.subscribe(TOPIC, 'sub', () => {
       throw new Error('sink down');
     });
-    await broker.publish(TOPIC, { n: 1 });
+    await broker.publish(null, TOPIC, { n: 1 });
     await until(() => broker.sent.some((s) => s.topic.endsWith('-DLQ')));
     const dlq = broker.sent.find((s) => s.topic.endsWith('-DLQ'));
     expect(dlq?.properties.traceparent).toBeDefined();
@@ -210,19 +212,23 @@ describe('messaging trace propagation and envelope', () => {
     expect(JSON.parse(foreign.data.toString())).toEqual(outboxMessage);
   });
 
-  it('leaves the tenant out of an event published outside a tenant scope', () => {
-    const msg = encodeOutgoing(TOPIC, { any: 1 });
+  it('leaves the tenant out of an event of none, whatever scope it is published in', () => {
+    const msg = runInTenant(toTenantId('ambient'), () =>
+      encodeOutgoing(null, TOPIC, { any: 1 }),
+    );
     expect(msg.envelope.tenantid).toBeUndefined();
     expect(msg.properties.ce_tenantid).toBeUndefined();
   });
 
-  it('binds the tenant of the unit of work when the payload names none', () => {
+  it('names the tenant it is given, and refuses one that went missing', () => {
     const msg = runWithRequestContext({ traceId: TRACE_ID }, () =>
-      runInTenant(toTenantId('ctx-tenant'), () =>
-        encodeOutgoing(TOPIC, { any: 1 }),
-      ),
+      encodeOutgoing(toTenantId('acme'), TOPIC, { any: 1 }),
     );
-    expect(msg.envelope.tenantid).toBe('ctx-tenant');
+    expect(msg.envelope.tenantid).toBe('acme');
+    // Lost, not left out: it must not turn into a platform event.
+    expect(() => encodeOutgoing(undefined as never, TOPIC, { any: 1 })).toThrow(
+      expect.objectContaining({ code: 'TENANT_INVALID' }) as Error,
+    );
     expect(msg.properties.traceparent).toMatch(new RegExp(`^00-${TRACE_ID}-`));
   });
 });
@@ -293,7 +299,9 @@ describe('Pulsar adapter propagation', () => {
     const sub = await adapter.subscribe(TOPIC, 'sub', recordingHandler(seen));
 
     await inRequest(() =>
-      adapter.publish(TOPIC, outboxMessage, { event: outboxEvent }),
+      adapter.publish(toTenantId('acme'), TOPIC, outboxMessage, {
+        event: outboxEvent,
+      }),
     );
     await until(() => pulsar.acked.length === 1);
 

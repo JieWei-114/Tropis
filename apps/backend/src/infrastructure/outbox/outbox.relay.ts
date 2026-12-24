@@ -1,3 +1,4 @@
+import { parseTenantId } from '../../kernel/tenant/tenant.context';
 import {
   Injectable,
   Inject,
@@ -46,6 +47,7 @@ import { OutboxStatus, type OutboxDocument } from './outbox.schema';
 /** The CloudEvents attributes of a row. */
 export function eventAttributesOf(row: OutboxDocument): {
   event: EventAttributes;
+  tenantId?: string;
   traceparent?: string;
   tracestate?: string;
 } {
@@ -54,11 +56,11 @@ export function eventAttributesOf(row: OutboxDocument): {
       id: row.event.id,
       type: row.event.type,
       subject: row.event.subject ?? row.aggregateId,
-      tenantId: row.event.tenantId,
       schemaVersion: row.event.schemaVersion,
       time: new Date(row.event.time).toISOString(),
       source: OUTBOX_EVENT_SOURCE,
     },
+    tenantId: row.event.tenantId,
     traceparent: row.event.traceparent,
     tracestate: row.event.tracestate,
   };
@@ -405,7 +407,7 @@ export class OutboxRelay implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   private async publish(row: OutboxDocument): Promise<PublishOutcome> {
-    const { event, traceparent, tracestate } = eventAttributesOf(row);
+    const { event, tenantId, traceparent, tracestate } = eventAttributesOf(row);
     const fields = {
       'outbox.row_id': row._id.toString(),
       'cloudevents.event_id': event.id,
@@ -415,14 +417,13 @@ export class OutboxRelay implements OnApplicationBootstrap, OnModuleDestroy {
     const metrics = relayMetrics();
     try {
       await withTimeout(
-        runInExtractedContext(
-          { traceparent, tracestate },
-          { tenantId: event.tenantId },
-          () =>
-            this.broker.publish(row.topic, row.payload ?? {}, {
-              event,
-              key: row.aggregateId,
-            }),
+        runInExtractedContext({ traceparent, tracestate }, { tenantId }, () =>
+          this.broker.publish(
+            tenantId ? parseTenantId(tenantId) : null,
+            row.topic,
+            row.payload ?? {},
+            { event, key: row.aggregateId },
+          ),
         ),
         OUTBOX_PUBLISH_TIMEOUT_MS,
       );

@@ -1,3 +1,4 @@
+import { toTenantId } from '../../../kernel/keyspace';
 import type Pulsar from 'pulsar-client';
 import { AppError } from '../../../kernel/errors/app-error';
 import {
@@ -24,7 +25,7 @@ interface FakeMessage {
 let nextId = 0;
 
 function message(n = 1, key = ''): FakeMessage {
-  const out = encodeOutgoing('t', { n }, { event: { tenantId: 'acme' } });
+  const out = encodeOutgoing(toTenantId('acme'), 't', { n }, { event: {} });
   const id = `1:${(nextId += 1)}:-1`;
   return {
     getData: () => out.data,
@@ -460,7 +461,7 @@ describe('PulsarMessagingAdapter', () => {
 describe('PulsarMessagingAdapter.publish', () => {
   it('gives the producer a send timeout and the namespaced topic', async () => {
     const { adapter, createProducer } = adapterWith(fakeConsumer().consumer);
-    await adapter.publish('user-events', { n: 1 });
+    await adapter.publish(null, 'user-events', { n: 1 });
     expect(createProducer).toHaveBeenCalledWith(
       expect.objectContaining({
         topic: 'persistent://tropis/test/user-events',
@@ -474,7 +475,7 @@ describe('PulsarMessagingAdapter.publish', () => {
       Promise.reject(new Error('Failed to send message: TimeOut')),
     );
     const { adapter } = adapterWith(fakeConsumer().consumer, send);
-    await expect(adapter.publish('t', { n: 1 })).rejects.toBeInstanceOf(
+    await expect(adapter.publish(null, 't', { n: 1 })).rejects.toBeInstanceOf(
       CapabilityUnavailableError,
     );
   });
@@ -485,7 +486,9 @@ describe('PulsarMessagingAdapter.publish', () => {
       fakeConsumer().consumer,
       jest.fn(() => Promise.reject(rejected)),
     );
-    const err = await adapter.publish('t', { n: 1 }).catch((e: unknown) => e);
+    const err = await adapter
+      .publish(null, 't', { n: 1 })
+      .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(PermanentFailureError);
     expect((err as Error).cause).toBe(rejected);
   });
@@ -496,7 +499,7 @@ describe('PulsarMessagingAdapter.publish', () => {
       fakeConsumer().consumer,
       jest.fn(() => Promise.reject(odd)),
     );
-    await expect(adapter.publish('t', { n: 1 })).rejects.toBe(odd);
+    await expect(adapter.publish(null, 't', { n: 1 })).rejects.toBe(odd);
   });
 
   it('drops a producer that can never send again and creates a new one', async () => {
@@ -508,10 +511,10 @@ describe('PulsarMessagingAdapter.publish', () => {
       fakeConsumer().consumer,
       send,
     );
-    await expect(adapter.publish('t', { n: 1 })).rejects.toThrow(
+    await expect(adapter.publish(null, 't', { n: 1 })).rejects.toThrow(
       /AlreadyClosed/,
     );
-    await adapter.publish('t', { n: 2 });
+    await adapter.publish(null, 't', { n: 2 });
     expect(createProducer).toHaveBeenCalledTimes(2);
   });
 
@@ -524,8 +527,8 @@ describe('PulsarMessagingAdapter.publish', () => {
       fakeConsumer().consumer,
       send,
     );
-    await expect(adapter.publish('t', { n: 1 })).rejects.toThrow();
-    await adapter.publish('t', { n: 2 });
+    await expect(adapter.publish(null, 't', { n: 1 })).rejects.toThrow();
+    await adapter.publish(null, 't', { n: 2 });
     expect(createProducer).toHaveBeenCalledTimes(1);
   });
 });

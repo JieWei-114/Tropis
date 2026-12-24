@@ -3,7 +3,7 @@ import { isTenantId, type TenantId } from '../../kernel/keyspace';
 import type { CapabilityHealth } from '../capability';
 import {
   VECTOR_DIMENSIONS,
-  type VectorEngine,
+  type VectorDriver,
   type VectorMatch,
   type VectorMetadata,
   type VectorPort,
@@ -20,13 +20,13 @@ export class VectorValidationError extends Error {
 const COLLECTION_PATTERN = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 const MAX_K = 100;
 
-/** VectorPort over any VectorEngine; the single place its rules are enforced. */
+/** VectorPort over any VectorDriver; the single place its rules are enforced. */
 export class VectorClient implements VectorPort, OnModuleInit {
-  constructor(private readonly engine: VectorEngine) {}
+  constructor(private readonly driver: VectorDriver) {}
 
   /** Lets the engine prepare its storage; Nest calls hooks on this wrapper only. */
   async onModuleInit(): Promise<void> {
-    await (this.engine as Partial<OnModuleInit>).onModuleInit?.();
+    await (this.driver as Partial<OnModuleInit>).onModuleInit?.();
   }
 
   upsert(
@@ -40,7 +40,7 @@ export class VectorClient implements VectorPort, OnModuleInit {
       this.assertScope(tenantId, collection);
       assertId(id);
       assertEmbedding(embedding);
-      return this.engine.upsert(tenantId, collection, id, embedding, metadata);
+      return this.driver.upsert(tenantId, collection, id, embedding, metadata);
     });
   }
 
@@ -52,7 +52,7 @@ export class VectorClient implements VectorPort, OnModuleInit {
     return this.guard(() => {
       this.assertScope(tenantId, collection);
       assertId(id);
-      return this.engine.get(tenantId, collection, id);
+      return this.driver.get(tenantId, collection, id);
     });
   }
 
@@ -73,7 +73,7 @@ export class VectorClient implements VectorPort, OnModuleInit {
       }
       const excludeIds = options.excludeIds ?? [];
       excludeIds.forEach(assertId);
-      return this.engine.similar(
+      return this.driver.similar(
         tenantId,
         collection,
         embedding,
@@ -87,12 +87,12 @@ export class VectorClient implements VectorPort, OnModuleInit {
     return this.guard(() => {
       this.assertScope(tenantId, collection);
       assertId(id);
-      return this.engine.delete(tenantId, collection, id);
+      return this.driver.delete(tenantId, collection, id);
     });
   }
 
   health(): Promise<CapabilityHealth> {
-    return this.engine.health();
+    return this.driver.health();
   }
 
   private assertScope(tenantId: TenantId, collection: string): void {

@@ -1,6 +1,5 @@
 import { DynamicModule, Module } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { selectAdapter, measured } from '../capability';
+import { adapter, defineCapability } from '../capability';
 import { DisabledWorkflowAdapter } from './adapters/disabled/disabled-workflow.adapter';
 import type { TemporalClientHolder } from './adapters/temporal/temporal-client.holder';
 import { TemporalWorkflowAdapter } from './adapters/temporal/temporal-workflow.adapter';
@@ -9,7 +8,7 @@ import { TEMPORAL_CLIENT } from './adapters/temporal/temporal.constants';
 import { WorkflowHealthIndicator } from './workflow.health';
 import {
   WORKFLOW,
-  WORKFLOW_ADAPTERS,
+  type WorkflowAdapterName,
   type WorkflowPort,
 } from './workflow.port';
 import {
@@ -35,38 +34,32 @@ export class WorkflowModule {
   private static root?: DynamicModule;
 
   static forRoot(): DynamicModule {
-    WorkflowModule.root ??= {
+    return (WorkflowModule.root ??= defineCapability<
+      WorkflowPort,
+      WorkflowAdapterName
+    >({
       module: WorkflowModule,
-      imports: [TemporalWorkflowModule],
-      providers: [
-        { provide: WORKFLOW_QUEUES, useFactory: () => new WorkflowRegistry() },
-        {
-          provide: WORKFLOW,
-          inject: [ConfigService, TEMPORAL_CLIENT, WORKFLOW_QUEUES],
-          useFactory: (
-            config: ConfigService,
+      capability: 'workflow',
+      token: WORKFLOW,
+      selector: 'WORKFLOW_ADAPTER',
+      fallback: 'temporal',
+      adapters: {
+        temporal: adapter({
+          connection: TemporalWorkflowModule,
+          inject: [TEMPORAL_CLIENT, WORKFLOW_QUEUES],
+          create: (
+            _config,
             clients: TemporalClientHolder,
             registry: WorkflowRegistry,
-          ): WorkflowPort => {
-            const adapter = selectAdapter(
-              'WORKFLOW_ADAPTER',
-              config.get<string>('WORKFLOW_ADAPTER'),
-              WORKFLOW_ADAPTERS,
-              'temporal',
-            );
-            if (adapter === 'disabled') return new DisabledWorkflowAdapter();
-            return measured(
-              'workflow',
-              adapter,
-              new TemporalWorkflowAdapter(clients, registry),
-            );
-          },
-        },
+          ) => new TemporalWorkflowAdapter(clients, registry),
+        }),
+        disabled: adapter({ create: () => new DisabledWorkflowAdapter() }),
+      },
+      exports: [
+        { provide: WORKFLOW_QUEUES, useFactory: () => new WorkflowRegistry() },
         WorkflowHealthIndicator,
       ],
-      exports: [WORKFLOW, WORKFLOW_QUEUES, WorkflowHealthIndicator],
-    };
-    return WorkflowModule.root;
+    }));
   }
 
   static forFeature(definition: WorkflowQueueDefinition): DynamicModule {

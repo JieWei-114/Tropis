@@ -165,7 +165,12 @@ describe('OutboxRelay', () => {
     published = [];
     broker = {
       publish: jest.fn(
-        (_t: string, payload: unknown, opts?: PublishOptions) => {
+        (
+          _tenant: string,
+          _t: string,
+          payload: unknown,
+          opts?: PublishOptions,
+        ) => {
           published.push({ payload, opts });
           return Promise.resolve();
         },
@@ -179,18 +184,22 @@ describe('OutboxRelay', () => {
 
     await relayWith(new InMemoryOutboxLeases()).relay();
 
-    expect(broker.publish).toHaveBeenCalledWith(row.topic, row.payload, {
-      event: {
-        id: 'evt-1',
-        type: 'identity.user.created',
-        subject: 'user-1',
-        tenantId: 'acme',
-        schemaVersion: '1',
-        time: '2026-09-30T00:00:00.000Z',
-        source: OUTBOX_EVENT_SOURCE,
+    expect(broker.publish).toHaveBeenCalledWith(
+      'acme',
+      row.topic,
+      row.payload,
+      {
+        event: {
+          id: 'evt-1',
+          type: 'identity.user.created',
+          subject: 'user-1',
+          schemaVersion: '1',
+          time: '2026-09-30T00:00:00.000Z',
+          source: OUTBOX_EVENT_SOURCE,
+        },
+        key: 'user-1',
       },
-      key: 'user-1',
-    });
+    );
     expect(row.status).toBe(OutboxStatus.DISPATCHED);
   });
 

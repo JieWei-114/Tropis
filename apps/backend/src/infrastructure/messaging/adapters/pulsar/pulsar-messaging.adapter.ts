@@ -1,3 +1,4 @@
+import type { TenantId } from '../../../../kernel/keyspace';
 import { OnModuleDestroy } from '@nestjs/common';
 import type Pulsar from 'pulsar-client';
 import { createLogger } from '../../../../kernel/observability/logger';
@@ -183,16 +184,25 @@ export class PulsarMessagingAdapter
   }
 
   async publish(
+    tenantId: TenantId | null,
     topic: string,
     payload: Buffer | object,
     opts?: PublishOptions,
   ): Promise<void> {
-    await publishEnveloped('pulsar', topic, payload, opts, (message) =>
-      this.send(topic, {
-        data: message.data,
-        properties: message.properties,
-        ...(opts?.key ? { partitionKey: opts.key, orderingKey: opts.key } : {}),
-      }),
+    await publishEnveloped(
+      'pulsar',
+      tenantId,
+      topic,
+      payload,
+      opts,
+      (message) =>
+        this.send(topic, {
+          data: message.data,
+          properties: message.properties,
+          ...(opts?.key
+            ? { partitionKey: opts.key, orderingKey: opts.key }
+            : {}),
+        }),
     );
   }
 

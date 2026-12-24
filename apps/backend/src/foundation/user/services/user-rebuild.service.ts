@@ -2,7 +2,6 @@ import { randomUUID } from 'crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { JOBS, type JobsPort } from '../../../infrastructure/jobs/jobs.port';
 import type { TenantId } from '../../../kernel/keyspace';
-import { runInTenant } from '../../../kernel/tenant/tenant.context';
 import { AppError } from '../../../kernel/errors';
 import {
   TENANT_DIRECTORY,
@@ -50,10 +49,12 @@ export class UserRebuildService {
 
   /** The job id names the page, so a retried page queues the next one once. */
   async enqueue(tenant: TenantId, page: RebuildPage): Promise<void> {
-    await runInTenant(tenant, () =>
-      this.jobs.enqueue(QUEUE_PROJECTION_REBUILD, REBUILD_PAGE_JOB, page, {
-        jobId: `rebuild-${page.run}-${tenant}-${page.after ?? 'start'}`,
-      }),
+    await this.jobs.enqueue(
+      tenant,
+      QUEUE_PROJECTION_REBUILD,
+      REBUILD_PAGE_JOB,
+      page,
+      { jobId: `rebuild-${page.run}-${tenant}-${page.after ?? 'start'}` },
     );
   }
 }

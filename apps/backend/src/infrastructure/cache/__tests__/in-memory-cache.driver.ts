@@ -1,8 +1,8 @@
 import { capabilityUp, type CapabilityHealth } from '../../capability';
 import { InMemoryTtlMap } from '../../capability/__tests__/in-memory-ttl-map';
-import type { CacheStore } from '../cache.port';
+import type { CacheDriver } from '../cache.port';
 
-export class InMemoryCacheStore implements CacheStore {
+export class InMemoryCacheDriver implements CacheDriver {
   private readonly map = new InMemoryTtlMap<string>();
 
   getRaw(key: string): Promise<string | null> {

@@ -1,14 +1,12 @@
 import { DynamicModule, Module } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { selectAdapter, measured } from '../capability';
-import { importWhenSelected } from '../capability/conditional-import';
+import { adapter, defineCapability } from '../capability';
 import { RelationalModule } from '../relational/relational.module';
 import { RELATIONAL, type RelationalPort } from '../relational/relational.port';
 import { DisabledVectorAdapter } from './adapters/disabled/disabled-vector.adapter';
-import { PgvectorVectorEngine } from './adapters/pgvector/pgvector-vector.engine';
+import { PgvectorVectorDriver } from './adapters/pgvector/pgvector-vector.driver';
 import { VectorClient } from './vector.client';
 import { VectorHealthIndicator } from './vector.health';
-import { VECTOR, VECTOR_ADAPTERS, type VectorPort } from './vector.port';
+import { VECTOR, type VectorAdapterName, type VectorPort } from './vector.port';
 
 /**
  * Provides VECTOR (VectorPort), adapter chosen by VECTOR_ADAPTER. The
@@ -20,46 +18,25 @@ export class VectorModule {
   private static root?: DynamicModule;
 
   static forRoot(): DynamicModule {
-    return (VectorModule.root ??= {
+    return (VectorModule.root ??= defineCapability<
+      VectorPort,
+      VectorAdapterName
+    >({
       module: VectorModule,
-      imports: [
-        importWhenSelected(
-          'VECTOR_ADAPTER',
-          'pgvector',
-          'pgvector',
-          RelationalModule.forRoot(),
-        ),
-      ],
-      providers: [
-        {
-          provide: VECTOR,
-          inject: [ConfigService, { token: RELATIONAL, optional: true }],
-          useFactory: (
-            config: ConfigService,
-            relational?: RelationalPort,
-          ): VectorPort => {
-            const adapter = selectAdapter(
-              'VECTOR_ADAPTER',
-              config.get<string>('VECTOR_ADAPTER'),
-              VECTOR_ADAPTERS,
-              'pgvector',
-            );
-            if (adapter === 'disabled') return new DisabledVectorAdapter();
-            if (!relational) {
-              throw new Error(
-                'VECTOR_ADAPTER=pgvector requires RelationalModule',
-              );
-            }
-            return measured(
-              'vector',
-              adapter,
-              new VectorClient(new PgvectorVectorEngine(relational)),
-            );
-          },
-        },
-        VectorHealthIndicator,
-      ],
-      exports: [VECTOR, VectorHealthIndicator],
-    });
+      capability: 'vector',
+      token: VECTOR,
+      selector: 'VECTOR_ADAPTER',
+      fallback: 'pgvector',
+      adapters: {
+        pgvector: adapter({
+          connection: RelationalModule.forRoot(),
+          inject: [RELATIONAL],
+          create: (_config, relational: RelationalPort) =>
+            new VectorClient(new PgvectorVectorDriver(relational)),
+        }),
+        disabled: adapter({ create: () => new DisabledVectorAdapter() }),
+      },
+      exports: [VectorHealthIndicator],
+    }));
   }
 }

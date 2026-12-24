@@ -1,4 +1,4 @@
-import { Neo4jGraphEngine } from '../../src/infrastructure/graph/adapters/neo4j/neo4j-graph.engine';
+import { Neo4jGraphDriver } from '../../src/infrastructure/graph/adapters/neo4j/neo4j-graph.driver';
 import { GraphClient } from '../../src/infrastructure/graph/graph.client';
 import { describeGraphPort } from '../../src/infrastructure/graph/__tests__/graph.conformance';
 import { describeWithDocker } from '../support/docker';
@@ -27,7 +27,7 @@ describeWithDocker('Graph conformance (neo4j)')(
         env: { NEO4J_AUTH: `neo4j/${PASSWORD}` },
       });
       graph = new GraphClient(
-        new Neo4jGraphEngine({
+        new Neo4jGraphDriver({
           uri: `bolt://${container.host}:${container.port(7687)}`,
           user: 'neo4j',
           password: PASSWORD,

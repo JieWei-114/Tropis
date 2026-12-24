@@ -1,20 +1,37 @@
-import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import {
   canonicalEventType,
   type UserEventData,
 } from '@tropis/contracts-events';
 import { createLogger } from '../../../kernel/observability/logger';
+import type { ConsumedEvent } from '../../../infrastructure/messaging/event-decoder';
 import {
-  EventConsumer,
-  type ConsumedEvent,
-  type ConsumerHandle,
-} from '../../../infrastructure/messaging/event-consumer';
+  EventHandler,
+  type EventHandlerOptions,
+} from '../../../infrastructure/messaging/event-handler.decorator';
+import { Idempotency } from '../../../infrastructure/messaging/idempotency';
 import { USER_EVENT_SEEN, USER_TOPIC } from '../constants/user.constants';
 import {
   USER_EFFECTS,
   type UserEffect,
 } from '../constants/user-effects.constants';
 import { UserProjectionService } from '../services/user-projection.service';
+
+const EFFECTS = Object.keys(USER_EFFECTS) as UserEffect[];
+
+const EFFECT_SUBSCRIPTIONS = EFFECTS.map(
+  (effect): EventHandlerOptions => ({
+    topic: USER_TOPIC,
+    subscription: USER_EFFECTS[effect],
+    type: 'key_shared',
+    start: 'retained',
+    module: 'user',
+  }),
+) as [EventHandlerOptions, ...EventHandlerOptions[]];
+
+/** The effect a subscription is for. */
+const effectOf = (subscription: string): UserEffect =>
+  EFFECTS.find((effect) => USER_EFFECTS[effect] === subscription)!;
 
 /**
  * The durable consumers of user events (outbox → broker → here): one
@@ -25,38 +42,22 @@ import { UserProjectionService } from '../services/user-projection.service';
  * (UserEventHandlers).
  */
 @Injectable()
-export class UserProcessor implements OnModuleInit, OnModuleDestroy {
-  private subscriptions: ConsumerHandle[] = [];
-
+export class UserProcessor {
   private readonly logger = createLogger('user');
 
   constructor(
-    private readonly consumer: EventConsumer,
+    private readonly idempotency: Idempotency,
     private readonly projection: UserProjectionService,
   ) {}
 
-  onModuleInit(): void {
-    this.subscriptions = (Object.keys(USER_EFFECTS) as UserEffect[]).map(
-      (effect) =>
-        this.consumer.start<Partial<UserEventData>>({
-          topic: USER_TOPIC,
-          subscription: USER_EFFECTS[effect],
-          type: 'key_shared',
-          start: 'retained',
-          module: 'user',
-          handle: (event) => this.handle(effect, event),
-        }),
-    );
-  }
-
-  async onModuleDestroy() {
-    await Promise.all(this.subscriptions.map((s) => s.close()));
-  }
-
-  private async handle(
-    effect: UserEffect,
-    { data, envelope, tenantId }: ConsumedEvent<Partial<UserEventData>>,
-  ): Promise<void> {
+  @EventHandler(...EFFECT_SUBSCRIPTIONS)
+  async handle({
+    data,
+    envelope,
+    tenantId,
+    subscription,
+  }: ConsumedEvent<Partial<UserEventData>>): Promise<void> {
+    const effect = effectOf(subscription);
     const userId = data.userId ?? envelope.subject;
     if (typeof userId !== 'string' || !userId) {
       this.logger.warn(
@@ -70,13 +71,15 @@ export class UserProcessor implements OnModuleInit, OnModuleDestroy {
       );
       return;
     }
-    await this.consumer.once(USER_EVENT_SEEN.global(effect, envelope.id), () =>
-      this.projection.apply(
-        effect,
-        canonicalEventType(envelope.type),
-        tenantId,
-        userId,
-      ),
+    await this.idempotency.once(
+      USER_EVENT_SEEN.global(effect, envelope.id),
+      () =>
+        this.projection.apply(
+          effect,
+          canonicalEventType(envelope.type),
+          tenantId,
+          userId,
+        ),
     );
   }
 }

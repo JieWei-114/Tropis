@@ -1,10 +1,13 @@
 import { DynamicModule, Module } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { selectAdapter, measured } from '../capability';
+import { adapter, defineCapability } from '../capability';
 import { EnvSecretsAdapter } from './adapters/env/env-secrets.adapter';
 import { VaultSecretsAdapter } from './adapters/vault/vault-secrets.adapter';
 import { SecretsHealthIndicator } from './secrets.health';
-import { SECRETS, SECRETS_ADAPTERS, type SecretsPort } from './secrets.port';
+import {
+  SECRETS,
+  type SecretsAdapterName,
+  type SecretsPort,
+} from './secrets.port';
 
 /**
  * Provides SECRETS (SecretsPort), adapter chosen by SECRETS_ADAPTER.
@@ -19,27 +22,23 @@ export class SecretsModule {
   private static root?: DynamicModule;
 
   static forRoot(): DynamicModule {
-    return (SecretsModule.root ??= {
+    return (SecretsModule.root ??= defineCapability<
+      SecretsPort,
+      SecretsAdapterName
+    >({
       module: SecretsModule,
-      providers: [
-        {
-          provide: SECRETS,
-          inject: [ConfigService],
-          useFactory: (config: ConfigService): SecretsPort => {
-            const adapter = selectAdapter(
-              'SECRETS_ADAPTER',
-              config.get<string>('SECRETS_ADAPTER'),
-              SECRETS_ADAPTERS,
-              'vault',
-            );
-            return adapter === 'env'
-              ? new EnvSecretsAdapter()
-              : measured('secrets', adapter, new VaultSecretsAdapter(config));
-          },
-        },
-        SecretsHealthIndicator,
-      ],
-      exports: [SECRETS, SecretsHealthIndicator],
-    });
+      capability: 'secrets',
+      token: SECRETS,
+      selector: 'SECRETS_ADAPTER',
+      fallback: 'vault',
+      adapters: {
+        vault: adapter({ create: (config) => new VaultSecretsAdapter(config) }),
+        env: adapter({
+          measured: false,
+          create: () => new EnvSecretsAdapter(),
+        }),
+      },
+      exports: [SecretsHealthIndicator],
+    }));
   }
 }

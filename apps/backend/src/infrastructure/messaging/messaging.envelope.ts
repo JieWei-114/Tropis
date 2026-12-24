@@ -17,8 +17,8 @@ import {
   runInExtractedSpan,
   tracer,
 } from '../../kernel/observability/propagation';
-import { isTenantId } from '../../kernel/keyspace';
-import { currentTenant, runInTenant } from '../../kernel/tenant/tenant.context';
+import { isTenantId, type TenantId } from '../../kernel/keyspace';
+import { parseTenantId, runInTenant } from '../../kernel/tenant/tenant.context';
 import type { MessageHandler, PublishOptions } from './messaging.port';
 import { consumerLabels, consumerMetrics } from './messaging.metrics';
 
@@ -65,6 +65,7 @@ export function destinationName(topic: string): string {
  */
 export async function publishEnveloped(
   system: MessagingSystem,
+  tenantId: TenantId | null,
   topic: string,
   payload: Buffer | object,
   opts: PublishOptions | undefined,
@@ -83,7 +84,7 @@ export async function publishEnveloped(
   const ctx = trace.setSpan(context.active(), span);
   try {
     const message = context.with(ctx, () =>
-      encodeOutgoing(topic, payload, opts),
+      encodeOutgoing(tenantId, topic, payload, opts),
     );
     span.setAttribute('messaging.message.id', message.envelope.id);
     if (message.envelope.tenantid) {
@@ -100,6 +101,7 @@ export async function publishEnveloped(
 
 /** The envelope and wire message for a payload, in the active context. */
 export function encodeOutgoing(
+  tenantId: TenantId | null,
   topic: string,
   payload: Buffer | object,
   opts?: PublishOptions,
@@ -114,7 +116,7 @@ export function encodeOutgoing(
       source: event.source ?? EVENT_SOURCE,
       type: event.type ?? DEFAULT_EVENT_TYPE,
       time: event.time ?? new Date().toISOString(),
-      tenantid: event.tenantId ?? currentTenant(),
+      tenantid: tenantId === null ? undefined : parseTenantId(tenantId),
       subject: event.subject,
       schemaversion: event.schemaVersion,
       traceparent: carrier.traceparent,

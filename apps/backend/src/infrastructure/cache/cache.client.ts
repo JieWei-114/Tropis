@@ -22,26 +22,26 @@ export const CACHE_TTL_JITTER = 0.1;
 export function jitteredTtl(ttlSeconds: number, random = Math.random): number {
   return ttlSeconds + Math.floor(ttlSeconds * CACHE_TTL_JITTER * random());
 }
-import type { CachePort, CacheStore } from './cache.port';
+import type { CachePort, CacheDriver } from './cache.port';
 
-/** CachePort over any CacheStore: codec, TTL checks and single-flight. */
+/** CachePort over any CacheDriver: codec, TTL checks and single-flight. */
 export class CacheClient implements CachePort {
   private readonly logger = createLogger('cache');
   private readonly inflight = new Map<string, Promise<unknown>>();
 
-  constructor(private readonly store: CacheStore) {}
+  constructor(private readonly driver: CacheDriver) {}
 
   async get<T>(key: CacheKey): Promise<T | undefined> {
-    return decodeCacheValue<T>(await this.store.getRaw(key));
+    return decodeCacheValue<T>(await this.driver.getRaw(key));
   }
 
   async set<T>(key: CacheKey, value: T, ttlSeconds: number): Promise<void> {
     assertPositiveInteger(ttlSeconds, 'Cache ttlSeconds');
-    await this.store.setRaw(key, encodeCacheValue(value), ttlSeconds);
+    await this.driver.setRaw(key, encodeCacheValue(value), ttlSeconds);
   }
 
   async del(key: CacheKey): Promise<void> {
-    await this.store.del(key);
+    await this.driver.del(key);
   }
 
   getOrLoad<T>(
@@ -65,7 +65,7 @@ export class CacheClient implements CachePort {
   }
 
   health(): Promise<CapabilityHealth> {
-    return this.store.health();
+    return this.driver.health();
   }
 
   private async load<T>(
@@ -78,7 +78,7 @@ export class CacheClient implements CachePort {
     try {
       const cached = await this.get<T>(key);
       if (cached !== undefined) return cached;
-      leased = await this.store.lease(
+      leased = await this.driver.lease(
         key,
         encodeCacheLease(token),
         CACHE_LEASE_TTL_SECONDS,
@@ -98,7 +98,7 @@ export class CacheClient implements CachePort {
     // failed) the value is served but not written: only the lease holder
     // writes, and only if no del() came in between.
     if (value !== undefined && leased) {
-      await this.store
+      await this.driver
         .setRawIfLeased(
           key,
           encodeCacheLease(token),

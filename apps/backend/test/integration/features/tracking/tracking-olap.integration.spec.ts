@@ -10,7 +10,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { createClient, type ClickHouseClient } from '@clickhouse/client';
 import { toTenantId } from '../../../../src/kernel/keyspace';
-import { ClickHouseOlapEngine } from '../../../../src/infrastructure/olap/adapters/clickhouse/clickhouse-olap.engine';
+import { ClickHouseOlapDriver } from '../../../../src/infrastructure/olap/adapters/clickhouse/clickhouse-olap.driver';
 import { OlapClient } from '../../../../src/infrastructure/olap/olap.client';
 import { TrackingRepository } from '../../../../src/features/tracking/repositories/tracking.repository';
 import type { ITrackingRow } from '../../../../src/features/tracking/interfaces/tracking.interface';
@@ -94,7 +94,7 @@ describeWithDocker('Tracking OLAP')('Tracking OLAP reads', () => {
       { input: readFileSync(INIT) },
     );
     repo = new TrackingRepository(
-      new OlapClient(new ClickHouseOlapEngine({} as never, ch)),
+      new OlapClient(new ClickHouseOlapDriver({} as never, ch)),
     );
 
     const now = Date.now();

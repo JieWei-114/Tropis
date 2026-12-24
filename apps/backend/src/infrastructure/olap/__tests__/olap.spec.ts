@@ -1,12 +1,12 @@
 import { toTenantId } from '../../../kernel/keyspace';
 import { runGlobal } from '../../../kernel/tenant/tenant.context';
 import { CapabilityDisabledError } from '../../capability';
-import { ClickHouseOlapEngine } from '../adapters/clickhouse/clickhouse-olap.engine';
+import { ClickHouseOlapDriver } from '../adapters/clickhouse/clickhouse-olap.driver';
 import { DisabledOlapAdapter } from '../adapters/disabled/disabled-olap.adapter';
 import { OlapClient, OlapTenancyError } from '../olap.client';
-import type { OlapEngine, OlapParams, OlapRow } from '../olap.port';
+import type { OlapDriver, OlapParams, OlapRow } from '../olap.port';
 
-class RecordingEngine implements OlapEngine {
+class RecordingDriver implements OlapDriver {
   readonly inserts: { table: string; rows: readonly object[] }[] = [];
   readonly queries: { sql: string; params: OlapParams }[] = [];
   insert(table: string, rows: readonly object[]) {
@@ -33,26 +33,26 @@ class RecordingEngine implements OlapEngine {
 
 describe('OlapClient', () => {
   const T = toTenantId('acme');
-  let engine: RecordingEngine;
+  let driver: RecordingDriver;
   let client: OlapClient;
 
   beforeEach(() => {
-    engine = new RecordingEngine();
-    client = new OlapClient(engine);
+    driver = new RecordingDriver();
+    client = new OlapClient(driver);
   });
 
   it('binds tenant_id from the TenantId argument', async () => {
     await client.query(T, 'SELECT 1 WHERE tenant_id = {tenant_id:String}', {
       days: 7,
     });
-    expect(engine.queries[0].params).toEqual({ days: 7, tenant_id: 'acme' });
+    expect(driver.queries[0].params).toEqual({ days: 7, tenant_id: 'acme' });
   });
 
   it('rejects SQL without the tenant placeholder', async () => {
     await expect(client.query(T, 'SELECT 1')).rejects.toBeInstanceOf(
       OlapTenancyError,
     );
-    expect(engine.queries).toHaveLength(0);
+    expect(driver.queries).toHaveLength(0);
   });
 
   it('ignores a placeholder inside a string literal', async () => {
@@ -72,12 +72,12 @@ describe('OlapClient', () => {
 
   it('skips empty inserts', async () => {
     await client.insert(T, 'logs.t', []);
-    expect(engine.inserts).toHaveLength(0);
+    expect(driver.inserts).toHaveLength(0);
   });
 
   it('stamps the tenant on every inserted row', async () => {
     await client.insert(T, 'logs.t', [{ id: 1 }, { id: 2, tenant_id: 'acme' }]);
-    expect(engine.inserts[0].rows).toEqual([
+    expect(driver.inserts[0].rows).toEqual([
       { id: 1, tenant_id: 'acme' },
       { id: 2, tenant_id: 'acme' },
     ]);
@@ -87,21 +87,21 @@ describe('OlapClient', () => {
     await expect(
       client.insert(T, 'logs.t', [{ id: 1, tenant_id: 'globex' }]),
     ).rejects.toBeInstanceOf(OlapTenancyError);
-    expect(engine.inserts).toHaveLength(0);
+    expect(driver.inserts).toHaveLength(0);
   });
 
   it('checks the leading key once per table', async () => {
     await client.insert(T, 'logs.t', [{ id: 1 }]);
     await client.insert(T, 'logs.t', [{ id: 2 }]);
-    expect(engine.sortingKeyCalls).toBe(1);
+    expect(driver.sortingKeyCalls).toBe(1);
   });
 
   it('refuses tenant rows in a table not keyed by tenant_id first', async () => {
-    engine.key = ['ts', 'tenant_id'];
+    driver.key = ['ts', 'tenant_id'];
     await expect(
       client.insert(T, 'logs.t', [{ id: 1 }]),
     ).rejects.toBeInstanceOf(OlapTenancyError);
-    engine.key = ['tenant_id'];
+    driver.key = ['tenant_id'];
     await expect(client.insert(T, 'logs.t', [{ id: 1 }])).resolves.toBe(
       undefined,
     );
@@ -121,18 +121,18 @@ describe('OlapClient', () => {
 
   it('inserts global rows unchanged', async () => {
     await runGlobal(() => client.insertGlobal('logs.g', [{ id: 1 }]));
-    expect(engine.inserts[0].rows).toEqual([{ id: 1 }]);
+    expect(driver.inserts[0].rows).toEqual([{ id: 1 }]);
   });
 });
 
-describe('ClickHouseOlapEngine', () => {
+describe('ClickHouseOlapDriver', () => {
   const ch = {
     insert: jest.fn().mockResolvedValue(undefined),
     query: jest.fn<Promise<unknown>, [{ query_params?: unknown }]>(),
     ping: jest.fn(),
     close: jest.fn().mockResolvedValue(undefined),
   };
-  const engine = new ClickHouseOlapEngine(
+  const driver = new ClickHouseOlapDriver(
     { url: 'http://unused', username: 'u', password: '', database: 'd' },
     ch as never,
   );
@@ -140,7 +140,7 @@ describe('ClickHouseOlapEngine', () => {
   beforeEach(() => jest.clearAllMocks());
 
   it('inserts JSONEachRow through the async-insert buffer, waiting for the flush', async () => {
-    await engine.insert('logs.t', [{ a: 1 }]);
+    await driver.insert('logs.t', [{ a: 1 }]);
     expect(ch.insert).toHaveBeenCalledWith({
       table: 'logs.t',
       values: [{ a: 1 }],
@@ -151,7 +151,7 @@ describe('ClickHouseOlapEngine', () => {
 
   it('queries with bound parameters and returns rows', async () => {
     ch.query.mockResolvedValue({ json: () => Promise.resolve([{ a: 1 }]) });
-    await expect(engine.query('SELECT {x:Int32}', { x: 1 })).resolves.toEqual([
+    await expect(driver.query('SELECT {x:Int32}', { x: 1 })).resolves.toEqual([
       { a: 1 },
     ]);
     expect(ch.query).toHaveBeenCalledWith({
@@ -163,7 +163,7 @@ describe('ClickHouseOlapEngine', () => {
 
   it('sends the tenant as the setting the row policies read', async () => {
     ch.query.mockResolvedValue({ json: () => Promise.resolve([]) });
-    await engine.query('SELECT 1', {}, toTenantId('acme'));
+    await driver.query('SELECT 1', {}, toTenantId('acme'));
     expect(ch.query).toHaveBeenCalledWith(
       expect.objectContaining({
         clickhouse_settings: { SQL_tenant_id: 'acme' },
@@ -176,7 +176,7 @@ describe('ClickHouseOlapEngine', () => {
       json: () =>
         Promise.resolve([{ sorting_key: 'tenant_id, event_type, ts' }]),
     });
-    await expect(engine.sortingKey('logs.t')).resolves.toEqual([
+    await expect(driver.sortingKey('logs.t')).resolves.toEqual([
       'tenant_id',
       'event_type',
       'ts',
@@ -194,7 +194,7 @@ describe('ClickHouseOlapEngine', () => {
       success: false,
       error: new Error('ECONNREFUSED'),
     });
-    await expect(engine.health()).resolves.toEqual({
+    await expect(driver.health()).resolves.toEqual({
       status: 'down',
       adapter: 'clickhouse',
       message: 'ECONNREFUSED',
@@ -203,11 +203,11 @@ describe('ClickHouseOlapEngine', () => {
 
   it('reports up when ping succeeds', async () => {
     ch.ping.mockResolvedValue({ success: true });
-    await expect(engine.health()).resolves.toMatchObject({ status: 'up' });
+    await expect(driver.health()).resolves.toMatchObject({ status: 'up' });
   });
 });
 
-describe('ClickHouseOlapEngine shutdown', () => {
+describe('ClickHouseOlapDriver shutdown', () => {
   it('waits for inserts in flight before closing the client', async () => {
     let finish!: () => void;
     const order: string[] = [];
@@ -226,13 +226,13 @@ describe('ClickHouseOlapEngine shutdown', () => {
         return Promise.resolve();
       }),
     };
-    const engine = new ClickHouseOlapEngine(
+    const driver = new ClickHouseOlapDriver(
       { url: 'http://x', username: 'u', password: 'p', database: 'd' },
       client as never,
     );
 
-    const write = engine.insert('logs.t', [{ a: 1 }]);
-    const shutdown = engine.onApplicationShutdown();
+    const write = driver.insert('logs.t', [{ a: 1 }]);
+    const shutdown = driver.onApplicationShutdown();
     await new Promise((r) => setImmediate(r));
     expect(client.close).not.toHaveBeenCalled();
 

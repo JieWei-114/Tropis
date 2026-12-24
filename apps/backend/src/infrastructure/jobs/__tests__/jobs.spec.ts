@@ -86,8 +86,13 @@ describe('BullmqJobsAdapter', () => {
 
   it("applies the queue's registered defaults", async () => {
     await expect(
-      inAcme(() =>
-        adapter.enqueue(QUEUE_NOTIFICATION, 'send-notification', { a: 1 }),
+      adapter.enqueue(
+        toTenantId('acme'),
+        QUEUE_NOTIFICATION,
+        'send-notification',
+        {
+          a: 1,
+        },
       ),
     ).resolves.toEqual({ id: 'job-1' });
     expect(queues[QUEUE_NOTIFICATION].add).toHaveBeenCalledWith(
@@ -103,17 +108,16 @@ describe('BullmqJobsAdapter', () => {
   });
 
   it('merges caller options over the defaults', async () => {
-    await inAcme(() =>
-      adapter.enqueue(
-        QUEUE_NOTIFICATION,
-        'n',
-        {},
-        {
-          priority: 1,
-          jobId: 'welcome-u1',
-          delayMs: 30_000,
-        },
-      ),
+    await adapter.enqueue(
+      toTenantId('acme'),
+      QUEUE_NOTIFICATION,
+      'n',
+      {},
+      {
+        priority: 1,
+        jobId: 'welcome-u1',
+        delayMs: 30_000,
+      },
     );
     expect(queues[QUEUE_NOTIFICATION].add).toHaveBeenCalledWith(
       'n',
@@ -128,7 +132,12 @@ describe('BullmqJobsAdapter', () => {
   });
 
   it('uses the outbox-maintenance defaults for that queue', async () => {
-    await inAcme(() => adapter.enqueue(QUEUE_OUTBOX_MAINTENANCE, 'sweep', {}));
+    await adapter.enqueue(
+      toTenantId('acme'),
+      QUEUE_OUTBOX_MAINTENANCE,
+      'sweep',
+      {},
+    );
     expect(queues[QUEUE_OUTBOX_MAINTENANCE].add).toHaveBeenCalledWith(
       'sweep',
       { [JOB_TENANT_FIELD]: ACME },
@@ -138,19 +147,19 @@ describe('BullmqJobsAdapter', () => {
 
   it('rejects an unregistered queue', async () => {
     await expect(
-      inAcme(() => adapter.enqueue('nope', 'x', {})),
+      adapter.enqueue(toTenantId('acme'), 'nope', 'x', {}),
     ).rejects.toBeInstanceOf(UnknownJobQueueError);
   });
 
-  it('rejects an enqueue with no tenant and no global scope', async () => {
+  it('rejects an enqueue whose tenant went missing', async () => {
     await expect(
-      adapter.enqueue(QUEUE_NOTIFICATION, 'n', {}),
-    ).rejects.toMatchObject({ code: 'TENANT_REQUIRED' });
+      adapter.enqueue(undefined as never, QUEUE_NOTIFICATION, 'n', {}),
+    ).rejects.toMatchObject({ code: 'TENANT_INVALID' });
     expect(queues[QUEUE_NOTIFICATION].add).not.toHaveBeenCalled();
   });
 
-  it('marks a job enqueued inside runGlobal as global', async () => {
-    await runGlobal(() => adapter.enqueue(QUEUE_NOTIFICATION, 'n', {}));
+  it('marks a job of no tenant as global', async () => {
+    await adapter.enqueue(null, QUEUE_NOTIFICATION, 'n', {});
     expect(queues[QUEUE_NOTIFICATION].add).toHaveBeenCalledWith(
       'n',
       { [JOB_TENANT_FIELD]: { scope: 'global' } },

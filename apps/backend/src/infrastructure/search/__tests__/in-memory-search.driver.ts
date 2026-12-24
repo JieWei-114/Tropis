@@ -1,16 +1,16 @@
 import { capabilityUp, type CapabilityHealth } from '../../capability';
 import type {
   SearchDocument,
-  SearchEngine,
+  SearchDriver,
   SearchEngineQuery,
   SearchResult,
 } from '../search.port';
 
 /**
- * Substring-matching engine for tests. It applies the tenant filter it is
- * given exactly like a real engine, so tenancy tests exercise SearchClient.
+ * Substring-matching driver for tests. It applies the tenant filter it is
+ * given exactly like a real driver, so tenancy tests exercise SearchClient.
  */
-export class InMemorySearchEngine implements SearchEngine {
+export class InMemorySearchDriver implements SearchDriver {
   readonly indices = new Map<string, Map<string, SearchDocument>>();
 
   ensureIndex(index: string): Promise<void> {

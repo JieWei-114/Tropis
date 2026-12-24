@@ -1,4 +1,5 @@
 import type { EventEnvelope } from '@tropis/contracts-events';
+import type { TenantId } from '../../kernel/keyspace';
 import type { HealthCheckable } from '../capability';
 
 /**
@@ -8,8 +9,8 @@ import type { HealthCheckable } from '../capability';
  * against a concrete client. Topics are logical names (`user-events`); each
  * adapter maps them to its own naming. The interface covers what consumers
  * use: publish, and subscription-based consume with ack-on-success and
- * classified retry on failure. Consumers normally go through EventConsumer
- * (event-consumer.ts), which adds the decoding, tenant and dedup rules.
+ * classified retry on failure. Consumers are @EventHandler methods
+ * (event-handler.decorator.ts), which adds the decoding and tenant rules.
  *
  * Delivery contract shared by every adapter (messaging.delivery.ts runs it):
  *   - a subscriber settles up to `concurrency` messages at once
@@ -55,7 +56,7 @@ export const MESSAGING = Symbol('MESSAGING');
  * AbortSignal aborted) and counts as failed. Anything an attempt holds for
  * its duration (a dedup claim) must outlive it, so a retry of an abandoned
  * attempt finds the claim still taken instead of running alongside it
- * (asserted in event-consumer.ts).
+ * (asserted in idempotency.ts).
  */
 export const MESSAGING_HANDLER_TIMEOUT_MS = 20_000;
 
@@ -96,7 +97,6 @@ export interface EventAttributes {
   /** `<domain>.<entity>.<past-tense>`. */
   type?: string;
   subject?: string;
-  tenantId?: string;
   schemaVersion?: string;
   source?: string;
   /** When the event happened (ISO 8601 UTC); the publish time when unset. */
@@ -107,8 +107,8 @@ export interface PublishOptions {
   /** Optional string metadata attached to the message (broker headers/properties). */
   properties?: Record<string, string>;
   /**
-   * Envelope attributes. Unset ones default: a new id, the publish time,
-   * EVENT_TYPES.MESSAGE_PUBLISHED and the caller's tenant.
+   * Envelope attributes. Unset ones default: a new id, the publish time and
+   * EVENT_TYPES.MESSAGE_PUBLISHED.
    */
   event?: EventAttributes;
   /**
@@ -184,10 +184,12 @@ export interface DeadMessage {
 
 export interface MessagingPort {
   /**
-   * Publish a payload to a topic. Objects are JSON-serialized; Buffers are
+   * Publish a payload to a topic, for `tenantId`; null for an event that
+   * belongs to no tenant (its consumers must take platform events). Objects are JSON-serialized; Buffers are
    * sent as-is. Producers/connections are managed (and cached) by the adapter.
    */
   publish(
+    tenantId: TenantId | null,
     topic: string,
     payload: Buffer | object,
     opts?: PublishOptions,

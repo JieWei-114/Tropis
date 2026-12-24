@@ -369,7 +369,7 @@ layout:
 ├── services/                # ALL business logic lives here.
 ├── repositories/            # The ONLY place that touches the ODM (Mongoose models).
 ├── schemas/                 # Mongoose schemas. NEVER returned directly from an API.
-├── processors/              # Broker subscribers (through EventConsumer) and @JobHandler
+├── processors/              # @EventHandler event consumers and @JobHandler
 │                            # job handlers. Thin like controllers — delegate to services.
 ├── workflows/               # *.workflow.ts (workflow definitions, engine SDK), activity
 │                            # providers and the worker registration (worker role only)
@@ -462,10 +462,10 @@ Product features are listed in [Feature documentation](#feature-documentation).
    ESLint keeps the raw connection (`InjectConnection`, `mongoose`'s default
    export) inside `infrastructure/documents/adapters/`.
 
-9. **Consumers go through `EventConsumer`.** A processor subscribes with
-   `EventConsumer.subscribe()` (decoded data, the envelope tenant bound, data
-   naming another tenant dropped) and wraps its work in `once()` /
-   `onceEach()` (the dedup claim, a short TTL so an abandoned attempt does not block the retry for long, extend on
+9. **Consumers are `@EventHandler` methods.** The decorator names the topic and
+   the subscription; the method gets decoded data with the envelope's tenant
+   bound (data naming another tenant is dropped) and wraps its work in
+   `Idempotency.once()` / `onceEach()` (the dedup claim, a short TTL so an abandoned attempt does not block the retry for long, extend on
    success, release on failure), so no processor re-implements the delivery
    rules.
 
@@ -611,8 +611,8 @@ tenantId, data }, tx)` stores the event with its CloudEvents attributes;
     events always go through the outbox; lossy-tolerant telemetry
     (`features/tracking/`) publishes directly — see
     [tech-decisions.md → Tracking](tech-decisions.md#tracking-user-behavior-instrumentation).
-13. **Processors** — a broker consumer subscribes through `EventConsumer`
-    (`MessagingModule.forRoot()`; pattern: `foundation/user/processors/user.processor.ts`)
+13. **Processors** — a broker consumer is an `@EventHandler` method
+    (`MessagingModule.forRoot()` for `Idempotency`; pattern: `foundation/user/processors/user.processor.ts`)
     and delegates to a service; a job handler is `@JobHandler(queue)` with the
     queue declared by `JobsModule.forFeature([ORDER_QUEUE])` in the module
     that owns it (pattern: `foundation/notification/`). Both are provided only by
@@ -727,13 +727,13 @@ behind it, so swapping or mocking a datastore is a configuration change.
 infrastructure/
 ├── <capability>/
 │   ├── <capability>.port.ts   interface + DI token (a Symbol, e.g. CACHE); domain types only
-│   ├── <capability>.module.ts forRoot(): one shared module per process; picks the adapter from
-│   │                          its <CAPABILITY>_ADAPTER env var and imports only that adapter's connection
+│   ├── <capability>.client.ts where several drivers share rules: the port over a <Capability>Driver (tenancy, codec)
+│   ├── <capability>.module.ts forRoot(): one shared module per process, a defineCapability() of its adapters
 │   ├── <capability>.health.ts reports up / down / disabled
 │   ├── adapters/<tech>/       the implementation over one driver
 │   ├── adapters/disabled/     every call throws CapabilityDisabledError (the cache's is a pass-through)
 │   └── __tests__/             unit tests; <capability>.conformance.ts (where present) is the suite every adapter passes
-├── capability/                adapter selection, conditional connection imports, disabled error, health, TTL helpers
+├── capability/                defineCapability (adapter selection, connection imports, metrics), disabled error, health, TTL helpers
 ├── connections/<tech>/        driver clients shared by several adapters (redis, pulsar, aerospike)
 ├── outbox/                    OutboxService, relay (worker), sweep schedule (scheduler)
 └── rpc/                       the RPC server
@@ -751,8 +751,14 @@ one and knows all:
   process still gets one instance. Capability modules are not global: a
   missing import fails at boot instead of working only while some other
   module happens to import it.
-- A connection is imported only when the selected adapter needs it
-  (`importWhenSelected` in `capability/conditional-import.ts`): Redis only
+- The module is a `defineCapability({ selector, fallback, adapters, … })`
+  (`capability/define-capability.ts`): one entry per adapter, which says what
+  it is created from. Reading the selector, metrics and the exports are the
+  helper's, so no module repeats them.
+- **Where a connection lives.** A driver client that several adapters share is
+  a module in `connections/<tech>/`, named by the adapter's `connection`; one
+  that a single adapter uses is opened by that adapter's `create`, and closed
+  by it at shutdown. Either way it exists only when the adapter is selected: Redis only
   when a redis adapter is selected, Pulsar only with `MESSAGING_ADAPTER=pulsar`,
   Aerospike only with `KV_ADAPTER=aerospike`, the Postgres pool only when the
   vector capability is imported with `VECTOR_ADAPTER=pgvector`. The selection
@@ -771,11 +777,11 @@ one and knows all:
 **File naming.** A technology name appears exactly where the code depends on
 that technology, and nowhere else:
 
-| Where                                   | Name                            | Example                                                                               |
-| --------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------- |
-| Capability folder, port, module, client | capability only                 | `cache/`, `cache.port.ts`, `cache.client.ts`                                          |
-| Inside `adapters/<tech>/`               | `<tech>-<capability>.<kind>.ts` | `redis-cache.store.ts`, `pulsar-messaging.adapter.ts`, `temporal-workflow.adapter.ts` |
-| Inside `connections/<tech>/`            | `<tech>-<role>.<kind>.ts`       | `redis-connection.module.ts`, `pulsar.probe.ts`                                       |
+| Where                                   | Name                            | Example                                                                                |
+| --------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------------- |
+| Capability folder, port, module, client | capability only                 | `cache/`, `cache.port.ts`, `cache.client.ts`                                           |
+| Inside `adapters/<tech>/`               | `<tech>-<capability>.<kind>.ts` | `redis-cache.driver.ts`, `pulsar-messaging.adapter.ts`, `temporal-workflow.adapter.ts` |
+| Inside `connections/<tech>/`            | `<tech>-<role>.<kind>.ts`       | `redis-connection.module.ts`, `pulsar.probe.ts`                                        |
 
 Why: business code imports only the capability names, so it reads as what it
 needs ("cache") and survives a technology swap untouched; adapter files carry
@@ -790,11 +796,11 @@ technology.
 The kind suffix says what the file implements:
 
 - `.adapter.ts` implements the port directly (`pulsar-messaging.adapter.ts`).
-- `.engine.ts` / `.store.ts` implement the narrower technology interface
-  behind a shared `<capability>.client.ts` (cache, graph, olap, search,
-  vector). The client holds the rules every technology must follow, such as
+- `.driver.ts` implements the narrower technology interface
+  (`<Capability>Driver` in the port file) behind a shared
+  `<capability>.client.ts` (cache, graph, olap, search, vector). The client holds the rules every technology must follow, such as
   the tenant fence, key building and mapping guarantees, so they are written
-  once and no engine can skip them.
+  once and no driver can skip them.
 - `.module.ts`, `.service.ts`, `.processor.ts`, `.health.ts` keep their Nest
   meaning.
 
@@ -812,7 +818,7 @@ The kind suffix says what the file implements:
 | `lock`       | `LOCK`                                                                              | `redis`, `disabled`                                                                                                                            |
 | `ratelimit`  | `RATE_LIMIT`                                                                        | `redis`, `disabled`                                                                                                                            |
 | `dedup`      | `DEDUP`                                                                             | `redis`, `disabled`                                                                                                                            |
-| `messaging`  | `MESSAGING`                                                                         | `pulsar`, `kafka`, `disabled` (plus `EventConsumer`, the consumer rules)                                                                       |
+| `messaging`  | `MESSAGING`                                                                         | `pulsar`, `kafka`, `disabled` (plus `@EventHandler`, `Idempotency`)                                                                            |
 | `jobs`       | `JOBS`                                                                              | `bullmq` (queue registry, `@JobHandler`, Bull Board, `DeadLetterJob`)                                                                          |
 | `workflow`   | `WORKFLOW`                                                                          | `temporal` (client, one worker per registered queue), `disabled`                                                                               |
 | `realtime`   | `REALTIME`                                                                          | `redis` (a stream per tenant; presence in hashes and pub/sub), `local`                                                                         |

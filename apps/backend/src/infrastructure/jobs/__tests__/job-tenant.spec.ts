@@ -2,33 +2,29 @@ import { toTenantId } from '../../../kernel/keyspace';
 import {
   currentTenant,
   isGlobalScope,
-  runGlobal,
-  runInTenant,
 } from '../../../kernel/tenant/tenant.context';
 import {
   attachJobScope,
-  captureJobScope,
   detachJobScope,
+  jobScopeOf,
   JOB_TENANT_FIELD,
   runInJobScope,
 } from '../job-tenant';
 import { processWithTrace } from '../job-trace';
 
 describe('job tenant scope', () => {
-  it('captures the current tenant', () => {
-    expect(runInTenant(toTenantId('acme'), captureJobScope)).toEqual({
+  it('is the tenant given, or global for a job of none', () => {
+    expect(jobScopeOf(toTenantId('acme'))).toEqual({
       scope: 'tenant',
       tenantId: 'acme',
     });
+    expect(jobScopeOf(null)).toEqual({ scope: 'global' });
   });
 
-  it('captures an explicit global scope', () => {
-    expect(runGlobal(captureJobScope)).toEqual({ scope: 'global' });
-  });
-
-  it('rejects capture outside any scope with TENANT_REQUIRED', () => {
-    expect(() => captureJobScope()).toThrow(
-      expect.objectContaining({ code: 'TENANT_REQUIRED' }) as Error,
+  // A caller that lost its tenant must not become a job of every tenant.
+  it('refuses a missing tenant instead of taking it for global', () => {
+    expect(() => jobScopeOf(undefined as never)).toThrow(
+      expect.objectContaining({ code: 'TENANT_INVALID' }) as Error,
     );
   });
 

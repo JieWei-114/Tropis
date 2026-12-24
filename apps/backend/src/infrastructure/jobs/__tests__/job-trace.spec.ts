@@ -100,7 +100,7 @@ describe('job trace context', () => {
     } as unknown as BullmqQueues);
 
     await inRequest(() =>
-      adapter.enqueue(QUEUE_NOTIFICATION, 'send-notification', { a: 1 }),
+      adapter.enqueue(null, QUEUE_NOTIFICATION, 'send-notification', { a: 1 }),
     );
 
     const data = add.mock.calls[0][1] as Record<string, unknown>;

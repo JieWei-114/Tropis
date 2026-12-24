@@ -103,8 +103,8 @@ export class TrackingService {
       events,
     }) as object;
     try {
-      await this.broker.publish(TRACKING_TOPIC, batch, {
-        event: { tenantId, type: TRACKING_BATCH_EVENT_TYPE },
+      await this.broker.publish(tenantId, TRACKING_TOPIC, batch, {
+        event: { type: TRACKING_BATCH_EVENT_TYPE },
       });
     } catch (err) {
       this.logger.warn(

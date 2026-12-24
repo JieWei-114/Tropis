@@ -18,7 +18,7 @@ const body = (eventId = 'e1') => ({
   timestamp: 1,
 });
 
-function start(olapInsert: jest.Mock) {
+async function start(olapInsert: jest.Mock, engine = 'node') {
   const h = consumerHarness();
   const publishToRoles = jest.fn().mockResolvedValue(undefined);
   const realtime = { publishToRoles } as unknown as RealtimePort;
@@ -26,22 +26,28 @@ function start(olapInsert: jest.Mock) {
     insert: olapInsert,
   } as unknown as OlapPort);
   const processor = new AnalyticsProcessor(
-    h.consumer,
+    h.idempotency,
     new AnalyticsSinkService(repo, {} as EventLogRepository, realtime),
-    { get: () => 'node' } as unknown as ConfigService,
+    { get: () => engine } as unknown as ConfigService,
   );
-  processor.onModuleInit();
+  await h.register(processor);
   const deliver = (data: unknown) => h.deliver(data, { id: 'env-1' });
-  return { deliver, dedup: h.dedup, publishToRoles };
+  return { deliver, dedup: h.dedup, publishToRoles, subscribe: h.subscribe };
 }
 
 describe('AnalyticsProcessor', () => {
+  // Two writers of one table would double the work of a cutover for good.
+  it('leaves the table to the other engine when it is the writer', async () => {
+    const { subscribe } = await start(jest.fn(), 'flink');
+    expect(subscribe).not.toHaveBeenCalled();
+  });
+
   it('nacks (rejects) when OLAP is down and releases the claim so a redelivery is written', async () => {
     const insert = jest
       .fn()
       .mockRejectedValueOnce(new Error('olap down'))
       .mockResolvedValueOnce(undefined);
-    const { deliver, dedup } = start(insert);
+    const { deliver, dedup } = await start(insert);
 
     const err = await deliver(body()).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(AppError);
@@ -59,7 +65,7 @@ describe('AnalyticsProcessor', () => {
 
   it('writes a redelivered event once, deduplicated on its event id', async () => {
     const insert = jest.fn().mockResolvedValue(undefined);
-    const { deliver } = start(insert);
+    const { deliver } = await start(insert);
 
     await deliver(body('e1'));
     await deliver(body('e1'));
@@ -70,7 +76,7 @@ describe('AnalyticsProcessor', () => {
 
   it('keeps the event stored when the live push fails', async () => {
     const insert = jest.fn().mockResolvedValue(undefined);
-    const { deliver, publishToRoles } = start(insert);
+    const { deliver, publishToRoles } = await start(insert);
     publishToRoles.mockRejectedValue(new Error('x'));
 
     await expect(deliver(body())).resolves.toBeUndefined();
@@ -78,7 +84,7 @@ describe('AnalyticsProcessor', () => {
 
   it('pushes the live feed only to roles that may read analytics', async () => {
     const insert = jest.fn().mockResolvedValue(undefined);
-    const { deliver, publishToRoles } = start(insert);
+    const { deliver, publishToRoles } = await start(insert);
 
     await deliver(body());
 

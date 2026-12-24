@@ -1,5 +1,5 @@
 import Redis from 'ioredis';
-import { RedisCacheStore } from '../../src/infrastructure/cache/adapters/redis/redis-cache.store';
+import { RedisCacheDriver } from '../../src/infrastructure/cache/adapters/redis/redis-cache.driver';
 import { CacheClient } from '../../src/infrastructure/cache/cache.client';
 import { describeCachePort } from '../../src/infrastructure/cache/__tests__/cache.conformance';
 import { describeWithDocker } from '../support/docker';
@@ -24,7 +24,7 @@ describeWithDocker('Cache conformance (redis)')(
     });
 
     describeCachePort('redis', {
-      make: () => new CacheClient(new RedisCacheStore(redis)),
+      make: () => new CacheClient(new RedisCacheDriver(redis)),
     });
   },
 );

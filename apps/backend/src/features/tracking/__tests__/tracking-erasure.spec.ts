@@ -18,16 +18,15 @@ function setup() {
   };
   const h = consumerHarness();
   const processor = new TrackingErasureProcessor(
-    h.consumer,
     new TrackingSinkService(
       new TrackingRepository(olap as unknown as OlapPort),
       {} as RealtimePort,
     ),
   );
-  processor.onModuleInit();
+  void h.register(processor);
   const erased = () =>
     h.deliver({ userId: 'u1' }, { type: EVENT_TYPES.USER_ERASED });
-  return { olap, h, processor, erased };
+  return { olap, h, erased };
 }
 
 describe('Tracking erasure', () => {
@@ -55,11 +54,5 @@ describe('Tracking erasure', () => {
     olap.query.mockRejectedValue(new Error('down'));
     await expect(erased()).rejects.toThrow('down');
     expect(olap.deleteRows).not.toHaveBeenCalled();
-  });
-
-  it('stops consuming with the module', async () => {
-    const { h, processor } = setup();
-    await processor.onModuleDestroy();
-    expect(h.consumer.status()).toEqual([]);
   });
 });

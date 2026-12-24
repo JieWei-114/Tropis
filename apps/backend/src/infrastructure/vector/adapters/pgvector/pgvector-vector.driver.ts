@@ -5,7 +5,7 @@ import { createLogger } from '../../../../kernel/observability/logger';
 import type { RelationalPort } from '../../../relational/relational.port';
 import {
   VECTOR_DIMENSIONS,
-  type VectorEngine,
+  type VectorDriver,
   type VectorMatch,
   type VectorMetadata,
 } from '../../vector.port';
@@ -62,7 +62,7 @@ function schemaProblem(row: SchemaRow | undefined): string | undefined {
 }
 
 /**
- * VectorEngine over pgvector, through the relational capability's
+ * VectorDriver over pgvector, through the relational capability's
  * connection. One table holds every collection; its primary key
  * (tenant_id, collection, id) makes the tenant part of item identity. The
  * table is under tenant row-level security and every statement runs inside
@@ -79,7 +79,7 @@ function schemaProblem(row: SchemaRow | undefined): string | undefined {
  * similarity ("similar users who are also active") is a WHERE clause rather
  * than a second system.
  */
-export class PgvectorVectorEngine implements VectorEngine, OnModuleInit {
+export class PgvectorVectorDriver implements VectorDriver, OnModuleInit {
   private readonly logger = createLogger('vector');
   private schemaVerified = false;
 

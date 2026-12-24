@@ -103,25 +103,27 @@ describe('NotificationService', () => {
   });
 
   it('enqueues a notification job on its own queue, idempotent by job id', async () => {
+    const tenantId = toTenantId('acme');
     const job = {
-      tenantId: 'acme',
       userId: 'u1',
       channel: 'email' as const,
       template: 'welcome',
       payload: {},
     };
-    await service.enqueue(job, 'welcome-u1');
+    await service.enqueue(tenantId, job, 'welcome-u1');
     expect(jobs.enqueue).toHaveBeenCalledWith(
+      tenantId,
       QUEUE_NOTIFICATION,
       JOB_SEND_NOTIFICATION,
-      { ...job, dedupKey: 'welcome-u1' },
+      { ...job, tenantId, dedupKey: 'welcome-u1' },
       { jobId: 'welcome-u1' },
     );
-    await service.enqueue(job);
+    await service.enqueue(tenantId, job);
     expect(jobs.enqueue).toHaveBeenLastCalledWith(
+      tenantId,
       QUEUE_NOTIFICATION,
       JOB_SEND_NOTIFICATION,
-      job,
+      { ...job, tenantId },
       { jobId: undefined },
     );
   });

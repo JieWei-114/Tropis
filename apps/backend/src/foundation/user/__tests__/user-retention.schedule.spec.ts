@@ -23,6 +23,7 @@ describe('UserRetentionSchedule', () => {
       jest.useRealTimers();
     }
     expect(jobs.enqueue).toHaveBeenCalledWith(
+      null,
       QUEUE_USER_MAINTENANCE,
       ANONYMIZE_DELETED_USERS_JOB,
       {},

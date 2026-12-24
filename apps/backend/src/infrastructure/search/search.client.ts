@@ -4,7 +4,7 @@ import type { CapabilityHealth } from '../capability';
 import {
   SEARCH_TENANT_FIELD,
   type SearchDocument,
-  type SearchEngine,
+  type SearchDriver,
   type SearchFieldMapping,
   type SearchPort,
   type SearchQueryOptions,
@@ -26,7 +26,7 @@ export function searchDocumentId(tenantId: TenantId, id: string): string {
   return `${tenantId}:${id}`;
 }
 
-/** SearchPort over any SearchEngine; the single place tenancy is enforced. */
+/** SearchPort over any SearchDriver; the single place tenancy is enforced. */
 export class SearchClient
   implements SearchPort, OnModuleInit, OnApplicationShutdown
 {
@@ -36,17 +36,17 @@ export class SearchClient
   >();
   private readonly ready = new Map<string, Promise<void>>();
 
-  constructor(private readonly engine: SearchEngine) {}
+  constructor(private readonly driver: SearchDriver) {}
 
   /** Lets the engine run its startup check; Nest calls hooks on this wrapper only. */
   async onModuleInit(): Promise<void> {
-    await (this.engine as Partial<OnModuleInit>).onModuleInit?.();
+    await (this.driver as Partial<OnModuleInit>).onModuleInit?.();
   }
 
   /** Closes the engine's connections on shutdown. */
   async onApplicationShutdown(): Promise<void> {
     await (
-      this.engine as Partial<OnApplicationShutdown>
+      this.driver as Partial<OnApplicationShutdown>
     ).onApplicationShutdown?.();
   }
 
@@ -84,7 +84,7 @@ export class SearchClient
         );
       }
       await this.ensured(index);
-      return this.engine.put(index, searchDocumentId(tenantId, id), {
+      return this.driver.put(index, searchDocumentId(tenantId, id), {
         ...doc,
         [SEARCH_TENANT_FIELD]: tenantId,
       });
@@ -95,7 +95,7 @@ export class SearchClient
     return this.guard(() => {
       assertScope(tenantId, index);
       assertId(id);
-      return this.engine.delete(index, searchDocumentId(tenantId, id));
+      return this.driver.delete(index, searchDocumentId(tenantId, id));
     });
   }
 
@@ -110,7 +110,7 @@ export class SearchClient
       if (!options?.fields?.length) {
         throw new SearchTenancyError('Search query needs at least one field');
       }
-      const result = await this.engine.search(index, {
+      const result = await this.driver.search(index, {
         text,
         fields: options.fields,
         fuzzy: options.fuzzy ?? false,
@@ -130,7 +130,7 @@ export class SearchClient
   }
 
   health(): Promise<CapabilityHealth> {
-    return this.engine.health();
+    return this.driver.health();
   }
 
   /**
@@ -141,7 +141,7 @@ export class SearchClient
   private ensured(index: string): Promise<void> {
     let pending = this.ready.get(index);
     if (!pending) {
-      pending = this.engine
+      pending = this.driver
         .ensureIndex(
           index,
           this.declared.get(index) ?? {

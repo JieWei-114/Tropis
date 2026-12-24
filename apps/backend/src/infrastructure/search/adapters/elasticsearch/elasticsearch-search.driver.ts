@@ -4,7 +4,7 @@ import { createLogger } from '../../../../kernel/observability/logger';
 import { probeCapability, type CapabilityHealth } from '../../../capability';
 import type {
   SearchDocument,
-  SearchEngine,
+  SearchDriver,
   SearchEngineQuery,
   SearchFieldMapping,
   SearchResult,
@@ -29,8 +29,8 @@ export interface ElasticsearchOptions {
   password?: string;
 }
 
-export class ElasticsearchSearchEngine
-  implements SearchEngine, OnModuleInit, OnApplicationShutdown
+export class ElasticsearchSearchDriver
+  implements SearchDriver, OnModuleInit, OnApplicationShutdown
 {
   private readonly logger = createLogger('search');
   private readonly es: Client;

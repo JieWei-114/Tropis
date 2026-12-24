@@ -1,5 +1,5 @@
 import { Client } from '@elastic/elasticsearch';
-import { ElasticsearchSearchEngine } from '../../src/infrastructure/search/adapters/elasticsearch/elasticsearch-search.engine';
+import { ElasticsearchSearchDriver } from '../../src/infrastructure/search/adapters/elasticsearch/elasticsearch-search.driver';
 import { SearchClient } from '../../src/infrastructure/search/search.client';
 import { toTenantId } from '../../src/kernel/keyspace';
 import { describeSearchPort } from '../../src/infrastructure/search/__tests__/search.conformance';
@@ -49,7 +49,7 @@ describeWithDocker('Search conformance (elasticsearch)')(
         ),
       );
       search = new SearchClient(
-        new ElasticsearchSearchEngine({ node: 'unused' }, es),
+        new ElasticsearchSearchDriver({ node: 'unused' }, es),
       );
     });
 
@@ -72,7 +72,7 @@ describeWithDocker('Search conformance (elasticsearch)')(
       it('maps tenantId as a keyword on a write to an index never ensured', async () => {
         const index = `fence-${Date.now()}`;
         const fresh = new SearchClient(
-          new ElasticsearchSearchEngine({ node: 'unused' }, es),
+          new ElasticsearchSearchDriver({ node: 'unused' }, es),
         );
         await fresh.index(acmeCorp, index, 'u1', { id: 'u1', name: 'alpha' });
         await es.indices.refresh({ index });
@@ -94,7 +94,7 @@ describeWithDocker('Search conformance (elasticsearch)')(
           mappings: { properties: { tenantId: { type: 'text' } } },
         });
         const fresh = new SearchClient(
-          new ElasticsearchSearchEngine({ node: 'unused' }, es),
+          new ElasticsearchSearchDriver({ node: 'unused' }, es),
         );
         await expect(
           fresh.index(acme, index, 'u1', { id: 'u1', name: 'alpha' }),

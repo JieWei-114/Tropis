@@ -8,6 +8,7 @@ import {
   type Lease,
   type LockPort,
 } from '../../../infrastructure/lock/lock.port';
+import { AppError } from '../../../kernel/errors/app-error';
 import type { TenantId } from '../../../kernel/keyspace';
 import { JobHandler } from '../../../infrastructure/jobs/job-handler.decorator';
 import type {
@@ -15,7 +16,6 @@ import type {
   JobProcessor,
 } from '../../../infrastructure/jobs/jobs.port';
 import { createLogger } from '../../../kernel/observability/logger';
-import { requireTenant } from '../../../kernel/tenant/tenant.context';
 import {
   QUEUE_PROJECTION_REBUILD,
   REBUILD_LEASE,
@@ -44,8 +44,12 @@ export class UserRebuildJob implements JobProcessor {
     @Inject(LOCK) private readonly lock: LockPort,
   ) {}
 
-  async process({ data, signal }: JobContext<RebuildPage>): Promise<void> {
-    const tenant = requireTenant();
+  async process({
+    data,
+    tenantId: tenant,
+    signal,
+  }: JobContext<RebuildPage>): Promise<void> {
+    if (!tenant) throw new AppError('TENANT_REQUIRED');
     const lease = await this.lease(tenant, data);
     try {
       await this.writePage(tenant, data, signal);

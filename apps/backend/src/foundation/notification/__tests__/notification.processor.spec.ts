@@ -1,4 +1,5 @@
 import { Reflector } from '@nestjs/core';
+import { toTenantId } from '../../../kernel/keyspace';
 import { JOB_HANDLER_METADATA } from '../../../infrastructure/jobs/job-handler.decorator';
 import {
   JOB_SEND_NOTIFICATION,
@@ -28,6 +29,7 @@ describe('NotificationProcessor', () => {
     id: '1',
     name: JOB_SEND_NOTIFICATION,
     attemptsMade: 0,
+    tenantId: toTenantId('acme'),
     data: {
       tenantId: 'acme',
       userId: 'u1',
