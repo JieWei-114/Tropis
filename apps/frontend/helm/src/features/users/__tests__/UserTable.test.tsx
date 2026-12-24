@@ -46,10 +46,16 @@ describe('UserTable', () => {
       name: `Person ${i}`,
     }));
 
+    // Counts what is ever drawn: all of them once, then a few, is slow too.
+    const drawn = vi.spyOn(document, 'createElement');
     render(<UserTable users={many} onEdit={vi.fn()} onDelete={vi.fn()} />);
 
     expect(screen.getByText('Person 0')).toBeInTheDocument();
     expect(screen.getAllByRole('row').length).toBeLessThan(80);
+    expect(
+      drawn.mock.calls.filter(([tag]) => tag === 'tr').length,
+    ).toBeLessThan(80);
+    drawn.mockRestore();
     expect(screen.getByRole('table')).toHaveAttribute('aria-rowcount', '3001');
   });
 

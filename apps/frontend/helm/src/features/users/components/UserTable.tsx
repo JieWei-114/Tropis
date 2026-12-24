@@ -84,6 +84,9 @@ export function UserTable({
     overscan: 8,
     scrollMargin: top,
     getItemKey: (i) => users[i].id,
+    // Known before the first render: at no height it has no row to name, and
+    // the table would draw every one of them once.
+    initialRect: { width: window.innerWidth, height: window.innerHeight },
   });
   const drawn = rows.getVirtualItems();
   const virtual = users.length >= VIRTUAL_FROM && drawn.length > 0;
