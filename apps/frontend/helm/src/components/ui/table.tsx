@@ -36,7 +36,7 @@ const TableRow = ({ className, ...props }: React.ComponentProps<'tr'>) => (
 const TableHead = ({ className, ...props }: React.ComponentProps<'th'>) => (
   <th
     className={cn(
-      'border-b border-border px-4 py-2.75 text-left text-micro font-semibold tracking-caps text-muted uppercase',
+      'border-b border-border px-3 py-2.75 text-left text-micro font-semibold tracking-caps text-muted uppercase',
       className,
     )}
     {...props}
@@ -45,7 +45,7 @@ const TableHead = ({ className, ...props }: React.ComponentProps<'th'>) => (
 
 const TableCell = ({ className, ...props }: React.ComponentProps<'td'>) => (
   <td
-    className={cn('px-4 py-2.75 align-middle text-body', className)}
+    className={cn('px-3 py-2.75 align-middle text-body', className)}
     {...props}
   />
 );

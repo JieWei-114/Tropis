@@ -3,11 +3,15 @@ import { AppError } from '../../../kernel/errors/app-error';
 import type { TenantId } from '../../../kernel/keyspace';
 import { createLogger } from '../../../kernel/observability/logger';
 import { OLAP, type OlapPort } from '../../../infrastructure/olap/olap.port';
+import type { AnalyticsEventType } from '@tropis/shared';
 import {
   ANALYTICS_EVENTS_TABLE,
   ANALYTICS_MINUTELY_TABLE,
 } from '../constants/analytics.constants';
 import {
+  EventFilter,
+  EventPosition,
+  IEventLog,
   IEventTypeStat,
   IMinutelyStat,
 } from '../interfaces/analytics.interface';
@@ -124,6 +128,72 @@ export class AnalyticsRepository {
   }
 
   /**
+   * One tenant's events since `fromMs`, newest first, at most `limit`,
+   * continuing after `after`.
+   *
+   * The position is the sort key itself (ts, then event_id for events of the
+   * same millisecond), not an offset: a deep page reads no more than the
+   * first, and events that arrive meanwhile move nothing. `fromMs` keeps
+   * FINAL, which merges at read time, to the partitions it needs.
+   */
+  async listEvents(
+    tenantId: TenantId,
+    { eventType, userId }: EventFilter,
+    fromMs: number,
+    limit: number,
+    after?: EventPosition,
+  ): Promise<IEventLog[]> {
+    try {
+      const rows = await this.olap.query<{
+        eventId: string;
+        eventType: string;
+        userId: string;
+        payload: string;
+        at: string;
+      }>(
+        tenantId,
+        `
+          SELECT event_id AS eventId, event_type AS eventType,
+                 user_id AS userId, payload, ts AS at
+          FROM ${ANALYTICS_EVENTS_TABLE} FINAL
+          WHERE tenant_id = {tenant_id:String}
+            AND ts >= {from:Int64}
+            ${eventType ? 'AND event_type = {type:String}' : ''}
+            ${userId ? 'AND user_id = {user:String}' : ''}
+            ${after ? 'AND ts <= {ts:Int64} AND (ts, event_id) < ({ts:Int64}, {id:String})' : ''}
+          ORDER BY ts DESC, event_id DESC
+          LIMIT {limit:UInt32}
+        `,
+        {
+          from: fromMs,
+          limit,
+          ...(eventType ? { type: eventType } : {}),
+          ...(userId ? { user: userId } : {}),
+          ...(after ? { ts: after.ts, id: after.eventId } : {}),
+        },
+      );
+      return rows.map((r) => ({
+        eventId: r.eventId,
+        eventType: r.eventType as AnalyticsEventType,
+        userId: r.userId,
+        metadata: parsePayload(r.payload),
+        timestamp: Number(r.at),
+      }));
+    } catch (err) {
+      this.logger.warn(
+        'events-query-failed',
+        'Analytics events query failed; answering UNAVAILABLE',
+        { tenantId },
+        err,
+      );
+      throw new AppError('SERVICE_UNAVAILABLE', {
+        detail: 'Analytics events are unavailable',
+        cause: err,
+      });
+    }
+  }
+
+  /**
    * Per-minute counts for one tenant. See getStatsByType on the filter; a
    * failed query throws SERVICE_UNAVAILABLE rather than an empty chart.
    */
@@ -168,5 +238,17 @@ export class AnalyticsRepository {
         cause: err,
       });
     }
+  }
+}
+
+/** The stored metadata; one unreadable row must not fail its whole page. */
+function parsePayload(text: string): Record<string, unknown> {
+  try {
+    const value: unknown = JSON.parse(text || '{}');
+    return typeof value === 'object' && value !== null
+      ? (value as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
   }
 }

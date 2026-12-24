@@ -15,7 +15,7 @@ export function TopPagesTable({ rows }: { rows: Insights['topPages'] }) {
   return (
     <>
       <div className="overflow-x-auto rounded-xl border border-border max-md:max-w-full">
-        <table className="w-full border-collapse text-ui max-md:min-w-140 [&_tbody_tr]:border-b [&_tbody_tr]:border-border-soft [&_tbody_tr:hover]:bg-surface [&_tbody_tr:last-child]:border-b-0 [&_td]:px-4 [&_td]:py-2.75 [&_td]:align-middle [&_td]:text-body">
+        <table className="w-full border-collapse text-ui [&_tbody_tr]:border-b [&_tbody_tr]:border-border-soft [&_tbody_tr:hover]:bg-surface [&_tbody_tr:last-child]:border-b-0 [&_td]:px-4 [&_td]:py-2.75 [&_td]:align-middle [&_td]:text-body">
           <thead className="bg-surface">
             <tr>
               <th className="border-b border-border px-4 py-2.75 text-left text-micro font-semibold tracking-caps text-muted uppercase">
@@ -81,7 +81,7 @@ export function DailyUniquesTable({
   return (
     <>
       <div className="overflow-x-auto rounded-xl border border-border max-md:max-w-full">
-        <table className="w-full border-collapse text-ui max-md:min-w-140 [&_tbody_tr]:border-b [&_tbody_tr]:border-border-soft [&_tbody_tr:hover]:bg-surface [&_tbody_tr:last-child]:border-b-0 [&_td]:px-4 [&_td]:py-2.75 [&_td]:align-middle [&_td]:text-body">
+        <table className="w-full border-collapse text-ui [&_tbody_tr]:border-b [&_tbody_tr]:border-border-soft [&_tbody_tr:hover]:bg-surface [&_tbody_tr:last-child]:border-b-0 [&_td]:px-4 [&_td]:py-2.75 [&_td]:align-middle [&_td]:text-body">
           <thead className="bg-surface">
             <tr>
               <th className="border-b border-border px-4 py-2.75 text-left text-micro font-semibold tracking-caps text-muted uppercase">

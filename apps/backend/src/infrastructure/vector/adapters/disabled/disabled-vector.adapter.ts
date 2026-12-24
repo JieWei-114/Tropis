@@ -3,7 +3,7 @@ import {
   CapabilityDisabledError,
   type CapabilityHealth,
 } from '../../../capability';
-import type { VectorMatch, VectorPort } from '../../vector.port';
+import type { VectorItem, VectorMatch, VectorPort } from '../../vector.port';
 
 export class DisabledVectorAdapter implements VectorPort {
   upsert(): Promise<void> {
@@ -16,6 +16,10 @@ export class DisabledVectorAdapter implements VectorPort {
 
   similar(): Promise<VectorMatch[]> {
     return Promise.reject(new CapabilityDisabledError('vector', 'similar'));
+  }
+
+  list(): Promise<VectorItem[]> {
+    return Promise.reject(new CapabilityDisabledError('vector', 'list'));
   }
 
   delete(): Promise<void> {

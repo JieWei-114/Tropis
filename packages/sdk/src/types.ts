@@ -21,6 +21,7 @@ import type {
   RecentTrackEvent,
 } from './gen/tracking/v1/tracking_pb';
 import type { CurrentUserResponse } from './gen/auth/v1/auth_pb';
+import type { UserPoint as UserPointMessage } from './gen/user/admin/v1/user_admin_pb';
 import type { UserResponse } from './gen/user/v1/user_pb';
 
 export interface User extends Pick<
@@ -38,6 +39,35 @@ export interface AnalyticsEvent extends Pick<
 > {
   metadata: Record<string, unknown>;
   timestamp: number;
+}
+
+/** One page of events, newest first (AIP-158). */
+export interface EventPage {
+  events: AnalyticsEvent[];
+  /** Pass as `pageToken` to read the next page; empty on the last page. */
+  nextPageToken: string;
+}
+
+export interface ListEventsOptions {
+  /** Maximum events per page (at most 500); the server default when omitted. */
+  pageSize?: number;
+  /** `nextPageToken` of the previous page; omit for the first page. */
+  pageToken?: string;
+  /** Only events of this type. */
+  eventType?: EventType;
+  /** Only events of this user. */
+  userId?: string;
+}
+
+/**
+ * A user as a point on a plane, close to those with a similar profile. `x`
+ * and `y` are in [-1, 1]; only the distances between points mean something.
+ */
+export interface UserPoint extends Pick<
+  UserPointMessage,
+  'userId' | 'name' | 'x' | 'y'
+> {
+  status: 'active' | 'inactive';
 }
 
 export interface EventTypeStat extends Pick<EventStat, 'eventType' | 'count'> {

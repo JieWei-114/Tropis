@@ -6,6 +6,7 @@ import {
   VECTOR_DIMENSIONS,
   type VectorPort,
 } from '../../../infrastructure/vector/vector.port';
+import { projectTo2d } from './projection';
 import { USER_VECTOR_COLLECTION } from '../constants/user-directory.constants';
 
 export interface UserProfileSignal {
@@ -49,6 +50,23 @@ export class UserSimilarityService {
 
   async remove(tenantId: TenantId, userId: string): Promise<void> {
     await this.vectors.delete(tenantId, USER_VECTOR_COLLECTION, userId);
+  }
+
+  /**
+   * The users as points on a plane, alike ones close together. Rejects when
+   * the vectors cannot be read: an empty chart would say there is nobody.
+   */
+  async points(
+    tenantId: TenantId,
+    limit: number,
+  ): Promise<{ userId: string; x: number; y: number }[]> {
+    const items = await this.vectors.list(
+      tenantId,
+      USER_VECTOR_COLLECTION,
+      limit,
+    );
+    const points = projectTo2d(items.map((item) => item.embedding));
+    return items.map((item, i) => ({ userId: item.id, ...points[i] }));
   }
 
   /** The `limit` users most similar to `userId` in the same tenant, nearest first. */

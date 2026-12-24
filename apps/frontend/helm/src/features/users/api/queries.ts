@@ -3,7 +3,12 @@ import {
   useInfiniteQuery,
   useQuery,
 } from '@tanstack/react-query';
-import { findSimilarUsers, listUsers, searchUsers } from '../../../lib/api';
+import {
+  findSimilarUsers,
+  listUsers,
+  listUserPoints,
+  searchUsers,
+} from '../../../lib/api';
 import { userKeys } from './keys';
 
 const PAGE_SIZE = 20;
@@ -41,5 +46,15 @@ export function useSimilarUsers(userId: string | null) {
     queryFn: ({ signal }) => findSimilarUsers(userId!, undefined, { signal }),
     enabled: !!userId,
     staleTime: 60_000, // vectors change rarely
+  });
+}
+
+/** Where every user is on the similarity map; only read while it is open. */
+export function useUserPoints(enabled: boolean) {
+  return useQuery({
+    queryKey: userKeys.points(),
+    queryFn: ({ signal }) => listUserPoints({ signal }),
+    enabled,
+    staleTime: 60_000,
   });
 }

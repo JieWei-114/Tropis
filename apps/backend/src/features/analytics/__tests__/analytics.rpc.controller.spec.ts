@@ -23,6 +23,7 @@ import {
 import { POLICY } from '../../../infrastructure/policy/policy.port';
 import {
   CreateEventRequestSchema,
+  ListEventsRequestSchema,
   MinutelyStatsRequestSchema,
   RecentRequestSchema,
   StatsRequestSchema,
@@ -77,6 +78,7 @@ interface AnalyticsServiceMock {
   getStats: jest.MockedFunction<AnalyticsService['getStats']>;
   getRecent: jest.MockedFunction<AnalyticsService['getRecent']>;
   getMinutelyStats: jest.MockedFunction<AnalyticsService['getMinutelyStats']>;
+  listEvents: jest.MockedFunction<AnalyticsService['listEvents']>;
 }
 
 describe('AnalyticsRpcController', () => {
@@ -96,6 +98,7 @@ describe('AnalyticsRpcController', () => {
       getStats: jest.fn(),
       getRecent: jest.fn(),
       getMinutelyStats: jest.fn(),
+      listEvents: jest.fn(),
     };
     policy = policyMock();
 
@@ -309,6 +312,50 @@ describe('AnalyticsRpcController', () => {
       await controller.getRecent(recent, ctx(bearer(tokenFor('tenant-b'))));
 
       expect(analyticsService.getRecent).toHaveBeenCalledWith('tenant-b');
+    });
+  });
+
+  // ── ListEvents ───────────────────────────────────────────────────────────
+
+  describe('listEvents', () => {
+    const list = (fields = {}) => create(ListEventsRequestSchema, fields);
+
+    it('continues a page where the one before it ended', async () => {
+      const next = { ts: 1700000000000, eventId: 'evt-123' };
+      analyticsService.listEvents.mockResolvedValue({
+        events: [mockEvent()],
+        next,
+      });
+
+      const first = await controller.listEvents(
+        list({ pageSize: 9_999, eventType: 'error' }),
+        ctx(),
+      );
+      await controller.listEvents(
+        list({ pageToken: first.nextPageToken }),
+        ctx(),
+      );
+
+      expect(analyticsService.listEvents.mock.calls).toEqual([
+        ['tenant-a', { eventType: 'error', userId: undefined }, 500, undefined],
+        [
+          'tenant-a',
+          { eventType: undefined, userId: undefined },
+          100,
+          { ts: 1700000000000, eventId: 'evt-123' },
+        ],
+      ]);
+    });
+
+    it('has no next page after the last one, and refuses a token it did not issue', async () => {
+      analyticsService.listEvents.mockResolvedValue({ events: [] });
+
+      const last = await controller.listEvents(list(), ctx());
+
+      expect(last.nextPageToken).toBe('');
+      await expect(
+        controller.listEvents(list({ pageToken: 'made-up' }), ctx()),
+      ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
     });
   });
 

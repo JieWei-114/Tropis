@@ -25,6 +25,7 @@ import { useRealtimeSync } from './useRealtimeSync';
 
 const NAV_LINKS: { to: string; labelKey: string }[] = [
   { to: '/analytics', labelKey: 'nav.analytics' },
+  { to: '/events', labelKey: 'nav.events' },
   { to: '/users', labelKey: 'nav.users' },
   { to: '/stack', labelKey: 'nav.stack' },
 ];

@@ -78,6 +78,21 @@ export function describeVectorPort(
       await expect(port.get(TENANT_B, collection, 'a')).resolves.toBeNull();
     });
 
+    it("lists the tenant's items, last written first, up to the limit", async () => {
+      const listed = `${collection}-list`;
+      await port.upsert(TENANT_A, listed, 'one', axisVector(1));
+      await port.upsert(TENANT_A, listed, 'two', axisVector(2));
+      await port.upsert(TENANT_B, listed, 'other', axisVector(3));
+      await port.upsert(TENANT_A, listed, 'one', axisVector(4));
+
+      const all = await port.list(TENANT_A, listed, 10);
+      const first = await port.list(TENANT_A, listed, 1);
+
+      expect(all.map((item) => item.id)).toEqual(['one', 'two']);
+      expect(all[0].embedding[4]).toBeCloseTo(1);
+      expect(first.map((item) => item.id)).toEqual(['one']);
+    });
+
     it('treats deleting an absent item as success', async () => {
       await expect(
         port.delete(TENANT_A, collection, 'never-stored'),

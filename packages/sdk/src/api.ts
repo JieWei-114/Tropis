@@ -31,6 +31,8 @@ import {
   type CreateUserPayload,
   type CurrentUser,
   type EventType,
+  type EventPage,
+  type ListEventsOptions,
   type MinutelyStat,
   type PatchUserPayload,
   type ReplaceUserPayload,
@@ -194,6 +196,11 @@ export interface Api {
   ) => Promise<AnalyticsEvent>;
   fetchStats: (request?: RequestOptions) => Promise<AnalyticsStats>;
   fetchRecent: (request?: RequestOptions) => Promise<AnalyticsEvent[]>;
+  /** The events of the last 30 days, a page at a time. */
+  listEvents: (
+    options?: ListEventsOptions,
+    request?: RequestOptions,
+  ) => Promise<EventPage>;
   fetchMinutelyStats: (
     minutes?: number,
     request?: RequestOptions,
@@ -442,6 +449,20 @@ export function createApi(options: ApiOptions): Api | ApiWithAdmin {
     },
 
     fetchRecent,
+
+    async listEvents(
+      { pageSize = 0, pageToken = '', eventType = '', userId = '' } = {},
+      request,
+    ) {
+      const res = await clients.analytics.listEvents(
+        { pageSize, pageToken, eventType, userId },
+        { signal: request?.signal },
+      );
+      return {
+        events: res.events.map(toEvent),
+        nextPageToken: res.nextPageToken,
+      };
+    },
 
     async fetchMinutelyStats(minutes = 60, request) {
       const res = await clients.analytics.getMinutelyStats(

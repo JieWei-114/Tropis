@@ -11,6 +11,7 @@ import type {
   PatchUserPayload,
   User,
   UserPage,
+  UserPoint,
 } from './types';
 import { PATCHABLE } from './types';
 import { Code, ConnectError } from '@connectrpc/connect';
@@ -76,6 +77,8 @@ export interface AdminApi {
     limit?: number,
     request?: RequestOptions,
   ) => Promise<User[]>;
+  /** Every user as a point on a plane, alike ones close together. */
+  listUserPoints: (request?: RequestOptions) => Promise<UserPoint[]>;
   /**
    * Creates a user. `idempotencyKey` makes a retry safe: a repeat with the
    * same key answers the user the first made. One is generated per call when
@@ -172,6 +175,17 @@ export function createAdminApi(
         { signal: request?.signal },
       );
       return res.users.map(toUser);
+    },
+
+    async listUserPoints(request) {
+      const res = await users.listUserPoints({}, { signal: request?.signal });
+      return res.points.map(({ userId, name, status, x, y }) => ({
+        userId,
+        name,
+        status: status === 'inactive' ? 'inactive' : 'active',
+        x,
+        y,
+      }));
     },
 
     async createUser(body, idempotencyKey) {

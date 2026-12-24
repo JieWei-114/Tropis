@@ -37,6 +37,7 @@ vi.mock('../../features/users/api/queries', () => ({
     }),
     hasNextPage: false,
   }),
+  useUserPoints: () => ({ data: undefined, error: null }),
   useUserSearch: (q: string) => search(q),
   useSimilarUsers: (id: string | null) => similar(id),
 }));
@@ -107,7 +108,7 @@ describe('UsersPage', () => {
     const ui = open('/users?q=ali');
     search.mockImplementation(() => answer([alice]));
     await ui.type(screen.getByRole('textbox', { name: /search/i }), 'c');
-    await ui.click(await screen.findByRole('button', { name: /similar/i }));
+    await ui.click(await screen.findByRole('button', { name: /≈ similar/i }));
     expect(url()).toBe('?similar=user-1');
     expect(similar).toHaveBeenLastCalledWith('user-1');
   });

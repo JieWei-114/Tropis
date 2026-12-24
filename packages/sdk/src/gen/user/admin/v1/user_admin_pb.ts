@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file user/admin/v1/user_admin.proto.
  */
 export const file_user_admin_v1_user_admin: GenFile = /*@__PURE__*/
-  fileDesc("Ch51c2VyL2FkbWluL3YxL3VzZXJfYWRtaW4ucHJvdG8SFHRyb3Bpcy51c2VyLmFkbWluLnYxItIBCgRVc2VyEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDQoFZW1haWwYAyABKAkSCwoDYWdlGAQgASgFEg4KBnN0YXR1cxgFIAEoCRITCgtsb2dpbl9jb3VudBgGIAEoBRINCgVyb2xlcxgHIAMoCRIvCgtjcmVhdGVfdGltZRgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLdXBkYXRlX3RpbWUYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIjkKEExpc3RVc2Vyc1JlcXVlc3QSEQoJcGFnZV9zaXplGAEgASgFEhIKCnBhZ2VfdG9rZW4YAiABKAkiawoRTGlzdFVzZXJzUmVzcG9uc2USKQoFdXNlcnMYASADKAsyGi50cm9waXMudXNlci5hZG1pbi52MS5Vc2VyEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCRISCgp0b3RhbF9zaXplGAMgASgFIhwKDkdldFVzZXJSZXF1ZXN0EgoKAmlkGAEgASgJIjYKElNlYXJjaFVzZXJzUmVxdWVzdBINCgVxdWVyeRgBIAEoCRIRCglwYWdlX3NpemUYAiABKAUiQAoTU2VhcmNoVXNlcnNSZXNwb25zZRIpCgV1c2VycxgBIAMoCzIaLnRyb3Bpcy51c2VyLmFkbWluLnYxLlVzZXIiPQoXTGlzdFNpbWlsYXJVc2Vyc1JlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRIRCglwYWdlX3NpemUYAiABKAUiRQoYTGlzdFNpbWlsYXJVc2Vyc1Jlc3BvbnNlEikKBXVzZXJzGAEgAygLMhoudHJvcGlzLnVzZXIuYWRtaW4udjEuVXNlciJoChFDcmVhdGVVc2VyUmVxdWVzdBIMCgRuYW1lGAEgASgJEg0KBWVtYWlsGAIgASgJEhAKCHBhc3N3b3JkGAMgASgJEgsKA2FnZRgEIAEoBRIXCg9pZGVtcG90ZW5jeV9rZXkYBSABKAkitgEKEVVwZGF0ZVVzZXJSZXF1ZXN0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDQoFZW1haWwYAyABKAkSEAoIcGFzc3dvcmQYBCABKAkSCwoDYWdlGAUgASgFEg4KBnN0YXR1cxgGIAEoCRIYChBjdXJyZW50X3Bhc3N3b3JkGAcgASgJEi8KC3VwZGF0ZV9tYXNrGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzayIfChFEZWxldGVVc2VyUmVxdWVzdBIKCgJpZBgBIAEoCSIUChJEZWxldGVVc2VyUmVzcG9uc2UiHgoQUHVyZ2VVc2VyUmVxdWVzdBIKCgJpZBgBIAEoCSITChFQdXJnZVVzZXJSZXNwb25zZSIwChNTZXRVc2VyUm9sZXNSZXF1ZXN0EgoKAmlkGAEgASgJEg0KBXJvbGVzGAIgAygJIhcKFUxpc3RPbmJvYXJkaW5nUmVxdWVzdCKCAQoWTGlzdE9uYm9hcmRpbmdSZXNwb25zZRIRCglhdmFpbGFibGUYASABKAgSDwoHcnVubmluZxgCIAEoBRIRCgljb21wbGV0ZWQYAyABKAUSMQoEcnVucxgEIAMoCzIjLnRyb3Bpcy51c2VyLmFkbWluLnYxLk9uYm9hcmRpbmdSdW4iKQoWV2F0Y2hPbmJvYXJkaW5nUmVxdWVzdBIPCgd1c2VyX2lkGAEgASgJIqUBCg1PbmJvYXJkaW5nUnVuEhMKC3dvcmtmbG93X2lkGAEgASgJEg8KB3VzZXJfaWQYAiABKAkSDgoGc3RhdHVzGAMgASgJEi4KCnN0YXJ0X3RpbWUYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmNsb3NlX3RpbWUYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wMqUIChBVc2VyQWRtaW5TZXJ2aWNlElwKCUxpc3RVc2VycxImLnRyb3Bpcy51c2VyLmFkbWluLnYxLkxpc3RVc2Vyc1JlcXVlc3QaJy50cm9waXMudXNlci5hZG1pbi52MS5MaXN0VXNlcnNSZXNwb25zZRJLCgdHZXRVc2VyEiQudHJvcGlzLnVzZXIuYWRtaW4udjEuR2V0VXNlclJlcXVlc3QaGi50cm9waXMudXNlci5hZG1pbi52MS5Vc2VyEmIKC1NlYXJjaFVzZXJzEigudHJvcGlzLnVzZXIuYWRtaW4udjEuU2VhcmNoVXNlcnNSZXF1ZXN0GikudHJvcGlzLnVzZXIuYWRtaW4udjEuU2VhcmNoVXNlcnNSZXNwb25zZRJxChBMaXN0U2ltaWxhclVzZXJzEi0udHJvcGlzLnVzZXIuYWRtaW4udjEuTGlzdFNpbWlsYXJVc2Vyc1JlcXVlc3QaLi50cm9waXMudXNlci5hZG1pbi52MS5MaXN0U2ltaWxhclVzZXJzUmVzcG9uc2USUQoKQ3JlYXRlVXNlchInLnRyb3Bpcy51c2VyLmFkbWluLnYxLkNyZWF0ZVVzZXJSZXF1ZXN0GhoudHJvcGlzLnVzZXIuYWRtaW4udjEuVXNlchJRCgpVcGRhdGVVc2VyEicudHJvcGlzLnVzZXIuYWRtaW4udjEuVXBkYXRlVXNlclJlcXVlc3QaGi50cm9waXMudXNlci5hZG1pbi52MS5Vc2VyEl8KCkRlbGV0ZVVzZXISJy50cm9waXMudXNlci5hZG1pbi52MS5EZWxldGVVc2VyUmVxdWVzdBooLnRyb3Bpcy51c2VyLmFkbWluLnYxLkRlbGV0ZVVzZXJSZXNwb25zZRJcCglQdXJnZVVzZXISJi50cm9waXMudXNlci5hZG1pbi52MS5QdXJnZVVzZXJSZXF1ZXN0GicudHJvcGlzLnVzZXIuYWRtaW4udjEuUHVyZ2VVc2VyUmVzcG9uc2USVQoMU2V0VXNlclJvbGVzEikudHJvcGlzLnVzZXIuYWRtaW4udjEuU2V0VXNlclJvbGVzUmVxdWVzdBoaLnRyb3Bpcy51c2VyLmFkbWluLnYxLlVzZXISawoOTGlzdE9uYm9hcmRpbmcSKy50cm9waXMudXNlci5hZG1pbi52MS5MaXN0T25ib2FyZGluZ1JlcXVlc3QaLC50cm9waXMudXNlci5hZG1pbi52MS5MaXN0T25ib2FyZGluZ1Jlc3BvbnNlEmYKD1dhdGNoT25ib2FyZGluZxIsLnRyb3Bpcy51c2VyLmFkbWluLnYxLldhdGNoT25ib2FyZGluZ1JlcXVlc3QaIy50cm9waXMudXNlci5hZG1pbi52MS5PbmJvYXJkaW5nUnVuMAFiBnByb3RvMw", [file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
+  fileDesc("Ch51c2VyL2FkbWluL3YxL3VzZXJfYWRtaW4ucHJvdG8SFHRyb3Bpcy51c2VyLmFkbWluLnYxItIBCgRVc2VyEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDQoFZW1haWwYAyABKAkSCwoDYWdlGAQgASgFEg4KBnN0YXR1cxgFIAEoCRITCgtsb2dpbl9jb3VudBgGIAEoBRINCgVyb2xlcxgHIAMoCRIvCgtjcmVhdGVfdGltZRgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLdXBkYXRlX3RpbWUYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIjkKEExpc3RVc2Vyc1JlcXVlc3QSEQoJcGFnZV9zaXplGAEgASgFEhIKCnBhZ2VfdG9rZW4YAiABKAkiawoRTGlzdFVzZXJzUmVzcG9uc2USKQoFdXNlcnMYASADKAsyGi50cm9waXMudXNlci5hZG1pbi52MS5Vc2VyEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCRISCgp0b3RhbF9zaXplGAMgASgFIhwKDkdldFVzZXJSZXF1ZXN0EgoKAmlkGAEgASgJIjYKElNlYXJjaFVzZXJzUmVxdWVzdBINCgVxdWVyeRgBIAEoCRIRCglwYWdlX3NpemUYAiABKAUiQAoTU2VhcmNoVXNlcnNSZXNwb25zZRIpCgV1c2VycxgBIAMoCzIaLnRyb3Bpcy51c2VyLmFkbWluLnYxLlVzZXIiPQoXTGlzdFNpbWlsYXJVc2Vyc1JlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRIRCglwYWdlX3NpemUYAiABKAUiRQoYTGlzdFNpbWlsYXJVc2Vyc1Jlc3BvbnNlEikKBXVzZXJzGAEgAygLMhoudHJvcGlzLnVzZXIuYWRtaW4udjEuVXNlciIqChVMaXN0VXNlclBvaW50c1JlcXVlc3QSEQoJcGFnZV9zaXplGAEgASgFIlAKCVVzZXJQb2ludBIPCgd1c2VyX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSDgoGc3RhdHVzGAMgASgJEgkKAXgYBCABKAESCQoBeRgFIAEoASJJChZMaXN0VXNlclBvaW50c1Jlc3BvbnNlEi8KBnBvaW50cxgBIAMoCzIfLnRyb3Bpcy51c2VyLmFkbWluLnYxLlVzZXJQb2ludCJoChFDcmVhdGVVc2VyUmVxdWVzdBIMCgRuYW1lGAEgASgJEg0KBWVtYWlsGAIgASgJEhAKCHBhc3N3b3JkGAMgASgJEgsKA2FnZRgEIAEoBRIXCg9pZGVtcG90ZW5jeV9rZXkYBSABKAkitgEKEVVwZGF0ZVVzZXJSZXF1ZXN0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDQoFZW1haWwYAyABKAkSEAoIcGFzc3dvcmQYBCABKAkSCwoDYWdlGAUgASgFEg4KBnN0YXR1cxgGIAEoCRIYChBjdXJyZW50X3Bhc3N3b3JkGAcgASgJEi8KC3VwZGF0ZV9tYXNrGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzayIfChFEZWxldGVVc2VyUmVxdWVzdBIKCgJpZBgBIAEoCSIUChJEZWxldGVVc2VyUmVzcG9uc2UiHgoQUHVyZ2VVc2VyUmVxdWVzdBIKCgJpZBgBIAEoCSITChFQdXJnZVVzZXJSZXNwb25zZSIwChNTZXRVc2VyUm9sZXNSZXF1ZXN0EgoKAmlkGAEgASgJEg0KBXJvbGVzGAIgAygJIhcKFUxpc3RPbmJvYXJkaW5nUmVxdWVzdCKCAQoWTGlzdE9uYm9hcmRpbmdSZXNwb25zZRIRCglhdmFpbGFibGUYASABKAgSDwoHcnVubmluZxgCIAEoBRIRCgljb21wbGV0ZWQYAyABKAUSMQoEcnVucxgEIAMoCzIjLnRyb3Bpcy51c2VyLmFkbWluLnYxLk9uYm9hcmRpbmdSdW4iKQoWV2F0Y2hPbmJvYXJkaW5nUmVxdWVzdBIPCgd1c2VyX2lkGAEgASgJIqUBCg1PbmJvYXJkaW5nUnVuEhMKC3dvcmtmbG93X2lkGAEgASgJEg8KB3VzZXJfaWQYAiABKAkSDgoGc3RhdHVzGAMgASgJEi4KCnN0YXJ0X3RpbWUYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmNsb3NlX3RpbWUYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wMpIJChBVc2VyQWRtaW5TZXJ2aWNlElwKCUxpc3RVc2VycxImLnRyb3Bpcy51c2VyLmFkbWluLnYxLkxpc3RVc2Vyc1JlcXVlc3QaJy50cm9waXMudXNlci5hZG1pbi52MS5MaXN0VXNlcnNSZXNwb25zZRJLCgdHZXRVc2VyEiQudHJvcGlzLnVzZXIuYWRtaW4udjEuR2V0VXNlclJlcXVlc3QaGi50cm9waXMudXNlci5hZG1pbi52MS5Vc2VyEmIKC1NlYXJjaFVzZXJzEigudHJvcGlzLnVzZXIuYWRtaW4udjEuU2VhcmNoVXNlcnNSZXF1ZXN0GikudHJvcGlzLnVzZXIuYWRtaW4udjEuU2VhcmNoVXNlcnNSZXNwb25zZRJxChBMaXN0U2ltaWxhclVzZXJzEi0udHJvcGlzLnVzZXIuYWRtaW4udjEuTGlzdFNpbWlsYXJVc2Vyc1JlcXVlc3QaLi50cm9waXMudXNlci5hZG1pbi52MS5MaXN0U2ltaWxhclVzZXJzUmVzcG9uc2USawoOTGlzdFVzZXJQb2ludHMSKy50cm9waXMudXNlci5hZG1pbi52MS5MaXN0VXNlclBvaW50c1JlcXVlc3QaLC50cm9waXMudXNlci5hZG1pbi52MS5MaXN0VXNlclBvaW50c1Jlc3BvbnNlElEKCkNyZWF0ZVVzZXISJy50cm9waXMudXNlci5hZG1pbi52MS5DcmVhdGVVc2VyUmVxdWVzdBoaLnRyb3Bpcy51c2VyLmFkbWluLnYxLlVzZXISUQoKVXBkYXRlVXNlchInLnRyb3Bpcy51c2VyLmFkbWluLnYxLlVwZGF0ZVVzZXJSZXF1ZXN0GhoudHJvcGlzLnVzZXIuYWRtaW4udjEuVXNlchJfCgpEZWxldGVVc2VyEicudHJvcGlzLnVzZXIuYWRtaW4udjEuRGVsZXRlVXNlclJlcXVlc3QaKC50cm9waXMudXNlci5hZG1pbi52MS5EZWxldGVVc2VyUmVzcG9uc2USXAoJUHVyZ2VVc2VyEiYudHJvcGlzLnVzZXIuYWRtaW4udjEuUHVyZ2VVc2VyUmVxdWVzdBonLnRyb3Bpcy51c2VyLmFkbWluLnYxLlB1cmdlVXNlclJlc3BvbnNlElUKDFNldFVzZXJSb2xlcxIpLnRyb3Bpcy51c2VyLmFkbWluLnYxLlNldFVzZXJSb2xlc1JlcXVlc3QaGi50cm9waXMudXNlci5hZG1pbi52MS5Vc2VyEmsKDkxpc3RPbmJvYXJkaW5nEisudHJvcGlzLnVzZXIuYWRtaW4udjEuTGlzdE9uYm9hcmRpbmdSZXF1ZXN0GiwudHJvcGlzLnVzZXIuYWRtaW4udjEuTGlzdE9uYm9hcmRpbmdSZXNwb25zZRJmCg9XYXRjaE9uYm9hcmRpbmcSLC50cm9waXMudXNlci5hZG1pbi52MS5XYXRjaE9uYm9hcmRpbmdSZXF1ZXN0GiMudHJvcGlzLnVzZXIuYWRtaW4udjEuT25ib2FyZGluZ1J1bjABYgZwcm90bzM", [file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message tropis.user.admin.v1.User
@@ -234,6 +234,83 @@ export const ListSimilarUsersResponseSchema: GenMessage<ListSimilarUsersResponse
   messageDesc(file_user_admin_v1_user_admin, 7);
 
 /**
+ * @generated from message tropis.user.admin.v1.ListUserPointsRequest
+ */
+export type ListUserPointsRequest = Message<"tropis.user.admin.v1.ListUserPointsRequest"> & {
+  /**
+   * maximum returned; 0: the server default (2000, also the most)
+   *
+   * @generated from field: int32 page_size = 1;
+   */
+  pageSize: number;
+};
+
+/**
+ * Describes the message tropis.user.admin.v1.ListUserPointsRequest.
+ * Use `create(ListUserPointsRequestSchema)` to create a new message.
+ */
+export const ListUserPointsRequestSchema: GenMessage<ListUserPointsRequest> = /*@__PURE__*/
+  messageDesc(file_user_admin_v1_user_admin, 8);
+
+/**
+ * @generated from message tropis.user.admin.v1.UserPoint
+ */
+export type UserPoint = Message<"tropis.user.admin.v1.UserPoint"> & {
+  /**
+   * @generated from field: string user_id = 1;
+   */
+  userId: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * active | inactive
+   *
+   * @generated from field: string status = 3;
+   */
+  status: string;
+
+  /**
+   * in [-1, 1]; only the distances between points mean something
+   *
+   * @generated from field: double x = 4;
+   */
+  x: number;
+
+  /**
+   * @generated from field: double y = 5;
+   */
+  y: number;
+};
+
+/**
+ * Describes the message tropis.user.admin.v1.UserPoint.
+ * Use `create(UserPointSchema)` to create a new message.
+ */
+export const UserPointSchema: GenMessage<UserPoint> = /*@__PURE__*/
+  messageDesc(file_user_admin_v1_user_admin, 9);
+
+/**
+ * @generated from message tropis.user.admin.v1.ListUserPointsResponse
+ */
+export type ListUserPointsResponse = Message<"tropis.user.admin.v1.ListUserPointsResponse"> & {
+  /**
+   * @generated from field: repeated tropis.user.admin.v1.UserPoint points = 1;
+   */
+  points: UserPoint[];
+};
+
+/**
+ * Describes the message tropis.user.admin.v1.ListUserPointsResponse.
+ * Use `create(ListUserPointsResponseSchema)` to create a new message.
+ */
+export const ListUserPointsResponseSchema: GenMessage<ListUserPointsResponse> = /*@__PURE__*/
+  messageDesc(file_user_admin_v1_user_admin, 10);
+
+/**
  * @generated from message tropis.user.admin.v1.CreateUserRequest
  */
 export type CreateUserRequest = Message<"tropis.user.admin.v1.CreateUserRequest"> & {
@@ -270,7 +347,7 @@ export type CreateUserRequest = Message<"tropis.user.admin.v1.CreateUserRequest"
  * Use `create(CreateUserRequestSchema)` to create a new message.
  */
 export const CreateUserRequestSchema: GenMessage<CreateUserRequest> = /*@__PURE__*/
-  messageDesc(file_user_admin_v1_user_admin, 8);
+  messageDesc(file_user_admin_v1_user_admin, 11);
 
 /**
  * @generated from message tropis.user.admin.v1.UpdateUserRequest
@@ -327,7 +404,7 @@ export type UpdateUserRequest = Message<"tropis.user.admin.v1.UpdateUserRequest"
  * Use `create(UpdateUserRequestSchema)` to create a new message.
  */
 export const UpdateUserRequestSchema: GenMessage<UpdateUserRequest> = /*@__PURE__*/
-  messageDesc(file_user_admin_v1_user_admin, 9);
+  messageDesc(file_user_admin_v1_user_admin, 12);
 
 /**
  * @generated from message tropis.user.admin.v1.DeleteUserRequest
@@ -344,7 +421,7 @@ export type DeleteUserRequest = Message<"tropis.user.admin.v1.DeleteUserRequest"
  * Use `create(DeleteUserRequestSchema)` to create a new message.
  */
 export const DeleteUserRequestSchema: GenMessage<DeleteUserRequest> = /*@__PURE__*/
-  messageDesc(file_user_admin_v1_user_admin, 10);
+  messageDesc(file_user_admin_v1_user_admin, 13);
 
 /**
  * @generated from message tropis.user.admin.v1.DeleteUserResponse
@@ -357,7 +434,7 @@ export type DeleteUserResponse = Message<"tropis.user.admin.v1.DeleteUserRespons
  * Use `create(DeleteUserResponseSchema)` to create a new message.
  */
 export const DeleteUserResponseSchema: GenMessage<DeleteUserResponse> = /*@__PURE__*/
-  messageDesc(file_user_admin_v1_user_admin, 11);
+  messageDesc(file_user_admin_v1_user_admin, 14);
 
 /**
  * @generated from message tropis.user.admin.v1.PurgeUserRequest
@@ -374,7 +451,7 @@ export type PurgeUserRequest = Message<"tropis.user.admin.v1.PurgeUserRequest"> 
  * Use `create(PurgeUserRequestSchema)` to create a new message.
  */
 export const PurgeUserRequestSchema: GenMessage<PurgeUserRequest> = /*@__PURE__*/
-  messageDesc(file_user_admin_v1_user_admin, 12);
+  messageDesc(file_user_admin_v1_user_admin, 15);
 
 /**
  * @generated from message tropis.user.admin.v1.PurgeUserResponse
@@ -387,7 +464,7 @@ export type PurgeUserResponse = Message<"tropis.user.admin.v1.PurgeUserResponse"
  * Use `create(PurgeUserResponseSchema)` to create a new message.
  */
 export const PurgeUserResponseSchema: GenMessage<PurgeUserResponse> = /*@__PURE__*/
-  messageDesc(file_user_admin_v1_user_admin, 13);
+  messageDesc(file_user_admin_v1_user_admin, 16);
 
 /**
  * @generated from message tropis.user.admin.v1.SetUserRolesRequest
@@ -411,7 +488,7 @@ export type SetUserRolesRequest = Message<"tropis.user.admin.v1.SetUserRolesRequ
  * Use `create(SetUserRolesRequestSchema)` to create a new message.
  */
 export const SetUserRolesRequestSchema: GenMessage<SetUserRolesRequest> = /*@__PURE__*/
-  messageDesc(file_user_admin_v1_user_admin, 14);
+  messageDesc(file_user_admin_v1_user_admin, 17);
 
 /**
  * @generated from message tropis.user.admin.v1.ListOnboardingRequest
@@ -424,7 +501,7 @@ export type ListOnboardingRequest = Message<"tropis.user.admin.v1.ListOnboarding
  * Use `create(ListOnboardingRequestSchema)` to create a new message.
  */
 export const ListOnboardingRequestSchema: GenMessage<ListOnboardingRequest> = /*@__PURE__*/
-  messageDesc(file_user_admin_v1_user_admin, 15);
+  messageDesc(file_user_admin_v1_user_admin, 18);
 
 /**
  * @generated from message tropis.user.admin.v1.ListOnboardingResponse
@@ -458,7 +535,7 @@ export type ListOnboardingResponse = Message<"tropis.user.admin.v1.ListOnboardin
  * Use `create(ListOnboardingResponseSchema)` to create a new message.
  */
 export const ListOnboardingResponseSchema: GenMessage<ListOnboardingResponse> = /*@__PURE__*/
-  messageDesc(file_user_admin_v1_user_admin, 16);
+  messageDesc(file_user_admin_v1_user_admin, 19);
 
 /**
  * @generated from message tropis.user.admin.v1.WatchOnboardingRequest
@@ -475,7 +552,7 @@ export type WatchOnboardingRequest = Message<"tropis.user.admin.v1.WatchOnboardi
  * Use `create(WatchOnboardingRequestSchema)` to create a new message.
  */
 export const WatchOnboardingRequestSchema: GenMessage<WatchOnboardingRequest> = /*@__PURE__*/
-  messageDesc(file_user_admin_v1_user_admin, 17);
+  messageDesc(file_user_admin_v1_user_admin, 20);
 
 /**
  * @generated from message tropis.user.admin.v1.OnboardingRun
@@ -516,7 +593,7 @@ export type OnboardingRun = Message<"tropis.user.admin.v1.OnboardingRun"> & {
  * Use `create(OnboardingRunSchema)` to create a new message.
  */
 export const OnboardingRunSchema: GenMessage<OnboardingRun> = /*@__PURE__*/
-  messageDesc(file_user_admin_v1_user_admin, 18);
+  messageDesc(file_user_admin_v1_user_admin, 21);
 
 /**
  * ── Users of the caller's tenant, for its admins ─────────────────────────────
@@ -564,6 +641,18 @@ export const UserAdminService: GenService<{
     methodKind: "unary";
     input: typeof ListSimilarUsersRequestSchema;
     output: typeof ListSimilarUsersResponseSchema;
+  },
+  /**
+   * The users as points on a plane, close together when their profile
+   * embeddings are: what a scatter chart draws. Most recently changed first,
+   * 2000 at most.
+   *
+   * @generated from rpc tropis.user.admin.v1.UserAdminService.ListUserPoints
+   */
+  listUserPoints: {
+    methodKind: "unary";
+    input: typeof ListUserPointsRequestSchema;
+    output: typeof ListUserPointsResponseSchema;
   },
   /**
    * Adds a user, whatever the tenant's self sign-up setting.

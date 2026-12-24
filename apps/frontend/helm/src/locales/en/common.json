@@ -23,6 +23,7 @@
   },
   "nav": {
     "analytics": "Analytics",
+    "events": "Events",
     "users": "Users",
     "stack": "Stack",
     "live": "Live",
@@ -87,7 +88,27 @@
     "liveFeed": "Live Feed",
     "waitingForEvents": "Waiting for events…",
     "live": "live",
-    "sendFailed": "Not sent:"
+    "sendFailed": "Not sent:",
+    "explorer": {
+      "title": "Events",
+      "subtitle": "Every event of the last 30 days, straight from ClickHouse. Only the rows on screen exist in the page.",
+      "rate": "Events per second — last 2 minutes",
+      "rateNow": "{{all}} per second now, {{errors}} of them errors",
+      "all": "All events",
+      "errors": "Errors",
+      "ago": "{{count}} s ago",
+      "now": "now",
+      "type": "Type",
+      "anyType": "Every type",
+      "user": "User ID",
+      "userPlaceholder": "Only this user",
+      "time": "Time",
+      "metadata": "Metadata",
+      "loaded": "{{shown}} events loaded",
+      "more": "scroll for more",
+      "end": "that is all of them",
+      "empty": "No events match."
+    }
   },
   "auth": {
     "signIn": "Sign in",
@@ -184,7 +205,21 @@
     "showingCount": "Showing {{shown}} of {{total}} users",
     "loadMore": "Load more",
     "roleConfirm": "Change {{name}}'s role to {{role}}? This replaces every role they have.",
-    "roleSelfDemote": "You are removing your own admin role. After this you can no longer manage users or roles. Change to {{role}}?"
+    "roleSelfDemote": "You are removing your own admin role. After this you can no longer manage users or roles. Change to {{role}}?",
+    "map": {
+      "open": "Similarity map",
+      "close": "Hide map",
+      "title": "Who is like whom",
+      "help": "Every dot is a person; close together means a similar profile (pgvector, reduced to two dimensions). Click one to list their neighbours.",
+      "chart": "Map of {{total}} people by similarity. The same data is available as a table.",
+      "asTable": "Show as table",
+      "asChart": "Show as map",
+      "noWebgl": "This browser cannot draw the map (no WebGL), so here is the table.",
+      "empty": "Nobody to place yet.",
+      "active": "Active",
+      "inactive": "Inactive",
+      "shown": "Shown below"
+    }
   },
   "stack": {
     "title": "Stack",

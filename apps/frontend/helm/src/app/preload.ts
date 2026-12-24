@@ -3,6 +3,7 @@ import { useAuthStore } from '../state/zustand/authStore';
 /** Each page is a chunk of its own, with the reads it starts with. */
 export const pages = {
   '/analytics': () => import('../pages/analytics.route'),
+  '/events': () => import('../pages/events.route'),
   '/users': () => import('../pages/users.route'),
   '/stack': () => import('../pages/stack.route'),
 };

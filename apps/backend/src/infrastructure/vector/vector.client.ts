@@ -4,6 +4,7 @@ import type { CapabilityHealth } from '../capability';
 import {
   VECTOR_DIMENSIONS,
   type VectorDriver,
+  type VectorItem,
   type VectorMatch,
   type VectorMetadata,
   type VectorPort,
@@ -19,6 +20,8 @@ export class VectorValidationError extends Error {
 
 const COLLECTION_PATTERN = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 const MAX_K = 100;
+/** 2000 embeddings are about 6 MB as numbers: what one request may hold. */
+const MAX_LIST = 2000;
 
 /** VectorPort over any VectorDriver; the single place its rules are enforced. */
 export class VectorClient implements VectorPort, OnModuleInit {
@@ -80,6 +83,22 @@ export class VectorClient implements VectorPort, OnModuleInit {
         k,
         excludeIds,
       );
+    });
+  }
+
+  list(
+    tenantId: TenantId,
+    collection: string,
+    limit: number,
+  ): Promise<VectorItem[]> {
+    return this.guard(() => {
+      this.assertScope(tenantId, collection);
+      if (!Number.isInteger(limit) || limit <= 0 || limit > MAX_LIST) {
+        throw new VectorValidationError(
+          `limit must be an integer in 1..${MAX_LIST}, got ${limit}`,
+        );
+      }
+      return this.driver.list(tenantId, collection, limit);
     });
   }
 

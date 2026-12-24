@@ -10,7 +10,9 @@
  */
 
 import {
+  infiniteQueryOptions,
   queryOptions,
+  useInfiniteQuery,
   useQuery,
   type QueryClient,
 } from '@tanstack/react-query';
@@ -18,7 +20,9 @@ import {
   fetchMinutelyStats,
   fetchRecent,
   fetchStats,
+  listEvents,
   type AnalyticsEvent,
+  type EventType,
 } from '../../../lib/api';
 import { analyticsKeys } from './keys';
 
@@ -44,6 +48,34 @@ export const recentQuery = queryOptions({
     (await fetchRecent({ signal })).slice(0, MAX_FEED),
 });
 export const useRecentEvents = () => useQuery(recentQuery);
+
+export interface EventFilter {
+  type: EventType | '';
+  user: string;
+}
+
+/** The event explorer: 200 rows a page, kept while the list is open. */
+export const eventsQuery = ({ type, user }: EventFilter) =>
+  infiniteQueryOptions({
+    queryKey: analyticsKeys.events(type, user),
+    queryFn: ({ pageParam, signal }) =>
+      listEvents(
+        {
+          pageSize: 200,
+          pageToken: pageParam,
+          eventType: type || undefined,
+          userId: user || undefined,
+        },
+        { signal },
+      ),
+    initialPageParam: '',
+    getNextPageParam: (last) => last.nextPageToken || undefined,
+    // It asks again when someone does. By itself it would read every page
+    // that is loaded, one after the other.
+    staleTime: Infinity,
+  });
+export const useEvents = (filter: EventFilter) =>
+  useInfiniteQuery(eventsQuery(filter));
 
 /**
  * Puts pushed events, oldest first, at the top of the live feed. A push

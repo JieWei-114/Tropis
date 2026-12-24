@@ -17,6 +17,7 @@ function setup() {
   };
   const similarity = {
     findSimilar: jest.fn().mockResolvedValue([]),
+    points: jest.fn().mockResolvedValue([]),
     upsert: jest.fn().mockResolvedValue(undefined),
     remove: jest.fn().mockResolvedValue(undefined),
   };
@@ -31,6 +32,25 @@ function setup() {
 }
 
 describe('UserSearchService', () => {
+  it('names the points of live users, and says so when there is no map', async () => {
+    const { service, similarity, users } = setup();
+    similarity.points.mockResolvedValueOnce([
+      { userId: ADA, x: 0.5, y: -1 },
+      { userId: 'gone', x: 0, y: 0 },
+    ]);
+    users.findManyByIds.mockResolvedValue([
+      { id: ADA, name: 'Ada', status: 'active', email: 'ada@example.com' },
+    ]);
+
+    await expect(service.points(100)).resolves.toEqual([
+      { userId: ADA, name: 'Ada', status: 'active', x: 0.5, y: -1 },
+    ]);
+    similarity.points.mockRejectedValueOnce(new Error('down'));
+    await expect(service.points(100)).rejects.toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+    });
+  });
+
   // The index has no roles and lags the store, so the store answers.
   it("queries the current tenant's documents only, and answers from the store in hit order", async () => {
     const { service, search, users } = setup();

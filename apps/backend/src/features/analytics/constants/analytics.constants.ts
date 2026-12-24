@@ -14,10 +14,15 @@ export const ANALYTICS_ERASURE_SUBSCRIPTION = 'analytics-user-erasure-sub';
 /** CloudEvents type of every analytics event; the analytics type is in `data.eventType`. */
 export const ANALYTICS_EVENT_RECORDED = EVENT_TYPES.ANALYTICS_EVENT_RECORDED;
 
-/** Authorization resource of this feature (policy/authz.rego). */
 /** Upper bound on the minutely-stats window a single call may request. */
 export const MAX_MINUTES = 24 * 60;
 
+/** ListEvents: page sizes, and how far back it reads. */
+export const EVENTS_PAGE_SIZE = 100;
+export const MAX_EVENTS_PAGE_SIZE = 500;
+export const EVENTS_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Authorization resource of this feature (policy/authz.rego). */
 export const ANALYTICS_RESOURCE = 'analytics';
 
 /** Cached 24 h stats per tenant: forTenant(tenantId). */

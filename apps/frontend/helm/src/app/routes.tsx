@@ -34,6 +34,7 @@ export const routes: RouteObject[] = [
         element: <SignedIn />,
         children: [
           page('/analytics'),
+          page('/events'),
           page('/users'),
           page('/stack'),
           { path: '/behavior', element: home },

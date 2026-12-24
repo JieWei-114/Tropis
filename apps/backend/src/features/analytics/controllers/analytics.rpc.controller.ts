@@ -7,9 +7,16 @@ import { RpcService } from '../../../transport/rpc/rpc-service.decorator';
 import { RpcAuthzService } from '../../../transport/rpc/rpc-authz.service';
 import {
   ANALYTICS_RESOURCE,
+  EVENTS_PAGE_SIZE,
+  MAX_EVENTS_PAGE_SIZE,
   MAX_MINUTES,
 } from '../constants/analytics.constants';
 import { AppError } from '../../../kernel/errors';
+import {
+  decodePageToken,
+  encodeKeysetPageToken,
+} from '../../../kernel/pagination';
+import type { EventPosition } from '../interfaces/analytics.interface';
 import {
   AnalyticsTransformer,
   type EventResponse,
@@ -19,6 +26,8 @@ import {
 import {
   AnalyticsService as AnalyticsServiceDesc,
   type CreateEventRequest,
+  type ListEventsRequest,
+  type ListEventsResponseSchema,
   type MinutelyStatsRequest,
   type RecentRequest,
   type RecentResponseSchema,
@@ -42,12 +51,26 @@ function jsonObject(text: string): Record<string, unknown> {
   ]);
 }
 
+/** The position in a page token: `<ts>_<event id>`; undefined on page one. */
+function positionOf(pageToken: string): EventPosition | undefined {
+  if (!pageToken) return undefined;
+  const token = decodePageToken(pageToken);
+  const after = token && 'keyset' in token ? token.keyset.after : '';
+  const [, ts, eventId] = /^(\d{1,15})_(.+)$/.exec(after) ?? [];
+  if (!eventId) {
+    throw AppError.validation([
+      { field: 'page_token', description: 'page_token is not valid' },
+    ]);
+  }
+  return { ts: Number(ts), eventId };
+}
+
 /**
  * Implements tropis.analytics.v1.AnalyticsService
  * (proto/analytics/v1/analytics.proto).
  *
  * Every method requires a valid token and an `analytics` permission: `read`
- * for the three queries, `write` for CreateEvent. The tenant comes from the
+ * for the queries, `write` for CreateEvent. The tenant comes from the
  * verified token, never from a default.
  *
  * Try it:
@@ -98,6 +121,36 @@ export class AnalyticsRpcController implements ServiceImpl<
     const caller = this.authz.caller(ctx);
     const events = await this.analyticsService.getRecent(caller.tenantId);
     return { events: events.map((e) => AnalyticsTransformer.toRpcEvent(e)) };
+  }
+
+  @Authorize(ANALYTICS_RESOURCE, 'read')
+  async listEvents(
+    req: ListEventsRequest,
+    ctx: HandlerContext,
+  ): Promise<MessageInitShape<typeof ListEventsResponseSchema>> {
+    const caller = this.authz.caller(ctx);
+    const { events, next } = await this.analyticsService.listEvents(
+      caller.tenantId,
+      {
+        eventType: req.eventType || undefined,
+        userId: req.userId || undefined,
+      },
+      RpcAuthzService.clampLimit(
+        req.pageSize,
+        EVENTS_PAGE_SIZE,
+        MAX_EVENTS_PAGE_SIZE,
+      ),
+      positionOf(req.pageToken),
+    );
+    return {
+      events: events.map((e) => AnalyticsTransformer.toRpcEvent(e)),
+      nextPageToken: next
+        ? encodeKeysetPageToken({
+            after: `${next.ts}_${next.eventId}`,
+            served: 0,
+          })
+        : '',
+    };
   }
 
   @Authorize(ANALYTICS_RESOURCE, 'read')

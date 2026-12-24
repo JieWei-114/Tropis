@@ -23,6 +23,11 @@ export interface VectorMatch {
   metadata: VectorMetadata;
 }
 
+export interface VectorItem {
+  id: string;
+  embedding: number[];
+}
+
 export interface VectorSearchOptions {
   /** Ids left out of the result, e.g. the probe item itself. */
   excludeIds?: string[];
@@ -51,6 +56,12 @@ export interface VectorPort extends HealthCheckable {
     k: number,
     options?: VectorSearchOptions,
   ): Promise<VectorMatch[]>;
+  /** The collection's items, most recently written first, at most `limit`. */
+  list(
+    tenantId: TenantId,
+    collection: string,
+    limit: number,
+  ): Promise<VectorItem[]>;
   /** Removes the item; removing an absent item succeeds. */
   delete(tenantId: TenantId, collection: string, id: string): Promise<void>;
 }
@@ -79,6 +90,11 @@ export interface VectorDriver extends HealthCheckable {
     k: number,
     excludeIds: string[],
   ): Promise<VectorMatch[]>;
+  list(
+    tenantId: TenantId,
+    collection: string,
+    limit: number,
+  ): Promise<VectorItem[]>;
   delete(tenantId: TenantId, collection: string, id: string): Promise<void>;
 }
 

@@ -29,6 +29,14 @@ export interface DirectoryEntry {
   loginCount?: number;
 }
 
+export interface UserPoint {
+  userId: string;
+  name: string;
+  status: string;
+  x: number;
+  y: number;
+}
+
 @Injectable()
 export class UserSearchService implements OnModuleInit {
   private readonly logger = createLogger('user-directory');
@@ -90,6 +98,35 @@ export class UserSearchService implements OnModuleInit {
       limit,
     );
     return this.inOrder(similar.map((s) => s.userId));
+  }
+
+  /** Every user as a point on a plane, alike ones close together. */
+  async points(limit: number): Promise<UserPoint[]> {
+    const tenantId = this.tenantCtx.tenant;
+    let points: Awaited<ReturnType<UserSimilarityService['points']>>;
+    try {
+      points = await this.similarity.points(tenantId, limit);
+    } catch (cause) {
+      this.logger.warn(
+        'points-unavailable',
+        'User points unavailable; answering UNAVAILABLE',
+        { tenantId },
+        cause,
+      );
+      throw new AppError('SERVICE_UNAVAILABLE', {
+        detail: 'The similarity map is unavailable',
+        cause,
+      });
+    }
+    const live = await this.users.findManyByIds(
+      tenantId,
+      points.map((p) => p.userId),
+    );
+    const byId = new Map(live.map((u) => [u.id, u]));
+    return points.flatMap((p) => {
+      const user = byId.get(p.userId);
+      return user ? [{ ...p, name: user.name, status: user.status }] : [];
+    });
   }
 
   /**

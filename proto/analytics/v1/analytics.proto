@@ -11,6 +11,8 @@ service AnalyticsService {
   rpc GetStats         (StatsRequest)         returns (StatsResponse);
   rpc GetRecent        (RecentRequest)        returns (RecentResponse);
   rpc GetMinutelyStats (MinutelyStatsRequest) returns (MinutelyStatsResponse);
+  // The events of the last 30 days, newest first (AIP-158 paging).
+  rpc ListEvents       (ListEventsRequest)    returns (ListEventsResponse);
 }
 
 message CreateEventRequest {
@@ -63,6 +65,25 @@ message RecentRequest {}
 
 message RecentResponse {
   repeated EventResponse events = 1;
+}
+
+message ListEventsRequest {
+  // 0: the server default (100); at most 500
+  int32 page_size = 1 [(buf.validate.field).int32 = {gte: 0}];
+  // next_page_token of the previous response
+  string page_token = 2 [(buf.validate.field).string = {max_len: 512}];
+  // only events of this type; empty: every type
+  string event_type = 3 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string = {in: ["page_view", "button_click", "api_call", "error", "purchase"]}
+  ];
+  // only events of this user; empty: everyone's
+  string user_id = 4 [(buf.validate.field).string = {max_len: 128}];
+}
+
+message ListEventsResponse {
+  repeated EventResponse events = 1;
+  string next_page_token = 2; // empty on the last page
 }
 
 message MinutelyStatsRequest {

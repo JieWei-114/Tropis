@@ -119,6 +119,42 @@ describe('routes', () => {
     expect(asked.filter((path) => path === list)).toHaveLength(1);
   });
 
+  it('filters the events by what the URL says, and by what is chosen', async () => {
+    const { router, ui } = open('/events?type=error');
+    await signIn(ui, 'viewer@example.com');
+
+    const table = await screen.findByRole('table', { name: 'Events' });
+    const types = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getAllByRole('cell')[1].textContent);
+    expect(types().length).toBeGreaterThan(5);
+    expect(new Set(types())).toEqual(new Set(['error']));
+
+    await ui.type(screen.getByLabelText('User ID'), 'nobody{Enter}');
+    expect(
+      await screen.findByText('No events match.', {}, { timeout: 5_000 }),
+    ).toBeInTheDocument();
+    expect(router.state.location.search).toBe('?type=error&user=nobody');
+  });
+
+  // jsdom has no WebGL, as some browsers do not.
+  it('shows the similarity map as a table where it cannot be drawn', async () => {
+    const { router, ui } = open('/users?map=open');
+    await signIn(ui, 'admin@example.com');
+
+    const people = await screen.findByRole(
+      'table',
+      { name: 'Who is like whom' },
+      { timeout: 5_000 },
+    );
+    const [first] = within(people).getAllByRole('button', { name: /Similar/ });
+    await ui.click(first);
+
+    expect(router.state.location.search).toContain('similar=');
+  });
+
   it('sends an address it does not know to the start', async () => {
     const { router, ui } = open('/no-such-page');
     await signIn(ui, 'admin@example.com');
