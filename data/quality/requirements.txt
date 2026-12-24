@@ -1,0 +1,1 @@
+great-expectations[trino]==1.25.0

@@ -240,6 +240,9 @@ planned for and for rebuilding what was derived. It is optional (compose profile
 | Files             | S3 API: SeaweedFS locally, managed S3 in production  | As for uploads ([SeaweedFS](#seaweedfs-object-storage)). HDFS ties storage to a cluster that must keep running                                                                                |
 | Writing streams   | Flink                                                | Already here; commits a table with each checkpoint, so a crash neither loses nor doubles rows                                                                                                 |
 | Capturing changes | Debezium on Kafka Connect, Avro, schemas in Apicurio | Reads MongoDB's oplog, so it sees every outbox row and costs the backend nothing. Only here is Avro used: the app's events keep their protobuf contracts, which `buf breaking` already guards |
+| Models            | dbt on Trino                                         | SQL in Git with tests beside it, known to every data team. SQLMesh plans changes better and is known to few                                                                                   |
+| Watching bronze   | Great Expectations                                   | dbt's tests ask whether a model is right; these ask whether what came in is plausible and holds no personal data                                                                              |
+| Scheduling data   | Apache Airflow                                       | The most used one. Temporal stays with the app's own processes: a pipeline that fails is run again tomorrow, an order is not                                                                  |
 | Asking            | Trino                                                | Joins the lake with ClickHouse in one query, keeps nothing itself, so it can be off. No catalog for MongoDB or PostgreSQL: it would go past the tenant fence of their repositories            |
 
 Decisions:
@@ -249,6 +252,8 @@ Decisions:
 - **Whole outbox rows, not Debezium's outbox event router.** The router makes a schema from each payload and stopped the connector at the first event shaped unlike the one before (tried with 3.8).
 - **Personal data is taken off twice.** Debezium's `field.exclude.list` drops it before Kafka stores it, and `OutboxRows` writes only fields it lists. `OutboxRowsTest` reads the proto contracts: a new field fails the build until someone says what it is. User ids do stay in Kafka, for its 7 days.
 - **Bronze is append-only; silver removes duplicates.** A job submitted anew reads again from its subscription, so a row can be there twice, and Iceberg has no primary key that would refuse it. An upsert sink could, at the price of a delete file per commit that every reader then has to apply.
+- **New rows are found by when their file was written,** not by the event's time: rows that arrive days late, after an outage, are old by their own clock.
+- **Gold is copied into ClickHouse,** so dashboards need no Trino, and nothing in the app reads the lake. A request that needed it would wait seconds and fail when it is off.
 - **No name and no email enters the lake.** A person is an HMAC of tenant and user id (`PersonKey`), made before anything is written. The table contracts are `data/lake/*.sql`.
 - **Not carried into the lake yet: erasure and retention.** Until both are, run it on demo data only.
 
