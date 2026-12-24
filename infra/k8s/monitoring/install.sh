@@ -5,7 +5,7 @@
 # namespace, at the chart versions pinned below.
 #
 #   infra/k8s/monitoring/install.sh              # install or upgrade into the current kube context
-#   TEMPLATE=1 infra/k8s/monitoring/install.sh   # render every release only (CI; needs no cluster)
+#   TEMPLATE=<absolute dir> infra/k8s/monitoring/install.sh   # render every release into <dir> only (CI; needs no cluster)
 #
 # Secrets it expects in `monitoring` (created from Vault, never in git):
 # grafana-admin, alertmanager-slack, loki-s3, mongodb-exporter,
@@ -24,6 +24,7 @@ RELEASES=(
   "tempo              grafana-community/tempo                             3.2.2"
   "grafana            grafana-community/grafana                           15.5.1"
   "otel-agent         open-telemetry/opentelemetry-collector             0.185.0"
+  "otel-sampler       open-telemetry/opentelemetry-collector             0.185.0"
   "otel-gateway       open-telemetry/opentelemetry-collector             0.185.0"
   "mongodb-exporter   prometheus-community/prometheus-mongodb-exporter    4.2.0"
   "redis-state-exporter prometheus-community/prometheus-redis-exporter    6.40.0"
@@ -60,7 +61,7 @@ for line in "${RELEASES[@]}"; do
   values="values/$name.yaml"
   if [[ -n "$TEMPLATE" ]]; then
     echo "── $name ($chart $version)"
-    helm template "$name" "$chart" --version "$version" -n "$NS" -f "$values" >/dev/null
+    helm template "$name" "$chart" --version "$version" -n "$NS" -f "$values" >"$TEMPLATE/$name.yaml"
   else
     helm upgrade --install "$name" "$chart" --version "$version" -n "$NS" \
       -f "$values" --wait --timeout 10m

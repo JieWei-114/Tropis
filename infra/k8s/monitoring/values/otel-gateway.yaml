@@ -1,7 +1,8 @@
 # open-telemetry/opentelemetry-collector as a Deployment: the OTLP endpoint
 # the backend sends traces to (OTEL_EXPORTER_OTLP_ENDPOINT,
-# infra/k8s/base/backend/config.env), forwarding them to Tempo. Two replicas,
-# so a restart does not drop the spans of the moment.
+# infra/k8s/base/backend/config.env). It tags them and hands each trace to one
+# replica of the sampler (otel-sampler.yaml). Two replicas, so a restart does
+# not drop the spans of the moment.
 mode: deployment
 replicaCount: 2
 fullnameOverride: otel-gateway
@@ -108,20 +109,25 @@ config:
       metric_expiration: 24h
     otlphttp/loki:
       endpoint: http://loki.monitoring.svc:3100/otlp
-    otlp/tempo:
-      endpoint: tempo.monitoring.svc:4317
-      tls:
-        insecure: true
+    load_balancing/sampler:
+      routing_key: traceID
+      resolver:
+        dns:
+          hostname: otel-sampler.monitoring.svc
+      protocol:
+        otlp:
+          tls:
+            insecure: true
   service:
     pipelines:
       traces:
         receivers: [otlp]
         processors: [memory_limiter, k8sattributes, batch]
-        exporters: [otlp/tempo]
+        exporters: [load_balancing/sampler]
       traces/browser:
         receivers: [otlp/browser]
         processors: [memory_limiter, filter/browser, batch]
-        exporters: [otlp/tempo]
+        exporters: [load_balancing/sampler]
       logs/browser:
         receivers: [otlp/browser]
         processors: [memory_limiter, filter/browser, attributes/browser, batch]

@@ -60,13 +60,11 @@ configMapGenerator:
       # info-level, and CS/on-call triage reads them; a noisy line is cut at
       # its call site, not by raising the level.
       - LOG_LEVEL=info
-      # One trace in ten, following the caller's decision when there is one.
-      # Unsampled requests keep their trace id, so their logs still join up.
-      # By trace id alone, so every service and the browser keep the same
-      # one in ten. Not parentbased_*: that obeys the caller's sampled flag,
-      # and every SDK call arrives with it set, so all traces were kept.
-      - OTEL_TRACES_SAMPLER=traceidratio
-      - OTEL_TRACES_SAMPLER_ARG=0.1
+      # Every trace leaves the pod; which are kept is decided once they are
+      # whole (infra/k8s/monitoring/values/otel-sampler.yaml). Not
+      # parentbased_*: that obeys the caller's sampled flag, so any caller
+      # could keep its failed calls out of sight.
+      - OTEL_TRACES_SAMPLER=always_on
       # Browser origins allowed to call the API: a comma-separated list of
       # absolute URLs (validated in env.validation.ts, split in cors.constants.ts).
       - CORS_ORIGIN=https://app.yourdomain.com # ← replace
@@ -94,7 +92,7 @@ configMapGenerator:
       # https://api.yourdomain.com/otlp once the collector's browser route runs
       # (docs/deployment.md#browser-telemetry).
       - VITE_OTLP_URL=
-      - VITE_TRACES_SAMPLE_RATIO=0.1
+      - VITE_TRACES_SAMPLE_RATIO=1 # the collector decides, as for the backend
   - name: harbor-config
     namespace: tropis
     behavior: merge

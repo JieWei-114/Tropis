@@ -109,8 +109,8 @@ export const processEnv = {
         'OTEL_EXPORTER_OTLP_ENDPOINT is a base URL (the exporter appends /v1/traces); put a full traces URL in OTEL_EXPORTER_OTLP_TRACES_ENDPOINT',
     }),
   OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: Joi.string().uri().optional(),
-  // parentbased_traceidratio + a ratio in production (overlays/prod); an
-  // unsampled request keeps its trace id, so its logs still join up.
+  // always_on in production (overlays/prod): the collector decides what is
+  // kept. An unsampled request keeps its trace id, so its logs still join up.
   OTEL_TRACES_SAMPLER: Joi.string()
     .valid(
       'always_on',
