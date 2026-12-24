@@ -50,3 +50,10 @@ jobs:
       # What the built server answers: policies, addresses, a clean stop.
       - name: Check the served pages
         run: pnpm check:served
+
+      # And what a browser makes of them: that check only reads.
+      - name: Browser tests
+        working-directory: e2e
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright test -c playwright.site.config.ts

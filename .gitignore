@@ -99,6 +99,7 @@ e2e/report/
 e2e/test-results/
 e2e/report-visual/
 e2e/test-results-visual/
+e2e/test-results-site/
 
 # Local database dumps written by infra/backup/backup.sh (make backup)
 backups/

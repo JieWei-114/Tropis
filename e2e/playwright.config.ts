@@ -21,7 +21,13 @@ export default defineConfig({
   // Bounds a hung run (a stuck stack, a page that never settles).
   globalTimeout: 20 * 60_000,
   expect: { timeout: 15_000 },
-  reporter: [['html', { outputFolder: 'report', open: 'never' }], ['list']],
+  reporter: [
+    ['html', { outputFolder: 'report', open: 'never' }],
+    ['list'],
+    // Notes on the pull request, also the tests that passed only the second
+    // time: a retry nobody hears of hides a race.
+    ...(process.env.CI ? [['github'] as const] : []),
+  ],
   use: {
     baseURL,
     // Someone who answered the privacy question already, so its panel does

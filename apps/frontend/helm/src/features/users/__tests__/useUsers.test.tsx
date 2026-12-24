@@ -1,11 +1,21 @@
 import type { ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useUsers } from '../api/queries';
+import { useUserSearch, useUsers } from '../api/queries';
 
-const listUsers = vi.hoisted(() => vi.fn());
-vi.mock('../../../lib/api', () => ({ listUsers }));
+const { listUsers, searchUsers } = vi.hoisted(() => ({
+  listUsers: vi.fn(),
+  searchUsers: vi.fn(),
+}));
+vi.mock('../../../lib/api', () => ({ listUsers, searchUsers }));
+
+function inQueryClient() {
+  const client = new QueryClient();
+  return ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+}
 
 const user = (id: string) => ({
   id,
@@ -32,11 +42,9 @@ describe('useUsers', () => {
         nextPageToken: '',
         totalSize: 2,
       });
-    const client = new QueryClient();
-    const wrapper = ({ children }: { children: ReactNode }) => (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
-    );
-    const { result } = renderHook(() => useUsers(), { wrapper });
+    const { result } = renderHook(() => useUsers(), {
+      wrapper: inQueryClient(),
+    });
 
     await waitFor(() => expect(result.current.hasNextPage).toBe(true));
     await act(() => result.current.fetchNextPage());
@@ -51,5 +59,34 @@ describe('useUsers', () => {
         signal: expect.any(AbortSignal) as AbortSignal,
       }),
     );
+  });
+});
+
+describe('useUserSearch', () => {
+  afterEach(() => vi.useRealTimers());
+
+  // Reproduces the gap: whoever searched right after adding somebody read
+  // "nobody matches" until they typed again.
+  it('finds somebody the search engine hears of a moment later', async () => {
+    vi.useFakeTimers();
+    searchUsers.mockResolvedValueOnce([]).mockResolvedValue([user('new')]);
+
+    const { result } = renderHook(() => useUserSearch('new'), {
+      wrapper: inQueryClient(),
+    });
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+
+    expect(result.current.data).toEqual([user('new')]);
+    expect(searchUsers).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops asking for a name nobody has', async () => {
+    vi.useFakeTimers();
+    searchUsers.mockReset().mockResolvedValue([]);
+
+    renderHook(() => useUserSearch('nobody'), { wrapper: inQueryClient() });
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+
+    expect(searchUsers).toHaveBeenCalledTimes(3);
   });
 });

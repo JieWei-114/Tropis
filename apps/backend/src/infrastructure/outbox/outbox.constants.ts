@@ -40,14 +40,17 @@ export const OUTBOX_REPOLL_DELAY_MS = 10;
 export const BACKLOG_GAUGE_INTERVAL_MS = 60_000;
 
 /** Aggregates a relay instance relays per poll. */
-export const AGGREGATES_PER_POLL = 50;
+export const AGGREGATES_PER_POLL = 200;
 
 /**
  * Aggregates one relay instance publishes at once. Each still publishes its
  * own rows one at a time under its lease, so per-aggregate order holds;
- * different aggregates no longer wait for each other's round trips.
+ * different aggregates no longer wait for each other's round trips. Nearly all
+ * of the time goes to waiting for the broker and MongoDB, so this sets the
+ * rate: 8 published 160 events a second, 32 published 350, and beyond that one
+ * core is the limit (load/README.md).
  */
-export const RELAY_CONCURRENCY = 8;
+export const RELAY_CONCURRENCY = 32;
 
 /**
  * While the broker is unreachable the relay stops each poll at the first
@@ -61,7 +64,7 @@ export const BROKER_DOWN_MAX_DELAY_MS = 60_000;
  * when it overflows one, so concurrent instances spread over the backlog
  * instead of contending for the same oldest aggregates.
  */
-export const CANDIDATES_PER_POLL = 200;
+export const CANDIDATES_PER_POLL = 800;
 
 /** Rows of one aggregate published per poll before it yields. */
 export const ROWS_PER_AGGREGATE = 20;

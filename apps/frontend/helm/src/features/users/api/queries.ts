@@ -38,6 +38,12 @@ export function useUserSearch(query: string) {
     queryFn: ({ signal }) =>
       query ? searchUsers(query, undefined, { signal }) : [],
     staleTime: 10_000,
+    // Somebody just added reaches the search engine a moment later, so an
+    // empty answer is asked for again, twice.
+    refetchInterval: ({ state }) =>
+      query && state.data?.length === 0 && state.dataUpdateCount < 3
+        ? 2_000
+        : false,
     // The last search stays while the next one runs; the first has none.
     placeholderData: (shown, last) => (last?.queryKey[2] ? shown : undefined),
   });
