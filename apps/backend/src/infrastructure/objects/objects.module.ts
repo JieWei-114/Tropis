@@ -33,6 +33,7 @@ export class ObjectsModule {
               useSSL: config.getOrThrow('S3_USE_SSL') === 'true',
               accessKey: config.getOrThrow('S3_ACCESS_KEY'),
               secretKey: config.getOrThrow('S3_SECRET_KEY'),
+              region: config.getOrThrow('S3_REGION'),
               bucket: config.getOrThrow('S3_BUCKET'),
             }),
         }),

@@ -37,8 +37,8 @@ vault kv put secret/tropis \
   POSTGRES_USER="tropis" POSTGRES_PASSWORD="tropis_dev_password" \
   POSTGRES_DB="tropis" POSTGRES_SSL="false" \
   ELASTICSEARCH_NODE="http://elasticsearch:9200" \
-  S3_ENDPOINT="minio" S3_PORT="9000" S3_USE_SSL="false" \
-  S3_ACCESS_KEY="minioadmin" S3_SECRET_KEY="minioadmin123" S3_BUCKET="app-uploads" \
+  S3_ENDPOINT="seaweedfs" S3_PORT="8333" S3_USE_SSL="false" \
+  S3_ACCESS_KEY="tropis" S3_SECRET_KEY="tropis_dev_password" S3_REGION="us-east-1" S3_BUCKET="app-uploads" \
   SMTP_HOST="mailpit" SMTP_PORT="1025" SMTP_FROM="noreply@tropis.local" \
   SMTP_USER="" SMTP_PASS="" TEMPORAL_API_KEY="" \
   API_KEY_SEAL_KEY="NkfwXy2uB1mQ0Zr8sV5tKc3LhJpDeGiAoTnWqYx4R7E" API_KEY_SEAL_KEY_PREVIOUS="" SERVICE_CALLER_TOKENS="" LOG_HASH_KEY="dev-only-log-hash-key-change-me-32chars" SERVICE_TOKEN="dev-only-service-token-change-me-32chars" KEYS_SERVICE_TOKEN="dev-only-keys-service-token-change-me" KEYS_ADMIN_TOKEN="dev-only-keys-admin-token-change-me" \
@@ -63,8 +63,8 @@ vault kv put secret/tropis/messaging \
   PULSAR_SERVICE_URL="pulsar://pulsar:6650" REDIS_HOST="redis" REDIS_PORT="6379"
 
 vault kv put secret/tropis/storage \
-  S3_ENDPOINT="minio" S3_PORT="9000" \
-  S3_ACCESS_KEY="minioadmin" S3_SECRET_KEY="minioadmin123" S3_BUCKET="app-uploads"
+  S3_ENDPOINT="seaweedfs" S3_PORT="8333" \
+  S3_ACCESS_KEY="tropis" S3_SECRET_KEY="tropis_dev_password" S3_REGION="us-east-1" S3_BUCKET="app-uploads"
 
 vault kv put secret/tropis/smtp \
   SMTP_HOST="mailpit" SMTP_PORT="1025" SMTP_FROM="noreply@tropis.local"

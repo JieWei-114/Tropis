@@ -6,7 +6,7 @@
  * schema and the code only know the new names.
  */
 export const RENAMED_KEYS: Readonly<Record<string, string>> = {
-  // The object store is any S3-compatible service, not MinIO.
+  // The object store is any S3-compatible service, whichever runs locally.
   MINIO_ENDPOINT: 'S3_ENDPOINT',
   MINIO_PORT: 'S3_PORT',
   MINIO_USE_SSL: 'S3_USE_SSL',

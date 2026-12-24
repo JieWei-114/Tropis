@@ -8,12 +8,12 @@
 # NOT backed up (rebuildable / derived):
 #   Redis (cache), Pulsar (transient events — outbox in Mongo is the source of
 #   truth), Elasticsearch (re-indexable from Mongo), Aerospike (sessions),
-#   MinIO (use `mc mirror` separately if uploads matter), Temporal Postgres.
+#   uploads (use `mc mirror` separately if they matter), Temporal Postgres.
 #
 # Output: ./backups/<UTC timestamp>/  (relative to the repo root)
 # Restore: infra/backup/restore.sh <timestamp>
 #
-# Optional S3/MinIO sync: set MC_ALIAS (a configured `mc` alias, e.g.
+# Optional S3 sync: set MC_ALIAS (a configured `mc` alias, e.g.
 # `mc alias set backup https://s3... KEY SECRET`) and the whole timestamp dir
 # is mirrored to ${MC_ALIAS}/${MC_BUCKET:-backups}/.
 
@@ -75,7 +75,7 @@ done
 echo "==> Done:"
 du -sh "$DEST"/* | sed 's/^/    /'
 
-# ── Optional: sync to S3/MinIO via mc ───────────────────────────────
+# ── Optional: sync to S3 via mc ───────────────────────────────
 if [ -n "${MC_ALIAS:-}" ]; then
   echo "==> Syncing to ${MC_ALIAS}/${MC_BUCKET:-backups}/$TS"
   mc mirror "$DEST" "${MC_ALIAS}/${MC_BUCKET:-backups}/$TS"

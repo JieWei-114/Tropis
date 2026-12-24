@@ -30,7 +30,7 @@ const PRODUCTION_CONNECTIONS = {
   POSTGRES_PASSWORD: 'p',
   POSTGRES_DB: 'tropis',
   ELASTICSEARCH_NODE: 'http://es:9200',
-  S3_ENDPOINT: 'minio',
+  S3_ENDPOINT: 's3.internal',
   S3_ACCESS_KEY: 'a',
   S3_SECRET_KEY: 's',
   SMTP_HOST: 'smtp',

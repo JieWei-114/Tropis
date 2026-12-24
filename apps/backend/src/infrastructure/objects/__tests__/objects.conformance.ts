@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { Readable } from 'stream';
 import { toTenantId } from '../../../kernel/keyspace';
 import type { ConformanceTarget } from '../../capability/__tests__/conformance-helpers';
 import type { ObjectsPort } from '../objects.port';
@@ -30,6 +31,15 @@ export function describeObjectsPort(
       expect(res.status).toBe(200);
       expect(res.headers.get('content-type')).toBe('text/plain');
       expect(await res.text()).toBe('hello objects');
+    });
+
+    it('stores a stream', async () => {
+      const key = `conformance/${randomUUID()}.txt`;
+      const chunks = [Buffer.from('hello '), Buffer.from('stream')];
+      await port.put(A, key, Readable.from(chunks), 12, 'text/plain');
+
+      const res = await fetch(await port.presignedGet(A, key, 60));
+      expect(await res.text()).toBe('hello stream');
     });
 
     it('serves a presigned GET with the requested Content-Disposition', async () => {

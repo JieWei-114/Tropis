@@ -80,8 +80,8 @@ export interface ObjectsPort extends HealthCheckable {
 }
 
 /**
- * `s3`: any S3-compatible store (AWS S3, MinIO, R2, GCS interop) through the
- * MinIO client. `minio`, its former name, is still accepted as `s3`.
+ * `s3`: any S3-compatible store (AWS S3, R2, GCS interop,
+ * SeaweedFS). `minio`, its former name, is still accepted as `s3`.
  */
 export const OBJECTS_ADAPTERS = ['s3', 'disabled'] as const;
 export type ObjectsAdapterName = (typeof OBJECTS_ADAPTERS)[number];
