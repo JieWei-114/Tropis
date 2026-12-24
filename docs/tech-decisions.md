@@ -233,21 +233,170 @@ keeps the history in open files that any engine can read, for questions nobody
 planned for and for rebuilding what was derived. It is optional (compose profile
 `lakehouse`) and no user request waits for it.
 
-| Layer             | Choice                                               | Why, and why not the others                                                                                                                                                                                                                                            |
-| ----------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Table format      | Apache Iceberg                                       | Flink, Spark, Trino and ClickHouse all read it. Delta Lake is strongest inside Databricks; Hudi is built for frequent upserts, which bronze has none of                                                                                                                |
-| Catalog           | Apache Polaris                                       | Iceberg's own REST protocol, so engines need no plugin for it, and a login per engine. Hive Metastore brings its own old protocol; Nessie adds branches nobody here needs                                                                                              |
-| Files             | S3 API: SeaweedFS locally, managed S3 in production  | As for uploads ([SeaweedFS](#seaweedfs-object-storage)). HDFS ties storage to a cluster that must keep running                                                                                                                                                         |
-| Writing streams   | Flink                                                | Already here; commits a table with each checkpoint, so a crash neither loses nor doubles rows                                                                                                                                                                          |
-| Capturing changes | Debezium on Kafka Connect, Avro, schemas in Apicurio | Reads MongoDB's oplog, so it sees every outbox row and costs the backend nothing. Only here is Avro used: the app's events keep their protobuf contracts, which `buf breaking` already guards                                                                          |
-| Models            | dbt on Trino                                         | SQL in Git with tests beside it, known to every data team. SQLMesh plans changes better and is known to few                                                                                                                                                            |
-| Watching bronze   | Great Expectations                                   | dbt's tests ask whether a model is right; these ask whether what came in is plausible and holds no personal data                                                                                                                                                       |
-| Scheduling data   | Apache Airflow                                       | The most used one. Temporal stays with the app's own processes: a pipeline that fails is run again tomorrow, an order is not                                                                                                                                           |
-| Heavy lifting     | Apache Spark, through Spark Connect                  | Iceberg's upkeep procedures are written for it, and backfills outgrow Trino's memory. The jobs are thin Python clients, so Airflow needs no Java and no storage credentials                                                                                            |
-| Lineage           | OpenLineage, collected by Marquez                    | An open format that Airflow and dbt speak already; Marquez is its reference server. Its last release is of 2024 and has no arm64 image, so an Apple chip emulates it, and it stays local and optional. OpenMetadata and DataHub do more and need a search cluster each |
-| Asking            | Trino                                                | Joins the lake with ClickHouse in one query, keeps nothing itself, so it can be off. No catalog for MongoDB or PostgreSQL: it would go past the tenant fence of their repositories                                                                                     |
+Follow one visitor through all of it: `make data-tour`. The way itself, drawn:
+[architecture.md](architecture.md#on-into-the-lake).
 
-Decisions:
+| Layer                                                  | Choice                    | In a sentence                                         |
+| ------------------------------------------------------ | ------------------------- | ----------------------------------------------------- |
+| Files                                                  | S3 (SeaweedFS locally)    | The shelves: cheap, and they never run out            |
+| [Tables](#tables-apache-iceberg)                       | Apache Iceberg            | The index that turns files on shelves into tables     |
+| [Catalog](#catalog-apache-polaris)                     | Apache Polaris            | The reception desk: where is a table, who may open it |
+| [Changes](#changes-debezium-kafka-and-apicurio)        | Debezium, Kafka, Apicurio | A camera on the database's own diary                  |
+| [Streams](#streams-into-tables-flink)                  | Apache Flink              | The conveyor belt that never sleeps                   |
+| [Asking](#asking-trino)                                | Trino                     | One SQL counter in front of many stores               |
+| [Models](#models-dbt)                                  | dbt                       | The recipes, from raw to served, with their tasting   |
+| [Watching bronze](#watching-bronze-great-expectations) | Great Expectations        | The inspector at the delivery door                    |
+| [Schedule](#schedule-apache-airflow)                   | Apache Airflow            | The timetable, and who missed the train               |
+| [Heavy lifting](#heavy-lifting-apache-spark)           | Apache Spark              | The night shift that moves the heavy boxes            |
+| [Lineage](#lineage-openlineage-and-marquez)            | OpenLineage, Marquez      | The family tree of each table                         |
+| [Charts](#charts-apache-superset)                      | Apache Superset           | The shop window                                       |
+
+### A lake or a warehouse
+
+ClickHouse is the warehouse here and stays the one the console asks. What else
+could hold history:
+
+|                         | Where the data lives       | Strong at                                              | Weak at                                    | Take it when                                     |
+| ----------------------- | -------------------------- | ------------------------------------------------------ | ------------------------------------------ | ------------------------------------------------ |
+| ClickHouse              | its own disks              | answers in milliseconds, very fast writes              | history costs disks; joins of large tables | the app shows the numbers                        |
+| Apache Doris, StarRocks | their own disks, or a lake | joins of large tables, updates, the MySQL protocol     | smaller communities outside Asia           | one engine should serve the app and the analysts |
+| Snowflake, BigQuery     | the vendor's               | nothing to run, any size                               | the bill, and leaving                      | there is a budget and nobody to run servers      |
+| Hadoop (HDFS, Hive)     | its own cluster            | very large, on own hardware                            | slow, a team to keep it alive              | it is there already                              |
+| **Iceberg on S3**       | open files in a bucket     | cheap history, any engine reads it, no vendor holds it | seconds, not milliseconds                  | history should outlive the engine that wrote it  |
+
+### Tables: Apache Iceberg
+
+A list, kept beside the files, of which files make up a table right now. Each change writes a new list, and the last step swaps one for the other.
+
+- **Without it**: a folder of Parquet files. Whoever reads while somebody writes sees half of it, a delete rewrites the folder by hand, and yesterday's state is gone.
+- **Use when**: files on object storage should behave like a table: atomic changes, new columns, reading as of last week.
+- **Not for**: single rows by key, or many small updates a second; that is a database.
+- **Instead of**: Delta Lake, strongest inside Databricks; Hudi, built for frequent upserts, which bronze has none of. Flink, Spark, Trino and ClickHouse all read Iceberg.
+- **Here**: `lake.bronze`, `lake.silver` and `lake.gold`; the contracts of bronze are `data/lake/bronze.sql`.
+- **Watch**: `LakeSmallFiles`: each checkpoint adds files, and the night's run joins them.
+- **Try it**: `SELECT * FROM lake.bronze."tracking_events$snapshots"`: every version the table had.
+
+### Catalog: Apache Polaris
+
+Answers two questions for every engine: which list is the current one of this table, and may you have it.
+
+- **Without it**: each engine keeps its own idea of a table, and two that write at once lose one of the two changes.
+- **Use when**: more than one engine uses the tables.
+- **Not for**: one engine alone; its own catalog is enough.
+- **Instead of**: Hive Metastore, which brings its own old protocol; Nessie, which adds branches nobody here needs; AWS Glue, when everything is on AWS. Polaris speaks Iceberg's own REST protocol, so no engine needs a plugin.
+- **Here**: `data/polaris/init.sh` gives Flink, Trino and Spark a login each, so one can be taken away without the others noticing.
+- **Watch**: it is quiet when it works; `LakeJobStalled` and `LakeSourceUnanswered` fire when it does not. Back up its database with the bucket.
+- **Try it**: `SHOW TABLES FROM lake.gold` in Trino: the answer is Polaris's.
+
+### Changes: Debezium, Kafka and Apicurio
+
+MongoDB writes each change into a diary (the oplog) for its replicas. Debezium reads along as if it were one, and puts each change into Kafka, which keeps it for 7 days; Apicurio keeps the shape of the messages and refuses a new one that old readers could not read.
+
+- **Without it**: the app sends its changes twice, to its database and to the lake, and one day only one of the two arrives.
+- **Use when**: another system needs every change of a database, and the app should not know about it.
+- **Not for**: telling other services what happened: that is an event with a contract ([the outbox](architecture.md#outbox-atomic-event-delivery)), not a table's row.
+- **Instead of**: asking for new rows every minute, which misses deletes and what changed twice; Flink CDC, which has no topic that others can read or that can be read again.
+- **Here**: `data/debezium/outbox.json` takes only inserts of the outbox and leaves personal data behind. Avro is used here only: the app's events keep their protobuf contracts, which `buf breaking` guards.
+- **Watch**: `CdcNearOplogEnd`: the diary is a ring. Whoever reads too slowly finds the page overwritten. And `CdcNotRunning`.
+- **Try it**: `curl -s localhost:8083/connectors/outbox/status`; the shapes: `docker exec tropis_debezium curl -s schema-registry:8080/apis/registry/v3/search/artifacts`.
+
+### Streams into tables: Flink
+
+Reads without end and remembers how far it is. Every few seconds it writes that down together with what it wrote (a checkpoint), so after a crash it goes on from there.
+
+- **Without it**: a consumer that dies between writing a row and saying so writes it again, or not at all.
+- **Use when**: a stream has to arrive completely, or be joined and counted while it flows.
+- **Not for**: work that runs once a day.
+- **Instead of**: Spark Structured Streaming, which works in small batches; Kafka Connect's Iceberg sink, which reads no Pulsar and could not make people unknown on the way.
+- **Here**: `TrackingToLakeJob` (Pulsar) and `OutboxToLakeJob` (Kafka), in `services/flink`. A row is visible in the lake with its checkpoint: 10 s here, 60 s in production.
+- **Watch**: `LakeJobStalled`, and `LakeBehind` for the result.
+- **Try it**: http://localhost:8081 → a job → _Checkpoints_. Kill `tropis_flink_tm` while events arrive, start it again, and count: none is missing.
+
+### Asking: Trino
+
+Speaks SQL and owns no data: it goes to the lake and to ClickHouse, and joins what it finds.
+
+- **Without it**: a copy of everything in one place before the first question.
+- **Use when**: a person asks something new, or a question spans two stores.
+- **Not for**: a request of the app: an answer takes seconds, and Trino may be off.
+- **Instead of**: DuckDB, very good for one person on one machine; Spark SQL, slow to begin; Athena, which is Trino run by AWS.
+- **Here**: catalogs `lake` and `clickhouse` (`data/trino/catalog`). None for MongoDB or PostgreSQL: it would go past the tenant fence of their repositories.
+- **Watch**: `LakeSourceUnanswered{source="trino"}`; it is the hungriest part at rest.
+- **Try it**: `docker exec -it tropis_trino trino --catalog lake`.
+
+### Models: dbt
+
+Each table is one `SELECT` in a file. dbt finds out which reads which, builds them in that order and tests each before the next one uses it.
+
+- **Without it**: views and scripts that call each other in an order only one person knows, and a wrong number that is found by the customer.
+- **Use when**: tables are made from tables, with SQL.
+- **Not for**: moving data in or out, or logic SQL cannot say.
+- **Instead of**: SQLMesh, which plans changes better and is known to few; stored procedures, which have no tests and no history.
+- **Here**: `data/dbt`: silver keeps each event once, gold answers one question per table, and `serving` copies gold into ClickHouse.
+- **Watch**: `GoldStale` and `LakeRunFailed`.
+- **Try it**: `data/dbt/models/gold/signup_funnel.sql`, then `SELECT * FROM lake.gold.signup_funnel`.
+
+### Watching bronze: Great Expectations
+
+Asks of what arrived whether it is plausible, before anything is built on it.
+
+- **Without it**: a tracker that broke on Friday is a dip in a chart on Monday, and an email in the wrong field is in every table by then.
+- **Use when**: data comes from outside, where nobody promises its shape.
+- **Not for**: whether a model is right; that is what dbt's tests ask.
+- **Instead of**: Soda, much the same, with its better half behind a licence; dbt tests alone, which see single rows and not a tenant that went silent.
+- **Here**: `data/quality/bronze_checks.py`. Personal data stops the models; a silent tenant is news and stops nothing.
+- **Watch**: `LakeRunFailed` for `lake_models`.
+- **Try it**: http://localhost:8088/dags/lake_models → `bronze_is_private` → its log.
+
+### Schedule: Apache Airflow
+
+Runs steps at their time and in their order, tries again what failed, and remembers every run.
+
+- **Without it**: cron: it says neither that the 3 o'clock job failed nor that the 4 o'clock one worked with nothing.
+- **Use when**: data is worked on by the clock.
+- **Not for**: a process of the app, such as an order or a sign-up. Those stay in Temporal ([why](#background-jobs-vs-durable-workflows-bullmq-vs-temporal)): a pipeline that failed is run again tomorrow, an order is not.
+- **Instead of**: Dagster, nicer to develop with and less known; Prefect; dbt Cloud, which runs only dbt.
+- **Here**: `data/airflow/dags/lake.py`: `lake_models` each hour, `lake_reconcile` and `lake_maintain` each night, two more by hand.
+- **Watch**: `LakeRunFailed`.
+- **Try it**: http://localhost:8088 → a DAG → _Graph_.
+
+### Heavy lifting: Apache Spark
+
+Cuts a big job into pieces and puts on disk what does not fit in memory.
+
+- **Without it**: the backfill of a year ends when Trino's memory does.
+- **Use when**: a whole history is read or rewritten.
+- **Not for**: questions somebody waits for.
+- **Instead of**: Trino, fast and bound to its memory; Flink in batch mode, which lacks Iceberg's upkeep procedures; DuckDB, up to one machine.
+- **Here**: `data/spark`: keeping the tables tidy, forgetting erased people, backfills. The scripts are thin clients (Spark Connect), so Airflow needs no Java and no key to the bucket.
+- **Watch**: `LakeSmallFiles`, and `LakeRunFailed` for `lake_maintain`.
+- **Try it**: the DAG `lake_backfill` with a first and a last day.
+
+### Lineage: OpenLineage and Marquez
+
+Each tool reports what it read and what it wrote, in one format; Marquez draws the map.
+
+- **Without it**: "may I change this column?" is answered by searching every repository.
+- **Use when**: more than one team or tool builds on the tables.
+- **Not for**: running anything: it only watches.
+- **Instead of**: OpenMetadata and DataHub, which are whole data catalogues and need a search cluster each.
+- **Here**: Airflow, dbt, Debezium and both Flink jobs report. Marquez's last release is of 2024 and has no arm64 image, so an Apple chip emulates it; it stays local and optional.
+- **Watch**: nothing. A report is given up after 2 s and never fails a run.
+- **Try it**: `make up-lineage`, then http://localhost:3300 → `gold.signup_funnel`.
+
+### Charts: Apache Superset
+
+Charts and dashboards on SQL, for people who do not write any.
+
+- **Without it**: every new question is a ticket for a developer.
+- **Use when**: colleagues look into the product's numbers.
+- **Not for**: customers: the console shows them theirs, with its own login and fences. And operations, which is Grafana.
+- **Instead of**: Metabase, simpler, with less in the free edition and its dashboards in a database rather than in Git; Looker and Tableau, which are bought.
+- **Here**: reads gold in ClickHouse. The dashboards are files in `data/superset/dashboards`, loaded at each start.
+- **Watch**: it holds nothing that Git does not, except charts made in its UI.
+- **Try it**: http://localhost:3200/superset/dashboard/product-overview (admin / tropis_dev_password).
+
+### Decisions about the lake
 
 - **Tracking comes from the bus, not from Debezium.** It is published straight to Pulsar and never passes the outbox, so there is no database change to capture. `TrackingToLakeJob` reads `tracking-events` on a subscription of its own.
 - **Domain events come from the outbox, not from the bus.** The relay stops an aggregate at an event it cannot publish; history should not have that gap. The chain is outbox → Debezium → Kafka → `OutboxToLakeJob` → `bronze.domain_events`.

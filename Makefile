@@ -32,7 +32,7 @@ COMPOSE_ONESHOTS := mongo-rs-reconfig|vault-init|polaris-bootstrap|polaris-init|
 COMPOSE_WAIT_TIMEOUT ?= 300
 
 .DEFAULT_GOAL := help
-.PHONY: help start install dev up up-wait up-core up-all up-graph up-kafka up-stream up-lakehouse up-orchestration up-lineage up-keys up-obs up-tools down logs test test-int test-e2e test-visual load-test lint build seed promote-admin promote-operator policy tenant-create api-key-create migrate proto backup restore rust-build rust-test android desktop pulsar-tail pulsar-send auth-keys realtime-listen outbox-status outbox-dead outbox-redrive outbox-skip jobs-dlq jobs-dlq-replay messaging-dlq messaging-dlq-redrive projection-rebuild sdk-repl symbolicate wf-demo kind kind-data kind-open kind-down k8s k8s-ui
+.PHONY: help start install dev up up-wait up-core up-all up-graph up-kafka up-stream up-lakehouse up-orchestration up-lineage data-tour up-keys up-obs up-tools down logs test test-int test-e2e test-visual load-test lint build seed promote-admin promote-operator policy tenant-create api-key-create migrate proto backup restore rust-build rust-test android desktop pulsar-tail pulsar-send auth-keys realtime-listen outbox-status outbox-dead outbox-redrive outbox-skip jobs-dlq jobs-dlq-replay messaging-dlq messaging-dlq-redrive projection-rebuild sdk-repl symbolicate wf-demo kind kind-data kind-open kind-down k8s k8s-ui
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -59,7 +59,7 @@ up-wait: up ## `make up`, then wait until every service is healthy
 	$(COMPOSE) $(BACKEND_PROFILES) up -d --wait --wait-timeout $(COMPOSE_WAIT_TIMEOUT) \
 	  $$($(COMPOSE) $(BACKEND_PROFILES) config --services | grep -vxE '$(COMPOSE_ONESHOTS)')
 
-up-all: ## Start every profile: all capabilities + stream + keys + observability + tools (needs ~8GB+ Docker memory)
+up-all: ## Start every profile: all capabilities + stream + keys + observability + tools (needs ~24GB Docker memory)
 	$(COMPOSE) $(ALL_PROFILES) up -d
 
 up-graph: ## Start core + Neo4j (graph profile; Browser at http://localhost:7474, Bolt on 7687)
@@ -71,7 +71,7 @@ up-kafka: ## Start core + single-node Kafka in KRaft mode (kafka profile, localh
 up-stream: ## Start core + Flink jobmanager/taskmanager (stream profile; jobs live in services/flink)
 	$(COMPOSE) --profile stream up -d
 
-up-lakehouse: ## Start core + the lake: Debezium, Kafka, Flink, Polaris, Trino, object storage, ClickHouse (needs ~8GB Docker memory)
+up-lakehouse: ## Start core + the lake: Debezium, Kafka, Flink, Polaris, Trino, object storage, ClickHouse (needs ~11GB Docker memory)
 	$(COMPOSE) --profile lakehouse up -d
 
 up-orchestration: ## Start Airflow, the lake's schedule, beside make up-lakehouse (http://localhost:8088)
@@ -79,6 +79,11 @@ up-orchestration: ## Start Airflow, the lake's schedule, beside make up-lakehous
 
 up-lineage: ## The lake with Airflow and Marquez, which draws what was made from what (http://localhost:3300)
 	OPENLINEAGE_URL=http://marquez:5000 LINEAGE_OFF=false $(COMPOSE) --profile lakehouse --profile orchestration --profile lineage up -d --build
+
+data-tour: ## Follow one visitor from a click to a chart, through every part of the lake (starts what it needs)
+	$(COMPOSE) --profile lakehouse --profile orchestration up -d --build
+	$(COMPOSE) --profile tools up -d --build --no-deps superset
+	./data/tour.sh
 
 up-keys: ## Build and start core + the Rust keys service (keys profile, :50052)
 	$(COMPOSE) --profile keys up -d --build

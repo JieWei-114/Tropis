@@ -92,6 +92,7 @@ Next: [architecture.md](architecture.md) (what you just started),
 | `make up`                                                                              | core + every profile the backend requires (`relational`, `search`, `olap`, `objects`, `workflow`, `secrets`, `kv-scale`)                                                                                                                                                          |
 | `make up-core`                                                                         | core only (`mongodb`, `redis`, `pulsar`, `mailpit`); the backend does not boot on it alone                                                                                                                                                                                        |
 | `make up-graph` / `up-kafka` / `up-stream` / `up-keys` / `up-obs`                      | core + that profile (`up-keys` builds the image)                                                                                                                                                                                                                                  |
+| `make data-tour`                                                                       | a guided walk through the [lake](#the-lake), with data to look at (Docker needs 14 GB)                                                                                                                                                                                            |
 | `make up-tools`                                                                        | the `make up` stack + `tools`                                                                                                                                                                                                                                                     |
 | `make up-all`                                                                          | every profile                                                                                                                                                                                                                                                                     |
 | `make down`                                                                            | stop and remove the containers of every profile                                                                                                                                                                                                                                   |
@@ -556,7 +557,12 @@ in the TaskManager log. Switching engines:
 
 ### The lake
 
-`make up-lakehouse` starts it beside core; the one-shot containers make the
+The shortest way in is `make data-tour`: it starts the lake, Airflow and Superset,
+puts sixty made-up days into it and follows one visitor from a click to a chart,
+saying at each stop where to look. What each part is for:
+[tech-decisions.md](tech-decisions.md#data-platform-the-lake).
+
+Step by step: `make up-lakehouse` starts it beside core; the one-shot containers make the
 bucket, the catalog and the tables. Then send tracking events into it:
 
 ```bash
@@ -1009,7 +1015,7 @@ removes them too. The runner (`src/infrastructure/migrations/`) collects them:
 To write one, name it `<UTC time>-<what-it-does>` (`20261224093000-add-plan.ts`):
 the name orders it among all owners. It must be safe to run again, since a crash
 can come before the record, and must leave what the running release reads
-([expand and contract](deployment.md#migrations)). For PostgreSQL,
+([expand and contract](deployment.md#2-database-forward-compatible-migrations-only)). For PostgreSQL,
 `pnpm --filter @tropis/backend migrate:pg create <name>` writes the file and
 `migrate:pg down` rolls the last one back.
 

@@ -828,7 +828,7 @@ To watch or decide by hand, with the `kubectl argo rollouts` plugin:
 
 The schema needs no step of its own: every deploy runs the `backend-migrate`
 Job after the configuration and before the first new pod, and a failed one ends
-the deploy there, with the old release still serving ([Migrations](#migrations)).
+the deploy there, with the old release still serving ([Migrations](#2-database-forward-compatible-migrations-only)).
 The rest is the operator's, against the target environment.
 
 1. **The migration accounts.** Vault holds `MIGRATE_MONGODB_URI`,
