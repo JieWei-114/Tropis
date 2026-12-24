@@ -25,6 +25,16 @@ spark.sql.artifact.isolation.enabled false
 spark.connect.grpc.binding.address 0.0.0.0
 EOF_CONF
 
+# Lineage, where somebody collects it (OPENLINEAGE_URL).
+if [ -n "${OPENLINEAGE_URL:-}" ]; then
+  cat >> "$conf" <<EOF_CONF
+spark.extraListeners io.openlineage.spark.agent.OpenLineageSparkListener
+spark.openlineage.transport.type http
+spark.openlineage.transport.url $OPENLINEAGE_URL
+spark.openlineage.namespace spark
+EOF_CONF
+fi
+
 exec /opt/spark/bin/spark-submit --properties-file "$conf" \
   --master "${SPARK_MASTER:-local[2]}" --driver-memory "${SPARK_MEMORY:-1g}" \
   --class org.apache.spark.sql.connect.service.SparkConnectServer --name lake spark-internal

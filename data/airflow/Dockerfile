@@ -3,6 +3,7 @@
 FROM apache/airflow:slim-3.4.1-python3.12
 
 RUN pip install --no-cache-dir "apache-airflow==${AIRFLOW_VERSION}" apache-airflow-providers-postgres \
+  apache-airflow-providers-openlineage \
   --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-${AIRFLOW_VERSION}/constraints-3.12.txt"
 
 COPY dbt/requirements.txt /tmp/dbt.txt
