@@ -605,6 +605,70 @@ services:
     entrypoint:
       ['trino', '--server', 'http://trino:8080', '--file', '/lake/bronze.sql']
 
+  # ── Airflow (the lake's schedule) ──────────────────────────────────
+  airflow-db:
+    profiles: ['orchestration']
+    image: postgres:16-alpine
+    container_name: tropis_airflow_db
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow_dev_password
+      POSTGRES_DB: airflow
+    volumes:
+      - airflow_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U airflow -d airflow']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # Scheduler, DAG processor and web server in one process; a cluster runs
+  # them apart. Trino comes from the lakehouse profile.
+  airflow:
+    profiles: ['orchestration']
+    build:
+      context: ../../data
+      dockerfile: airflow/Dockerfile
+    image: tropis-airflow
+    container_name: tropis_airflow
+    ports:
+      - '127.0.0.1:8088:8080' # http://localhost:8088
+    depends_on:
+      airflow-db:
+        condition: service_healthy
+    environment:
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow_dev_password@airflow-db/airflow
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__CORE__PARALLELISM: 2
+      AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'false'
+      # No login: it listens on this machine only.
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: 'true'
+      AIRFLOW__API_AUTH__JWT_SECRET: dev-only-airflow-jwt-secret-change-me-64-characters-long-000000000
+      AIRFLOW__API__WORKERS: 1
+      TRINO_HOST: trino
+      TRINO_PORT: 8080
+      DBT_PROFILES_DIR: /opt/tropis/dbt
+      DBT_TARGET_PATH: /tmp/dbt
+      DBT_LOG_PATH: /tmp/dbt/logs
+      DO_NOT_TRACK: '1'
+      GX_ANALYTICS_ENABLED: 'false'
+    volumes:
+      # The working copy, so an edit needs no new image.
+      - ../../data/airflow/dags:/opt/airflow/dags:ro
+      - ../../data/dbt:/opt/tropis/dbt:ro
+      - ../../data/quality:/opt/tropis/quality:ro
+    command: standalone
+    healthcheck:
+      test:
+        ['CMD-SHELL', 'curl -sf http://localhost:8080/api/v2/monitor/health']
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    mem_limit: 2560m
+    restart: unless-stopped
+
   # ── Change data capture: MongoDB's outbox into Kafka ───────────────
   # Apicurio keeps the Avro schema Debezium writes with, and refuses one that
   # old readers could not read. It keeps them in a Kafka topic: without the
@@ -980,6 +1044,7 @@ volumes:
   es_data:
   seaweedfs_data:
   polaris_data:
+  airflow_data:
   prometheus_data:
   grafana_data:
   temporal_postgres_data:
