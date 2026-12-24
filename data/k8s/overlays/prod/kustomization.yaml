@@ -32,7 +32,50 @@ images:
   - name: ghcr.io/tropis/lake-superset
     newTag: set-by-deploy
 
+# Argo CD applies a wave when the one before it is healthy, so nothing may need
+# what comes later (data/k8s/check-prod.mjs). The Jobs say their own: Polaris's realm -1,
+# its catalog and Debezium's connector 1, the tables 2; the services are 0.
 patches:
   - path: flink.yaml
     target:
       kind: FlinkDeployment
+  - target:
+      kind: Namespace|ServiceAccount|SecretStore
+    patch: |
+      apiVersion: any
+      kind: any
+      metadata:
+        name: any
+        annotations:
+          argocd.argoproj.io/sync-wave: '-3'
+  - target:
+      kind: ConfigMap|ExternalSecret|NetworkPolicy
+    patch: |
+      apiVersion: any
+      kind: any
+      metadata:
+        name: any
+        annotations:
+          argocd.argoproj.io/sync-wave: '-2'
+  # What runs on the tables.
+  - target:
+      kind: Deployment
+      name: airflow
+    patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: airflow
+        annotations:
+          argocd.argoproj.io/sync-wave: '3'
+  # On the first install the operator may not have brought its CRD yet.
+  - target:
+      kind: FlinkDeployment
+    patch: |
+      apiVersion: flink.apache.org/v1beta1
+      kind: FlinkDeployment
+      metadata:
+        name: any
+        annotations:
+          argocd.argoproj.io/sync-wave: '3'
+          argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true

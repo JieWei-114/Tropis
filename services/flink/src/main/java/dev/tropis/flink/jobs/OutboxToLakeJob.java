@@ -19,6 +19,7 @@ import org.apache.iceberg.flink.sink.IcebergSink;
 import org.apache.kafka.clients.consumer.OffsetResetStrategy;
 
 import java.util.Map;
+import java.util.Properties;
 
 /**
  * Flink job: MongoDB's outbox -> Debezium -> Kafka -> Iceberg
@@ -43,6 +44,7 @@ public class OutboxToLakeJob {
 
         KafkaSource<GenericRecord> source = KafkaSource.<GenericRecord>builder()
                 .setBootstrapServers(Lake.required(settings, "KAFKA_BROKERS"))
+                .setProperties(kafkaLogin(settings))
                 .setTopics(TOPIC)
                 .setGroupId("flink-outbox-lake-" + name)
                 // Where the group stopped; from the start the first time.
@@ -58,5 +60,17 @@ public class OutboxToLakeJob {
         IcebergSink.forRowData(rows).table(table).tableLoader(tables).uidSuffix("outbox").append();
         Lineage.report(settings, "OutboxToLakeJob", "kafka://" + Lake.required(settings, "KAFKA_BROKERS"), TOPIC, "domain_events");
         env.execute("OutboxToLakeJob-" + name);
+    }
+
+    /** What a listener with TLS or a login asks for; a plain one needs none of it. */
+    static Properties kafkaLogin(Map<String, String> settings) {
+        Properties login = new Properties();
+        Map.of("KAFKA_SECURITY_PROTOCOL", "security.protocol",
+                "KAFKA_SASL_MECHANISM", "sasl.mechanism",
+                "KAFKA_SASL_JAAS_CONFIG", "sasl.jaas.config").forEach((variable, property) -> {
+            String value = settings.getOrDefault(variable, "");
+            if (!value.isBlank()) login.setProperty(property, value);
+        });
+        return login;
     }
 }

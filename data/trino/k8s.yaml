@@ -32,6 +32,14 @@ spec:
       containers:
         - name: trino
           image: trinodb/trino:484
+          # Half for the heap, where the image gives it 80%: beside it Trino holds
+          # 0.9 GB after a few dbt builds. With an arena for every thread, malloc's
+          # share never stops growing.
+          command: [/usr/lib/trino/bin/launcher, run, --etc-dir, /etc/trino]
+          args: [-J, -XX:InitialRAMPercentage=50, -J, -XX:MaxRAMPercentage=50]
+          env:
+            - name: MALLOC_ARENA_MAX
+              value: '2'
           ports:
             - name: http
               containerPort: 8080

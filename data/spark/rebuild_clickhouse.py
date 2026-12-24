@@ -3,8 +3,8 @@
     rebuild_clickhouse.py 2026-01-01 2026-02-01     from the first day up to the second
 
 Only rows ClickHouse does not have: the lake knows no user id, so its copy of a
-row is the poorer one. For the same reason they come back without a user:
-under a pseudonym, erasing that user would not find them.
+row is the poorer one. For the same reason they come back without a user. When
+that user is erased, maintain.py finds the rows by their event ids.
 """
 
 import sys
@@ -37,7 +37,9 @@ def main(first: date, until: date) -> None:
     for table, query in TABLES.items():
         there = clickhouse(spark, f"SELECT DISTINCT toString(tenant_id) AS tenant_id, toString(event_id) AS event_id FROM {table}")
         lake = spark.sql(query.format(first=first, until=until))
-        missing = lake.join(there, ["tenant_id", "event_id"], "left_anti").select(lake.columns).cache()
+        # Not cache(): the server keeps that beyond this script, computes it anew at
+        # each later write to silver, and fails that write once the snapshot expired.
+        missing = lake.join(there, ["tenant_id", "event_id"], "left_anti").select(lake.columns).localCheckpoint()
         rows = missing.count()
         missing.write.format("jdbc").options(**clickhouse_options()).option("dbtable", table).mode("append").save()
         print(f"event=lake.clickhouse-rebuilt table={table} from={first} until={until} rows={rows}")

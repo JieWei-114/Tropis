@@ -72,6 +72,12 @@ jobs:
           for name in staging prod local-kind; do yq ea -o=json '[.]' < "$name.yaml" > "$name.json"; done
           node "$GITHUB_WORKSPACE/infra/k8s/check-overlays.mjs" prod.json staging.json local-kind.json
 
+      - name: The data platform can start from nothing, and reads where the backend publishes
+        run: |
+          cd "$RUNNER_TEMP/rendered"
+          yq ea -o=json '[.]' < data-prod.yaml > data-prod.json
+          node "$GITHUB_WORKSPACE/data/k8s/check-prod.mjs" data-prod.json prod.json
+
       - name: Test the rollout order and what a deploy sets
         run: .github/scripts/rollout.test.sh
 

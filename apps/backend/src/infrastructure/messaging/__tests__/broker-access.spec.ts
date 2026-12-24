@@ -40,6 +40,15 @@ describe('infra/pulsar/access.txt', () => {
     ]);
   });
 
+  // PulsarToClickHouseJob and TrackingToLakeJob: refused, a job restarts for ever.
+  it('lets the Flink jobs read their two topics and publish nothing', () => {
+    expect(may('flink', 'consume')).toEqual([
+      'analytics-events',
+      'tracking-events',
+    ]);
+    expect(may('flink', 'produce')).toEqual([]);
+  });
+
   it('names the roles that hold a broker token', () => {
     const holders = ROLES.filter((r) => envKeysOf(r).includes('PULSAR_TOKEN'));
     expect([...new Set(grants.map((g) => g.role))].sort()).toEqual(

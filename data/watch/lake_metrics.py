@@ -136,7 +136,11 @@ def mongodb():
             yield f"lake_oplog_{name}_timestamp_seconds", {}, entry["ts"].time
 
         newest = client.tropis.outbox.find_one(sort=[("_id", -1)], projection={"event.time": 1})
-    ((lake,),) = sql(f"SELECT max(event_time) FROM lake.bronze.domain_events WHERE event_time > {WEEK}")
+    try:
+        ((lake,),) = sql(f"SELECT max(event_time) FROM lake.bronze.domain_events WHERE event_time > {WEEK}")
+    except Exception as error:  # noqa: BLE001 Trino's own source says that it is down, not MongoDB's
+        log.warning("event=lake.behind-unknown table=domain_events error=%s: %s", type(error).__name__, error)
+        return
     source = newest["event"]["time"].replace(tzinfo=dt.timezone.utc) if newest else None
     if source and time.time() - seconds(source) > 7 * 86400:
         source = None

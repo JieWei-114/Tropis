@@ -1,15 +1,19 @@
 """Proof that an erased person is gone from the lake: not from the tables only,
-but from every file in the bucket.
+but from every file in the bucket, and from what the lake gave back to
+ClickHouse. The first run dies half way, as one short of memory does.
 
-Needs the running lake (compose profiles lakehouse and orchestration). It
+Needs the running lake (compose profiles lakehouse and orchestration) and
+ClickHouse's own tables (make migrate). It
 writes a tenant of its own and removes it again, but runs the real upkeep:
 where somebody was erased, that ends the history of the tables.
 """
 
 import os
+import subprocess
 import sys
 import uuid
 import zlib
+from datetime import date
 from pathlib import Path
 
 import pyarrow.fs
@@ -17,11 +21,15 @@ import pyarrow.parquet
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 import maintain  # noqa: E402
-from lake import RETENTION, person_key, session  # noqa: E402
+from lake import RETENTION, clickhouse, person_key, session  # noqa: E402
 
 TENANT = f"erasure-test-{uuid.uuid4().hex[:8]}"
 VICTIM, OTHER = (person_key(TENANT, who) for who in ("victim", "other"))
 DEVICE, OTHER_DEVICE = uuid.uuid4().hex, uuid.uuid4().hex
+VISIT, OTHER_VISIT = str(uuid.uuid4()), str(uuid.uuid4())
+RECORDED = "it's-theirs"  # whoever sends an event names it
+# A day only the test has rows of, to give back to ClickHouse nothing else.
+FAR_DAY, DAY_AFTER = date(2090, 1, 1), date(2090, 1, 2)
 
 
 def avro_blocks(raw: bytes) -> bytes:
@@ -89,18 +97,28 @@ def files_naming(*secrets: str) -> list[str]:
     return found
 
 
-def track(spark, layer: str, person: str | None, device: str) -> None:
+def in_clickhouse(spark) -> set[str]:
+    return {
+        r.id
+        for r in clickhouse(spark, f"""
+            SELECT toString(event_id) AS id FROM logs.user_behavior_v2 WHERE tenant_id = '{TENANT}'
+            UNION ALL SELECT event_id FROM logs.analytics_events_v2 WHERE tenant_id = '{TENANT}'""").collect()
+    }
+
+
+def track(spark, layer: str, person: str | None, device: str, event_id: str = "", at: str = "current_timestamp()") -> None:
     extra = ", current_timestamp()" if layer == "silver" else ""
     spark.sql(f"""
-        INSERT INTO lake.{layer}.tracking_events SELECT '{TENANT}', uuid(), 'page.view', '{device}',
-        {f"'{person}'" if person else 'NULL'}, 's', '/', '', '', '', '{{}}', current_timestamp(), current_timestamp(){extra}""")
+        INSERT INTO lake.{layer}.tracking_events SELECT '{TENANT}', '{event_id or uuid.uuid4()}', 'page.view', '{device}',
+        {f"'{person}'" if person else 'NULL'}, 's', '/', '', '', '', '{{}}', {at}, {at}{extra}""")
 
 
-def happened(spark, layer: str, kind: str, person: str, data: str = "{}") -> None:
+def happened(spark, layer: str, kind: str, person: str, data: str = "{}", at: str = "current_timestamp()") -> None:
     extra = ", current_timestamp()" if layer == "silver" else ""
+    data = data.replace("'", "\\'")
     spark.sql(f"""
         INSERT INTO lake.{layer}.domain_events
-        SELECT '{TENANT}', uuid(), '{kind}', '{person}', '{data}', current_timestamp(){extra}""")
+        SELECT '{TENANT}', uuid(), '{kind}', '{person}', '{data}', {at}{extra}""")
 
 
 def main() -> None:
@@ -116,10 +134,22 @@ def main() -> None:
             track(spark, layer, VICTIM, DEVICE + "-shared")
             happened(spark, layer, "identity.user.created", VICTIM)
             happened(spark, layer, "identity.user.created", OTHER, f'{{"invitedBy":"{VICTIM}"}}')
+        # ClickHouse lost a visit and a recorded event of each.
+        far = f"TIMESTAMP '{FAR_DAY} 10:00:00'"
+        for person, visit, recorded in ((VICTIM, VISIT, RECORDED), (OTHER, OTHER_VISIT, "other")):
+            track(spark, "silver", person, uuid.uuid4().hex, visit, far)
+            happened(spark, "silver", "analytics.event.recorded", person,
+                     f'{{"eventId":"{recorded}","eventType":"x","timestamp":3786948000000}}', far)
+        # A client of its own, as in Airflow: what it leaves in the server is no
+        # longer refreshed, and must not break the writes after it.
+        script = Path(__file__).parent.parent / "rebuild_clickhouse.py"
+        subprocess.run([sys.executable, script, str(FAR_DAY), str(DAY_AFTER)], check=True)
+        assert in_clickhouse(spark) == {VISIT, OTHER_VISIT, RECORDED, "other"}, in_clickhouse(spark)
         assert files_naming(VICTIM, DEVICE), "the search finds nothing even before the erasure"
 
         # Act
         happened(spark, "bronze", "identity.user.erased", VICTIM)
+        maintain.erase(spark)  # and dies: the next run finds no row to delete
         maintain.main()
 
         # Assert: in the tables,
@@ -129,7 +159,7 @@ def main() -> None:
             tombstones = 1 if table == "lake.bronze.domain_events" else 0
             assert len(theirs) == tombstones, f"{table}: {theirs}"
             others = [r for r in rows if r.person == OTHER]
-            assert len(others) == (2 if "tracking" in table else 1), f"{table}: the other person lost rows: {others}"
+            assert len(others) == ("tracking" in table) + 1 + ("silver" in table), f"{table}: the other person lost rows: {others}"
         # and in every file, but for the event that says they were erased.
         left = [f for f in files_naming(VICTIM) if "/domain_events" not in f or "/silver/" in f]
         assert not left, f"still names the person: {left}"
@@ -138,10 +168,14 @@ def main() -> None:
         devices = spark.sql(f"""
             SELECT DISTINCT anonymous_id FROM lake.bronze.tracking_events WHERE tenant_id = '{TENANT}'""").collect()
         assert {d.anonymous_id for d in devices} == {OTHER_DEVICE, DEVICE + "-shared"}, devices
-        print("ok: an erased person is in no table and in no file")
+        assert in_clickhouse(spark) == {OTHER_VISIT, "other"}, in_clickhouse(spark)
+        print("ok: an erased person is in no table, in no file, and not back in ClickHouse")
     finally:
         for table in RETENTION:
             spark.sql(f"DELETE FROM {table} WHERE tenant_id = '{TENANT}'")
+        for table in ("logs.user_behavior_v2", "logs.analytics_events_v2", "logs.analytics_minutely_v2_agg"):
+            clickhouse(spark, "SELECT 1 AS done", first=f"""
+                ALTER TABLE {table} DELETE WHERE tenant_id = '{TENANT}' SETTINGS mutations_sync = 2""").collect()
 
 
 if __name__ == "__main__":

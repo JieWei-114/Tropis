@@ -278,6 +278,8 @@ services:
       # What the jobs that write to the lake read (TrackingToLakeJob).
       PULSAR_URL: pulsar://pulsar:6650
       PULSAR_ADMIN_URL: http://pulsar:8080
+      # The namespace the backend publishes into.
+      PULSAR_NAMESPACE: public/default
       POLARIS_URL: http://polaris:8181
       S3_URL: http://seaweedfs:8333
       AWS_REGION: us-east-1
@@ -588,6 +590,7 @@ services:
       polaris-init:
         condition: service_completed_successfully
     environment:
+      MALLOC_ARENA_MAX: '2' # see the command below
       POLARIS_URL: http://polaris:8181
       S3_URL: http://seaweedfs:8333
       LAKE_TRINO_SECRET: trino_dev_secret
@@ -599,7 +602,13 @@ services:
       CLICKHOUSE_PASSWORD: '${CLICKHOUSE_PASSWORD:-}'
     volumes:
       - ../../data/trino/catalog:/etc/trino/catalog:ro
-    mem_limit: 2g
+    # Half for the heap, where the image gives it 80%: beside it Trino holds
+    # 0.9 GB after a few dbt builds, and the kernel ended it in the middle of
+    # one. With an arena for every thread, malloc's share never stops growing.
+    command: >
+      /usr/lib/trino/bin/launcher run --etc-dir /etc/trino
+      -J -XX:InitialRAMPercentage=50 -J -XX:MaxRAMPercentage=50
+    mem_limit: 2560m
 
   # Makes the lake's tables from their contract; a rerun changes nothing.
   lake-tables:
@@ -828,7 +837,9 @@ services:
 
   # Made ahead: Debezium would create it with the first event, and until then
   # OutboxToLakeJob fails on a topic that is not there. One partition keeps the
-  # outbox's order; the retention is as long as the outbox keeps its own rows.
+  # outbox's order; the retention is as long as the outbox keeps its own rows,
+  # and Kafka deletes whole segments: one a day, or a quiet topic keeps a row
+  # for twice as long.
   cdc-topics:
     profiles: ['lakehouse']
     image: apache/kafka:3.8.0
@@ -836,10 +847,16 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
-    entrypoint: >
-      /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092
-      --create --if-not-exists --topic cdc.tropis.outbox --partitions 1
-      --replication-factor 1 --config retention.ms=604800000
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        cd /opt/kafka/bin
+        ./kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists \
+          --topic cdc.tropis.outbox --partitions 1 --replication-factor 1
+        # Apart, so a topic that is there already gets them too.
+        ./kafka-configs.sh --bootstrap-server kafka:19092 --alter --topic cdc.tropis.outbox \
+          --add-config retention.ms=604800000,segment.ms=86400000
 
   debezium:
     profiles: ['lakehouse']
@@ -1133,6 +1150,7 @@ services:
       SUPERSET_SECRET_KEY: dev-only-superset-secret-key-change-me
       SUPERSET_ADMIN: admin
       SUPERSET_ADMIN_PASSWORD: tropis_dev_password
+      SUPERSET_CLICKHOUSE_URI: clickhousedb://default@clickhouse:8123/gold
     volumes:
       - superset_data:/app/superset_home
       - ../../data/superset/dashboards:/opt/tropis/dashboards:ro

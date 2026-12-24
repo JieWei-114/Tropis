@@ -282,7 +282,7 @@ spec:
         - protocol: TCP
           port: 8443
 ---
-# Kafka, plain or over TLS.
+# Kafka: plain, over TLS, and over TLS with a login.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -300,6 +300,8 @@ spec:
           port: 9092
         - protocol: TCP
           port: 9094
+        - protocol: TCP
+          port: 9096
 ---
 # The outbox, read by Debezium, and by what asks how far behind that is.
 apiVersion: networking.k8s.io/v1

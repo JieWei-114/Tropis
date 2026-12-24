@@ -74,3 +74,31 @@ tests:
       - eval_time: 1h
         alertname: LakeNotWatched
         exp_alerts: []
+
+  # The lake's subscription is not read: a gibibyte every ten minutes, of 20. A
+  # topic without a quota has a limit of -1 and never fills one.
+  - interval: 1m
+    input_series:
+      - series: 'pulsar_storage_backlog_size{job="pulsar", namespace="tropis/prod", topic="persistent://tropis/prod/tracking-events"}'
+        values: '0+107374182.4x150'
+      - series: 'pulsar_storage_backlog_quota_limit{job="pulsar", namespace="tropis/prod", topic="persistent://tropis/prod/tracking-events"}'
+        values: '21474836480x150'
+      - series: 'pulsar_storage_backlog_size{job="pulsar", namespace="public/default", topic="persistent://public/default/tracking-events"}'
+        values: '0+107374182.4x150'
+      - series: 'pulsar_storage_backlog_quota_limit{job="pulsar", namespace="public/default", topic="persistent://public/default/tracking-events"}'
+        values: '-1x150'
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: TrackingBacklogNearQuota
+        exp_alerts: []
+      - eval_time: 120m
+        alertname: TrackingBacklogNearQuota
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: tropis/prod
+              topic: persistent://tropis/prod/tracking-events
+            exp_annotations:
+              runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#trackingbacklognearquota'
+              summary: 'Tracking events fill their backlog quota'
+              description: 'persistent://tropis/prod/tracking-events is at 60%. When it is full, Pulsar takes no more events and tracking fails for everybody.'

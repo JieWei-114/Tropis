@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # A walk through the data platform (`make data-tour`): sixty made-up days, then
 # one visitor followed from a click to a chart. Each stop says what happened and
-# where to look at it. Run it as often as you like: the made-up days are the same
-# rows each time, and silver keeps each once.
+# where to look at it. Run it as often as you like: on another day the made-up
+# days are made anew, up to that day.
 #
 # Everything it writes belongs to the tenants demo-north, demo-south, demo-west.
 set -euo pipefail
@@ -61,6 +61,11 @@ step 'Sixty days of history'
 if is "SELECT count(*) > 0 FROM lake.bronze.tracking_events WHERE tenant_id = 'demo-north' AND received_at > current_timestamp - INTERVAL '1' DAY AND event_id NOT LIKE 'tour-%'" true; then
   ok 'Already there'
 else
+  # The days end today, so those of an earlier tour would come beside them.
+  for table in $(ask "SELECT table_schema || '.' || table_name FROM lake.information_schema.tables
+                      WHERE table_name IN ('tracking_events', 'domain_events')"); do
+    ask "DELETE FROM lake.$table WHERE tenant_id LIKE 'demo-%'" >/dev/null
+  done
   docker exec -i tropis_trino sh -c 'cat > /tmp/history.sql && trino --file /tmp/history.sql' <data/demo/history.sql >/dev/null 2>&1
   ok "$(ask "SELECT count(*) FROM lake.bronze.tracking_events WHERE tenant_id LIKE 'demo-%'") made-up events of three tenants"
 fi

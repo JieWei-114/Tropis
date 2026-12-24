@@ -1,6 +1,7 @@
 {{ config(
     materialized='incremental',
-    incremental_strategy='append',
+    incremental_strategy='merge',
+    unique_key=['tenant_id', 'event_id'],
     on_schema_change='append_new_columns',
     properties={"format": "'PARQUET'", "partitioning": "ARRAY['day(received_at)']"}
 ) }}

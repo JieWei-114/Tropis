@@ -1,12 +1,16 @@
-"""Looks at what arrived in bronze before dbt builds on it.
+"""Looks at what arrived in bronze.
 
 dbt's tests ask whether a model is right; these ask whether what came in is
 plausible: a tenant that went silent, a clock that is off, and, above all,
 nothing that says who a person is.
 
-    bronze_checks.py private     no personal data; the models wait for this one
-    bronze_checks.py plausible   volume and clocks; a silent tenant is news, but
-                                 no reason to hold back everybody's numbers
+    bronze_checks.py plausible   volume and clocks, each hour
+    bronze_checks.py private     no personal data, each night and in every row:
+                                 one that is found stays found until it is gone
+
+The models wait for neither: what one client sends must not hold back
+everybody's numbers. The Flink jobs take people and email addresses out before
+they write, so a row that fails `private` is a fault of ours, not of a client.
 
 Exits 1 when an expectation fails.
 """
@@ -20,8 +24,8 @@ import great_expectations.expectations as gxe
 HOURS = int(os.environ.get("BRONZE_CHECK_HOURS", "48"))
 TRINO = f"trino://quality@{os.environ.get('TRINO_HOST', 'localhost')}:{os.environ.get('TRINO_PORT', '8090')}/lake/bronze"
 
-# Text that holds an email address: the plainest sign of personal data.
-EMAIL = r"[^@\s\"]+@[^@\s\"]+\.[A-Za-z]{2,}"
+# The same as Emails in services/flink, which masks them.
+EMAIL = r"[A-Za-z0-9._%+-]{1,64}(?:@|%40)(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}"
 PSEUDONYM = r"^[0-9a-f]{64}$"
 
 RECENT = "SELECT * FROM {table} WHERE {time} > current_timestamp - INTERVAL '{hours}' HOUR"
@@ -52,7 +56,6 @@ WRONG_CLOCKS = gxe.UnexpectedRowsExpectation(
 )
 
 TRACKING = RECENT.format(table="tracking_events", time="received_at", hours=HOURS)
-DOMAIN = RECENT.format(table="domain_events", time="event_time", hours=HOURS)
 WEEK = RECENT.format(table="tracking_events", time="received_at", hours=8 * 24)
 
 
@@ -70,8 +73,11 @@ def pseudonym(column: str) -> gxe.Expectation:
 
 CHECKS = {
     "private": {
-        "tracking_events": (TRACKING, [pseudonym("person"), *map(no_email, ("props", "page", "referrer"))]),
-        "domain_events": (DOMAIN, [pseudonym("person"), no_email("data")]),
+        "tracking_events": (
+            "SELECT * FROM tracking_events",
+            [pseudonym("person"), *map(no_email, ("props", "page", "referrer", "user_agent", "screen"))],
+        ),
+        "domain_events": ("SELECT * FROM domain_events", [pseudonym("person"), no_email("data")]),
     },
     "plausible": {
         "tracking_events": (TRACKING, [WRONG_CLOCKS]),

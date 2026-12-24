@@ -77,6 +77,15 @@ spec:
     syncOptions:
       - CreateNamespace=true
       - ServerSideApply=true # its CRDs are past the size of an annotation
+    # Each of the two waits for the other the first time: the operator for the
+    # namespace, the jobs for the operator's CRD. Unless told, Argo CD gives up
+    # after five tries, in under three minutes.
+    retry:
+      limit: 20
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 5m
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -100,4 +109,10 @@ spec:
       selfHeal: true
     syncOptions:
       - PruneLast=true
+    retry: # as above
+      limit: 20
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 5m
   revisionHistoryLimit: 10

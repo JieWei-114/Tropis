@@ -10,6 +10,7 @@
   "topic.creation.default.replication.factor": "${env:CDC_TOPIC_REPLICAS}",
   "topic.creation.default.partitions": "1",
   "topic.creation.default.retention.ms": "604800000",
+  "topic.creation.default.segment.ms": "86400000",
   "key.converter": "org.apache.kafka.connect.json.JsonConverter",
   "key.converter.schemas.enable": "false",
   "value.converter": "io.apicurio.registry.utils.converter.AvroConverter",

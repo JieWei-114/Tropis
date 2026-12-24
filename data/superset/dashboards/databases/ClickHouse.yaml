@@ -1,5 +1,5 @@
 database_name: ClickHouse
-sqlalchemy_uri: clickhousedb://default@clickhouse:8123/gold
+# sqlalchemy_uri: start.sh adds it, from SUPERSET_CLICKHOUSE_URI.
 cache_timeout: null
 expose_in_sqllab: true
 allow_run_async: false
