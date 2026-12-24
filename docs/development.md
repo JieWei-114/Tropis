@@ -154,7 +154,7 @@ the backend does not boot on core alone.
 | `kafka`         | `make up-kafka`         | `kafka`                                                                                                                                                                                                                             |
 | `stream`        | `make up-stream`        | `flink-jobmanager`, `flink-taskmanager`; the job owns OLAP writes only with `STREAM_ENGINE=flink` ([Flink](#flink))                                                                                                                 |
 | `lakehouse`     | `make up-lakehouse`     | `polaris`, `polaris-db`, `trino`, `seaweedfs`, `clickhouse`, `flink-*`, `kafka`, `schema-registry`, `debezium`; one-shots `polaris-bootstrap`, `polaris-init`, `lake-tables`, `cdc-topics`, `debezium-init` ([the lake](#the-lake)) |
-| `orchestration` | `make up-orchestration` | `airflow`, `airflow-db`; its tasks need the `lakehouse` profile                                                                                                                                                                     |
+| `orchestration` | `make up-orchestration` | `airflow`, `airflow-db`, `spark`; its tasks need the `lakehouse` profile                                                                                                                                                            |
 | `keys`          | `make up-keys`          | `keys` (Rust gRPC, holds the private keys; used with `KEYS_ADAPTER=native`) — see [services/rust/keys/README.md](../services/rust/keys/README.md)                                                                                   |
 | `observability` | `make up-obs`           | `otel-collector`, `jaeger`, `loki`, `prometheus`, `alertmanager`, `grafana`                                                                                                                                                         |
 | `tools`         | `make up-tools`         | `grpcui`, `pulsar-manager`, `redisinsight`, `mongo-express`, `pgadmin`, `kibana`, `clickhouse-ui`, `metabase`, `temporal-ui`, `dozzle`                                                                                              |
@@ -559,11 +559,23 @@ Rows appear with the next checkpoint, 10 s apart here and 60 s by default
 included; stop Trino when nobody asks it anything.
 
 `make up-orchestration` adds Airflow: `lake_models` builds the models each
-hour, `lake_reconcile` compares the lake with ClickHouse each night. By hand,
+hour; each night `lake_reconcile` compares the lake with ClickHouse and
+`lake_maintain` deletes erased people and what is past its retention. By hand,
 with the versions of `data/dbt/requirements.txt` installed:
 
 ```bash
 cd data/dbt && DBT_PROFILES_DIR=. dbt build --exclude tag:reconcile
+```
+
+Two more DAGs run by hand with a range of days: `lake_backfill` brings what
+ClickHouse kept from before the lake, `lake_rebuild_clickhouse` gives
+ClickHouse back what it lost. The proof that an erased person is in no file of
+the lake, against the running stack (it ends the tables' history):
+
+```bash
+docker exec -e S3_URL=http://seaweedfs:8333 -e AWS_REGION=us-east-1 \
+  -e AWS_ACCESS_KEY_ID=tropis -e AWS_SECRET_ACCESS_KEY=tropis_dev_password \
+  tropis_airflow /home/airflow/spark/bin/python /opt/tropis/spark/tests/erasure_test.py
 ```
 
 ### gRPC

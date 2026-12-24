@@ -1,0 +1,13 @@
+# Spark with what the lake needs, serving Spark Connect: the jobs (*.py) are
+# thin clients that Airflow runs.
+FROM apache/spark:4.1.4-java21-python3
+
+ADD --chmod=644 --checksum=sha256:23ec70e651d69b6e761a1a3fed2fcff749c99a97c39696087d7ca8177ef2a2a2 \
+  https://repo1.maven.org/maven2/com/clickhouse/clickhouse-jdbc/0.11.3/clickhouse-jdbc-0.11.3-all.jar /opt/spark/jars/
+ADD --chmod=644 --checksum=sha256:dd7e49ffa4ac9b215bed846581991259e3aec9bb2fa08d6cec029c46cd66d957 \
+  https://repo1.maven.org/maven2/org/apache/iceberg/iceberg-aws-bundle/1.12.0/iceberg-aws-bundle-1.12.0.jar /opt/spark/jars/
+ADD --chmod=644 --checksum=sha256:3123c3798af642dd537230923548e013ef41cc28b6626e5225808cf5670a0f82 \
+  https://repo1.maven.org/maven2/org/apache/iceberg/iceberg-spark-runtime-4.1_2.13/1.12.0/iceberg-spark-runtime-4.1_2.13-1.12.0.jar /opt/spark/jars/
+COPY spark/start.sh /opt/tropis/start.sh
+
+ENTRYPOINT ["bash", "/opt/tropis/start.sh"]
