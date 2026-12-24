@@ -56,3 +56,14 @@ configMapGenerator:
     namespace: tropis
     envs:
       - harbor/config.env
+  # Feature flags. No hash and no restart: the kubelet updates the mounted file
+  # and the pods read it again, so a switch works in about a minute
+  # (docs/runbooks.md#turning-a-feature-off).
+  - name: feature-flags
+    namespace: tropis
+    files:
+      - flags.json=backend/flags.json
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        reloader.stakater.com/ignore: 'true'

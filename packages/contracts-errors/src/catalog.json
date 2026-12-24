@@ -168,6 +168,13 @@
       "publicMessage": "This feature is disabled on this server.",
       "domain": "capability"
     },
+    "FEATURE_OFF": {
+      "httpStatus": 503,
+      "rpcCode": "FailedPrecondition",
+      "retryable": false,
+      "publicMessage": "This feature is switched off for now. Please try again later.",
+      "domain": "capability"
+    },
     "TENANT_REQUIRED": {
       "httpStatus": 400,
       "rpcCode": "InvalidArgument",

@@ -8,6 +8,11 @@ import {
   type TenantDirectory,
 } from '../../../kernel/tenant/tenant-directory.port';
 import {
+  FLAGS,
+  assertFeatureOn,
+  type FlagsPort,
+} from '../../../infrastructure/flags/flags.port';
+import {
   RATE_LIMIT,
   type RateLimitPolicy,
   type RateLimitPort,
@@ -18,8 +23,8 @@ import {
 } from '../constants/user.constants';
 
 /**
- * Admission rules for unauthenticated self sign-up: the tenant must be
- * registered, active and open to self sign-up, and sign-ups are counted per
+ * Admission rules for unauthenticated self sign-up: sign-up is
+ * switched on, the tenant must be registered, active and open to self sign-up, and sign-ups are counted per
  * client address (across tenants) and per tenant. The rate limit fails open
  * when its store is down, as the login lockout does.
  */
@@ -32,6 +37,7 @@ export class SignupPolicyService {
   constructor(
     @Inject(TENANT_DIRECTORY) private readonly tenants: TenantDirectory,
     @Inject(RATE_LIMIT) private readonly rateLimit: RateLimitPort,
+    @Inject(FLAGS) private readonly flags: FlagsPort,
     config: ConfigService,
   ) {
     const windowSeconds = config.getOrThrow<number>(
@@ -53,6 +59,7 @@ export class SignupPolicyService {
    * ids exist.
    */
   async assertAllowed(tenantId: TenantId, clientIp: string): Promise<void> {
+    await assertFeatureOn(this.flags, 'sign-up', tenantId);
     const record = await this.tenants.find(tenantId);
     if (!record || record.status !== 'active' || !record.selfSignup) {
       throw new AppError('TENANT_SIGNUP_CLOSED');

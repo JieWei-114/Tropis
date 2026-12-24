@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuditModule } from '../../common/audit/audit.module';
 import { RateLimitModule } from '../../infrastructure/ratelimit/ratelimit.module';
+import { FlagsModule } from '../../infrastructure/flags/flags.module';
 import { RealtimeModule } from '../../infrastructure/realtime/realtime.module';
 import { AuthzModule } from '../http/authz/authz.module';
 import { RealtimeEventsController } from './controllers/realtime-events.controller';
@@ -16,6 +17,7 @@ import { RealtimeConnections } from './services/realtime-connections.service';
  */
 @Module({
   imports: [
+    FlagsModule.forRoot(),
     RealtimeModule.forRoot(),
     RateLimitModule.forRoot(),
     AuthzModule,

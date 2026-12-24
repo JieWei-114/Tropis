@@ -843,6 +843,7 @@ The kind suffix says what the file implements:
 | `policy`      | `POLICY`                                                                            | `opa-wasm` (the compiled policy, in process)                                                                                                   |
 | `mail`        | `MAIL`                                                                              | `smtp`, `log`                                                                                                                                  |
 | `human-check` | `HUMAN_CHECK`                                                                       | `disabled`, `turnstile`                                                                                                                        |
+| `flags`       | `FLAGS`                                                                             | `defaults` (as the code has them), `flagd` (OpenFeature, from the file `FLAGS_FILE`)                                                           |
 | `crypto`      | `PASSWORD_HASHER`, `TOKEN_SIGNER`, `TOKEN_KEYS`, `KEYED_HMAC`, `REQUEST_SIGNATURES` | `local`, `native` (the Rust keys service); one selector, `KEYS_ADAPTER`. Hashing and verifying tokens need no private key and are always local |
 
 The adapter env vars and their defaults:

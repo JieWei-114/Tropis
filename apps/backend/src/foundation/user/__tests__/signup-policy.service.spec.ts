@@ -1,4 +1,5 @@
 import type { ConfigService } from '@nestjs/config';
+import { flagsWithout } from '../../../infrastructure/flags/__tests__/flags-with';
 import { toTenantId } from '../../../kernel/keyspace';
 import type {
   TenantDirectory,
@@ -33,11 +34,13 @@ function policy(
   record: TenantRecord | null,
   limits: Record<string, number> = {},
   rateLimit: RateLimitPort = new InMemoryRateLimitAdapter(),
+  flags = flagsWithout(),
 ) {
   const tenants = { find: jest.fn().mockResolvedValue(record) };
   return new SignupPolicyService(
     tenants as unknown as TenantDirectory,
     rateLimit,
+    flags,
     config(limits),
   );
 }
@@ -72,12 +75,20 @@ describe('SignupPolicyService', () => {
     );
   });
 
+  it('refuses everyone while sign-up is switched off', async () => {
+    const off = policy(tenant(), {}, undefined, flagsWithout('sign-up'));
+    await expect(code(off.assertAllowed(ACME, 'ip'))).resolves.toBe(
+      'FEATURE_OFF',
+    );
+  });
+
   it('limits sign-ups per client address across tenants', async () => {
     const rateLimit = new InMemoryRateLimitAdapter();
     const tenants = { find: jest.fn().mockResolvedValue(tenant()) };
     const svc = new SignupPolicyService(
       tenants as unknown as TenantDirectory,
       rateLimit,
+      flagsWithout(),
       config({ SIGNUP_RATE_LIMIT_IP: 2 }),
     );
     await svc.assertAllowed(ACME, '203.0.113.9');

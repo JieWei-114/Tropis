@@ -2,6 +2,8 @@ import { Test } from '@nestjs/testing';
 import { TrackingService } from '../services/tracking.service';
 import { TrackingRepository } from '../repositories/tracking.repository';
 import { MESSAGING } from '../../../infrastructure/messaging/messaging.port';
+import { flagsWithout } from '../../../infrastructure/flags/__tests__/flags-with';
+import { FLAGS } from '../../../infrastructure/flags/flags.port';
 import { toTenantId } from '../../../kernel/keyspace';
 import { CACHE } from '../../../infrastructure/cache/cache.port';
 import { CacheClient } from '../../../infrastructure/cache/cache.client';
@@ -39,8 +41,10 @@ describe('TrackingService', () => {
   };
 
   let tenants: { find: jest.Mock };
+  let flags: { isOn: jest.Mock };
 
   beforeEach(async () => {
+    flags = { isOn: jest.fn(flagsWithout().isOn) };
     tenants = {
       find: jest.fn().mockResolvedValue({
         id: 'tenant-a',
@@ -68,6 +72,7 @@ describe('TrackingService', () => {
         { provide: TrackingRepository, useValue: repo },
         { provide: MESSAGING, useValue: broker },
         { provide: TENANT_DIRECTORY, useValue: tenants },
+        { provide: FLAGS, useValue: flags },
         {
           provide: CACHE,
           useValue: new CacheClient(new InMemoryCacheDriver()),
@@ -118,6 +123,13 @@ describe('TrackingService', () => {
   });
 
   describe('assertAccepting', () => {
+    it('refuses events while ingest is switched off', async () => {
+      flags.isOn.mockImplementation(flagsWithout('tracking-ingest').isOn);
+      await expect(
+        service.assertAccepting(toTenantId('tenant-a')),
+      ).rejects.toMatchObject({ code: 'FEATURE_OFF' });
+    });
+
     // Reproduces the gap: anonymous ingest wrote into any tenant id the
     // caller named, registered or not, suspended or not.
     it.each([

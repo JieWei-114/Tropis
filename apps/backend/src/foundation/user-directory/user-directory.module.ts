@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { FlagsModule } from '../../infrastructure/flags/flags.module';
 import { SearchModule } from '../../infrastructure/search/search.module';
 import { VectorModule } from '../../infrastructure/vector/vector.module';
 import { UserSearchService } from './services/user-search.service';
@@ -11,7 +12,12 @@ import { UserModule } from '../user/user.module';
  * roles that serve or project them. Reads users through UserService.
  */
 @Module({
-  imports: [UserModule, SearchModule.forRoot(), VectorModule.forRoot()],
+  imports: [
+    UserModule,
+    FlagsModule.forRoot(),
+    SearchModule.forRoot(),
+    VectorModule.forRoot(),
+  ],
   providers: [UserSearchService, UserSimilarityService],
   exports: [UserSearchService, UserSimilarityService],
 })

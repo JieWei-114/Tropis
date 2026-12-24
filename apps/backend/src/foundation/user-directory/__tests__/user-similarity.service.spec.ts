@@ -1,3 +1,4 @@
+import { flagsWithout } from '../../../infrastructure/flags/__tests__/flags-with';
 import { toTenantId } from '../../../kernel/keyspace';
 import { VectorClient } from '../../../infrastructure/vector/vector.client';
 import { InMemoryVectorDriver } from '../../../infrastructure/vector/__tests__/in-memory-vector.driver';
@@ -18,6 +19,7 @@ describe('UserSimilarityService', () => {
   beforeEach(() => {
     service = new UserSimilarityService(
       new VectorClient(new InMemoryVectorDriver()),
+      flagsWithout(),
     );
   });
 
@@ -50,15 +52,29 @@ describe('UserSimilarityService', () => {
     expect(await service.points(ACME, 100)).toEqual(points);
   });
 
+  it('answers neither question while it is switched off, and keeps projecting', async () => {
+    const off = new UserSimilarityService(
+      new VectorClient(new InMemoryVectorDriver()),
+      flagsWithout('similar-users'),
+    );
+    await off.upsert(ACME, 'ada', profile('Ada', 36));
+    const refused = { code: 'FEATURE_OFF' };
+    await expect(off.findSimilar(ACME, 'ada')).rejects.toMatchObject(refused);
+    await expect(off.points(ACME, 10)).rejects.toMatchObject(refused);
+  });
+
   it('rejects write failures so the projection redelivers, and degrades reads', async () => {
-    const failing = new UserSimilarityService({
-      upsert: () => Promise.reject(new Error('down')),
-      get: () => Promise.reject(new Error('down')),
-      similar: () => Promise.reject(new Error('down')),
-      list: () => Promise.reject(new Error('down')),
-      delete: () => Promise.reject(new Error('down')),
-      health: () => Promise.reject(new Error('down')),
-    });
+    const failing = new UserSimilarityService(
+      {
+        upsert: () => Promise.reject(new Error('down')),
+        get: () => Promise.reject(new Error('down')),
+        similar: () => Promise.reject(new Error('down')),
+        list: () => Promise.reject(new Error('down')),
+        delete: () => Promise.reject(new Error('down')),
+        health: () => Promise.reject(new Error('down')),
+      },
+      flagsWithout(),
+    );
     await expect(failing.upsert(ACME, 'a', profile('A', 1))).rejects.toThrow(
       'down',
     );

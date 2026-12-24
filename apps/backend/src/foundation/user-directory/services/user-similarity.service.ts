@@ -2,6 +2,11 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { TenantId } from '../../../kernel/keyspace';
 import { createLogger } from '../../../kernel/observability/logger';
 import {
+  FLAGS,
+  assertFeatureOn,
+  type FlagsPort,
+} from '../../../infrastructure/flags/flags.port';
+import {
   VECTOR,
   VECTOR_DIMENSIONS,
   type VectorPort,
@@ -33,7 +38,10 @@ export interface UserProfileSignal {
 export class UserSimilarityService {
   private readonly logger = createLogger('user-directory');
 
-  constructor(@Inject(VECTOR) private readonly vectors: VectorPort) {}
+  constructor(
+    @Inject(VECTOR) private readonly vectors: VectorPort,
+    @Inject(FLAGS) private readonly flags: FlagsPort,
+  ) {}
 
   async upsert(
     tenantId: TenantId,
@@ -60,6 +68,7 @@ export class UserSimilarityService {
     tenantId: TenantId,
     limit: number,
   ): Promise<{ userId: string; x: number; y: number }[]> {
+    await assertFeatureOn(this.flags, 'similar-users', tenantId);
     const items = await this.vectors.list(
       tenantId,
       USER_VECTOR_COLLECTION,
@@ -75,6 +84,7 @@ export class UserSimilarityService {
     userId: string,
     limit = 5,
   ): Promise<{ userId: string; distance: number }[]> {
+    await assertFeatureOn(this.flags, 'similar-users', tenantId);
     try {
       const probe = await this.vectors.get(
         tenantId,

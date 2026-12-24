@@ -24,6 +24,8 @@ import {
 import { AppError } from '../../../kernel/errors';
 import { toTenantId } from '../../../kernel/keyspace';
 import { AuthorizationService } from '../../http/authz/authorization.service';
+import { flagsWithout } from '../../../infrastructure/flags/__tests__/flags-with';
+import { FLAGS } from '../../../infrastructure/flags/flags.port';
 import { RealtimeEventsController } from '../controllers/realtime-events.controller';
 import { PresenceGateway } from '../gateways/presence.gateway';
 import { RealtimeConnections } from '../services/realtime-connections.service';
@@ -66,6 +68,7 @@ export async function startRealtimeApp(config: Record<string, unknown> = {}) {
       ),
   );
   const audit = { record: jest.fn() };
+  const flags = { isOn: jest.fn(flagsWithout().isOn) };
   const values: Record<string, unknown> = {
     RATE_LIMIT_TTL_MS: 60_000,
     RATE_LIMIT_DEFAULT: 100,
@@ -83,6 +86,7 @@ export async function startRealtimeApp(config: Record<string, unknown> = {}) {
       { provide: APP_GUARD, useClass: JwtAuthGuard },
       { provide: REALTIME_FEED, useValue: feed },
       { provide: PRESENCE, useValue: presence },
+      { provide: FLAGS, useValue: flags },
       {
         provide: TOKEN_VERIFIER,
         useValue: { verify } satisfies TokenVerifier,
@@ -114,6 +118,7 @@ export async function startRealtimeApp(config: Record<string, unknown> = {}) {
     hit,
     allows,
     audit,
+    flags,
     connections: app.get(RealtimeConnections),
     gateway: app.get(PresenceGateway),
   };

@@ -1,3 +1,4 @@
+import { flagsWithout } from '../../../infrastructure/flags/__tests__/flags-with';
 import { toTenantId } from '../../../kernel/keyspace';
 import type { RealtimePayload } from '../../../infrastructure/realtime/realtime.port';
 import {
@@ -63,6 +64,13 @@ describe('GET /realtime/events', () => {
       lastId: () => [...text.matchAll(/^id: (.*)$/gm)].at(-1)?.[1],
     };
   };
+
+  it('opens no stream while the event stream is switched off', async () => {
+    t.flags.isOn.mockImplementation(flagsWithout('event-stream').isOn);
+    const { res } = await open(tokenOf(ACME, 'u1'));
+    expect(res.ok).toBe(false);
+    expect(t.audit.record).not.toHaveBeenCalled();
+  });
 
   it('refuses a caller without a valid token', async () => {
     expect((await open()).res.status).toBe(401);
