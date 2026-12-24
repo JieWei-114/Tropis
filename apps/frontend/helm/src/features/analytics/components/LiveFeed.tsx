@@ -17,19 +17,19 @@ export function LiveFeed({ events }: Props) {
       // Nothing in it takes focus, so without this a keyboard cannot scroll it.
       // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
       tabIndex={0}
-      className="max-h-64 overflow-y-auto"
+      className="h-65 overflow-y-auto"
     >
-      <ul className="flex list-none flex-col gap-2">
+      <ul className="flex list-none flex-col divide-y divide-border-soft">
         {events.map((e) => (
           <li
             key={e.eventId}
-            className="feed-item flex animate-fade-in items-center gap-2.5 rounded-md bg-background px-2.5 py-2"
+            className="feed-item flex animate-fade-in items-center gap-3 py-2 text-ui"
           >
             <EventBadge type={e.eventType} />
-            <span className="min-w-0 flex-1 truncate font-mono text-xs text-body">
+            <span className="min-w-0 flex-1 truncate text-xs text-muted">
               {e.userId}
             </span>
-            <span className="shrink-0 text-micro whitespace-nowrap text-faint">
+            <span className="shrink-0 text-xs whitespace-nowrap text-faint tabular-nums">
               {format.time(e.timestamp)}
             </span>
           </li>

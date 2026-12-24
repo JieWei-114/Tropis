@@ -10,7 +10,7 @@ const SIZES = {
   phone: { width: 390, height: 844 },
 };
 const PAGES = {
-  analytics: 'Daily unique visitors',
+  analytics: 'Visitors per day',
   events: 'user-000078',
   users: 'admin@example.com',
   stack: 'Temporal',
@@ -49,7 +49,10 @@ for (const theme of ['light', 'dark']) {
         test(name, async ({ page }) => {
           await start(page, theme, `/${name}`);
           await signIn(page);
-          await expect(page.getByText(content).first()).toBeVisible();
+          // The dev server compiles a page when it is first asked for.
+          await expect(page.getByText(content).first()).toBeVisible({
+            timeout: 30_000,
+          });
           await expect(
             page
               .getByText('Live', { exact: true })
@@ -65,7 +68,9 @@ for (const theme of ['light', 'dark']) {
       test('similarity map', async ({ page }) => {
         await start(page, theme, '/users');
         await signIn(page);
-        await page.getByRole('button', { name: 'Similarity map' }).click();
+        await page
+          .getByRole('button', { name: 'Map of similar people' })
+          .click();
         await expect(page.getByRole('img', { name: /^Map of/ })).toBeVisible();
         // Drawn by whichever graphics card there is, so what is compared is
         // everything around the dots.
@@ -77,7 +82,7 @@ for (const theme of ['light', 'dark']) {
       test('dialog, menu and toast', async ({ page }) => {
         await start(page, theme, '/users');
         await signIn(page);
-        await page.getByRole('button', { name: '+ New User' }).click();
+        await page.getByRole('button', { name: 'Add user' }).click();
         await page.getByTestId('user-name').fill('New Person');
         await page.getByRole('button', { name: 'Create' }).click();
         await expect(page).toHaveScreenshot(`dialog-${size}-${theme}.png`);

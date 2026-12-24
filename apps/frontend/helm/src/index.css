@@ -32,6 +32,7 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-danger: var(--danger);
+  --color-chart: var(--chart-main);
   --color-cat-pageview: var(--cat-pageview);
   --color-cat-click: var(--cat-click);
   --color-cat-api: var(--cat-api);
@@ -69,7 +70,8 @@
  * also goes to src/lib/utils.ts, or `cn` cannot tell it from a colour.
  */
 @theme {
-  --font-sans: 'Inter', system-ui, sans-serif;
+  /* The system's own: read best where it is, and nothing to download. */
+  --font-sans: system-ui, sans-serif;
 
   /* Without a line height of their own: a control sets its own height. */
   --text-tiny: 0.625rem; /* a badge in the mobile bar */

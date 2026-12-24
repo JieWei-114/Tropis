@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import { useTranslation } from 'react-i18next';
 import type { User } from '../../../lib/api';
@@ -53,6 +53,8 @@ export function UserTable({
   // The virtualizer changes in place; see components/VirtualRows.tsx.
   'use no memo';
   const { t } = useTranslation();
+  const roleName = (role: string) =>
+    t(`users.roles.${role}`, { defaultValue: role });
   // A role picked in a row waits here until it is confirmed: the change
   // replaces every role the user has, so it is never applied on select.
   const [proposed, setProposed] = useState<{
@@ -76,11 +78,15 @@ export function UserTable({
   const rows = useWindowVirtualizer({
     enabled: users.length >= VIRTUAL_FROM,
     count: users.length,
-    // A guess; each row is measured once drawn, as names and badges wrap.
-    estimateSize: () => 56,
+    // Each row is measured once drawn; far from this guess, the page would
+    // jump while it scrolls. On a phone a row is a card.
+    estimateSize: () => (window.innerWidth < 768 ? 176 : 64),
     overscan: 8,
     scrollMargin: top,
     getItemKey: (i) => users[i].id,
+    // Known before the first render: at no height it has no row to name, and
+    // the table would draw every one of them once.
+    initialRect: { width: window.innerWidth, height: window.innerHeight },
   });
   const drawn = rows.getVirtualItems();
   const virtual = users.length >= VIRTUAL_FROM && drawn.length > 0;
@@ -97,22 +103,26 @@ export function UserTable({
   }
 
   return (
+    // On a phone each row is a card, and the head has no columns to name. A
+    // browser drops the table from what it tells a screen reader once its
+    // parts are laid out as something else; the roles say it again.
     <Table
-      className="max-md:min-w-140"
+      role="table"
+      // Without scroll anchoring: rows are swapped for the space they took as
+      // the page scrolls, and the browser would follow the ones that left.
+      className="[overflow-anchor:none] max-md:block"
       aria-rowcount={virtual ? users.length + 1 : undefined}
     >
-      <TableHeader>
+      <TableHeader className="max-md:sr-only">
         <TableRow className="hover:bg-transparent">
           {(
             [
-              'avatar',
-              'name',
-              'email',
-              'age',
+              'person',
               'status',
-              'logins',
               'role',
               'onboarding',
+              'logins',
+              'age',
               'actions',
             ] as const
           ).map((h) => (
@@ -120,7 +130,7 @@ export function UserTable({
           ))}
         </TableRow>
       </TableHeader>
-      <TableBody ref={body}>
+      <TableBody ref={body} role="rowgroup" className="max-md:block">
         <Spacer height={above} />
         {[...visible].map((index) => {
           const u = users[index];
@@ -134,74 +144,70 @@ export function UserTable({
               data-index={index}
               aria-rowindex={virtual ? index + 2 : undefined}
               aria-busy={pending || undefined}
-              className={pending ? 'opacity-60' : undefined}
+              role="row"
+              className={`max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-4 max-md:gap-y-3 max-md:p-4 ${pending ? 'opacity-60' : ''}`}
             >
-              <TableCell>
-                {avatarUrls[u.id] ? (
-                  <Button
-                    type="button"
-                    variant="plain"
-                    size="none"
-                    className="rounded-full"
-                    disabled={pending}
-                    onClick={() => onUploadAvatar?.(u)}
-                    title={t('users.table.changeAvatarTitle')}
-                    aria-label={t('users.table.changeAvatarTitle')}
-                  >
-                    {/* Image convention: lazy + explicit dimensions + alt */}
-                    <img
-                      src={avatarUrls[u.id]}
-                      alt={t('users.table.avatarAlt', { name: u.name })}
-                      loading="lazy"
-                      width={32}
-                      height={32}
-                      className="h-8 w-8 rounded-full border-2 border-primary object-cover"
-                    />
-                  </Button>
-                ) : (
-                  <Button
-                    type="button"
-                    variant="plain"
-                    size="none"
-                    className="size-8 rounded-full border-2 border-dashed border-faint bg-raised text-ui font-bold text-muted hover:border-primary hover:text-primary-soft"
-                    disabled={pending}
-                    onClick={() => onUploadAvatar?.(u)}
-                    title={t('users.table.uploadAvatarTitle')}
-                    aria-label={t('users.table.uploadAvatarTitle')}
-                  >
-                    {u.name.charAt(0).toUpperCase()}
-                  </Button>
-                )}
-              </TableCell>
-              <TableCell>
-                <span className="inline-flex items-center gap-1.5">
-                  {u.name}
-                  {presence && (
-                    <span
-                      role="img"
-                      title={t(`users.presence.${presence}`)}
-                      aria-label={t(`users.presence.${presence}`)}
-                      className={`h-2 w-2 shrink-0 rounded-full ${
-                        presence === 'active' ? 'bg-success' : 'bg-faint'
-                      }`}
-                    />
+              <Cell className="max-md:w-full">
+                <div className="flex items-center gap-3">
+                  {avatarUrls[u.id] ? (
+                    <Button
+                      type="button"
+                      variant="plain"
+                      size="none"
+                      className="shrink-0 rounded-full"
+                      disabled={pending}
+                      onClick={() => onUploadAvatar?.(u)}
+                      title={t('users.table.changeAvatarTitle')}
+                      aria-label={t('users.table.changeAvatarTitle')}
+                    >
+                      {/* Image convention: lazy + explicit dimensions + alt */}
+                      <img
+                        src={avatarUrls[u.id]}
+                        alt={t('users.table.avatarAlt', { name: u.name })}
+                        loading="lazy"
+                        width={36}
+                        height={36}
+                        className="size-9 rounded-full object-cover"
+                      />
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="plain"
+                      size="none"
+                      className="size-9 shrink-0 rounded-full bg-raised text-ui font-semibold text-muted hover:text-primary-soft"
+                      disabled={pending}
+                      onClick={() => onUploadAvatar?.(u)}
+                      title={t('users.table.uploadAvatarTitle')}
+                      aria-label={t('users.table.uploadAvatarTitle')}
+                    >
+                      {u.name.charAt(0).toUpperCase()}
+                    </Button>
                   )}
-                </span>
-              </TableCell>
-              <TableCell className="font-mono text-xs text-primary-soft">
-                {u.email}
-              </TableCell>
-              <TableCell>{u.age ?? '—'}</TableCell>
-              <TableCell>
-                <Badge
-                  variant={u.status === 'active' ? 'success' : 'muted'}
-                  className="uppercase"
-                >
-                  {u.status}
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-1.5 font-medium text-heading">
+                      <span className="truncate">{u.name}</span>
+                      {presence && (
+                        <span
+                          role="img"
+                          title={t(`users.presence.${presence}`)}
+                          aria-label={t(`users.presence.${presence}`)}
+                          className={`size-2 shrink-0 rounded-full ${
+                            presence === 'active' ? 'bg-success' : 'bg-faint'
+                          }`}
+                        />
+                      )}
+                    </p>
+                    <p className="truncate text-xs text-muted">{u.email}</p>
+                  </div>
+                </div>
+              </Cell>
+              <Cell>
+                <Badge variant={u.status === 'active' ? 'success' : 'muted'}>
+                  {t(`users.status.${u.status}`)}
                 </Badge>
-              </TableCell>
-              <TableCell>{u.loginCount}</TableCell>
-              <TableCell>
+              </Cell>
+              <Cell>
                 {(() => {
                   // None on a row still being created: "no data", never a
                   // role the user might not have.
@@ -214,13 +220,13 @@ export function UserTable({
                   if (roles.length > 1 || (role && !offered))
                     return (
                       <span className="text-xs text-body">
-                        {roles.join(', ')}
+                        {roles.map(roleName).join(', ')}
                       </span>
                     );
                   if (!canManageRoles)
                     return role ? (
                       <Badge variant={role === 'admin' ? 'success' : 'muted'}>
-                        {role}
+                        {roleName(role)}
                       </Badge>
                     ) : (
                       <span className="text-xs text-faint">—</span>
@@ -243,14 +249,17 @@ export function UserTable({
                       </option>
                       {ROLES.map((r) => (
                         <option key={r} value={r}>
-                          {r}
+                          {roleName(r)}
                         </option>
                       ))}
                     </select>
                   );
                 })()}
-              </TableCell>
-              <TableCell>
+              </Cell>
+              <Cell>
+                <span className="mr-1.5 text-muted md:hidden">
+                  {t('users.table.onboarding')}
+                </span>
                 {(() => {
                   const status = onboardingByUser?.get(u.id)?.status;
                   if (status === 'COMPLETED')
@@ -267,8 +276,20 @@ export function UserTable({
                     );
                   return <span className="text-xs text-faint">—</span>;
                 })()}
-              </TableCell>
-              <TableCell>
+              </Cell>
+              <Cell className="tabular-nums">
+                <span className="mr-1.5 text-muted md:hidden">
+                  {t('users.table.logins')}
+                </span>
+                {u.loginCount}
+              </Cell>
+              <Cell className="tabular-nums">
+                <span className="mr-1.5 text-muted md:hidden">
+                  {t('users.table.age')}
+                </span>
+                {u.age ?? '—'}
+              </Cell>
+              <Cell className="max-md:w-full">
                 <div className="flex items-center gap-1.5">
                   <Button
                     variant="outline"
@@ -306,10 +327,12 @@ export function UserTable({
                       {u.id === me &&
                       u.roles.includes('admin') &&
                       proposed.role !== 'admin'
-                        ? t('users.roleSelfDemote', { role: proposed.role })
+                        ? t('users.roleSelfDemote', {
+                            role: roleName(proposed.role),
+                          })
                         : t('users.roleConfirm', {
                             name: u.name,
-                            role: proposed.role,
+                            role: roleName(proposed.role),
                           })}
                     </span>
                     <Button
@@ -332,7 +355,7 @@ export function UserTable({
                     </Button>
                   </div>
                 )}
-              </TableCell>
+              </Cell>
             </TableRow>
           );
         })}
@@ -342,12 +365,18 @@ export function UserTable({
   );
 }
 
+function Cell({ className = '', ...props }: ComponentProps<'td'>) {
+  return (
+    <TableCell role="cell" className={`max-md:p-0 ${className}`} {...props} />
+  );
+}
+
 /** Stands for the rows that are not drawn, so the page keeps its height. */
 function Spacer({ height }: { height: number }) {
   if (height <= 0) return null;
   return (
-    <tr aria-hidden="true">
-      <td colSpan={9} style={{ height, padding: 0 }} />
+    <tr aria-hidden="true" className="max-md:block">
+      <td colSpan={7} style={{ height, padding: 0 }} />
     </tr>
   );
 }

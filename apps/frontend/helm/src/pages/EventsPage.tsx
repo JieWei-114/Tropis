@@ -12,6 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Page, Section } from '../components/Page';
 import {
   EventExplorer,
   eventsQuery,
@@ -39,17 +40,10 @@ export function EventsPage() {
   }, [fetchNextPage, isFetchingNextPage]);
 
   return (
-    <div className="mx-auto flex w-full max-w-360 flex-col gap-6 px-8 py-8 max-md:px-4">
-      <Seo title={t('analytics.explorer.title')} noindex />
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-title text-heading">
-            {t('analytics.explorer.title')}
-          </h1>
-          <p className="mt-1.5 text-ui text-muted">
-            {t('analytics.explorer.subtitle')}
-          </p>
-        </div>
+    <Page
+      title={t('analytics.explorer.title')}
+      intro={t('analytics.explorer.intro')}
+      actions={
         <Button
           variant="secondary"
           disabled={query.isFetching}
@@ -58,80 +52,90 @@ export function EventsPage() {
         >
           {t('common.refresh')}
         </Button>
-      </header>
+      }
+    >
+      <Seo title={t('analytics.explorer.title')} noindex />
 
-      <ErrorBoundary name="chart.rate" variant="panel">
-        <Card className="rounded-xl p-5 max-md:p-3.5">
-          <h2 className="mb-4 text-sm font-semibold text-body">
-            {t('analytics.explorer.rate')}
-          </h2>
-          <Suspense
-            fallback={
-              <div className="h-52 animate-pulse rounded-lg bg-raised" />
+      <Section
+        title={t('analytics.explorer.rate')}
+        intro={t('analytics.explorer.rateIntro')}
+      >
+        <ErrorBoundary name="chart.rate" variant="panel">
+          <Card className="rounded-xl p-5 max-md:p-3.5">
+            <Suspense
+              fallback={
+                <div className="h-52 animate-pulse rounded-lg bg-raised" />
+              }
+            >
+              <LiveRateChart />
+            </Suspense>
+          </Card>
+        </ErrorBoundary>
+      </Section>
+
+      <Section
+        title={t('analytics.explorer.list')}
+        intro={t('analytics.explorer.listIntro')}
+      >
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <Select
+            value={filter.type || ANY}
+            onValueChange={(type) =>
+              setFilter({ type: type === ANY ? '' : (type as EventType) })
             }
           >
-            <LiveRateChart />
-          </Suspense>
-        </Card>
-      </ErrorBoundary>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <Select
-          value={filter.type || ANY}
-          onValueChange={(type) =>
-            setFilter({ type: type === ANY ? '' : (type as EventType) })
-          }
-        >
-          <SelectTrigger
-            className="w-44"
-            aria-label={t('analytics.explorer.type')}
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ANY}>
-              {t('analytics.explorer.anyType')}
-            </SelectItem>
-            {Object.values(ANALYTICS_EVENT_TYPES).map((type) => (
-              <SelectItem key={type} value={type}>
-                {type}
+            <SelectTrigger
+              className="w-44 max-md:w-full"
+              aria-label={t('analytics.explorer.type')}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ANY}>
+                {t('analytics.explorer.anyType')}
               </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <form
-          // A new filter in the URL (Back, a link) starts the box anew.
-          key={filter.user}
-          onSubmit={(e) => {
-            e.preventDefault();
-            const box = e.currentTarget.elements.namedItem('user');
-            setFilter({ user: (box as HTMLInputElement).value.trim() });
-          }}
-        >
-          <Input
-            name="user"
-            type="search"
-            className="w-64"
-            defaultValue={filter.user}
-            aria-label={t('analytics.explorer.user')}
-            placeholder={t('analytics.explorer.userPlaceholder')}
-          />
-        </form>
-      </div>
+              {Object.values(ANALYTICS_EVENT_TYPES).map((type) => (
+                <SelectItem key={type} value={type}>
+                  {t(`analytics.events.${type}`)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <form
+            className="max-md:w-full"
+            // A new filter in the URL (Back, a link) starts the box anew.
+            key={filter.user}
+            onSubmit={(e) => {
+              e.preventDefault();
+              const box = e.currentTarget.elements.namedItem('user');
+              setFilter({ user: (box as HTMLInputElement).value.trim() });
+            }}
+          >
+            <Input
+              name="user"
+              type="search"
+              className="w-64 max-md:w-full"
+              defaultValue={filter.user}
+              aria-label={t('analytics.explorer.user')}
+              placeholder={t('analytics.explorer.userPlaceholder')}
+            />
+          </form>
+        </div>
 
-      <QueryState
-        query={{ ...query, data: events }}
-        skeleton={<SkeletonRows rows={12} />}
-        isEmpty={(rows) => rows.length === 0}
-        empty={t('analytics.explorer.empty')}
-      >
-        {(rows) => (
-          <EventExplorer
-            events={rows}
-            onMore={hasNextPage ? more : undefined}
-          />
-        )}
-      </QueryState>
-    </div>
+        <QueryState
+          query={{ ...query, data: events }}
+          skeleton={<SkeletonRows rows={12} />}
+          isEmpty={(rows) => rows.length === 0}
+          empty={t('analytics.explorer.empty')}
+        >
+          {(rows) => (
+            <EventExplorer
+              events={rows}
+              onMore={hasNextPage ? more : undefined}
+            />
+          )}
+        </QueryState>
+      </Section>
+    </Page>
   );
 }

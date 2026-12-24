@@ -53,6 +53,9 @@
   --cat-api: #c89b3c; /* ochre */
   --cat-error: #a8443b; /* brick */
   --cat-purchase: #4f7d6e; /* teal */
+  /* the two series of a chart: told apart by the colour-blind as well */
+  --chart-main: #14789a;
+  --chart-errors: #b23a2e;
 
   /*
    * Elevation: soft, warm shadows, so cards read as distinct surfaces on the
@@ -93,6 +96,8 @@
   --cat-api: #d6a94e;
   --cat-error: #d06a5c;
   --cat-purchase: #6fa593;
+  --chart-main: #3c9fc6;
+  --chart-errors: #d9604f;
 
   --shadow-card:
     0 1px 2px rgb(0 0 0 / 0.28), 0 10px 24px -14px rgb(0 0 0 / 0.5);

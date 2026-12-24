@@ -20,7 +20,7 @@ const VIEWPORTS = [
   { name: 'laptop', width: 1024, height: 768 },
 ];
 
-const PAGES = ['/analytics', '/users', '/stack'];
+const PAGES = ['/analytics', '/events', '/users', '/stack'];
 
 test.describe('responsive shell', () => {
   test.setTimeout(120_000);
@@ -54,7 +54,7 @@ test.describe('responsive shell', () => {
           // discoverable.
           const visibleNav = Array.from(
             document.querySelectorAll(
-              'a[href="/analytics"],a[href="/users"],a[href="/stack"]',
+              'a[href="/analytics"],a[href="/events"],a[href="/users"],a[href="/stack"]',
             ),
           ).filter((a) => {
             const r = a.getBoundingClientRect();
@@ -76,7 +76,7 @@ test.describe('responsive shell', () => {
         expect(metrics.mainWidth, `${label} main width`).toBeGreaterThan(
           metrics.viewportWidth * 0.5,
         );
-        expect(metrics.visibleNav, `${label} visible nav links`).toBe(3);
+        expect(metrics.visibleNav, `${label} visible nav links`).toBe(4);
       }
     }
   });

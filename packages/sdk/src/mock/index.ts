@@ -508,9 +508,10 @@ export function createMockBackend({
             day: new Date(start - i * DAY).toISOString().slice(0, 10),
             uniques: 140 - i * 9,
           })),
-          funnel: ['page.view', 'signup.start', 'signup.complete'].map(
-            (step, i) => ({ step, users: [420, 180, 96][i] }),
-          ),
+          funnel: ['page.view', 'nav.click', 'user.login'].map((step, i) => ({
+            step,
+            users: [420, 180, 96][i],
+          })),
         };
       },
     })

@@ -11,18 +11,16 @@ test.describe('analytics', () => {
     await loginAsAdmin(page);
 
     await page.goto('/analytics');
-    await expect(
-      page.getByRole('heading', { name: 'Analytics Dashboard' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
 
     // Use a unique user id so we can spot OUR event in the live feed.
     const userId = `e2e_${uniqueId()}`;
     await page.getByPlaceholder('user_123').fill(userId);
 
     const fire = async () =>
-      page.getByRole('button', { name: /Page View/ }).click();
+      page.getByRole('button', { name: /^Page view/ }).click();
     await fire();
-    await expect(page.locator('.fire-status')).toContainText('page_view', {
+    await expect(page.locator('.fire-status')).toContainText('Page view', {
       timeout: 20_000,
     });
 
@@ -37,10 +35,8 @@ test.describe('analytics', () => {
     // Stats should reflect activity: refresh and poll until the 24h total is > 0.
     await expect(async () => {
       await page.getByRole('button', { name: 'Refresh', exact: true }).click();
-      const total = await page
-        .locator('.stat-card', { hasText: 'Total Events (24h)' })
-        .innerText();
-      expect(total).toMatch(/[1-9]/);
+      const total = await page.locator('.stat-card').first().innerText();
+      expect(total).toMatch(/^Events\s+[1-9]/);
     }).toPass({ timeout: 120_000, intervals: [5_000] });
   });
 });

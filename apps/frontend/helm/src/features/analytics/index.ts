@@ -2,7 +2,8 @@
 import { lazy } from 'react';
 
 export { StatsCards } from './components/StatsCards';
-export { EventChart } from './components/EventChart';
+export { EventBadge } from './components/EventBadge';
+export { EventTypes } from './components/EventTypes';
 export { MinutelyChart } from './components/MinutelyChart';
 export { EventExplorer } from './components/EventExplorer';
 export { LiveFeed } from './components/LiveFeed';

@@ -1,18 +1,20 @@
+import { useTranslation } from 'react-i18next';
 import { eventColor } from '../eventColors';
 
 /**
- * An event type and its chart colour. The colour is a dot, not the text or
- * its ground: chart colours are picked to differ from each other, and most
+ * An event type in words and its colour. The colour is a dot, not the text or
+ * its ground: these colours are picked to differ from each other, and most
  * are too light to read against (WCAG AA asks 4.5:1).
  */
-export function EventBadge({ type, label }: { type: string; label?: string }) {
+export function EventBadge({ type }: { type: string }) {
+  const { t } = useTranslation();
   return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium whitespace-nowrap text-body">
+    <span className="inline-flex items-center gap-2 whitespace-nowrap text-body">
       <span
-        className="h-2.5 w-2.5 rounded-full"
+        className="size-2 shrink-0 rounded-full"
         style={{ background: eventColor(type) }}
       />
-      {label ?? type}
+      {t(`analytics.events.${type}`, { defaultValue: type })}
     </span>
   );
 }

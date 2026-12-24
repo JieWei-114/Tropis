@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Trans, useTranslation } from 'react-i18next';
+import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { z } from 'zod';
 import type {
@@ -14,7 +14,6 @@ import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -155,25 +154,12 @@ export function UserModal({ user, onClose, onSave }: Props) {
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       {/* `.modal` class hook kept for the e2e suite */}
-      <DialogContent
-        className="modal"
-        {...(isEdit ? {} : { 'aria-describedby': undefined })}
-      >
+      <DialogContent className="modal" aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>
             {isEdit ? t('users.modal.editTitle') : t('users.modal.newTitle')}
           </DialogTitle>
         </DialogHeader>
-
-        {isEdit && (
-          <DialogDescription className="border-b border-border bg-primary/10 px-5 py-2 text-primary-soft">
-            <Trans
-              i18nKey="users.modal.putNote"
-              values={{ id: user.id }}
-              components={{ strong: <strong /> }}
-            />
-          </DialogDescription>
-        )}
 
         <form
           className="flex flex-col gap-4 p-5"
@@ -191,7 +177,7 @@ export function UserModal({ user, onClose, onSave }: Props) {
             </p>
           )}
 
-          <div className="flex gap-3.5">
+          <div className="flex gap-3.5 max-md:flex-col max-md:gap-4">
             <div className="flex flex-1 flex-col gap-1.25">
               <Label htmlFor="user-name">{t('users.modal.name')}</Label>
               <Input
@@ -220,7 +206,7 @@ export function UserModal({ user, onClose, onSave }: Props) {
             </div>
           </div>
 
-          <div className="flex gap-3.5">
+          <div className="flex gap-3.5 max-md:flex-col max-md:gap-4">
             <div className="flex flex-1 flex-col gap-1.25">
               <Label htmlFor="user-password">
                 {isEdit
@@ -271,8 +257,12 @@ export function UserModal({ user, onClose, onSave }: Props) {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="active">active</SelectItem>
-                  <SelectItem value="inactive">inactive</SelectItem>
+                  <SelectItem value="active">
+                    {t('users.status.active')}
+                  </SelectItem>
+                  <SelectItem value="inactive">
+                    {t('users.status.inactive')}
+                  </SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -311,7 +301,7 @@ export function UserModal({ user, onClose, onSave }: Props) {
               {isSubmitting
                 ? t('common.saving')
                 : isEdit
-                  ? t('users.modal.savePut')
+                  ? t('users.modal.save')
                   : t('users.modal.create')}
             </Button>
           </DialogFooter>

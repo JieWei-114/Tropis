@@ -1,4 +1,7 @@
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ANALYTICS_EVENT_TYPES, TRACKING_EVENTS } from '@tropis/shared';
@@ -7,28 +10,7 @@ import { tracker } from '../../../lib/tracking';
 import { errorMessage } from '../../../lib/error';
 import { EventBadge } from './EventBadge';
 
-const EVENT_TYPES: { type: EventType; labelKey: string }[] = [
-  {
-    type: ANALYTICS_EVENT_TYPES.PAGE_VIEW,
-    labelKey: 'analytics.events.pageView',
-  },
-  {
-    type: ANALYTICS_EVENT_TYPES.BUTTON_CLICK,
-    labelKey: 'analytics.events.buttonClick',
-  },
-  {
-    type: ANALYTICS_EVENT_TYPES.API_CALL,
-    labelKey: 'analytics.events.apiCall',
-  },
-  {
-    type: ANALYTICS_EVENT_TYPES.ERROR,
-    labelKey: 'analytics.events.error',
-  },
-  {
-    type: ANALYTICS_EVENT_TYPES.PURCHASE,
-    labelKey: 'analytics.events.purchase',
-  },
-];
+const EVENT_TYPES = Object.values(ANALYTICS_EVENT_TYPES);
 
 const send = (type: EventType, userId: string) =>
   fireEvent(type, userId, { source: 'dashboard', ts: Date.now() });
@@ -41,7 +23,7 @@ export function FireEventPanel({ onEventFired }: Props) {
   const { t } = useTranslation();
   const [userId, setUserId] = useState('user_demo');
   const [firing, setFiring] = useState<EventType | null>(null);
-  const [lastSent, setLastSent] = useState<string | null>(null);
+  const [lastSent, setLastSent] = useState<EventType | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
   const handleFire = async (type: EventType) => {
@@ -64,58 +46,54 @@ export function FireEventPanel({ onEventFired }: Props) {
   };
 
   return (
-    <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5 max-md:p-3.5">
-      <h2 className="text-sm font-semibold text-body">
-        {t('analytics.fireEvents')}
-      </h2>
-
-      <div className="flex flex-col gap-1.5">
-        <label className="text-xs text-muted" htmlFor="fire-event-user-id">
-          {t('analytics.userId')}
-        </label>
-        <input
-          id="fire-event-user-id"
-          className="rounded-md border border-border bg-input px-3 py-2 text-ui text-foreground outline-none focus:border-primary"
-          value={userId}
-          onChange={(e) => setUserId(e.target.value)}
-          placeholder={t('analytics.userIdPlaceholder')}
-        />
+    <Card className="flex flex-col gap-4 rounded-xl p-5 max-md:p-4">
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+        <div className="max-w-130">
+          <h3 className="text-sm font-semibold text-heading">
+            {t('analytics.test.title')}
+          </h3>
+          <p className="mt-0.5 text-ui text-muted">
+            {t('analytics.test.help')}
+          </p>
+        </div>
+        <div className="flex w-60 flex-col gap-1.25 max-md:w-full">
+          <Label htmlFor="fire-event-user-id">{t('analytics.userId')}</Label>
+          <Input
+            id="fire-event-user-id"
+            value={userId}
+            onChange={(e) => setUserId(e.target.value)}
+            placeholder={t('analytics.userIdPlaceholder')}
+          />
+        </div>
       </div>
 
-      <div className="flex flex-col gap-2">
-        {EVENT_TYPES.map(({ type, labelKey }) => (
+      <div className="flex flex-wrap gap-2">
+        {EVENT_TYPES.map((type) => (
           <Button
             key={type}
-            variant="plain"
-            size="none"
-            className="justify-start rounded-lg border border-edge px-3.5 py-3.25 enabled:hover:bg-surface"
+            variant="outline"
+            className="max-md:flex-auto"
+            aria-busy={firing === type || undefined}
             disabled={firing !== null}
             onClick={() => {
               void handleFire(type);
             }}
           >
-            <EventBadge
-              type={type}
-              label={firing === type ? t('analytics.sending') : t(labelKey)}
-            />
+            <EventBadge type={type} />
           </Button>
         ))}
       </div>
 
       {failure && (
-        <p
-          role="alert"
-          className="rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger"
-        >
+        <p role="alert" className="text-ui text-danger">
           {t('analytics.sendFailed')} {failure}
         </p>
       )}
       {lastSent && (
-        <p className="fire-status rounded-md border border-success/25 bg-success/10 px-3 py-2 text-xs text-success">
-          {t('analytics.sent')} <strong>{lastSent}</strong>
-          &nbsp;→ MongoDB → Pulsar → Processor → ClickHouse
+        <p role="status" className="fire-status text-ui text-success">
+          {t('analytics.sent', { event: t(`analytics.events.${lastSent}`) })}
         </p>
       )}
-    </div>
+    </Card>
   );
 }

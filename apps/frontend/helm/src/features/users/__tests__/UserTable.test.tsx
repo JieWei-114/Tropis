@@ -28,14 +28,14 @@ describe('UserTable', () => {
       <UserTable users={[]} onEdit={onEdit} onDelete={onDelete} />,
     );
 
-    expect(screen.getByText(/no users found/i)).toBeInTheDocument();
+    expect(screen.getByText(/nobody matches/i)).toBeInTheDocument();
 
     rerender(<UserTable users={[user]} onEdit={onEdit} onDelete={onDelete} />);
 
     expect(screen.getByText('Alice')).toBeInTheDocument();
     expect(screen.getByText('alice@example.com')).toBeInTheDocument();
     // status renders as a Badge
-    expect(screen.getByText('active')).toBeInTheDocument();
+    expect(screen.getByText('Active')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /delete/i })).toBeInTheDocument();
   });
 
@@ -46,10 +46,16 @@ describe('UserTable', () => {
       name: `Person ${i}`,
     }));
 
+    // Counts what is ever drawn: all of them once, then a few, is slow too.
+    const drawn = vi.spyOn(document, 'createElement');
     render(<UserTable users={many} onEdit={vi.fn()} onDelete={vi.fn()} />);
 
     expect(screen.getByText('Person 0')).toBeInTheDocument();
     expect(screen.getAllByRole('row').length).toBeLessThan(80);
+    expect(
+      drawn.mock.calls.filter(([tag]) => tag === 'tr').length,
+    ).toBeLessThan(80);
+    drawn.mockRestore();
     expect(screen.getByRole('table')).toHaveAttribute('aria-rowcount', '3001');
   });
 
@@ -135,19 +141,19 @@ describe('UserTable', () => {
 
   // Setting a role replaces them all, so a role the list cannot offer must
   // not look like an empty choice.
-  it.each([[['operator']], [['admin', 'editor']]])(
-    'shows %j as text, with no selector',
-    (roles) => {
-      render(
-        <UserTable
-          users={[{ ...user, roles }]}
-          onEdit={vi.fn()}
-          onDelete={vi.fn()}
-          canManageRoles
-        />,
-      );
-      expect(screen.getByText(roles.join(', '))).toBeInTheDocument();
-      expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
-    },
-  );
+  it.each([
+    [['operator'], 'Operator'],
+    [['admin', 'editor'], 'Admin, Editor'],
+  ])('shows %j as text, with no selector', (roles, shown) => {
+    render(
+      <UserTable
+        users={[{ ...user, roles }]}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        canManageRoles
+      />,
+    );
+    expect(screen.getByText(shown)).toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  });
 });

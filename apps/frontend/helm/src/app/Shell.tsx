@@ -2,6 +2,13 @@ import { Button } from '@/components/ui/button';
 import { Suspense, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavLink, Outlet } from 'react-router';
+import {
+  ChartColumn,
+  ListTree,
+  ServerCog,
+  UsersRound,
+  type LucideIcon,
+} from 'lucide-react';
 import { TRACKING_EVENTS } from '@tropis/shared';
 import {
   DropdownMenu,
@@ -23,11 +30,11 @@ import { RouteErrorBoundary } from './RouteErrorBoundary';
 import { useTheme, type Theme } from './ThemeProvider';
 import { useRealtimeSync } from './useRealtimeSync';
 
-const NAV_LINKS: { to: string; labelKey: string }[] = [
-  { to: '/analytics', labelKey: 'nav.analytics' },
-  { to: '/events', labelKey: 'nav.events' },
-  { to: '/users', labelKey: 'nav.users' },
-  { to: '/stack', labelKey: 'nav.stack' },
+const NAV_LINKS: { to: string; labelKey: string; icon: LucideIcon }[] = [
+  { to: '/analytics', labelKey: 'nav.analytics', icon: ChartColumn },
+  { to: '/events', labelKey: 'nav.events', icon: ListTree },
+  { to: '/users', labelKey: 'nav.users', icon: UsersRound },
+  { to: '/stack', labelKey: 'nav.stack', icon: ServerCog },
 ];
 
 const THEME_OPTIONS: Theme[] = ['light', 'dark', 'system'];
@@ -145,14 +152,14 @@ export function Shell() {
   const live = useRealtimeSync(announce);
 
   const navItem = ({ isActive }: { isActive: boolean }) =>
-    `relative flex items-center rounded-lg px-3 py-2 text-ui transition-colors ${
+    `flex items-center gap-2.5 rounded-lg px-3 py-2 text-ui transition-colors ${
       isActive
         ? 'bg-primary/12 font-semibold text-primary-soft'
         : 'font-medium text-muted hover:bg-surface hover:text-body'
     }`;
 
   const navList = (onNavigate?: () => void) =>
-    NAV_LINKS.map(({ to, labelKey }) => (
+    NAV_LINKS.map(({ to, labelKey, icon: Icon }) => (
       <NavLink
         key={to}
         to={to}
@@ -167,14 +174,12 @@ export function Shell() {
         }}
         className={navItem}
       >
-        {({ isActive }: { isActive: boolean }) => (
+        {
           <>
-            {isActive && (
-              <span className="absolute top-1/2 left-0 h-4 w-0.75 -translate-y-1/2 rounded-full bg-primary" />
-            )}
+            <Icon size={16} aria-hidden="true" className="max-md:hidden" />
             {t(labelKey)}
           </>
-        )}
+        }
       </NavLink>
     ));
 

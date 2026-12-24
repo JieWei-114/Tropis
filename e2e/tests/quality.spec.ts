@@ -83,12 +83,12 @@ test.describe('quality', () => {
     await loginAsAdmin(page);
 
     await page.goto('/stack');
-    await expect(page.getByText('Application services')).toBeVisible();
+    await expect(page.getByText('Where everything is kept')).toBeVisible();
 
     await page.evaluate(() => localStorage.setItem('i18nextLng', 'zh'));
     await page.reload();
     // The category headings come from the locale files; if the component ever
     // regresses to literals, the English text survives the language switch.
-    await expect(page.getByText('Application services')).toHaveCount(0);
+    await expect(page.getByText('Where everything is kept')).toHaveCount(0);
   });
 });

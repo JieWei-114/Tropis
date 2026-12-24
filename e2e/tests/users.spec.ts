@@ -11,7 +11,7 @@ test.describe('users CRUD', () => {
     const subject = freshUser('crud');
 
     // ── Create via modal ──────────────────────────────────────────
-    await page.getByRole('button', { name: '+ New User' }).click();
+    await page.getByRole('button', { name: 'Add user' }).click();
     const modal = page.locator('.modal');
     await expect(
       modal.getByRole('heading', { name: 'New user' }),
@@ -47,7 +47,7 @@ test.describe('users CRUD', () => {
     // The form sends every field. Age must be re-filled
     // explicitly: the form rejects the 0 the server returns for an unset age.
     await modal.getByTestId('user-age').fill(String(subject.age));
-    await modal.getByRole('button', { name: 'Save (PUT)' }).click();
+    await modal.getByRole('button', { name: 'Save changes' }).click();
     await expect(modal).toHaveCount(0, { timeout: 20_000 });
     // The filtered view is served by Elasticsearch, which reindexes
     // asynchronously — re-run the query until the rename shows up.

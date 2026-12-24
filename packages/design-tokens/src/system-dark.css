@@ -34,6 +34,8 @@
     --cat-api: #d6a94e;
     --cat-error: #d06a5c;
     --cat-purchase: #6fa593;
+    --chart-main: #3c9fc6;
+    --chart-errors: #d9604f;
 
     --shadow-card:
       0 1px 2px rgb(0 0 0 / 0.28), 0 10px 24px -14px rgb(0 0 0 / 0.5);
