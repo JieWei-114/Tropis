@@ -200,7 +200,9 @@
       "changeAvatarTitle": "更换头像",
       "uploadAvatarTitle": "上传头像",
       "avatarAlt": "{{name}} 的头像",
-      "person": "用户"
+      "person": "用户",
+      "invitations": "邀请",
+      "invitationsTitle": "看谁邀请了他，他又邀请了谁"
     },
     "presence": {
       "active": "在线",
@@ -260,7 +262,22 @@
       "member": "成员",
       "operator": "运维"
     },
-    "noSimilar": "还没有资料相似的人。"
+    "noSimilar": "还没有资料相似的人。",
+    "invitations": {
+      "open": "谁邀请了谁",
+      "close": "收起邀请关系",
+      "title": "谁邀请了谁",
+      "help": "从上往下看：每个人邀请了下一个人。在这里新建用户的人，就是邀请他的人。点一个名字，可以从他继续看。",
+      "chain": "{{name}} 是怎么加入的",
+      "first": "没有邀请记录",
+      "earlier": "显示更早的人",
+      "removed": "已删除的账号",
+      "you": "你",
+      "invited": "{{name}} 邀请的人",
+      "none": "还没有人。",
+      "offTitle": "这里没有开启邀请关系",
+      "offBody": "它需要关系图，这是服务器的可选部分，由负责服务器的人开启。这个页面的其他功能可以照常使用。"
+    }
   },
   "points": {
     "title": "点数",

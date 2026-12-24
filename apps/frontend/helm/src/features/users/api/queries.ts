@@ -1,11 +1,14 @@
 import {
   infiniteQueryOptions,
+  keepPreviousData,
   useInfiniteQuery,
   useQuery,
 } from '@tanstack/react-query';
 import {
   avatarUrl,
   findSimilarUsers,
+  getInvitationChain,
+  listMembers,
   listUsers,
   listUserPoints,
   searchUsers,
@@ -71,6 +74,32 @@ export function useAvatar(userId: string, enabled: boolean) {
     staleTime: 50 * 60_000,
     refetchOnWindowFocus: false,
     meta: { resync: false },
+  });
+}
+
+/**
+ * Who invited one person, back to whoever came first. The last answer stays
+ * while the next one runs, so going from person to person does not blink.
+ */
+export function useInvitationChain(userId: string) {
+  return useQuery({
+    queryKey: [...userKeys.invitations(userId), 'chain'],
+    queryFn: ({ signal }) => getInvitationChain(userId, { signal }),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Whom one person invited, a page at a time. */
+export function useInvited(userId: string) {
+  return useInfiniteQuery({
+    queryKey: [...userKeys.invitations(userId), 'invited'],
+    queryFn: ({ pageParam, signal }) =>
+      listMembers(
+        { invitedBy: userId, pageSize: PAGE_SIZE, pageToken: pageParam },
+        { signal },
+      ),
+    initialPageParam: '',
+    getNextPageParam: (last) => last.nextPageToken || undefined,
   });
 }
 

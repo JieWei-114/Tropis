@@ -59,6 +59,16 @@ const ROTATION = new Set(
     .map((line) => line.split(/\s+/)[0]),
 );
 
+// What a component reads that not every environment includes.
+const OPTIONAL = new Set(
+  [
+    ...readFileSync(
+      join(here, 'components/neo4j/external-secret.yaml'),
+      'utf8',
+    ).matchAll(/property: (\S+)/g),
+  ].map(([, key]) => key),
+);
+
 const problems = [];
 const configs = {};
 const routes = {};
@@ -88,7 +98,7 @@ function check(env, objects) {
     problems.push(`${env}: ${key} has no line in rotation.txt`);
   }
   if (env === 'prod') {
-    for (const key of ROTATION.difference(fromVault)) {
+    for (const key of ROTATION.difference(fromVault).difference(OPTIONAL)) {
       problems.push(`rotation.txt: nothing reads ${key} from Vault`);
     }
   }
@@ -142,6 +152,11 @@ function check(env, objects) {
         spec: d.spec.template.spec,
       };
     }),
+    ...of('StatefulSet').map((s) => ({
+      name: s.metadata.name,
+      pods: s.spec.replicas ?? 1,
+      spec: s.spec.template.spec,
+    })),
     ...of('CronJob').map((c) => ({
       name: c.metadata.name,
       pods: 1,

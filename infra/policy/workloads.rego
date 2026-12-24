@@ -8,6 +8,8 @@ import rego.v1
 
 pod := input.spec.template.spec if input.kind == "Deployment"
 
+pod := input.spec.template.spec if input.kind == "StatefulSet"
+
 pod := input.spec.template.spec if input.kind == "Job"
 
 pod := input.spec.jobTemplate.spec.template.spec if input.kind == "CronJob"
@@ -49,7 +51,7 @@ deny contains sprintf("%s: container %s sets no %s", [name, c.name, what]) if {
 }
 
 deny contains sprintf("%s: container %s has no %s", [name, c.name, probe]) if {
-	input.kind == "Deployment"
+	input.kind in {"Deployment", "StatefulSet"}
 	some c in pod.containers
 	some probe in ["readinessProbe", "livenessProbe"]
 	not c[probe]

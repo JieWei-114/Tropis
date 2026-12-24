@@ -44,6 +44,11 @@ jobs:
             kubectl kustomize "infra/k8s/overlays/$name" > "$RUNNER_TEMP/rendered/$name.yaml"
           done
           kubectl kustomize infra/k8s > /dev/null
+          # Production with the optional store too, held to all of its checks.
+          mkdir infra/k8s/overlays/with-neo4j
+          printf '%s\n' 'resources: [../prod]' 'components: [../../components/neo4j]' > infra/k8s/overlays/with-neo4j/kustomization.yaml
+          kubectl kustomize infra/k8s/overlays/with-neo4j > "$RUNNER_TEMP/rendered/with-neo4j.yaml"
+          rm -r infra/k8s/overlays/with-neo4j
           for name in local-kind prod; do
             kubectl kustomize "data/k8s/overlays/$name" > "$RUNNER_TEMP/rendered/data-$name.yaml"
           done
@@ -64,13 +69,14 @@ jobs:
         run: |
           conftest() { docker run --rm -v "$PWD/infra/policy:/policy:ro" -v "$RUNNER_TEMP/rendered:/rendered:ro" "$CONFTEST_IMAGE" "$@"; }
           conftest verify --policy /policy
-          conftest test --policy /policy /rendered/staging.yaml /rendered/prod.yaml /rendered/data-prod.yaml
+          conftest test --policy /policy /rendered/staging.yaml /rendered/prod.yaml /rendered/with-neo4j.yaml /rendered/data-prod.yaml
 
       - name: Everything fits at full scale, staging shares nothing with prod, local routes are theirs
         run: |
           cd "$RUNNER_TEMP/rendered"
-          for name in staging prod local-kind; do yq ea -o=json '[.]' < "$name.yaml" > "$name.json"; done
+          for name in staging prod with-neo4j local-kind; do yq ea -o=json '[.]' < "$name.yaml" > "$name.json"; done
           node "$GITHUB_WORKSPACE/infra/k8s/check-overlays.mjs" prod.json staging.json local-kind.json
+          node "$GITHUB_WORKSPACE/infra/k8s/check-overlays.mjs" with-neo4j.json staging.json local-kind.json
 
       - name: The data platform can start from nothing, and reads where the backend publishes
         run: |

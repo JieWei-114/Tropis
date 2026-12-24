@@ -27,6 +27,7 @@ CLICKHOUSE_PASSWORD            180   data
 REDIS_PASSWORD                 180   data
 REDIS_STATE_PASSWORD           180   data
 REDIS_CACHE_PASSWORD           180   data
+NEO4J_PASSWORD                 180   data
 MIGRATE_MONGODB_URI            180   data
 MIGRATE_POSTGRES_PASSWORD      180   data
 MIGRATE_CLICKHOUSE_PASSWORD    180   data

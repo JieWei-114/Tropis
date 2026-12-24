@@ -1,0 +1,55 @@
+syntax = "proto3";
+
+package tropis.membership.admin.v1;
+
+import "buf/validate/validate.proto";
+
+// ── Who is in the tenant, and who invited whom ───────────────────────────────
+// Read from the membership graph, a copy of what the user store knows, so
+// somebody added a moment ago may not be in it yet. The graph can be switched
+// off: every answer says so with `available`, and is otherwise empty then.
+// The caller's own tenant only; needs `membership:read`. Served on the admin
+// listener only.
+service MembershipAdminService {
+  // The members, or with invited_by the people one member invited, in the
+  // order they joined.
+  rpc ListMembers (ListMembersRequest) returns (ListMembersResponse);
+  // Who invited somebody, then who invited them, and so on. NOT_FOUND for
+  // somebody the tenant does not have, or no longer has.
+  rpc GetInvitationChain (GetInvitationChainRequest) returns (InvitationChain);
+}
+
+message Member {
+  string user_id = 1;
+  string name    = 2; // empty once removed
+  // Their account was deleted. They stay in the chains they are part of.
+  bool   removed = 3;
+}
+
+message ListMembersRequest {
+  int32  page_size  = 1 [(buf.validate.field).int32 = {gte: 0}]; // 0: 20; at most 100
+  string page_token = 2 [(buf.validate.field).string = {max_len: 512}];
+  // Only the people this user invited, those since deleted included; empty:
+  // every member.
+  string invited_by = 3 [(buf.validate.field).string = {max_len: 64}];
+}
+
+message ListMembersResponse {
+  bool available = 1; // false: the graph is switched off
+  repeated Member members = 2;
+  string next_page_token = 3; // empty: no more
+}
+
+message GetInvitationChainRequest {
+  string user_id = 1 [(buf.validate.field).string = {min_len: 1, max_len: 64}];
+}
+
+message InvitationChain {
+  bool available = 1; // false: the graph is switched off
+  Member member = 2;  // the one asked about
+  // Whoever invited them first, then the inviter of that one, 10 at most.
+  // Empty: they signed up by themselves.
+  repeated Member inviters = 3;
+  // The chain goes on: ask again for the last of `inviters`.
+  bool more = 4;
+}

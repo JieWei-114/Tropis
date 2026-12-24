@@ -102,6 +102,9 @@ test_who_sees_the_stack if only({"operator", "admin"}, "stack", "read")
 
 test_every_role_subscribes_to_realtime if only(roles, "realtime", "subscribe")
 
+# Names everybody in the tenant, as the list of users does.
+test_only_admins_see_who_invited_whom if only({"admin"}, "membership", "read")
+
 test_only_admins_see_who_is_online if only({"admin"}, "presence", "list")
 
 test_unknowns_are_denied if {

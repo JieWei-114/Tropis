@@ -1,5 +1,5 @@
 # What may run in the application's namespaces at all: our images, the tools the
-# backup and the init steps use, and the pod with which cert-manager answers for
+# backup and the init steps use, Neo4j where it is on, and the pod with which cert-manager answers for
 # a host name (it runs beside the Gateway). signed-images.yaml checks only the
 # images under our own path; without this one, an image from anywhere else
 # would pass it unasked. Kubernetes checks this itself, no add-on needed.
@@ -27,8 +27,8 @@ spec:
     # Up to the tag, so that a new version of a tool needs no change here.
     - name: tools
       expression: >-
-        ['amazon/aws-cli', 'busybox', 'curlimages/curl', 'mongo', 'postgres',
-        'quay.io/jetstack/cert-manager-acmesolver']
+        ['amazon/aws-cli', 'busybox', 'curlimages/curl', 'mongo', 'neo4j',
+        'postgres', 'quay.io/jetstack/cert-manager-acmesolver']
   validations:
     - expression: >-
         variables.images.all(image, image.startsWith('ghcr.io/tropis/tropis/')

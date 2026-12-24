@@ -31,7 +31,8 @@ message UserCreated {
   // No longer filled, like every personal field here.
   string name = 3 [deprecated = true];
   string email = 4 [deprecated = true];
-  // The member who invited this user, when the sign-up came from an invitation.
+  // The admin who added this user, which counts as inviting them. Unset for
+  // somebody who signed up.
   optional string invited_by = 5;
 }
 

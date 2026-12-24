@@ -2,6 +2,9 @@ import { defineKey } from '../../../kernel/keyspace';
 
 export const MEMBERSHIP_GRAPH_SUBSCRIPTION = 'membership-graph-sub';
 
+/** What a caller needs a permission for (policy/authz.rego). */
+export const MEMBERSHIP_RESOURCE = 'membership';
+
 export const USER_LABEL = 'User';
 export const TENANT_LABEL = 'Tenant';
 export const MEMBER_OF = 'MEMBER_OF';

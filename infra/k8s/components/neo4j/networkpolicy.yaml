@@ -1,0 +1,27 @@
+# Only the roles that use the graph reach it. It calls nobody: every pod is
+# held to DNS outbound (allow-dns-egress in base/networkpolicy.yaml).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-neo4j
+  namespace: tropis
+spec:
+  podSelector:
+    matchLabels:
+      app: neo4j
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: backend-worker
+        - podSelector:
+            matchLabels:
+              app: backend-admin
+        - podSelector:
+            matchLabels:
+              app: backend-migrate
+      ports:
+        - protocol: TCP
+          port: 7687

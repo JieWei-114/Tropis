@@ -5,17 +5,19 @@ import { useUrlState } from '../../lib/useUrlState';
 
 /**
  * What the table shows, in the URL: the directory, a search, or the
- * neighbours of one user. A reload, Back and a shared link all bring it back.
+ * neighbours of one user; above it the map and
+ * somebody's invitations. A reload, Back and a shared link all bring it back.
  */
 const viewSchema = z.object({
   q: z.string().trim().max(200).catch(''),
   similar: z.string().max(100).catch(''),
   map: z.enum(['', 'open']).catch(''),
+  invitations: z.string().max(100).catch(''),
 });
 const SEARCH_DELAY_MS = 350;
 
 export function useUserView() {
-  const [{ q, similar, map }, setView] = useUrlState(viewSchema);
+  const [{ q, similar, map, invitations }, setView] = useUrlState(viewSchema);
   // What is being typed; it becomes `q` once the typing pauses.
   const box = useDraft(q);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -52,6 +54,11 @@ export function useUserView() {
     },
     mapOpen: map === 'open',
     toggleMap: () => setView({ map: map ? '' : 'open' }, { replace: true }),
+    /** Whose invitations are shown above the table; null: nobody's. */
+    invitationsOf: invitations || null,
+    showInvitationsOf: (userId: string) =>
+      setView({ invitations: userId }, { scrollToTop: true }),
+    hideInvitations: () => setView({ invitations: '' }, { replace: true }),
     showDirectory: () => setView({ similar: '' }, { scrollToTop: true }),
   };
 }

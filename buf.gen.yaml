@@ -19,6 +19,7 @@ plugins:
       - tropis.tracking.v1
       - tropis.user.v1
       - tropis.apikey.admin.v1
+      - tropis.membership.admin.v1
       - tropis.ops.admin.v1
       - tropis.points.admin.v1
       - tropis.tenant.admin.v1

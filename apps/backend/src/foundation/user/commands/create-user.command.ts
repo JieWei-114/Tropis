@@ -36,6 +36,8 @@ export class CreateUserCommand implements ICommand {
      * never receive another's user.
      */
     public readonly requester = 'anonymous',
+    /** The user who adds this one; none when they sign up by themselves. */
+    public readonly invitedBy?: string,
   ) {}
 }
 
@@ -130,6 +132,7 @@ export class CreateUserHandler implements ICommandHandler<
             name: cmd.name,
             email: cmd.email,
             age: cmd.age,
+            ...(cmd.invitedBy ? { invitedBy: cmd.invitedBy } : {}),
             ...(cmd.idempotencyKey
               ? {
                   idempotencyKey: cmd.idempotencyKey,
@@ -148,7 +151,11 @@ export class CreateUserHandler implements ICommandHandler<
             aggregateId: userId,
             type: USER_EVENTS.CREATED,
             tenantId,
-            data: { userId, tenantId },
+            data: {
+              userId,
+              tenantId,
+              ...(cmd.invitedBy ? { invitedBy: cmd.invitedBy } : {}),
+            },
           },
           tx,
         );

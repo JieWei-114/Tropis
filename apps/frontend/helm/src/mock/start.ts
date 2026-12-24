@@ -6,6 +6,7 @@
  * In the URL of the first load: `?mock-push=0` stops the pushed events,
  * `?mock-latency=800` slows every answer, to see the loading states, and
  * `?mock-events=20000&mock-users=2000` makes more of everything.
+ * `?mock-graph=0` switches the membership graph off, as a server may have it.
  * `?mock-too-old=1` refuses this version of the console, as a server would
  * that no longer works with it.
  */
@@ -19,6 +20,7 @@ const backend = createMockBackend({
   events: Number(params.get('mock-events') ?? 400),
   users: Number(params.get('mock-users') ?? 137),
   latencyMs: Number(params.get('mock-latency') ?? 0),
+  graph: params.get('mock-graph') !== '0',
 });
 
 const network = window.fetch.bind(window);

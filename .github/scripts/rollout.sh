@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Applies a Kustomize overlay in its rollout order and waits for each step:
 # the objects of one `argocd.argoproj.io/sync-wave` (what each wave holds:
-# infra/k8s/base/kustomization.yaml), then their Deployments, then the next
-# wave. `kubectl apply -k` starts every role at once; here a release that
+# infra/k8s/base/kustomization.yaml), then their Deployments and
+# StatefulSets, then the next wave. `kubectl apply -k` starts every role at once; here a release that
 # cannot start stops at its first role and the others are never touched.
 #
 #   rollout.sh <overlay dir>             a release
@@ -19,7 +19,7 @@
 # A role that runs in an Argo Rollout (components/canary) is waited for until
 # its canary has passed; one that failed has gone back by then, and fails here.
 #
-# Needs kubectl, jq and yq (mikefarah). ROLLOUT_TIMEOUT: per Deployment;
+# Needs kubectl, jq and yq (mikefarah). ROLLOUT_TIMEOUT: for each of them;
 # CANARY_TIMEOUT: seconds per Rollout, whose steps alone take 12 minutes.
 set -euo pipefail
 
@@ -95,11 +95,12 @@ for wave in $waves; do
     [[ -n "$name" ]] || continue
     wait_for_job "$namespace" "$name" </dev/null
   done <<<"$jobs"
-  deployments=$(jq -r '.[] | select(.kind == "Deployment") | .metadata.namespace + " " + .metadata.name' <<<"$items")
+  workloads=$(jq -r '.[] | select(.kind == "Deployment" or .kind == "StatefulSet")
+    | .metadata.namespace + " " + (.kind | ascii_downcase) + "/" + .metadata.name' <<<"$items")
   while read -r namespace name; do
     [[ -n "$name" ]] || continue
-    kubectl -n "$namespace" rollout status "deployment/$name" --timeout="$timeout" </dev/null
-  done <<<"$deployments"
+    kubectl -n "$namespace" rollout status "$name" --timeout="$timeout" </dev/null
+  done <<<"$workloads"
   canaries=$(jq -r '.[] | select(.kind == "Rollout") | .metadata.namespace + " " + .metadata.name' <<<"$items")
   while read -r namespace name; do
     [[ -n "$name" ]] || continue

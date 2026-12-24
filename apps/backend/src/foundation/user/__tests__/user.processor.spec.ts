@@ -33,6 +33,7 @@ import type { UserRepository } from '../repositories/user.repository';
 import { OnboardingService } from '../../onboarding/services/onboarding.service';
 import type { UserService } from '../services/user.service';
 import { UserAvatarService } from '../services/user-avatar.service';
+import { UserReadModels } from '../services/user-read-models.service';
 import { UserProjectionService } from '../services/user-projection.service';
 import { UserSearchService } from '../../user-directory/services/user-search.service';
 import type { UserSimilarityService } from '../../user-directory/services/user-similarity.service';
@@ -144,6 +145,7 @@ describe('UserProcessor', () => {
         {} as UserService,
         new TenantContext(),
       ),
+      new UserReadModels(),
     );
     void h.register(new UserProcessor(h.idempotency, projection));
   });

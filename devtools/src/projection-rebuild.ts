@@ -10,7 +10,9 @@ import { operatorSdk, run } from './lib/rpc';
 run('projection-rebuild', async () => {
   const projection = process.env.PROJECTION;
   if (!projection) {
-    throw new Error('Pass PROJECTION=user-search or user-similarity');
+    throw new Error(
+      'Pass PROJECTION=user-search, user-similarity or membership-graph',
+    );
   }
   const { ops } = await operatorSdk();
   const { tenantCount } = await ops.rebuildProjection({

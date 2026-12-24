@@ -1,0 +1,41 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+# Neo4j for the membership graph (GRAPH_ADAPTER=neo4j): who invited whom, on
+# the Users page of the console. Off unless an overlay lists this in
+# `components:`; it then starts one Neo4j and points the roles that use the
+# graph at it. Not for a managed Neo4j: set the three values below and the
+# patches in the overlay instead.
+#
+# No backup: everything in it is made again from MongoDB
+# (docs/deployment.md#neo4j). Needs NEO4J_PASSWORD in Vault.
+resources:
+  - statefulset.yaml
+  - service.yaml
+  - networkpolicy.yaml
+  - external-secret.yaml
+
+configMapGenerator:
+  - name: backend-config
+    namespace: tropis
+    behavior: merge
+    literals:
+      - GRAPH_ADAPTER=neo4j
+      - NEO4J_URI=bolt://neo4j-svc:7687
+      - NEO4J_USER=neo4j
+
+patches:
+  # Writes the graph, answers the console from it, creates its constraints.
+  - target:
+      kind: Deployment
+      name: backend-worker|backend-admin
+    patch: &password |-
+      - op: add
+        path: /spec/template/spec/containers/0/envFrom/-
+        value:
+          secretRef:
+            name: neo4j-secret
+  - target:
+      kind: Job
+      name: backend-migrate
+    patch: *password

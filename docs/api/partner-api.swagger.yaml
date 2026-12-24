@@ -7,6 +7,7 @@ tags:
   - name: AnalyticsService
   - name: AuthService
   - name: HealthService
+  - name: MembershipAdminService
   - name: TrackingService
   - name: UserService
 schemes:
@@ -197,6 +198,26 @@ definitions:
         items:
           type: object
           $ref: '#/definitions/v1FunnelStep'
+  v1InvitationChain:
+    type: object
+    properties:
+      available:
+        type: boolean
+        title: 'false: the graph is switched off'
+      member:
+        $ref: '#/definitions/v1Member'
+        title: the one asked about
+      inviters:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1Member'
+        description: |-
+          Whoever invited them first, then the inviter of that one, 10 at most.
+          Empty: they signed up by themselves.
+      more:
+        type: boolean
+        description: 'The chain goes on: ask again for the last of `inviters`.'
   v1ListEventsResponse:
     type: object
     properties:
@@ -208,11 +229,36 @@ definitions:
       nextPageToken:
         type: string
         title: empty on the last page
+  v1ListMembersResponse:
+    type: object
+    properties:
+      available:
+        type: boolean
+        title: 'false: the graph is switched off'
+      members:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1Member'
+      nextPageToken:
+        type: string
+        title: 'empty: no more'
   v1LoginResponse:
     type: object
     properties:
       accessToken:
         type: string
+  v1Member:
+    type: object
+    properties:
+      userId:
+        type: string
+      name:
+        type: string
+        title: empty once removed
+      removed:
+        type: boolean
+        description: Their account was deleted. They stay in the chains they are part of.
   v1MinutelyStat:
     type: object
     properties:

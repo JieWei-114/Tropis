@@ -42,6 +42,7 @@ interface Props {
   /** The user whose delete is running: its button stays disabled. */
   deletingId?: string;
   onFindSimilar?: (user: User) => void;
+  onShowInvitations?: (user: User) => void;
   onUploadAvatar?: (user: User) => void;
 }
 
@@ -56,6 +57,7 @@ export function UserTable({
   onDelete,
   deletingId,
   onFindSimilar,
+  onShowInvitations,
   onUploadAvatar,
 }: Props) {
   // The virtualizer changes in place; see components/VirtualRows.tsx.
@@ -289,7 +291,7 @@ export function UserTable({
                 {u.age || '—'}
               </Cell>
               <Cell className="max-xl:w-full">
-                <div className="flex items-center gap-1.5">
+                <div className="flex min-w-40 flex-wrap items-center gap-1.5">
                   <Button
                     variant="outline"
                     size="sm"
@@ -307,6 +309,17 @@ export function UserTable({
                       title={t('users.table.findSimilarTitle')}
                     >
                       {t('users.table.similar')}
+                    </Button>
+                  )}
+                  {onShowInvitations && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={pending}
+                      onClick={() => onShowInvitations(u)}
+                      title={t('users.table.invitationsTitle')}
+                    >
+                      {t('users.table.invitations')}
                     </Button>
                   )}
                   <ConfirmButton
