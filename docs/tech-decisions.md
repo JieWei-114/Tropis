@@ -233,17 +233,21 @@ keeps the history in open files that any engine can read, for questions nobody
 planned for and for rebuilding what was derived. It is optional (compose profile
 `lakehouse`) and no user request waits for it.
 
-| Layer           | Choice                                              | Why, and why not the others                                                                                                                                                        |
-| --------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Table format    | Apache Iceberg                                      | Flink, Spark, Trino and ClickHouse all read it. Delta Lake is strongest inside Databricks; Hudi is built for frequent upserts, which bronze has none of                            |
-| Catalog         | Apache Polaris                                      | Iceberg's own REST protocol, so engines need no plugin for it, and a login per engine. Hive Metastore brings its own old protocol; Nessie adds branches nobody here needs          |
-| Files           | S3 API: SeaweedFS locally, managed S3 in production | As for uploads ([SeaweedFS](#seaweedfs-object-storage)). HDFS ties storage to a cluster that must keep running                                                                     |
-| Writing streams | Flink                                               | Already here; commits a table with each checkpoint, so a crash neither loses nor doubles rows                                                                                      |
-| Asking          | Trino                                               | Joins the lake with ClickHouse in one query, keeps nothing itself, so it can be off. No catalog for MongoDB or PostgreSQL: it would go past the tenant fence of their repositories |
+| Layer             | Choice                                               | Why, and why not the others                                                                                                                                                                   |
+| ----------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Table format      | Apache Iceberg                                       | Flink, Spark, Trino and ClickHouse all read it. Delta Lake is strongest inside Databricks; Hudi is built for frequent upserts, which bronze has none of                                       |
+| Catalog           | Apache Polaris                                       | Iceberg's own REST protocol, so engines need no plugin for it, and a login per engine. Hive Metastore brings its own old protocol; Nessie adds branches nobody here needs                     |
+| Files             | S3 API: SeaweedFS locally, managed S3 in production  | As for uploads ([SeaweedFS](#seaweedfs-object-storage)). HDFS ties storage to a cluster that must keep running                                                                                |
+| Writing streams   | Flink                                                | Already here; commits a table with each checkpoint, so a crash neither loses nor doubles rows                                                                                                 |
+| Capturing changes | Debezium on Kafka Connect, Avro, schemas in Apicurio | Reads MongoDB's oplog, so it sees every outbox row and costs the backend nothing. Only here is Avro used: the app's events keep their protobuf contracts, which `buf breaking` already guards |
+| Asking            | Trino                                                | Joins the lake with ClickHouse in one query, keeps nothing itself, so it can be off. No catalog for MongoDB or PostgreSQL: it would go past the tenant fence of their repositories            |
 
 Decisions:
 
 - **Tracking comes from the bus, not from Debezium.** It is published straight to Pulsar and never passes the outbox, so there is no database change to capture. `TrackingToLakeJob` reads `tracking-events` on a subscription of its own.
+- **Domain events come from the outbox, not from the bus.** The relay stops an aggregate at an event it cannot publish; history should not have that gap. The chain is outbox → Debezium → Kafka → `OutboxToLakeJob` → `bronze.domain_events`.
+- **Whole outbox rows, not Debezium's outbox event router.** The router makes a schema from each payload and stopped the connector at the first event shaped unlike the one before (tried with 3.8).
+- **Personal data is taken off twice.** Debezium's `field.exclude.list` drops it before Kafka stores it, and `OutboxRows` writes only fields it lists. `OutboxRowsTest` reads the proto contracts: a new field fails the build until someone says what it is. User ids do stay in Kafka, for its 7 days.
 - **Bronze is append-only; silver removes duplicates.** A job submitted anew reads again from its subscription, so a row can be there twice, and Iceberg has no primary key that would refuse it. An upsert sink could, at the price of a delete file per commit that every reader then has to apply.
 - **No name and no email enters the lake.** A person is an HMAC of tenant and user id (`PersonKey`), made before anything is written. The table contracts are `data/lake/*.sql`.
 - **Not carried into the lake yet: erasure and retention.** Until both are, run it on demo data only.

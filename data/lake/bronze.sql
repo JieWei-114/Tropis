@@ -35,3 +35,19 @@ WITH (
     partitioning = ARRAY['day(received_at)'],
     sorted_by = ARRAY['tenant_id', 'event_name']
 );
+
+CREATE TABLE IF NOT EXISTS lake.bronze.domain_events (
+    tenant_id  varchar COMMENT 'Null for an event of the platform itself',
+    event_id   varchar NOT NULL,
+    event_type varchar NOT NULL COMMENT 'CloudEvents type, e.g. identity.user.created',
+    person     varchar COMMENT 'Whom the event is about, or who acted; null for nobody',
+    data       varchar NOT NULL COMMENT 'JSON object: the fields OutboxRows lets through',
+    event_time timestamp(6) with time zone NOT NULL
+)
+COMMENT 'Events of the outbox (proto/events), through Debezium and Kafka'
+WITH (
+    format = 'PARQUET',
+    format_version = 2,
+    partitioning = ARRAY['day(event_time)'],
+    sorted_by = ARRAY['event_type', 'tenant_id']
+);

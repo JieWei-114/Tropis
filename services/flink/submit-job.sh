@@ -30,7 +30,7 @@ CH_USER="default"
 CH_TABLE="analytics_events_v2"
 STREAM_ENV="local"
 JOB="${JOB:-PulsarToClickHouseJob}"
-if [ "$JOB" = TrackingToLakeJob ]; then ARGS="${ARGS:---env ${STREAM_ENV}}"; fi # the rest from the environment
+if [[ "$JOB" == *ToLakeJob ]]; then ARGS="${ARGS:---env ${STREAM_ENV}}"; fi # the rest from the environment
 ARGS="${ARGS:---env ${STREAM_ENV} --pulsar-url ${PULSAR_URL} --pulsar-admin ${PULSAR_ADMIN} --pulsar-topic ${PULSAR_TOPIC} --ch-url ${CH_JDBC} --ch-user ${CH_USER} --ch-table ${CH_TABLE}}"
 
 # ── 1. Build JAR ─────────────────────────────────────────────────────────────

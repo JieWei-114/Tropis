@@ -14,6 +14,7 @@
     <flink.version>1.20.6</flink.version>
     <flink.connector.pulsar.version>4.2.0-1.20</flink.connector.pulsar.version>
     <flink.connector.jdbc.version>3.4.0-1.20</flink.connector.jdbc.version>
+    <kafka.connector.version>3.4.0-1.20</kafka.connector.version>
     <iceberg.version>1.12.0</iceberg.version>
     <hadoop.version>3.4.3</hadoop.version>
     <clickhouse.jdbc.version>0.6.3</clickhouse.jdbc.version>
@@ -31,6 +32,15 @@
        the connector itself resolves versions at or above them. -->
   <dependencyManagement>
     <dependencies>
+      <!-- One version of every Jackson part: the Avro registry client brings
+           an older jackson-core that databind cannot run on. -->
+      <dependency>
+        <groupId>com.fasterxml.jackson</groupId>
+        <artifactId>jackson-bom</artifactId>
+        <version>${jackson.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
       <dependency>
         <groupId>org.apache.pulsar</groupId>
         <artifactId>pulsar-client-all</artifactId>
@@ -50,6 +60,22 @@
         <groupId>org.bouncycastle</groupId>
         <artifactId>bcutil-jdk18on</artifactId>
         <version>1.87</version>
+      </dependency>
+      <!-- From the Kafka connector and the Avro registry client. -->
+      <dependency>
+        <groupId>org.apache.kafka</groupId>
+        <artifactId>kafka-clients</artifactId>
+        <version>4.2.2</version>
+      </dependency>
+      <dependency>
+        <groupId>com.google.guava</groupId>
+        <artifactId>guava</artifactId>
+        <version>33.7.2-jre</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.commons</groupId>
+        <artifactId>commons-lang3</artifactId>
+        <version>3.18.0</version>
       </dependency>
       <!-- From hadoop-client-runtime. -->
       <dependency>
@@ -116,6 +142,30 @@
       <groupId>org.apache.hadoop</groupId>
       <artifactId>hadoop-client-runtime</artifactId>
       <version>${hadoop.version}</version>
+    </dependency>
+
+    <!-- ── Kafka: the outbox as Debezium sends it, in Avro ────────── -->
+    <dependency>
+      <groupId>org.apache.flink</groupId>
+      <artifactId>flink-connector-kafka</artifactId>
+      <version>${kafka.connector.version}</version>
+      <exclusions>
+        <!-- No longer maintained; its successor below has the same classes. -->
+        <exclusion>
+          <groupId>org.lz4</groupId>
+          <artifactId>lz4-java</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>at.yawk.lz4</groupId>
+      <artifactId>lz4-java</artifactId>
+      <version>1.16.0</version>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.flink</groupId>
+      <artifactId>flink-avro-confluent-registry</artifactId>
+      <version>${flink.version}</version>
     </dependency>
 
     <!-- ── Pulsar connector ───────────────────────────────────────── -->

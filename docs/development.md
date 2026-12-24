@@ -140,23 +140,23 @@ which is enough for `make dev`, login and the users page. A plain
 `docker compose up -d` (`make up-core`, `pnpm docker:up`) starts core only, and
 the backend does not boot on core alone.
 
-| Profile         | Start with          | Services (compose service names)                                                                                                                             |
-| --------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| _(core)_        | `make up-core`      | `mongodb`, `mongo-rs-reconfig` (one-shot), `redis`, `pulsar`, `mailpit`                                                                                      |
-| `relational`    | `make up`           | `postgres`                                                                                                                                                   |
-| `search`        | `make up`           | `elasticsearch`                                                                                                                                              |
-| `olap`          | `make up`           | `clickhouse`                                                                                                                                                 |
-| `objects`       | `make up`           | `seaweedfs`                                                                                                                                                  |
-| `workflow`      | `make up`           | `temporal`, `postgresql-temporal`                                                                                                                            |
-| `secrets`       | `make up`           | `vault`, `vault-init` (one-shot)                                                                                                                             |
-| `kv-scale`      | `make up`           | `aerospike`                                                                                                                                                  |
-| `graph`         | `make up-graph`     | `neo4j`; the backend uses it with `GRAPH_ADAPTER=neo4j` (membership projection)                                                                              |
-| `kafka`         | `make up-kafka`     | `kafka`                                                                                                                                                      |
-| `stream`        | `make up-stream`    | `flink-jobmanager`, `flink-taskmanager`; the job owns OLAP writes only with `STREAM_ENGINE=flink` ([Flink](#flink))                                          |
-| `lakehouse`     | `make up-lakehouse` | `polaris`, `polaris-db`, `trino`, `seaweedfs`, `clickhouse`, `flink-*`; one-shots `polaris-bootstrap`, `polaris-init`, `lake-tables` ([the lake](#the-lake)) |
-| `keys`          | `make up-keys`      | `keys` (Rust gRPC, holds the private keys; used with `KEYS_ADAPTER=native`) — see [services/rust/keys/README.md](../services/rust/keys/README.md)            |
-| `observability` | `make up-obs`       | `otel-collector`, `jaeger`, `loki`, `prometheus`, `alertmanager`, `grafana`                                                                                  |
-| `tools`         | `make up-tools`     | `grpcui`, `pulsar-manager`, `redisinsight`, `mongo-express`, `pgadmin`, `kibana`, `clickhouse-ui`, `metabase`, `temporal-ui`, `dozzle`                       |
+| Profile         | Start with          | Services (compose service names)                                                                                                                                                                                                    |
+| --------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| _(core)_        | `make up-core`      | `mongodb`, `mongo-rs-reconfig` (one-shot), `redis`, `pulsar`, `mailpit`                                                                                                                                                             |
+| `relational`    | `make up`           | `postgres`                                                                                                                                                                                                                          |
+| `search`        | `make up`           | `elasticsearch`                                                                                                                                                                                                                     |
+| `olap`          | `make up`           | `clickhouse`                                                                                                                                                                                                                        |
+| `objects`       | `make up`           | `seaweedfs`                                                                                                                                                                                                                         |
+| `workflow`      | `make up`           | `temporal`, `postgresql-temporal`                                                                                                                                                                                                   |
+| `secrets`       | `make up`           | `vault`, `vault-init` (one-shot)                                                                                                                                                                                                    |
+| `kv-scale`      | `make up`           | `aerospike`                                                                                                                                                                                                                         |
+| `graph`         | `make up-graph`     | `neo4j`; the backend uses it with `GRAPH_ADAPTER=neo4j` (membership projection)                                                                                                                                                     |
+| `kafka`         | `make up-kafka`     | `kafka`                                                                                                                                                                                                                             |
+| `stream`        | `make up-stream`    | `flink-jobmanager`, `flink-taskmanager`; the job owns OLAP writes only with `STREAM_ENGINE=flink` ([Flink](#flink))                                                                                                                 |
+| `lakehouse`     | `make up-lakehouse` | `polaris`, `polaris-db`, `trino`, `seaweedfs`, `clickhouse`, `flink-*`, `kafka`, `schema-registry`, `debezium`; one-shots `polaris-bootstrap`, `polaris-init`, `lake-tables`, `cdc-topics`, `debezium-init` ([the lake](#the-lake)) |
+| `keys`          | `make up-keys`      | `keys` (Rust gRPC, holds the private keys; used with `KEYS_ADAPTER=native`) — see [services/rust/keys/README.md](../services/rust/keys/README.md)                                                                                   |
+| `observability` | `make up-obs`       | `otel-collector`, `jaeger`, `loki`, `prometheus`, `alertmanager`, `grafana`                                                                                                                                                         |
+| `tools`         | `make up-tools`     | `grpcui`, `pulsar-manager`, `redisinsight`, `mongo-express`, `pgadmin`, `kibana`, `clickhouse-ui`, `metabase`, `temporal-ui`, `dozzle`                                                                                              |
 
 - `make up-all` enables every profile.
 - Images are pinned to explicit versions (only the `tools` UIs follow
@@ -183,52 +183,53 @@ Compose port binds to `127.0.0.1` only: the datastores run without
 authentication and Vault with a fixed dev token, so nothing is
 reachable from the network.
 
-| Service                     | Host port        | Profile         | URL / notes                                                                                                                                                        |
-| --------------------------- | ---------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| helm (Vite dev server)      | 5173             |                 | http://localhost:5173                                                                                                                                              |
-| harbor (Next.js dev/start)  | 4000             |                 | http://localhost:4000                                                                                                                                              |
-| Backend HTTP                | 3100             |                 | http://localhost:3100/api                                                                                                                                          |
-| Backend realtime            | 3100             |                 | Event stream `/api/realtime/events` and Socket.IO `/ws` on the HTTP port                                                                                           |
-| Swagger UI                  | 3100             |                 | http://localhost:3100/api/docs (not mounted when `NODE_ENV=production`)                                                                                            |
-| Backend ops port            | 9464             |                 | `/livez`, `/readyz` (503 until boot finishes, while a dependency the role requires is down, and during shutdown), `/metrics` (Prometheus); every role (`OPS_PORT`) |
-| Bull Board                  | 3100             |                 | http://localhost:3100/api/queues (`make dev` only: the `all` role, outside production, from localhost)                                                             |
-| Backend RPC (public tier)   | 50051            |                 | `tropis.<domain>.v1` over Connect, gRPC and gRPC-Web; helm and grpcui target it                                                                                    |
-| Backend RPC (admin tier)    | 50071            |                 | `tropis.<domain>.admin.v1` over the same protocols; the console's user, tenant, API key and stack pages                                                            |
-| Backend RPC (internal tier) | 50061            |                 | `tropis.<domain>.internal.v1`; needs a caller token (`SERVICE_TOKEN` or `SERVICE_CALLER_TOKENS`) — see [api-conventions.md](api-conventions.md)                    |
-| Keys (Rust gRPC)            | 50052            | `keys`          | `tropis.keys.internal.v1`                                                                                                                                          |
-| Neo4j Browser / Bolt        | 7474 / 7687      | `graph`         | http://localhost:7474 — used with `GRAPH_ADAPTER=neo4j`                                                                                                            |
-| Kafka                       | 9092             | `kafka`         | single-node KRaft; used with `MESSAGING_ADAPTER=kafka`                                                                                                             |
-| MongoDB                     | 27018            |                 | container port 27017 (`27018:27017`)                                                                                                                               |
-| PostgreSQL (pgvector)       | 5432             | `relational`    | user `tropis`, password `tropis_dev_password`, db `tropis`                                                                                                         |
-| Redis                       | 6379             |                 | also backs BullMQ                                                                                                                                                  |
-| ClickHouse HTTP / native    | 8123 / 9000      | `olap`          | user `default`, database `logs`                                                                                                                                    |
-| Aerospike                   | 3000, 3001, 3003 | `kv-scale`      | client / fabric / info                                                                                                                                             |
-| Pulsar binary / HTTP admin  | 6650 / 8080      |                 | admin port also serves broker metrics                                                                                                                              |
-| Elasticsearch               | 9200             | `search`        | security disabled                                                                                                                                                  |
-| SeaweedFS S3 API / Admin    | 9900 / 9902      | `objects`       | http://localhost:9902 — `tropis` / `tropis_dev_password`                                                                                                           |
-| Mailpit SMTP / Web UI       | 1025 / 8025      |                 | http://localhost:8025                                                                                                                                              |
-| Vault                       | 8200             | `secrets`       | http://localhost:8200 — dev root token `dev-root-token`                                                                                                            |
-| Temporal gRPC               | 7233             | `workflow`      | the backend's client and in-process worker connect here                                                                                                            |
-| Flink Web UI                | 8081             | `stream`        | http://localhost:8081                                                                                                                                              |
-| Trino SQL / Web UI          | 8090             | `lakehouse`     | http://localhost:8090, any user name                                                                                                                               |
-| Polaris (Iceberg REST)      | 8182             | `lakehouse`     | `root` / `polaris_dev_secret`                                                                                                                                      |
-| OTel Collector gRPC / HTTP  | 4317 / 4318      | `observability` | the backend sends traces to `:4318/v1/traces`                                                                                                                      |
-| OTel Collector, browsers    | 4319             | `observability` | the console sends its telemetry here (`VITE_OTLP_URL`)                                                                                                             |
-| OTel Collector metrics      | 8888 / 8889      | `observability` | self-metrics / exported app metrics (Prometheus scrapes both in-network)                                                                                           |
-| Jaeger UI / collector gRPC  | 16686 / 14250    | `observability` | http://localhost:16686                                                                                                                                             |
-| Prometheus                  | 9090             | `observability` | http://localhost:9090                                                                                                                                              |
-| Alertmanager                | 9093             | `observability` | http://localhost:9093                                                                                                                                              |
-| Grafana                     | 3101             | `observability` | http://localhost:3101 — `admin` / `admin` (container 3000; host 3000 is Aerospike)                                                                                 |
-| grpcui                      | 8083             | `tools`         | http://localhost:8083                                                                                                                                              |
-| Pulsar Manager UI / API     | 9527 / 7750      | `tools`         | http://localhost:9527                                                                                                                                              |
-| RedisInsight                | 5540             | `tools`         | http://localhost:5540                                                                                                                                              |
-| mongo-express               | 8085             | `tools`         | http://localhost:8085 — no basic auth                                                                                                                              |
-| pgAdmin                     | 5050             | `tools`         | http://localhost:5050 — desktop mode, no login                                                                                                                     |
-| Kibana                      | 5601             | `tools`         | http://localhost:5601                                                                                                                                              |
-| CH-UI                       | 8124             | `tools`         | http://localhost:8124 — connect to `http://localhost:8123`, user `default`                                                                                         |
-| Metabase                    | 3200             | `tools`         | http://localhost:3200 — BI over ClickHouse                                                                                                                         |
-| Temporal Web UI             | 8233             | `tools`         | http://localhost:8233                                                                                                                                              |
-| Dozzle                      | 9999             | `tools`         | http://localhost:9999 — live container logs                                                                                                                        |
+| Service                       | Host port        | Profile         | URL / notes                                                                                                                                                        |
+| ----------------------------- | ---------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| helm (Vite dev server)        | 5173             |                 | http://localhost:5173                                                                                                                                              |
+| harbor (Next.js dev/start)    | 4000             |                 | http://localhost:4000                                                                                                                                              |
+| Backend HTTP                  | 3100             |                 | http://localhost:3100/api                                                                                                                                          |
+| Backend realtime              | 3100             |                 | Event stream `/api/realtime/events` and Socket.IO `/ws` on the HTTP port                                                                                           |
+| Swagger UI                    | 3100             |                 | http://localhost:3100/api/docs (not mounted when `NODE_ENV=production`)                                                                                            |
+| Backend ops port              | 9464             |                 | `/livez`, `/readyz` (503 until boot finishes, while a dependency the role requires is down, and during shutdown), `/metrics` (Prometheus); every role (`OPS_PORT`) |
+| Bull Board                    | 3100             |                 | http://localhost:3100/api/queues (`make dev` only: the `all` role, outside production, from localhost)                                                             |
+| Backend RPC (public tier)     | 50051            |                 | `tropis.<domain>.v1` over Connect, gRPC and gRPC-Web; helm and grpcui target it                                                                                    |
+| Backend RPC (admin tier)      | 50071            |                 | `tropis.<domain>.admin.v1` over the same protocols; the console's user, tenant, API key and stack pages                                                            |
+| Backend RPC (internal tier)   | 50061            |                 | `tropis.<domain>.internal.v1`; needs a caller token (`SERVICE_TOKEN` or `SERVICE_CALLER_TOKENS`) — see [api-conventions.md](api-conventions.md)                    |
+| Keys (Rust gRPC)              | 50052            | `keys`          | `tropis.keys.internal.v1`                                                                                                                                          |
+| Neo4j Browser / Bolt          | 7474 / 7687      | `graph`         | http://localhost:7474 — used with `GRAPH_ADAPTER=neo4j`                                                                                                            |
+| Kafka                         | 9092             | `kafka`         | single-node KRaft; used with `MESSAGING_ADAPTER=kafka`                                                                                                             |
+| MongoDB                       | 27018            |                 | container port 27017 (`27018:27017`)                                                                                                                               |
+| PostgreSQL (pgvector)         | 5432             | `relational`    | user `tropis`, password `tropis_dev_password`, db `tropis`                                                                                                         |
+| Redis                         | 6379             |                 | also backs BullMQ                                                                                                                                                  |
+| ClickHouse HTTP / native      | 8123 / 9000      | `olap`          | user `default`, database `logs`                                                                                                                                    |
+| Aerospike                     | 3000, 3001, 3003 | `kv-scale`      | client / fabric / info                                                                                                                                             |
+| Pulsar binary / HTTP admin    | 6650 / 8080      |                 | admin port also serves broker metrics                                                                                                                              |
+| Elasticsearch                 | 9200             | `search`        | security disabled                                                                                                                                                  |
+| SeaweedFS S3 API / Admin      | 9900 / 9902      | `objects`       | http://localhost:9902 — `tropis` / `tropis_dev_password`                                                                                                           |
+| Mailpit SMTP / Web UI         | 1025 / 8025      |                 | http://localhost:8025                                                                                                                                              |
+| Vault                         | 8200             | `secrets`       | http://localhost:8200 — dev root token `dev-root-token`                                                                                                            |
+| Temporal gRPC                 | 7233             | `workflow`      | the backend's client and in-process worker connect here                                                                                                            |
+| Flink Web UI                  | 8081             | `stream`        | http://localhost:8081                                                                                                                                              |
+| Trino SQL / Web UI            | 8090             | `lakehouse`     | http://localhost:8090, any user name                                                                                                                               |
+| Kafka Connect REST (Debezium) | 8083             | `lakehouse`     | http://localhost:8083/connectors                                                                                                                                   |
+| Polaris (Iceberg REST)        | 8182             | `lakehouse`     | `root` / `polaris_dev_secret`                                                                                                                                      |
+| OTel Collector gRPC / HTTP    | 4317 / 4318      | `observability` | the backend sends traces to `:4318/v1/traces`                                                                                                                      |
+| OTel Collector, browsers      | 4319             | `observability` | the console sends its telemetry here (`VITE_OTLP_URL`)                                                                                                             |
+| OTel Collector metrics        | 8888 / 8889      | `observability` | self-metrics / exported app metrics (Prometheus scrapes both in-network)                                                                                           |
+| Jaeger UI / collector gRPC    | 16686 / 14250    | `observability` | http://localhost:16686                                                                                                                                             |
+| Prometheus                    | 9090             | `observability` | http://localhost:9090                                                                                                                                              |
+| Alertmanager                  | 9093             | `observability` | http://localhost:9093                                                                                                                                              |
+| Grafana                       | 3101             | `observability` | http://localhost:3101 — `admin` / `admin` (container 3000; host 3000 is Aerospike)                                                                                 |
+| grpcui                        | 8083             | `tools`         | http://localhost:8083                                                                                                                                              |
+| Pulsar Manager UI / API       | 9527 / 7750      | `tools`         | http://localhost:9527                                                                                                                                              |
+| RedisInsight                  | 5540             | `tools`         | http://localhost:5540                                                                                                                                              |
+| mongo-express                 | 8085             | `tools`         | http://localhost:8085 — no basic auth                                                                                                                              |
+| pgAdmin                       | 5050             | `tools`         | http://localhost:5050 — desktop mode, no login                                                                                                                     |
+| Kibana                        | 5601             | `tools`         | http://localhost:5601                                                                                                                                              |
+| CH-UI                         | 8124             | `tools`         | http://localhost:8124 — connect to `http://localhost:8123`, user `default`                                                                                         |
+| Metabase                      | 3200             | `tools`         | http://localhost:3200 — BI over ClickHouse                                                                                                                         |
+| Temporal Web UI               | 8233             | `tools`         | http://localhost:8233                                                                                                                                              |
+| Dozzle                        | 9999             | `tools`         | http://localhost:9999 — live container logs                                                                                                                        |
 
 BullMQ and realtime need no extra containers: BullMQ uses Redis on 6379 and
 the event stream and Socket.IO run on the backend's HTTP server. Temporal uses two `workflow`
@@ -539,7 +540,9 @@ in the TaskManager log. Switching engines:
 bucket, the catalog and the tables. Then send tracking events into it:
 
 ```bash
-JOB=TrackingToLakeJob bash services/flink/submit-job.sh
+JOB=TrackingToLakeJob bash services/flink/submit-job.sh   # behaviour events, from Pulsar
+JOB=OutboxToLakeJob bash services/flink/submit-job.sh     # domain events, from the outbox through Debezium
+curl -s localhost:8083/connectors/outbox/status           # is Debezium capturing?
 docker exec -it tropis_trino trino --catalog lake --schema bronze
 ```
 
@@ -550,7 +553,7 @@ SELECT count(*) FROM tracking_events FOR VERSION AS OF <snapshot_id>;  -- the ta
 ```
 
 Rows appear with the next checkpoint, 10 s apart here and 60 s by default
-(`LAKE_CHECKPOINT_MS`). The profile takes about 4 GB of Docker memory, core
+(`LAKE_CHECKPOINT_MS`). The profile takes about 8 GB of Docker memory, core
 included; stop Trino when nobody asks it anything.
 
 ### gRPC

@@ -28,7 +28,7 @@ BACKEND_PROFILES := --profile relational --profile search --profile olap --profi
 ALL_PROFILES := --profile '*'
 # One-shot init containers exit when done, which `up --wait` reports as a
 # failure, so readiness waits name every other service instead.
-COMPOSE_ONESHOTS := mongo-rs-reconfig|vault-init|polaris-bootstrap|polaris-init|lake-tables
+COMPOSE_ONESHOTS := mongo-rs-reconfig|vault-init|polaris-bootstrap|polaris-init|lake-tables|cdc-topics|debezium-init
 COMPOSE_WAIT_TIMEOUT ?= 300
 
 .DEFAULT_GOAL := help
@@ -71,7 +71,7 @@ up-kafka: ## Start core + single-node Kafka in KRaft mode (kafka profile, localh
 up-stream: ## Start core + Flink jobmanager/taskmanager (stream profile; jobs live in services/flink)
 	$(COMPOSE) --profile stream up -d
 
-up-lakehouse: ## Start core + the lake: Polaris, Trino, Flink, object storage, ClickHouse (needs ~5GB Docker memory)
+up-lakehouse: ## Start core + the lake: Debezium, Kafka, Flink, Polaris, Trino, object storage, ClickHouse (needs ~8GB Docker memory)
 	$(COMPOSE) --profile lakehouse up -d
 
 up-keys: ## Build and start core + the Rust keys service (keys profile, :50052)

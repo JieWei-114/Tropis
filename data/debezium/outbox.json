@@ -1,0 +1,18 @@
+{
+  "connector.class": "io.debezium.connector.mongodb.MongoDbConnector",
+  "mongodb.connection.string": "${env:CDC_MONGODB_URI}",
+  "topic.prefix": "cdc",
+  "collection.include.list": "tropis.outbox",
+  "field.exclude.list": "tropis.outbox.payload.name,tropis.outbox.payload.email,tropis.outbox.payload.age,tropis.outbox.payload.resource,tropis.outbox.payload.error,tropis.outbox.lastError",
+  "skipped.operations": "u,d,t",
+  "tombstones.on.delete": "false",
+  "heartbeat.interval.ms": "10000",
+  "topic.creation.default.replication.factor": "${env:CDC_TOPIC_REPLICAS}",
+  "topic.creation.default.partitions": "1",
+  "topic.creation.default.retention.ms": "604800000",
+  "key.converter": "org.apache.kafka.connect.json.JsonConverter",
+  "key.converter.schemas.enable": "false",
+  "value.converter": "io.apicurio.registry.utils.converter.AvroConverter",
+  "value.converter.apicurio.registry.url": "${env:SCHEMA_REGISTRY_URL}/apis/registry/v3",
+  "value.converter.apicurio.registry.auto-register": "true"
+}
