@@ -16,6 +16,7 @@ import {
   nativeEndpointHeaders,
   type Refresher,
 } from '../auth/refresh';
+import { clientFetch, type ClientIdentity } from '../client-version';
 import { isProblemBody, NetworkError, readApiError } from '../errors/index';
 import { resolveTraceparent, type TraceparentProvider } from '../trace/index';
 
@@ -67,6 +68,8 @@ export interface RestOptions {
   traceparent?: TraceparentProvider;
   /** Native session flow: refresh token in the body, no cookie. */
   nativeSession?: boolean;
+  /** Which app is calling. */
+  client?: ClientIdentity;
 }
 
 /**
@@ -137,7 +140,9 @@ export function createRestClient(options: RestOptions): RestClient {
     tenantId,
     traceparent,
     nativeSession = false,
+    client,
   } = options;
+  const send = clientFetch(client);
   const tenantHeaders: Record<string, string> = tenantId
     ? { [HEADERS.TENANT]: tenantId }
     : {};
@@ -155,7 +160,7 @@ export function createRestClient(options: RestOptions): RestClient {
       ? anySignal([caller, controller.signal])
       : controller.signal;
     try {
-      return await fetch(input, { ...init, signal });
+      return await send(input, { ...init, signal });
     } catch (err) {
       // The caller cancelled: not a failure of the request, so it keeps its
       // own error and is neither reported nor retried as a network one.

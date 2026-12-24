@@ -1717,6 +1717,19 @@ environment, then `apps/frontend/helm/.env`; `src-tauri/build.rs`), and only
 over https in a release build: a release pointed at a plain-http API cannot
 sign in with Google or GitHub.
 
+A mobile build may also set `VITE_STORE_URL`, the page of the app in that
+platform's store: the screen that asks for an update opens it. Without it the
+screen names the store in words.
+
+### App versions
+
+All apps have the version of the root `package.json`, which the release PR
+raises. The console reads it at build time (`VITE_APP_VERSION`), and so do
+Android (`android/app/build.gradle`; the version code is computed from it) and
+the desktop shell (`tauri.conf.json`). Xcode reads no JSON, so iOS gets it when
+archiving ([iOS](#ios-capacitor)). Which versions the server still accepts:
+[Old clients](api-conventions.md#old-clients).
+
 ### Native prerequisites
 
 | Platform | Needs                                                                                                                                                       |
@@ -1769,7 +1782,12 @@ pnpm install                                     # the Podfile references Capaci
 pnpm --filter @tropis/helm build:release         # fails unless the VITE_* endpoints are set
 cd apps/frontend/helm/ios/App && pod install
 cd ../.. && npx cap sync ios
-npx cap open ios                                 # Xcode: set the signing team, then Run or Archive
+npx cap open ios                                 # Xcode: set the signing team, then Run
+# For the store: the release's version, and a build number that grows.
+cd ios/App && xcodebuild archive -workspace App.xcworkspace -scheme App \
+  -archivePath build/App.xcarchive -allowProvisioningUpdates \
+  MARKETING_VERSION="$(node -p "require('../../../../../package.json').version")" \
+  CURRENT_PROJECT_VERSION="$(git rev-list --count HEAD)"
 ```
 
 ### Desktop (Tauri)
@@ -1788,6 +1806,36 @@ cd apps/desktop && pnpm tauri dev                # window against the Vite dev s
 `dmg/Tropis_*.dmg`). Local builds are unsigned; distribution needs code signing
 (and notarization on macOS). CI compiles the shell on Linux with
 `tauri build --no-bundle` (`ci.yml` `desktop` job).
+
+### Desktop updates
+
+An installed desktop app looks for a newer version when it starts and every six
+hours, and offers it; it installs only when the user agrees, since that restarts
+the app. The screen for a version the server refuses installs it too.
+
+`desktop-release.yml` builds the installers of a release for macOS (Apple and
+Intel), Linux and Windows after `deploy-prod.yml` deployed it, uploads them to
+the GitHub release, and then writes `latest.json` to the fixed release
+`desktop-latest`, which the apps read. A failed platform stops all of it, so
+nobody is left behind. A rollback of the servers does not touch the apps.
+
+An update is installed only when it is signed with the key whose public half the
+app was built with, so control of the download is not enough to put code on a
+desktop. Builds without that key, every local one included, have no updater.
+
+It is off until this is done once:
+
+1. `cd apps/desktop && pnpm tauri signer generate -w ~/tropis-updater.key`, with
+   a password. Keep the key and the password in a password manager as well: an
+   app accepts no other key, so losing it means every user installs by hand.
+2. In GitHub, an environment `desktop-release` with required reviewers, holding
+   the secrets `TAURI_SIGNING_PRIVATE_KEY` and
+   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+3. Repository variables: `TROPIS_UPDATER_PUBKEY` (the content of the `.pub`
+   file), the `VITE_*` endpoints, and `DESKTOP_RELEASE_ENABLED=true`.
+
+This signature is about updates only. macOS and Windows also warn about apps
+without a developer certificate of theirs ([Store submission](#store-submission)).
 
 ### Native origins and CORS
 
@@ -1843,7 +1891,7 @@ flow (contract and rules:
   script in the webview; the Keychain, Keystore and keyring keep it outside the
   page and tied to the installed app.
 - **Desktop permissions**: `capabilities/default.json` grants `core:default`
-  and the five shell commands only (an app manifest in `build.rs` makes them
+  and the shell's own commands only (an app manifest in `build.rs` makes them
   deny-by-default); the deep-link and opener plugins are used from Rust and
   expose nothing to the page.
 
@@ -1862,7 +1910,7 @@ theme script at build time), `style-src 'self' 'unsafe-inline'` (helm injects
 inline styles), `object-src 'none'`, `frame-ancestors 'none'` and a
 `connect-src` of `'self'`, the IPC origins and the local default endpoints.
 `pnpm run build` / `bundle` in `apps/desktop` first run
-`scripts/csp-config.mjs`, which writes `src-tauri/gen/csp.conf.json` with a
+`scripts/build-config.mjs`, which writes `src-tauri/gen/build.conf.json` with a
 `connect-src` naming the endpoints of this build (the `VITE_*` values from
 helm's `.env` files and the environment, as Vite reads them), and pass it to
 `tauri build --config`. A build without it (`cargo` alone, CI's

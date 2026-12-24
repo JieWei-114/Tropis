@@ -11,19 +11,20 @@ Channel overview and store submission: [docs/deployment.md](../../docs/deploymen
 ```
 apps/desktop/
 ├── package.json            # @tropis/desktop — only the Tauri CLI, no runtime JS
-├── scripts/csp-config.mjs  # writes src-tauri/gen/csp.conf.json: the CSP connect-src for this build
+├── scripts/build-config.mjs  # writes src-tauri/gen/build.conf.json: this build's CSP and updater
 └── src-tauri/               # the Rust shell crate
     ├── tauri.conf.json      # ⭐ the config: window size/title, productName,
     │                        #   identifier (dev.tropis.app — replace before release),
     │                        #   frontendDist → ../../../apps/frontend/helm/dist,
     │                        #   beforeBuildCommand builds the frontend first
     ├── capabilities/        # ⭐ permission grants per window (deny-by-default).
-    │   └── default.json     #   Grants core:default and the shell's five commands. Every
+    │   └── default.json     #   Grants core:default and the shell's own commands. Every
     │                        #   new permission is a security decision — add the narrowest one.
     ├── src/
     │   ├── main.rs          # entry point — DO NOT add logic here
     │   ├── lib.rs           # builder wiring (plugins, state, invoke handler)
     │   ├── secure_store.rs  # refresh token in the OS keyring (session_token_get/set/clear)
+    │   ├── update.rs        # check_update, install_update: signed updates, off without a key
     │   └── oauth.rs         # open_oauth_url, tropis://auth/callback deep link, take_oauth_callback
     ├── icons/               # generated set — regenerate via `pnpm tauri icon <1024px.png>`
     ├── build.rs             # tauri build glue + app manifest listing the commands (deny-by-default)

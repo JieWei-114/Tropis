@@ -1,6 +1,7 @@
 mod crash;
 mod oauth;
 mod secure_store;
+mod update;
 
 use tauri::Manager;
 use tauri_plugin_deep_link::DeepLinkExt;
@@ -30,6 +31,8 @@ pub fn run() {
             crash::install(&data);
             app.manage(crash::CrashFile::in_dir(&data));
 
+            update::install(app.handle())?;
+
             let service = app.config().identifier.clone();
             app.manage(SessionVault::new(Box::new(KeyringBackend::new(&service))));
 
@@ -53,6 +56,8 @@ pub fn run() {
             oauth::open_oauth_url,
             oauth::take_oauth_callback,
             crash::take_crash_report,
+            update::check_update,
+            update::install_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

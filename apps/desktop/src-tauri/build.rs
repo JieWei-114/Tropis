@@ -5,6 +5,8 @@ const COMMANDS: &[&str] = &[
     "open_oauth_url",
     "take_oauth_callback",
     "take_crash_report",
+    "check_update",
+    "install_update",
 ];
 
 /// Where helm keeps its build-time endpoints; read for one key only.

@@ -20,6 +20,7 @@ import {
 import { Toasts } from '../components/Toasts';
 import { ErrorBoundary } from '../features/errors';
 import { PrivacyChoices } from '../features/privacy';
+import { UpdateNotice } from '../features/updates';
 import type { RealtimeEvent } from '../lib/realtime';
 import { tracker } from '../lib/tracking';
 import { useAuthStore } from '../state/zustand/authStore';
@@ -271,6 +272,7 @@ export function Shell() {
         </header>
 
         <main id="main-content" className="min-w-0 flex-1">
+          <UpdateNotice />
           <RouteErrorBoundary>
             <Suspense fallback={<PageFallback />}>
               <Outlet />

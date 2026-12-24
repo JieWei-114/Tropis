@@ -6,6 +6,8 @@
  * In the URL of the first load: `?mock-push=0` stops the pushed events,
  * `?mock-latency=800` slows every answer, to see the loading states, and
  * `?mock-events=20000&mock-users=2000` makes more of everything.
+ * `?mock-too-old=1` refuses this version of the console, as a server would
+ * that no longer works with it.
  */
 import { createMockBackend } from '@tropis/sdk/mock';
 import { MockSocket } from './socket';
@@ -22,6 +24,9 @@ const backend = createMockBackend({
 const network = window.fetch.bind(window);
 window.fetch = (input, init) => {
   const request = new Request(input, init);
+  if (params.has('mock-too-old') && backend.handle(request.clone())) {
+    return Promise.resolve(new Response(null, { status: 426 }));
+  }
   return backend.handle(request) ?? network(input, init);
 };
 navigator.sendBeacon = () => true;

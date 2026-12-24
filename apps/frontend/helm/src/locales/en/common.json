@@ -326,5 +326,20 @@
       "granted": "You allowed this.",
       "denied": "You declined this."
     }
+  },
+  "updates": {
+    "requiredTitle": "Time to update Tropis",
+    "requiredBody": "This version no longer works with our servers. Update to carry on where you left off; you stay signed in.",
+    "reload": "Load the new version",
+    "install": "Update and restart",
+    "installing": "Updating…",
+    "openStore": "Open the store",
+    "fromStore": "Get the new version from the store you installed Tropis from.",
+    "none": "No newer version is available yet. Please try again in a little while.",
+    "failed": "The update did not go through. Check your connection and try again.",
+    "yourVersion": "Your version: {{version}}",
+    "region": "App update",
+    "ready": "Tropis {{version}} is ready. Installing it restarts the app.",
+    "later": "Later"
   }
 }

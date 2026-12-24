@@ -217,6 +217,13 @@
       "publicMessage": "Please confirm you are human and try again.",
       "domain": "edge"
     },
+    "CLIENT_TOO_OLD": {
+      "httpStatus": 426,
+      "rpcCode": "FailedPrecondition",
+      "retryable": false,
+      "publicMessage": "This version of the app is too old. Please update it.",
+      "domain": "edge"
+    },
     "TENANT_SIGNUP_CLOSED": {
       "httpStatus": 403,
       "rpcCode": "PermissionDenied",

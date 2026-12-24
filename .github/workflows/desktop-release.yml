@@ -1,0 +1,160 @@
+name: Release — Desktop app
+
+# Builds the desktop installers of a release and tells the installed apps about
+# it. deploy-prod.yml calls it once the release serves: a new app may call an
+# API that only the new backend has.
+#
+# An app installs an update only when it is signed with the key whose public
+# half it was built with. The private half is the secret
+# TAURI_SIGNING_PRIVATE_KEY and exists nowhere else: whoever has it can put
+# code on every desktop, and without it no installed app can be updated again
+# (docs/deployment.md#desktop-updates).
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The release to build (vX.Y.Z)
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Installer for ${{ matrix.target }}
+    if: vars.DESKTOP_RELEASE_ENABLED == 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    environment: desktop-release # holds the signing key, behind an approval
+    strategy:
+      matrix:
+        include:
+          - { target: darwin-aarch64, runner: macos-15 }
+          - { target: darwin-x86_64, runner: macos-15-intel }
+          # The oldest supported Ubuntu: an AppImage needs a glibc at least as
+          # new as the one it was built with.
+          - { target: linux-x86_64, runner: ubuntu-22.04 }
+          - { target: windows-x86_64, runner: windows-2025 }
+    env:
+      VERSION: ${{ inputs.version }}
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Check the release tag
+        run: |
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a release tag: $VERSION"; exit 1; }
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: refs/tags/${{ inputs.version }}
+
+      - name: Install Tauri's system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - name: Read the Rust toolchain version
+        id: rust
+        run: echo "toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          toolchain: ${{ steps.rust.outputs.toolchain }}
+
+      # No cache in this job: what it builds ends up on people's machines, and
+      # a cache can be written by a less trusted run.
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -w build:packages
+
+      - name: Build and sign
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          VITE_RPC_URL: ${{ vars.VITE_RPC_URL }}
+          VITE_ADMIN_RPC_URL: ${{ vars.VITE_ADMIN_RPC_URL }}
+          VITE_WS_URL: ${{ vars.VITE_WS_URL }}
+          VITE_SITE_URL: ${{ vars.VITE_SITE_URL }}
+          VITE_TENANT_ID: ${{ vars.VITE_TENANT_ID }}
+          VITE_OTLP_URL: ${{ vars.VITE_OTLP_URL }}
+          VITE_RELEASE: ${{ github.sha }}
+          TROPIS_UPDATER_PUBKEY: ${{ vars.TROPIS_UPDATER_PUBKEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          [ -n "$TROPIS_UPDATER_PUBKEY" ] || { echo "::error::set the variable TROPIS_UPDATER_PUBKEY"; exit 1; }
+          pnpm --filter @tropis/desktop run bundle -- --locked
+
+      # What updates install, and the installer for a first download, by names
+      # that say the platform (a release has one namespace for all files).
+      - name: Collect the files
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          cd apps/desktop/src-tauri/target/release/bundle
+          mkdir "$GITHUB_WORKSPACE/out"
+          keep() { cp "$1" "$GITHUB_WORKSPACE/out/Tropis_${VERSION#v}_$TARGET.$2"; }
+          case "$TARGET" in
+            darwin-*)
+              keep macos/*.app.tar.gz app.tar.gz
+              keep macos/*.app.tar.gz.sig app.tar.gz.sig
+              keep dmg/*.dmg dmg ;;
+            linux-*)
+              keep appimage/*.AppImage AppImage
+              keep appimage/*.AppImage.sig AppImage.sig
+              keep deb/*.deb deb ;;
+            windows-*)
+              keep nsis/*-setup.exe exe
+              keep nsis/*-setup.exe.sig exe.sig ;;
+          esac
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: desktop-${{ matrix.target }}
+          path: out/
+          if-no-files-found: error
+
+  # Only once every platform is built, so no release leaves one behind.
+  publish:
+    name: Publish and announce
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # upload to the releases
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: desktop-*
+          path: out
+          merge-multiple: true
+
+      - name: Upload the files, then the list that points at them
+        run: |
+          node apps/desktop/scripts/updates-manifest.mjs "${VERSION#v}" out \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$VERSION" > latest.json
+          gh release upload "$VERSION" out/* --clobber
+          gh release view desktop-latest >/dev/null 2>&1 ||
+            gh release create desktop-latest --prerelease --title "Desktop updates" \
+              --notes "Which version installed desktop apps update to. Downloads are on the releases themselves."
+          gh release upload desktop-latest latest.json --clobber

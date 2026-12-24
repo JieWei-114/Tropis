@@ -45,6 +45,18 @@ for (const theme of ['light', 'dark']) {
         await expect(page).toHaveScreenshot(`register-${size}-${theme}.png`);
       });
 
+      test('a version that is too old', async ({ page }) => {
+        await page.addInitScript(
+          (t) => localStorage.setItem('theme', t),
+          theme,
+        );
+        await page.goto('/?mock-too-old=1');
+        await expect(page.getByText('Time to update Tropis')).toBeVisible();
+        await expect(page).toHaveScreenshot(`update-${size}-${theme}.png`, {
+          mask: [page.getByText(/^Your version/)], // changes with each release
+        });
+      });
+
       for (const [name, content] of Object.entries(PAGES)) {
         test(name, async ({ page }) => {
           await start(page, theme, `/${name}`);

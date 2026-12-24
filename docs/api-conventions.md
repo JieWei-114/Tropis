@@ -239,6 +239,7 @@ The catalog is the single source of truth; this table mirrors it and changes wit
 | `TENANT_INACTIVE`                | 403  | `PermissionDenied`   | no        | Refresh, OAuth, tracking ingest, signed requests or a verified token in a suspended tenant                                                                                                                                                                                                      |
 | `TENANT_SIGNUP_CLOSED`           | 403  | `PermissionDenied`   | no        | Self sign-up (`UserService/SignUp`) in a tenant that is unregistered, suspended or has `selfSignup` off: one code for all three, so an anonymous caller cannot tell which tenant ids exist; first OAuth sign-in in a tenant with `selfSignup` off                                               |
 | `HUMAN_CHECK_REQUIRED`           | 403  | `PermissionDenied`   | no        | A public write marked `@RequireHumanCheck` (`UserService/SignUp`) without a valid `x-human-check` token, where `HUMAN_CHECK_ADAPTER` is on. A token works once and for five minutes, so solve a new challenge before trying again                                                               |
+| `CLIENT_TOO_OLD`                 | 426  | `FailedPrecondition` | no        | An app of ours older than its platform's minimum ([Old clients](#old-clients)). The app must be updated; no request will succeed before that. Not a 4xx a session refresh treats as "signed out"                                                                                                |
 | `USER_NOT_FOUND`                 | 404  | `NotFound`           | no        | User queries and commands (a malformed id included), `UserAdminService/SetUserRoles`, avatar endpoints for a non-member, internal `GetUserByEmail`                                                                                                                                              |
 | `USER_ALREADY_EXISTS`            | 409  | `AlreadyExists`      | no        | `CreateUserCommand` (pre-check and unique-index race)                                                                                                                                                                                                                                           |
 | `USER_LAST_ADMIN`                | 409  | `FailedPrecondition` | no        | Removing the admin role from, deactivating or deleting the last admin of a tenant (checked atomically in the write transaction)                                                                                                                                                                 |
@@ -362,6 +363,16 @@ When a breaking change is unavoidable:
 | Remove/rename field    | v2 package/path + coexistence           |
 | Change field semantics | v2 package/path + coexistence           |
 | Delete v1              | Only after sunset window + zero traffic |
+
+### Old clients
+
+A web page is new after a reload. A phone or desktop app is as old as its user leaves it, so removing anything an app calls needs a way to retire the versions that call it.
+
+- Our apps name themselves on every call with `x-tropis-client-version: <platform>@<version>`; the platform is `web`, `ios`, `android` or `desktop`, the version the repository's (root `package.json`). The SDK sends it from its `client` option.
+- `MIN_CLIENT_VERSIONS` (e.g. `ios@1.4.0,android@1.4.0`) is the oldest version each platform may have. An older one gets `426 CLIENT_TOO_OLD` over REST, the event stream and RPC, before anything else is looked at, and the console shows one screen that says how to update on that platform. The session survives.
+- A caller that sends no version, or a platform without a minimum, is served. Partners and scripts are not concerned, and it is no security control: anyone can send any version.
+
+To retire a version: release the new one, wait until it is in the stores and most users have it, then raise the minimum, and only then remove what the old one called. Raising it before the new version can be downloaded locks its users out.
 
 ### Event payloads
 

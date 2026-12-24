@@ -16,6 +16,7 @@ export {
 } from './client/index';
 
 // High-level API facade
+export type { ClientIdentity } from './client-version';
 export { createApi, type Api, type ApiWithAdmin, type ApiOptions } from './api';
 export type {
   User,
