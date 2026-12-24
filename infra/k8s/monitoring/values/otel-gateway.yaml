@@ -6,7 +6,8 @@ mode: deployment
 replicaCount: 2
 fullnameOverride: otel-gateway
 image:
-  repository: otel/opentelemetry-collector-k8s
+  # Not the smaller -k8s one: it has no Prometheus exporter.
+  repository: otel/opentelemetry-collector-contrib
 presets:
   # Tags each span with its pod and Deployment, found by the sender's IP.
   kubernetesAttributes:
@@ -16,6 +17,12 @@ ports:
     enabled: true
     containerPort: 4319
     servicePort: 4319
+    protocol: TCP
+  # Scraped on each pod (prometheus-k8s.yml, job `console`).
+  console-metrics:
+    enabled: true
+    containerPort: 8889
+    servicePort: 8889
     protocol: TCP
 config:
   receivers:
@@ -27,6 +34,7 @@ config:
         http:
           endpoint: 0.0.0.0:4319
           max_request_body_size: 262144
+          include_metadata: true
           cors:
             allowed_origins:
               - https://app.yourdomain.com # ← replace (the console)
@@ -44,7 +52,60 @@ config:
       logs:
         log_record:
           - resource.attributes["service.name"] != "tropis-helm"
+    # Which environment a browser belongs to, from the header the gateway's
+    # /otlp route sets on every request (overlays/*/gateway.yaml). Before
+    # `batch`, which mixes requests.
+    attributes/browser:
+      actions:
+        - key: namespace
+          from_context: metadata.x-tropis-namespace
+          action: upsert
+    transform/console:
+      metric_statements:
+        - keep_keys(resource.attributes, ["service.name"])
+    delta_to_cumulative/console:
+      max_stale: 24h
+  connectors:
+    # As in infra/otel/otel-collector.yaml, which says why, and by environment.
+    count/console:
+      logs:
+        console.pages:
+          description: Page loads of the console.
+          conditions:
+            - attributes["event.name"] == "console.page"
+          attributes:
+            - key: namespace
+        console.pages.failed:
+          description: Page loads in which an error reached nobody but a boundary.
+          conditions:
+            - attributes["page.first_error"] == true
+          attributes:
+            - key: namespace
+        console.web_vitals:
+          description: Core Web Vitals, each with its verdict.
+          conditions:
+            - attributes["event.name"] == "console.web_vital" and IsMatch(attributes["metric"], "^(LCP|INP|CLS)$") and IsMatch(attributes["rating"], "^(good|needs-improvement|poor)$")
+          attributes:
+            - key: namespace
+            - key: metric
+            - key: rating
+        console.live.minutes:
+          description: Minutes in which the console wanted its event stream.
+          conditions:
+            - attributes["event.name"] == "console.live"
+          attributes:
+            - key: namespace
+        console.live.minutes.lost:
+          description: Those in which it was not open.
+          conditions:
+            - attributes["event.name"] == "console.live" and attributes["open"] == false
+          attributes:
+            - key: namespace
   exporters:
+    prometheus:
+      endpoint: 0.0.0.0:8889
+      namespace: otel
+      metric_expiration: 24h
     otlphttp/loki:
       endpoint: http://loki.monitoring.svc:3100/otlp
     otlp/tempo:
@@ -63,9 +124,14 @@ config:
         exporters: [otlp/tempo]
       logs/browser:
         receivers: [otlp/browser]
-        processors: [memory_limiter, filter/browser, batch]
-        exporters: [otlphttp/loki]
-      # Metrics are scraped by Prometheus; the pods' logs come from the agents.
+        processors: [memory_limiter, filter/browser, attributes/browser, batch]
+        exporters: [otlphttp/loki, count/console]
+      metrics/console:
+        receivers: [count/console]
+        processors: [transform/console, delta_to_cumulative/console]
+        exporters: [prometheus]
+      # Other metrics are scraped by Prometheus; the pods' logs come from the
+      # agents.
       metrics: null
       logs: null
 resources:

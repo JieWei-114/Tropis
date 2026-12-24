@@ -61,7 +61,8 @@ Before consent an event is dropped, not kept for later, and no id exists.
 Withdrawing drops unsent events and deletes `trk_anon_id` and `trk_session`.
 helm asks with `<PrivacyChoices />` (`features/privacy/`), which stays reachable
 at the foot of every page. This makes the numbers those of the people who
-agreed, `perf.web_vitals` included. Errors and traces are telemetry
+agreed, `perf.web_vitals` included. Errors, traces and what the
+[service levels](runbooks.md#service-levels) count are telemetry
 (`lib/telemetry.ts`), carry no id of the person, and do not pass this gate. The
 choice is not yet written to the audit log.
 

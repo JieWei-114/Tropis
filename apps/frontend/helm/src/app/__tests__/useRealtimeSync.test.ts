@@ -9,6 +9,7 @@ import {
 } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import type { OnlineUsers, RealtimeEvent } from '../../lib/realtime';
+import { recordEvent } from '../../lib/telemetry';
 import { queryClient } from '../../state/tanstack/queryClient';
 import { usePresenceStore } from '../../state/zustand/presenceStore';
 import { useRealtimeSync } from '../useRealtimeSync';
@@ -20,6 +21,7 @@ const server = vi.hoisted(() => ({
   opened: 0,
   closed: 0,
 }));
+vi.mock('../../lib/telemetry', () => ({ recordEvent: vi.fn() }));
 vi.mock('../../lib/realtime', () => ({
   eventStream: {
     subscribe: (
@@ -88,6 +90,26 @@ describe('useRealtimeSync', () => {
     expect(server.opened).toBe(1);
     expect(second).toHaveBeenCalledTimes(1);
     expect(first).not.toHaveBeenCalled();
+  });
+
+  it('says each minute whether live data is live, while somebody looks', () => {
+    vi.useFakeTimers();
+    const visible = vi.spyOn(document, 'visibilityState', 'get');
+    const { unmount } = renderHook(() => useRealtimeSync(vi.fn()));
+    act(() => server.onStatus?.(true));
+    vi.advanceTimersByTime(60_000);
+    act(() => server.onStatus?.(false));
+    vi.advanceTimersByTime(60_000);
+    visible.mockReturnValue('hidden');
+    vi.advanceTimersByTime(60_000);
+    unmount();
+    visible.mockReturnValue('visible');
+    vi.advanceTimersByTime(60_000);
+    vi.useRealTimers();
+    expect(vi.mocked(recordEvent).mock.calls.map(([e]) => e)).toEqual([
+      { name: 'console.live', open: true },
+      { name: 'console.live', open: false },
+    ]);
   });
 
   it('knows who is online while signed in, and nothing after', () => {

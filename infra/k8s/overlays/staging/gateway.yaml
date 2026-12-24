@@ -179,6 +179,13 @@ spec:
             path:
               type: ReplacePrefixMatch
               replacePrefixMatch: /
+        # `set` replaces what the browser sent: it cannot count for another
+        # environment (values/otel-gateway.yaml).
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            set:
+              - name: X-Tropis-Namespace
+                value: tropis-staging
       backendRefs:
         - name: otel-gateway
           namespace: monitoring

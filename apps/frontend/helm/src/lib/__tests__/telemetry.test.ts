@@ -1,10 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ErrorReport } from '../telemetry-otel';
+import type { ConsoleEvent, ErrorReport } from '../telemetry-otel';
 
 const sent: ErrorReport[] = [];
+const firsts: boolean[] = [];
+const events: ConsoleEvent[] = [];
 vi.mock('../env', () => ({ env: { VITE_OTLP_URL: 'http://otlp.test' } }));
 vi.mock('../telemetry-otel', () => ({
-  startOtel: () => (report: ErrorReport) => sent.push(report),
+  startOtel: () => ({
+    error: (report: ErrorReport, first: boolean) => {
+      sent.push(report);
+      firsts.push(first);
+    },
+    event: (event: ConsoleEvent) => events.push(event),
+  }),
 }));
 
 /** A page load: the module keeps what it reported for as long as it lives. */
@@ -15,7 +23,7 @@ async function load() {
 
 describe('telemetry', () => {
   beforeEach(() => {
-    sent.length = 0;
+    sent.length = firsts.length = events.length = 0;
     vi.stubGlobal('requestIdleCallback', (run: () => void) => run());
   });
 
@@ -70,6 +78,18 @@ describe('telemetry', () => {
       reportCrash({ type: 'panic', stack: `at ${i}`, at: 1 });
     }
     expect(sent).toHaveLength(MAX_REPORTS);
+  });
+
+  // The objective is a share of pages: one that fails ten times is one page.
+  it('counts a page once, and once as failed', async () => {
+    const { reportCrash, reportError, startTelemetry } = await load();
+    startTelemetry();
+    // The crash ended the run before this one.
+    reportCrash({ type: 'panic', stack: 'at f', at: 1 });
+    reportError(new Error('a'), 'uncaught');
+    reportError(new TypeError('b'), 'uncaught');
+    await vi.waitFor(() => expect(firsts).toEqual([false, true, false]));
+    expect(events).toEqual([{ name: 'console.page' }]);
   });
 
   it('keeps the frames of a stack, without queries', async () => {

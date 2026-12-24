@@ -1,7 +1,8 @@
 /**
  * Telemetry of the console: errors nobody caught and the ones a boundary
- * did, and a span per API call that the backend's trace continues, so a slow
- * or failed click can be followed from the browser to the database.
+ * did, a span per API call that the backend's trace continues, so a slow
+ * or failed click can be followed from the browser to the database, and what
+ * the console's service levels count (infra/prometheus/slo.yml).
  *
  * Sent over OTLP to the collector's browser endpoint (VITE_OTLP_URL); off
  * when that is not set. Behaviour analytics is a different thing with its own
@@ -13,14 +14,21 @@
  */
 import { parseApiError } from '@tropis/sdk';
 import { env } from './env';
-import type { ErrorReport, ErrorSource } from './telemetry-otel';
+import type {
+  ConsoleEvent,
+  ErrorReport,
+  ErrorSource,
+  Otel,
+} from './telemetry-otel';
 
 /** Past this many reports a page is stuck in a loop, and more say nothing. */
 export const MAX_REPORTS = 30;
 
-const queue: ErrorReport[] = [];
+const queue: ((otel: Otel) => void)[] = [];
 const seen = new Set<string>();
-let deliver = (report: ErrorReport): void => void queue.push(report);
+let failed = false;
+/** Now, or as soon as the SDK is there. */
+let deliver = (send: (otel: Otel) => void): void => void queue.push(send);
 
 /** `at f (https://host/x.js?v=1:1:2)` and `f@https://host/x.js:1:2`. */
 const FRAME = /^\s*at .+$|^.*@.+:\d+:\d+$/;
@@ -76,8 +84,17 @@ export function reportCrash(crash: CrashReport): void {
 function send(report: ErrorReport): void {
   const key = `${report.source} ${report.type} ${report.code} ${report.stack}`;
   if (seen.has(key) || seen.size >= MAX_REPORTS) return;
+  // The page's first: the objective counts pages with an error, not errors.
+  // A crash the shell kept belongs to the run before.
+  const first = report.source !== 'native' && !failed;
+  if (first) failed = true;
   seen.add(key);
-  deliver(report);
+  deliver((otel) => otel.error(report, first));
+}
+
+/** One of the things the console's service levels count. */
+export function recordEvent(event: ConsoleEvent): void {
+  if (env.VITE_OTLP_URL) deliver((otel) => otel.event(event));
 }
 
 /**
@@ -95,10 +112,12 @@ export function startTelemetry(): void {
   window.addEventListener('unhandledrejection', (e) =>
     reportError(e.reason, 'unhandled-rejection'),
   );
+  recordEvent({ name: 'console.page' });
   const load = () =>
     void import('./telemetry-otel')
       .then(({ startOtel }) => {
-        deliver = startOtel(endpoint);
+        const otel = startOtel(endpoint);
+        deliver = (send) => send(otel);
         queue.splice(0).forEach(deliver);
       })
       .catch((err: unknown) => console.warn('[telemetry] not loaded', err));
