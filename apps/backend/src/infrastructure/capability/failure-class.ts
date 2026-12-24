@@ -68,7 +68,6 @@ const NETWORK_ERROR_CODES = new Set([
  */
 const NETWORK_ERROR_NAMES = new Set([
   'CapabilityUnavailableError',
-  'CircuitBreakerOpenError',
   'MongoNetworkError',
   'MongoNetworkTimeoutError',
   'MongoServerSelectionError',

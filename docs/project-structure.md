@@ -662,7 +662,6 @@ kernel/
 │                      #   propagation, request context, PII redaction, service info
 ├── tenant/            # tenant resolution + context, the TenantDirectory port
 │                      #   (implemented in foundation/tenant/)
-├── circuit-breaker/
 └── utils/             # pure helpers (escape-html, object-id)
 ```
 
