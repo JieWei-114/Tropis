@@ -179,7 +179,7 @@ categories to `error`, not SEO. harbor is not audited by this job.
 helm is configured via `vite-plugin-pwa` in `vite.config.ts`: installable
 manifest (`display: standalone`), auto-updating service worker, offline
 app-shell precache, and a navigation fallback that never handles `/api/`. API
-requests always go to the network (`NetworkOnly`): no API response is cached,
+requests pass the service worker by: no API response is cached,
 so a later user of the browser cannot read one back, and the runtime caches
 older builds left are deleted on start-up and on logout (`src/lib/caches.ts`). Icons (`pwa-192x192.png`,
 `pwa-512x512.png`, `apple-touch-icon.png`) live in `apps/frontend/helm/public/`.

@@ -121,14 +121,11 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
         // …except the endpoints, which belong to the environment, not the build.
         globIgnores: ['config.js'],
-        // …but never cache API responses: they are per-user and carry
-        // credentials, so a cached copy could be served to the next user of
-        // the device. The RPC and REST calls always go to the network.
+        // …and without a rule for the API, whose calls so pass the service
+        // worker by: its answers are per user, and a cached copy could be
+        // served to the next one on the device. A `NetworkOnly` rule would
+        // cache nothing either, but carry the event stream, which never ends.
         runtimeCaching: [
-          {
-            urlPattern: ({ url }) => url.pathname.startsWith('/api/'),
-            handler: 'NetworkOnly',
-          },
           {
             urlPattern: ({ url }) => url.pathname === '/config.js',
             handler: 'NetworkFirst',

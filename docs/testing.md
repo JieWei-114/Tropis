@@ -98,17 +98,20 @@ It needs the `make up` stack running.
 
 `e2e/tests/` covers helm (the console) end to end:
 
-| Spec                   | Proves                                                                     |
-| ---------------------- | -------------------------------------------------------------------------- |
-| `smoke.spec.ts`        | App loads, navigation and deep links work, unauthenticated users see login |
-| `auth.spec.ts`         | Register, sign in, bad password, client-side validation, unknown user      |
-| `users.spec.ts`        | Create, search, edit and delete a user through the UI                      |
-| `analytics.spec.ts`    | Firing an event updates the live feed and stats                            |
-| `quality.spec.ts`      | Every page renders in both themes with no console errors; i18n is applied  |
-| `responsive.spec.ts`   | Every page fits and stays usable at every width                            |
-| `native-shell.spec.ts` | Safe-area insets, visible-viewport height and soft-keyboard handling       |
+| Spec                    | Proves                                                                                                                     |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `smoke.spec.ts`         | App loads, navigation and deep links work, unauthenticated users see login                                                 |
+| `auth.spec.ts`          | Register, sign in, bad password, client-side validation, unknown user                                                      |
+| `session.spec.ts`       | Sign-out across tabs, a renewed token, OAuth links, a member's pages, a panel without an answer, live updates after a loss |
+| `privacy.spec.ts`       | Nothing is recorded before consent, nor after it is withdrawn                                                              |
+| `accessibility.spec.ts` | axe finds nothing against WCAG 2.2 AA, on every page in both themes                                                        |
+| `users.spec.ts`         | Create, search, edit and delete a user through the UI                                                                      |
+| `analytics.spec.ts`     | Firing an event updates the live feed and stats                                                                            |
+| `quality.spec.ts`       | Every page renders in both themes with no console errors; i18n is applied                                                  |
+| `responsive.spec.ts`    | Every page fits and stays usable at every width                                                                            |
+| `native-shell.spec.ts`  | Safe-area insets, visible-viewport height and soft-keyboard handling                                                       |
 
-The Playwright config (`e2e/playwright.config.ts`) starts no servers: the backend must be on `http://localhost:3100` and the frontend on `E2E_BASE_URL` (default `http://localhost:5173`, served by `vite preview`). Tests run serially with one worker and one retry, because the flows share backend state. Every test signs in through the UI (`loginAsAdmin` / `login` in `e2e/tests/helpers.ts`): the session is an in-memory access token plus the httpOnly refresh cookie, so it cannot be captured once and replayed into storage.
+The Playwright config (`e2e/playwright.config.ts`) starts no servers: the backend must be on `http://localhost:3100` and the frontend on `E2E_BASE_URL` (default `http://localhost:5173`, served by `vite preview`). Tests run serially with one worker and one retry, because the flows share backend state; CI notes a test that needed its retry on the pull request. Every test signs in through the UI (`loginAsAdmin` / `login` in `e2e/tests/helpers.ts`): the session is an in-memory access token plus the httpOnly refresh cookie, so it cannot be captured once and replayed into storage.
 
 `make test-e2e` does the whole thing: compose up (the `make up` profiles) and wait until every service is healthy (`up --wait`, at most `COMPOSE_WAIT_TIMEOUT`, 300 s), run the migrations (`migrate`), Jest E2E, build and start the backend, wait for `http://localhost:9464/readyz` (at most 180 s), seed (`admin@example.com` as admin, `operator@example.com` as operator), start the helm preview, run Playwright (20-minute `globalTimeout` in `e2e/playwright.config.ts`), tear everything down. An `EXIT` trap stops the backend, the preview and the stack on every exit, including a failed step or Ctrl-C, and prints the backend log tail on failure. It starts the backend with `RATE_LIMIT_AUTH=$(E2E_RATE_LIMIT_AUTH)` (default 200), the refresh and default limits at `$(E2E_RATE_LIMIT)` (default 1000) and both sign-up limits at `$(E2E_SIGNUP_RATE_LIMIT)` (default 1000; all set in the `Makefile`, and the same in the CI job), because the suite makes many real sign-ins, page loads and sign-ups from one address and the default limits would reject them. When you run Playwright against a backend you started yourself, start it with raised `RATE_LIMIT_AUTH`, `SIGNUP_RATE_LIMIT_IP` and `SIGNUP_RATE_LIMIT_TENANT` for the same reason. The E2E set is the regression suite for whole-system behavior, so it must stay fast enough to run on every PR.
 
@@ -129,9 +132,13 @@ cd e2e && E2E_ALL_BROWSERS=1 npx playwright test
 - Every system draws text differently, so the browser runs in Playwright's container (`e2e/visual/run.sh`), here and in CI. Docker is needed.
 - After a change that was meant: `make test-visual UPDATE=1`, look at the new pictures, and commit them with the change. CI keeps expected, actual and difference of a failure in the `visual-report` artifact.
 
+## Public site
+
+`make test-site` builds harbor and opens it in a real browser at desktop and phone size, without a backend (`e2e/site/`; CI job `harbor`): every page in both languages, no script the policy blocks, axe, the language link, the poll, and all of it again without JavaScript.
+
 ## Load tests
 
-k6 scenarios in `load/scenarios/` (`health.js`, `track-ingest.js`, `login.js`) hold latency and error thresholds on the REST fast paths; a breached threshold makes k6 exit non-zero. `make load-test` runs all three through the `grafana/k6` Docker image against a running stack and refuses to start if `/api/health` is not healthy. Never point them at production. Scenarios, thresholds and options: [`load/README.md`](../load/README.md).
+k6 scenarios in `load/scenarios/` (`health.js`, `track-ingest.js`, `login.js`) hold latency and error thresholds on the REST fast paths; a breached threshold makes k6 exit non-zero. `make load-test` runs all three through the `grafana/k6` Docker image against a running stack and refuses to start if `/api/health` is not healthy. `steps.js` measures instead: how far one instance goes, and what follows from it. Never point them at production. Scenarios, thresholds and options: [`load/README.md`](../load/README.md).
 
 ## Coverage
 
@@ -159,6 +166,7 @@ Check locally with `pnpm --filter @tropis/backend test:cov`.
 make test        # unit tests in every workspace (pnpm -r test: backend Jest, helm, harbor, SDK, shared)
 make test-int    # backend integration suite (Testcontainers, Docker only)
 make test-visual # helm screens against their pictures (Docker)
+make test-site   # the built public site in a browser
 make test-e2e    # full stack: compose up, Jest E2E, Playwright, teardown
 make rust-test   # Rust: fmt check, clippy, cargo test
 make load-test   # k6 scenarios against a running stack

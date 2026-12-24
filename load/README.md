@@ -58,6 +58,45 @@ k6 run load/scenarios/health.js
 | `track-ingest.js` | `POST /api/v1/track` (public batch ingest)  | 0→50→0 VUs over ~105s                       | p95 < 200ms, > 99% of non-throttled requests accepted |
 | `login.js`        | `POST /api/auth/login` + `GET /api/auth/me` | 0→3→0 VUs (endpoint is throttled 10/min/IP) | p95 < 500ms, errors < 1%                              |
 
+## How far one instance goes
+
+`steps.js` is not a check but a measurement: it raises the rate step by step and
+prints what was answered, how fast, and how many recorded events the outbox relay
+has not published yet (`behind`). The rate limits must be out of the way, and the
+roles apart, as they are in production; together in one process they compete for
+one core.
+
+```bash
+pnpm --filter @tropis/backend build && cd apps/backend
+export RATE_LIMIT_DEFAULT=10000000 RATE_LIMIT_TENANT=10000000
+node dist/roles/public/main.js &
+PORT=3190 OPS_PORT=9490 RPC_PUBLIC_PORT=50190 RPC_INTERNAL_PORT=50191 RPC_ADMIN_PORT=50192 \
+  node dist/roles/worker/main.js &
+k6 run -e CALL=event -e RATES=100,200,300,400 -e RELAY_OPS_URL=http://localhost:9490 ../../load/scenarios/steps.js
+```
+
+One instance of each role on a laptop that also runs the databases and k6
+(December 2026), so compare the figures with each other, not with a server's:
+
+| Call                                               | Asked/s | p50 ms | p99 ms | Behind after 10 s |
+| -------------------------------------------------- | ------- | ------ | ------ | ----------------- |
+| `read`: a signed-in request that returns who it is | 800     | 1.6    | 6.5    |                   |
+| `event`: a transaction, then the relay             | 100     | 18     | 72     | 10                |
+|                                                    | 200     | 45     | 138    | 157               |
+|                                                    | 300     | 68     | 162    | 1218              |
+| `event`, with 8 aggregates relayed at once, not 32 | 200     | 39     | 563    | 1315              |
+
+What was decided from them:
+
+- What every signed-in request does first (token, revocation, tenant, policy, rate
+  limit) stays as it is: at 800 a second it is not worth a cache that could be wrong.
+- The relay publishes 32 aggregates at once instead of 8, about twice the events
+  under load. It waits for the broker and MongoDB more than it computes, so more
+  worker pods add to it, and CPU is a poor sign of a relay that falls behind:
+  `tropis_outbox_backlog_rows` is the one to watch.
+- Analytics events stay in the outbox. Publishing them without it would be cheaper
+  and could lose or invent one.
+
 ## What the thresholds mean
 
 - `http_req_duration: p(95)<200` — 95% of requests must complete in under

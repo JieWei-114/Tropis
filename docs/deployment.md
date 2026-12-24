@@ -2025,7 +2025,7 @@ pnpm --filter @tropis/helm build     # dist/ including the manifest and service 
 ```
 
 Deploy `dist/` like the web build (the helm image serves it). The service
-worker never caches `/api/`: those requests are `NetworkOnly` and the
+worker never sees `/api/`: it has no rule for those requests, and the
 navigation fallback excludes them (`vite.config.ts`), so auth and data
 responses always come from the backend. PWA requirements are in
 [web-quality.md](web-quality.md#pwa).
