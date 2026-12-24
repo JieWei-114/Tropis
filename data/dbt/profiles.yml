@@ -1,0 +1,12 @@
+tropis:
+  target: local
+  outputs:
+    local:
+      type: trino
+      method: none
+      host: "{{ env_var('TRINO_HOST', 'localhost') }}"
+      port: "{{ env_var('TRINO_PORT', '8090') | int }}"
+      user: dbt
+      database: lake
+      schema: silver
+      threads: 2

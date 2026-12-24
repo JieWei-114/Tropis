@@ -24,8 +24,11 @@ token=$(curl -sf "$POLARIS_URL/api/catalog/v1/oauth/tokens" \
   sed 's/.*"access_token":"\([^"]*\)".*/\1/')
 
 m=/api/management/v1
+# drop-with-purge: dropping a table deletes its files too. Without it the
+# engines cannot drop one at all, and a dropped table's rows stay in the bucket.
 want catalog "$(api POST $m/catalogs "{\"catalog\":{\"name\":\"lake\",\"type\":\"INTERNAL\",
-  \"properties\":{\"default-base-location\":\"s3://$LAKE_BUCKET\"},
+  \"properties\":{\"default-base-location\":\"s3://$LAKE_BUCKET\",
+  \"polaris.config.drop-with-purge.enabled\":\"true\"},
   \"storageConfigInfo\":{\"storageType\":\"S3\",\"allowedLocations\":[\"s3://$LAKE_BUCKET\"],
   \"endpoint\":\"$S3_URL\",\"pathStyleAccess\":true,\"region\":\"$AWS_REGION\",\"stsUnavailable\":true}}}")" 201 409
 
