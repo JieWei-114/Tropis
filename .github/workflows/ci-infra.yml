@@ -39,6 +39,9 @@ jobs:
             kubectl kustomize "infra/k8s/overlays/$name" > "$RUNNER_TEMP/rendered/$name.yaml"
           done
           kubectl kustomize infra/k8s > /dev/null
+          for name in local-kind prod; do
+            kubectl kustomize "data/k8s/overlays/$name" > "$RUNNER_TEMP/rendered/data-$name.yaml"
+          done
 
       # Rendering only proves the YAML merges. This reads every object against
       # the API server's own schemas, and the custom resources (Gateway API,
@@ -56,7 +59,7 @@ jobs:
         run: |
           conftest() { docker run --rm -v "$PWD/infra/policy:/policy:ro" -v "$RUNNER_TEMP/rendered:/rendered:ro" "$CONFTEST_IMAGE" "$@"; }
           conftest verify --policy /policy
-          conftest test --policy /policy /rendered/staging.yaml /rendered/prod.yaml
+          conftest test --policy /policy /rendered/staging.yaml /rendered/prod.yaml /rendered/data-prod.yaml
 
       - name: Everything fits at full scale, staging shares nothing with prod, local routes are theirs
         run: |

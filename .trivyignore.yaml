@@ -1,0 +1,31 @@
+# What the image scans (ci-data.yml) let through. Fix by upgrading first; an
+# entry is for something no upgrade reaches yet, and says why it does not
+# apply. Past its date the scan fails again.
+vulnerabilities:
+  - id: CVE-2024-53990
+    paths: [opt/flink/usrlib/flink-jobs.jar]
+    expired_at: 2027-06-30
+    statement: >-
+      Cookies mixed up between users. Inside pulsar-client-all 3.0.5, the last
+      one flink-connector-pulsar 4.2.0-1.20 runs with (services/flink/pom.xml);
+      it calls our own broker, which sets no cookies. Goes with the connector.
+  - id: CVE-2026-107282
+    paths: [opt/flink/usrlib/flink-jobs.jar]
+    expired_at: 2027-06-30
+    statement: >-
+      A request replayed to another host by a ResponseFilter; the same client,
+      which has none.
+  - id: CVE-2022-1586
+    purls: ['pkg:rpm/almalinux/pcre2']
+    expired_at: 2027-06-30
+    statement: >-
+      In the libpcre2 that psycopg2-binary carries for Kerberos and SELinux; it
+      matches no text of ours. No psycopg2-binary has a newer one.
+  - id: CVE-2022-1587
+    purls: ['pkg:rpm/almalinux/pcre2']
+    expired_at: 2027-06-30
+    statement: The same.
+  - id: CVE-2025-58050
+    purls: ['pkg:rpm/almalinux/pcre2']
+    expired_at: 2027-06-30
+    statement: The same.

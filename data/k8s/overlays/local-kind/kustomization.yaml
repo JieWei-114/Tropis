@@ -1,0 +1,39 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# ⚠️ LOCAL KIND ONLY: the data platform from images built here, on the stores
+# Compose runs (infra/kind/data.sh).
+namespace: tropis-data
+
+resources:
+  - ../../base
+  - stores.yaml
+  - secret.yaml
+
+configMapGenerator:
+  - name: data-config
+    behavior: merge
+    envs:
+      - config.env
+  - name: postgres-init
+    files:
+      - databases.sql
+
+images:
+  - name: ghcr.io/tropis/lake-flink
+    newName: tropis/lake-flink
+    newTag: local
+  - name: ghcr.io/tropis/lake-airflow
+    newName: tropis/lake-airflow
+    newTag: local
+  - name: ghcr.io/tropis/lake-spark
+    newName: tropis/lake-spark
+    newTag: local
+  - name: ghcr.io/tropis/lake-superset
+    newName: tropis/lake-superset
+    newTag: local
+
+patches:
+  - path: flink.yaml
+    target:
+      kind: FlinkDeployment

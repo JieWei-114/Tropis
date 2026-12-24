@@ -8,13 +8,15 @@ expect() { # <the areas, in the script's order> <changed path>...
   got=$(printf '%s\n' "${@:2}" | "$script" | sed -n 's/=true$//p' | paste -sd ' ' -)
   [[ "$got" == "$1" ]] || { echo "FAIL ${*:2}: runs \"$got\", expected \"$1\"" >&2; exit 1; }
 }
-all="backend contracts helm harbor rust flink infra deploy"
+all="backend contracts helm harbor rust flink infra data deploy"
 
 expect "" docs/deployment.md README.md
 expect "infra" docs/runbooks.md
 expect "helm deploy" docs/deployment.md apps/frontend/helm/src/main.tsx
 expect "backend contracts harbor deploy" apps/backend/src/a.ts apps/frontend/harbor/app/page.tsx
 expect "backend infra deploy" infra/k8s/base/kustomization.yaml
+expect "flink infra data" data/trino/k8s.yaml
+expect "flink infra data" services/flink/pom.xml
 expect "rust" apps/desktop/src-tauri/tauri.conf.json
 expect "$all" packages/shared/src/index.ts
 expect "$all" proto/user/user.proto

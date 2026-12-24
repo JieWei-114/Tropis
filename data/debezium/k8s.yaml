@@ -1,0 +1,334 @@
+# MongoDB's outbox into Kafka: the schema registry, Debezium on Kafka Connect,
+# and the Job that registers its connector (data/debezium).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: schema-registry
+  labels:
+    app: schema-registry
+  annotations:
+    # Restarts on a changed secret (docs/deployment.md#secrets-in-production).
+    reloader.stakater.com/auto: 'true'
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: schema-registry
+  template:
+    metadata:
+      labels:
+        app: schema-registry
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: apicurio
+          image: apicurio/apicurio-registry:3.4.1
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: ops
+              containerPort: 9000
+          env:
+            # Its schemas live in a Kafka topic; it needs no database.
+            - name: APICURIO_STORAGE_KIND
+              value: kafkasql
+            - name: APICURIO_KAFKASQL_BOOTSTRAP_SERVERS
+              valueFrom:
+                configMapKeyRef:
+                  name: data-config
+                  key: KAFKA_BROKERS
+          startupProbe:
+            httpGet:
+              path: /health/live
+              port: ops
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: ops
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: ops
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 384Mi
+            limits:
+              memory: 768Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: schema-registry
+spec:
+  selector:
+    app: schema-registry
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: debezium
+  labels:
+    app: debezium
+  annotations:
+    # Restarts on a changed secret (docs/deployment.md#secrets-in-production).
+    reloader.stakater.com/auto: 'true'
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: debezium
+  template:
+    metadata:
+      labels:
+        app: debezium
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: connect
+          image: quay.io/debezium/connect:3.8.0.Final
+          command:
+            - bash
+            - -c
+            - |
+              cp -r /kafka/config.orig/. /kafka/config/
+              mkdir -p /tmp/plugins
+              # A copy: the image adds the Avro converters to it, and is read-only.
+              cp -r /kafka/connect/debezium-connector-mongodb /tmp/plugins/mongodb
+              exec /docker-entrypoint.sh start
+          ports:
+            - name: http
+              containerPort: 8083
+          env:
+            - name: BOOTSTRAP_SERVERS
+              valueFrom:
+                configMapKeyRef:
+                  name: data-config
+                  key: KAFKA_BROKERS
+            # Other workers and the leader's REST calls find it here.
+            - name: HOST_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: GROUP_ID
+              value: tropis-cdc
+            - name: CONFIG_STORAGE_TOPIC
+              value: _connect_configs
+            - name: OFFSET_STORAGE_TOPIC
+              value: _connect_offsets
+            - name: STATUS_STORAGE_TOPIC
+              value: _connect_status
+            - name: ENABLE_APICURIO_CONVERTERS
+              value: 'true'
+            # Only MongoDB's connector: loading all of them takes a minute and 1 GB.
+            - name: CONNECT_PLUGIN_PATH
+              value: /tmp/plugins
+            - name: KAFKA_HEAP_OPTS
+              value: -Xms256m -Xmx512m
+            # outbox.json reads these.
+            - name: CONNECT_CONFIG_PROVIDERS
+              value: env
+            - name: CONNECT_CONFIG_PROVIDERS_ENV_CLASS
+              value: org.apache.kafka.common.config.provider.EnvVarConfigProvider
+            - name: CONNECT_CONFIG_PROVIDERS_ENV_PARAM_ALLOWLIST_PATTERN
+              value: CDC_.*|SCHEMA_REGISTRY_URL
+            - name: CDC_TOPIC_REPLICAS
+              valueFrom:
+                configMapKeyRef:
+                  name: data-config
+                  key: CDC_TOPIC_REPLICAS
+            - name: SCHEMA_REGISTRY_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: data-config
+                  key: SCHEMA_REGISTRY_URL
+            - name: CDC_MONGODB_URI
+              valueFrom:
+                secretKeyRef:
+                  name: debezium-secret
+                  key: CDC_MONGODB_URI
+          startupProbe:
+            httpGet:
+              path: /connectors
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /connectors
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /connectors
+              port: http
+            periodSeconds: 30
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 200m
+              memory: 768Mi
+            limits:
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: config
+              mountPath: /kafka/config
+            - name: logs
+              mountPath: /kafka/logs
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: config
+          emptyDir: {}
+        - name: logs
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: debezium
+spec:
+  selector:
+    app: debezium
+  ports:
+    - name: http
+      port: 8083
+      targetPort: http
+---
+# Registers the outbox connector (data/debezium/register.sh).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: debezium-init
+  annotations:
+    # A Job cannot change, so each sync makes it anew. Every step may run again.
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: '1'
+spec:
+  # The service it needs may still be starting.
+  backoffLimit: 10
+  template:
+    metadata:
+      labels:
+        app: debezium-init
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Made ahead of Debezium, which would create it with the first event:
+        # until then OutboxToLakeJob fails on a topic that is not there. One
+        # partition keeps the order; kept as long as the outbox keeps its rows.
+        - name: topic
+          image: apache/kafka:3.8.0
+          command: [sh, -c]
+          args:
+            - >-
+              /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$KAFKA_BROKERS"
+              --create --if-not-exists --topic cdc.tropis.outbox --partitions 1
+              --replication-factor "$CDC_TOPIC_REPLICAS" --config retention.ms=604800000
+          env:
+            - name: LOG_DIR
+              value: /tmp
+          envFrom:
+            - configMapRef:
+                name: data-config
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 384Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: register
+          image: curlimages/curl:8.17.0
+          command: [sh, /debezium/register.sh]
+          env:
+            - name: CONNECT_URL
+              value: http://debezium:8083
+          envFrom:
+            - configMapRef:
+                name: data-config
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: debezium
+              mountPath: /debezium
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: debezium
+          configMap:
+            name: debezium-outbox

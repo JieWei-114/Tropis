@@ -47,3 +47,13 @@ test_secrets_and_the_development_switch_are_refused if {
 	count(deny) == 1 with input as {"kind": "Secret", "metadata": {"name": "s"}}
 	count(deny) == 1 with input as {"kind": "ConfigMap", "metadata": {"name": "c"}, "data": {"ALLOW_DEV_SECRETS": "true"}}
 }
+
+test_only_a_sidecar_without_a_port_needs_no_readiness if {
+	bare := object.remove(good.spec.template.spec.containers[0], ["readinessProbe"])
+	side := broken("/spec/template/spec/containers", [good.spec.template.spec.containers[0], bare])
+	count(deny) == 0 with input as side
+	alone := broken("/spec/template/spec/containers", [bare])
+	count(deny) == 1 with input as alone
+	serving := broken("/spec/template/spec/containers", [good.spec.template.spec.containers[0], object.union(bare, {"ports": [{"containerPort": 1}]})])
+	count(deny) == 1 with input as serving
+}

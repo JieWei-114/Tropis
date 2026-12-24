@@ -33,6 +33,7 @@ jobs:
       rust: ${{ steps.areas.outputs.rust }}
       flink: ${{ steps.areas.outputs.flink }}
       infra: ${{ steps.areas.outputs.infra }}
+      data: ${{ steps.areas.outputs.data }}
       deploy: ${{ steps.areas.outputs.deploy }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -93,6 +94,17 @@ jobs:
     needs: changes
     if: needs.changes.outputs.infra == 'true'
     uses: ./.github/workflows/ci-infra.yml
+
+  data:
+    name: Data
+    needs: changes
+    if: needs.changes.outputs.data == 'true' && !startsWith(github.ref, 'refs/tags/')
+    uses: ./.github/workflows/ci-data.yml
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
 
   repo:
     name: Repository
@@ -612,6 +624,7 @@ jobs:
       - rust
       - flink
       - infra
+      - data
       - repo
       - backend-roles
       - docker-backend

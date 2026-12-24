@@ -1,0 +1,76 @@
+# What the jobs have in common.
+apiVersion: flink.apache.org/v1beta1
+kind: FlinkDeployment
+metadata:
+  name: any
+spec:
+  image: ghcr.io/tropis/lake-flink:latest
+  flinkVersion: v1_20
+  serviceAccount: flink
+  flinkConfiguration:
+    taskmanager.numberOfTaskSlots: '2'
+    high-availability.type: kubernetes
+    execution.checkpointing.min-pause: 5s
+    execution.checkpointing.timeout: 10min
+    execution.checkpointing.externalized-checkpoint-retention: RETAIN_ON_CANCELLATION
+    execution.checkpointing.storage: filesystem
+    # Restarts forever, slower each time: a broker that is away for an hour
+    # costs an hour, not a job somebody must start by hand.
+    restart-strategy.type: exponential-delay
+    # And what fails before it runs (the catalog is not up yet) is tried again.
+    kubernetes.operator.job.restart.failed: 'true'
+    kubernetes.operator.savepoint.history.max.count: '5'
+    kubernetes.operator.periodic.savepoint.interval: 24h
+    kubernetes.operator.job.upgrade.last-state-fallback.enabled: 'true'
+    metrics.reporters: prom
+    metrics.reporter.prom.factory.class: org.apache.flink.metrics.prometheus.PrometheusReporterFactory
+    metrics.reporter.prom.port: '9249'
+  podTemplate:
+    metadata:
+      labels:
+        tropis.io/lake-job: 'true'
+      annotations:
+        prometheus.io/scrape: 'true'
+        prometheus.io/port: '9249'
+        prometheus.io/path: /metrics
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 9999
+        runAsGroup: 9999
+        fsGroup: 9999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: flink-main-container
+          envFrom:
+            - configMapRef:
+                name: data-config
+            - secretRef:
+                name: lake-flink-secret
+          ports:
+            - name: metrics
+              containerPort: 9249
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: log
+              mountPath: /opt/flink/log
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: log
+          emptyDir: {}
+  jobManager:
+    resource:
+      memory: 1024m
+      cpu: 0.2
+  taskManager:
+    resource:
+      memory: 1536m
+      cpu: 0.5

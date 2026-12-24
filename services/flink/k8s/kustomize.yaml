@@ -1,0 +1,11 @@
+# Where a FlinkDeployment names its image and its ConfigMap: Kustomize knows
+# that only for Kubernetes' own kinds.
+images:
+  - path: spec/image
+    kind: FlinkDeployment
+nameReference:
+  - kind: ConfigMap
+    version: v1
+    fieldSpecs:
+      - path: spec/podTemplate/spec/containers/envFrom/configMapRef/name
+        kind: FlinkDeployment

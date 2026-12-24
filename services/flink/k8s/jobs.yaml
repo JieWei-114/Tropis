@@ -1,0 +1,67 @@
+# The streaming jobs, each a small Flink of its own, run by the Flink
+# Kubernetes Operator (docs/deployment.md#data-platform).
+#
+# `upgradeMode: savepoint`: a new image or setting first writes the job's
+# state to S3 and starts the new version from it, so a deploy neither loses an
+# event nor counts one twice. `allowNonRestoredState` stays off: a job whose
+# new version cannot read the old state stops there instead of forgetting it.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: flink
+---
+# The JobManager starts its own TaskManagers and keeps its high-availability
+# state in ConfigMaps.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: flink
+rules:
+  - apiGroups: ['']
+    resources: [pods, configmaps]
+    verbs: [get, list, watch, create, update, patch, delete, deletecollection]
+  - apiGroups: ['']
+    resources: [services]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [deployments, deployments/finalizers]
+    verbs: [get, list, watch, update, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: flink
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: flink
+subjects:
+  - kind: ServiceAccount
+    name: flink
+---
+apiVersion: flink.apache.org/v1beta1
+kind: FlinkDeployment
+metadata:
+  name: tracking-to-lake
+spec:
+  job:
+    jarURI: local:///opt/flink/usrlib/flink-jobs.jar
+    entryClass: dev.tropis.flink.jobs.TrackingToLakeJob
+    args: ['--env', 'production']
+    parallelism: 2
+    upgradeMode: savepoint
+    state: running
+---
+apiVersion: flink.apache.org/v1beta1
+kind: FlinkDeployment
+metadata:
+  name: outbox-to-lake
+spec:
+  job:
+    jarURI: local:///opt/flink/usrlib/flink-jobs.jar
+    entryClass: dev.tropis.flink.jobs.OutboxToLakeJob
+    args: ['--env', 'production']
+    # The topic has one partition, which keeps the outbox's order.
+    parallelism: 1
+    upgradeMode: savepoint
+    state: running

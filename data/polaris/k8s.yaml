@@ -1,0 +1,219 @@
+# The lake's catalog: which files make up which table, and who may touch them.
+# Its state is one PostgreSQL database; back that up and the lake can be read.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: polaris
+  labels:
+    app: polaris
+  annotations:
+    # Restarts on a changed secret (docs/deployment.md#secrets-in-production).
+    reloader.stakater.com/auto: 'true'
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: polaris
+  template:
+    metadata:
+      labels:
+        app: polaris
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10000
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: polaris
+          image: apache/polaris:1.9.1
+          ports:
+            - name: http
+              containerPort: 8181
+            - name: ops
+              containerPort: 8182
+          envFrom:
+            - configMapRef:
+                name: data-config
+            - secretRef:
+                name: polaris-secret
+          env:
+            - name: POLARIS_PERSISTENCE_TYPE
+              value: relational-jdbc
+            - name: POLARIS_REALM_CONTEXT_REALMS
+              value: POLARIS
+            - name: QUARKUS_OTEL_SDK_DISABLED
+              value: 'true'
+            # Without it the AWS SDK inside Polaris may go to the real AWS.
+            - name: AWS_ENDPOINT_URL_S3
+              value: $(S3_URL)
+          readinessProbe:
+            httpGet:
+              path: /q/health/ready
+              port: ops
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /q/health/live
+              port: ops
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: polaris
+spec:
+  selector:
+    app: polaris
+  ports:
+    - name: http
+      port: 8181
+      targetPort: http
+---
+# Makes the realm and its root login; an existing one is left as it is.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: polaris-bootstrap
+  annotations:
+    # A Job cannot change, so each sync makes it anew. Every step may run again.
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  # The service it needs may still be starting.
+  backoffLimit: 10
+  template:
+    metadata:
+      labels:
+        app: polaris-bootstrap
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10000
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: bootstrap
+          image: apache/polaris-admin-tool:1.9.1
+          args:
+            [
+              bootstrap,
+              -r,
+              POLARIS,
+              -c,
+              'POLARIS,$(POLARIS_ROOT_ID),$(POLARIS_ROOT_SECRET)',
+            ]
+          envFrom:
+            - configMapRef:
+                name: data-config
+            - secretRef:
+                name: polaris-secret
+          env:
+            - name: POLARIS_PERSISTENCE_TYPE
+              value: relational-jdbc
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+# The bucket, the catalog and one login per engine (data/polaris/init.sh).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: polaris-init
+  annotations:
+    # A Job cannot change, so each sync makes it anew. Every step may run again.
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: '1'
+spec:
+  # The service it needs may still be starting.
+  backoffLimit: 10
+  template:
+    metadata:
+      labels:
+        app: polaris-init
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: init
+          image: curlimages/curl:8.17.0
+          command: [sh, /scripts/init.sh]
+          envFrom:
+            - configMapRef:
+                name: data-config
+            - secretRef:
+                name: polaris-secret
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: scripts
+              mountPath: /scripts
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: scripts
+          configMap:
+            name: polaris-init

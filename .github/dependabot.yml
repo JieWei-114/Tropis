@@ -63,7 +63,7 @@ updates:
       - dependency-name: '*'
         update-types: ['version-update:semver-major']
 
-  # ── Docker base images (backend, helm, harbor, keys) ────────────
+  # ── Docker base images (backend, helm, harbor, keys, data platform) ────────────
   - package-ecosystem: docker
     directory: /apps/backend
     schedule:
@@ -94,6 +94,34 @@ updates:
     open-pull-requests-limit: 3
   - package-ecosystem: docker
     directory: /services/rust/keys
+    schedule:
+      interval: weekly
+      day: monday
+      time: '09:00'
+    open-pull-requests-limit: 3
+  - package-ecosystem: docker
+    directory: /data/airflow
+    schedule:
+      interval: weekly
+      day: monday
+      time: '09:00'
+    open-pull-requests-limit: 3
+  - package-ecosystem: docker
+    directory: /data/spark
+    schedule:
+      interval: weekly
+      day: monday
+      time: '09:00'
+    open-pull-requests-limit: 3
+  - package-ecosystem: docker
+    directory: /data/superset
+    schedule:
+      interval: weekly
+      day: monday
+      time: '09:00'
+    open-pull-requests-limit: 3
+  - package-ecosystem: docker
+    directory: /services/flink
     schedule:
       interval: weekly
       day: monday

@@ -1,0 +1,103 @@
+# The data platform (docs/deployment.md#data-platform): apart from the
+# application, with its own project, namespace and releases, so neither can
+# break the other's deploy. Optional; needs cert-manager, External Secrets
+# Operator and Reloader, as the application does.
+# ⚠️ Replace the placeholder repo URL: https://github.com/tropis/tropis.git
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: tropis-data
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  description: Lake, its jobs and dashboards, deployed from data/k8s
+  sourceRepos:
+    - https://github.com/tropis/tropis.git # ← placeholder — replace
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: tropis-data
+  clusterResourceWhitelist:
+    - group: ''
+      kind: Namespace
+  namespaceResourceWhitelist:
+    - group: '*'
+      kind: '*'
+---
+# What the whole cluster shares: operators come with CRDs and cluster roles,
+# which no application's project may install. One entry per operator.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: cluster-addons
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  description: Operators, once per cluster
+  sourceRepos:
+    - https://archive.apache.org/dist/flink/flink-kubernetes-operator-1.16.1/
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: flink-operator
+    - server: https://kubernetes.default.svc
+      namespace: tropis-data # its role in the namespace it watches
+  clusterResourceWhitelist:
+    - group: '*'
+      kind: '*'
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: flink-operator
+  namespace: argocd
+spec:
+  project: cluster-addons
+  source:
+    repoURL: https://archive.apache.org/dist/flink/flink-kubernetes-operator-1.16.1/
+    chart: flink-kubernetes-operator
+    targetRevision: 1.16.1
+    helm:
+      valuesObject:
+        watchNamespaces: [tropis-data]
+        # The jobs' account and role are data/k8s's own, and smaller.
+        jobServiceAccount:
+          create: false
+        rbac:
+          jobRole:
+            create: false
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: flink-operator
+  syncPolicy:
+    automated:
+      # Never pruned by itself: without the operator nobody upgrades a job.
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true # its CRDs are past the size of an annotation
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: tropis-data
+  namespace: argocd
+  # No resources-finalizer: with it, deleting this Application deletes the jobs.
+spec:
+  project: tropis-data
+  source:
+    repoURL: https://github.com/tropis/tropis.git # ← placeholder — replace
+    # Its images are named in data/k8s/overlays/prod, by a pull request.
+    targetRevision: master
+    path: data/k8s/overlays/prod
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: tropis-data
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - PruneLast=true
+  revisionHistoryLimit: 10

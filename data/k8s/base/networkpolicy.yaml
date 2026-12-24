@@ -1,0 +1,277 @@
+# Who may talk to whom. Most of these services have no login of their own, or
+# trust the network, so what is not named here is refused.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+# Everyone asks DNS, and may call the namespace's own pods; those say below
+# whom they answer.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-inside-and-dns
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector: {}
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: polaris
+spec:
+  podSelector:
+    matchLabels:
+      app: polaris
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: polaris-init
+        - podSelector:
+            matchLabels:
+              app: trino
+        - podSelector:
+            matchLabels:
+              app: spark
+        - podSelector:
+            matchLabels:
+              tropis.io/lake-job: 'true'
+      ports:
+        - protocol: TCP
+          port: 8181
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: trino
+spec:
+  podSelector:
+    matchLabels:
+      app: trino
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: airflow
+        - podSelector:
+            matchLabels:
+              app: lake-tables
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: spark
+spec:
+  podSelector:
+    matchLabels:
+      app: spark
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: airflow
+      ports:
+        - protocol: TCP
+          port: 15002
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: schema-registry
+spec:
+  podSelector:
+    matchLabels:
+      app: schema-registry
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: debezium
+        - podSelector:
+            matchLabels:
+              app: debezium-init
+        - podSelector:
+            matchLabels:
+              tropis.io/lake-job: 'true'
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: debezium
+spec:
+  podSelector:
+    matchLabels:
+      app: debezium
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: debezium-init
+      ports:
+        - protocol: TCP
+          port: 8083
+---
+# A job's pods talk to each other; the operator asks the JobManager how it does.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: lake-jobs
+spec:
+  podSelector:
+    matchLabels:
+      tropis.io/lake-job: 'true'
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              tropis.io/lake-job: 'true'
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: flink-operator
+      ports:
+        - protocol: TCP
+          port: 8081
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - protocol: TCP
+          port: 9249
+  egress:
+    - ports:
+        - protocol: TCP
+          port: 6443 # the Kubernetes API, behind its Service on 443 (below)
+        - protocol: TCP
+          port: 6650 # Pulsar
+        - protocol: TCP
+          port: 6651 # Pulsar over TLS
+        - protocol: TCP
+          port: 8080 # Pulsar's admin API
+        - protocol: TCP
+          port: 8443 # the same over TLS
+---
+# The lake's files. Their addresses are not known here, so only ports are named;
+# add `to:` with the ranges of your cloud.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-s3
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values:
+          [
+            polaris,
+            polaris-init,
+            trino,
+            spark,
+            tracking-to-lake,
+            outbox-to-lake,
+          ]
+  policyTypes: [Egress]
+  egress:
+    - ports:
+        - protocol: TCP
+          port: 443
+---
+# Their own databases.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-postgres
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: [polaris, polaris-bootstrap, airflow, superset]
+  policyTypes: [Egress]
+  egress:
+    - ports:
+        - protocol: TCP
+          port: 5432
+---
+# The hot store.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-clickhouse
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: [trino, spark, superset]
+  policyTypes: [Egress]
+  egress:
+    - ports:
+        - protocol: TCP
+          port: 8123
+        - protocol: TCP
+          port: 8443
+---
+# Kafka, plain or over TLS.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-kafka
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: [schema-registry, debezium, debezium-init, outbox-to-lake]
+  policyTypes: [Egress]
+  egress:
+    - ports:
+        - protocol: TCP
+          port: 9092
+        - protocol: TCP
+          port: 9094
+---
+# The outbox, read by Debezium alone.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-mongodb
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: [debezium]
+  policyTypes: [Egress]
+  egress:
+    - ports:
+        - protocol: TCP
+          port: 27017

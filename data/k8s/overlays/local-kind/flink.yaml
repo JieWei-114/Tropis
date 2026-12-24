@@ -1,0 +1,14 @@
+apiVersion: flink.apache.org/v1beta1
+kind: FlinkDeployment
+metadata:
+  name: any
+spec:
+  flinkConfiguration:
+    s3.endpoint: http://host.docker.internal:9900
+    s3.path.style.access: 'true'
+    high-availability.storageDir: s3://flink-kind/ha
+    execution.checkpointing.dir: s3://flink-kind/checkpoints
+    execution.checkpointing.savepoint-dir: s3://flink-kind/savepoints
+    taskmanager.numberOfTaskSlots: '1'
+  job:
+    parallelism: 1

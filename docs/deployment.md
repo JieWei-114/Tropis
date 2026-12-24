@@ -67,17 +67,19 @@ To go back, delete the variable: what runs keeps running, nothing new ships.
 Every image builds from the **repo root** as context, because each Dockerfile
 needs the pnpm workspace or the shared `proto/` directory.
 
-| Image             | Dockerfile                                                           | Runtime                                                   | Port(s)           | User                                 | Published by CI |
-| ----------------- | -------------------------------------------------------------------- | --------------------------------------------------------- | ----------------- | ------------------------------------ | --------------- |
-| backend-public    | `apps/backend/Dockerfile` `--target role --build-arg ROLE=public`    | `node:22-bookworm-slim`, `node dist/role/main.js`         | 3100, 50051, 9464 | uid 1001 (`appuser`)                 | yes             |
-| backend-admin     | `apps/backend/Dockerfile` `--target role --build-arg ROLE=admin`     | `node:22-bookworm-slim`, `node dist/role/main.js`         | 50071, 9464       | uid 1001 (`appuser`)                 | yes             |
-| backend-internal  | `apps/backend/Dockerfile` `--target role --build-arg ROLE=internal`  | `node:22-bookworm-slim`, `node dist/role/main.js`         | 50061, 9464       | uid 1001 (`appuser`)                 | yes             |
-| backend-realtime  | `apps/backend/Dockerfile` `--target role --build-arg ROLE=realtime`  | `node:22-bookworm-slim`, `node dist/role/main.js`         | 3100, 9464        | uid 1001 (`appuser`)                 | yes             |
-| backend-worker    | `apps/backend/Dockerfile` `--target role --build-arg ROLE=worker`    | `node:22-bookworm-slim`, `node dist/role/main.js`         | 9464              | uid 1001 (`appuser`)                 | yes             |
-| backend-scheduler | `apps/backend/Dockerfile` `--target role --build-arg ROLE=scheduler` | `node:22-bookworm-slim`, `node dist/role/main.js`         | 9464              | uid 1001 (`appuser`)                 | yes             |
-| helm              | `apps/frontend/helm/Dockerfile`                                      | `nginx:alpine` serving helm (the console)                 | 8080              | uid 101 (`nginx`), set by Kubernetes | yes             |
-| harbor            | `apps/frontend/harbor/Dockerfile`                                    | `node:22-alpine`, Next.js standalone server               | 4000              | uid 1001 (`nextjs`)                  | yes             |
-| keys              | `services/rust/keys/Dockerfile`                                      | `gcr.io/distroless/cc-debian12:nonroot`, Rust gRPC binary | 50052, 9464       | uid 65532 (`nonroot`)                | yes             |
+| Image                                   | Dockerfile                                                           | Runtime                                                   | Port(s)           | User                                 | Published by CI                              |
+| --------------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------- | ----------------- | ------------------------------------ | -------------------------------------------- |
+| backend-public                          | `apps/backend/Dockerfile` `--target role --build-arg ROLE=public`    | `node:22-bookworm-slim`, `node dist/role/main.js`         | 3100, 50051, 9464 | uid 1001 (`appuser`)                 | yes                                          |
+| backend-admin                           | `apps/backend/Dockerfile` `--target role --build-arg ROLE=admin`     | `node:22-bookworm-slim`, `node dist/role/main.js`         | 50071, 9464       | uid 1001 (`appuser`)                 | yes                                          |
+| backend-internal                        | `apps/backend/Dockerfile` `--target role --build-arg ROLE=internal`  | `node:22-bookworm-slim`, `node dist/role/main.js`         | 50061, 9464       | uid 1001 (`appuser`)                 | yes                                          |
+| backend-realtime                        | `apps/backend/Dockerfile` `--target role --build-arg ROLE=realtime`  | `node:22-bookworm-slim`, `node dist/role/main.js`         | 3100, 9464        | uid 1001 (`appuser`)                 | yes                                          |
+| backend-worker                          | `apps/backend/Dockerfile` `--target role --build-arg ROLE=worker`    | `node:22-bookworm-slim`, `node dist/role/main.js`         | 9464              | uid 1001 (`appuser`)                 | yes                                          |
+| backend-scheduler                       | `apps/backend/Dockerfile` `--target role --build-arg ROLE=scheduler` | `node:22-bookworm-slim`, `node dist/role/main.js`         | 9464              | uid 1001 (`appuser`)                 | yes                                          |
+| helm                                    | `apps/frontend/helm/Dockerfile`                                      | `nginx:alpine` serving helm (the console)                 | 8080              | uid 101 (`nginx`), set by Kubernetes | yes                                          |
+| harbor                                  | `apps/frontend/harbor/Dockerfile`                                    | `node:22-alpine`, Next.js standalone server               | 4000              | uid 1001 (`nextjs`)                  | yes                                          |
+| keys                                    | `services/rust/keys/Dockerfile`                                      | `gcr.io/distroless/cc-debian12:nonroot`, Rust gRPC binary | 50052, 9464       | uid 65532 (`nonroot`)                | yes                                          |
+| lake-airflow, lake-spark, lake-superset | `data/<name>/Dockerfile` (context `data`)                            | the projects' own images, with what our DAGs need         | 8080, 15002, 8088 | uid 50000, 185, 1000                 | yes, apart ([Data platform](#data-platform)) |
+| lake-flink                              | `services/flink/Dockerfile`                                          | `flink:1.20.6-java17`                                     | 8081, 9249        | uid 9999                             | yes, apart                                   |
 
 The backend's roles and their ports are listed once, in `apps/backend/roles.json`: the bundler, the architecture rules, the CI image matrix, the deploy's rollout and rollback and the image pins all read it, so adding or renaming a role is that file plus its `src/roles/<name>/` directory.
 
@@ -405,7 +407,7 @@ The Infra job renders every overlay and refuses a pull request when
 
 - an object does not match its schema, custom resources included
   (kubeconform);
-- a staging or prod workload lacks a memory limit, a request, a probe or any
+- a staging or prod workload, the data platform's too, lacks a memory limit, a request, a probe or any
   part of the security context, runs `:latest`, or a Secret is in git
   (`infra/policy/`, conftest, with its own tests);
 - the environment does not fit its quota or its databases' connection limits
@@ -413,8 +415,9 @@ The Infra job renders every overlay and refuses a pull request when
   a host its Gateway does not serve (`infra/k8s/check-overlays.mjs`);
 - the rollout order is broken (`.github/scripts/rollout.test.sh`).
 
-Not covered: the role images running on a cluster together. e2e runs the
-backend from source as one process.
+The `kind` job then runs the images on a cluster together
+([Local Kubernetes](#local-kubernetes-kind)); the data platform's are built,
+started and scanned (`ci-data.yml`), and run together only by `make kind-data`.
 
 ### Overlays
 
@@ -951,18 +954,78 @@ kubectl -n tropis port-forward deploy/backend-worker 9464:9464 & curl -sf localh
 Then compare error rate and latency in Grafana and traces in the tracing
 backend against the previous release.
 
+## Data platform
+
+Optional, and apart from the application: its own namespace (`tropis-data`), its
+own Argo CD project and its own releases, so neither can break the other's
+deploy. Each layer keeps its manifests beside its files (`data/<layer>/k8s.yaml`,
+the Flink jobs in `services/flink/k8s`); `data/k8s` puts them together. Kafka,
+PostgreSQL, ClickHouse and S3 are outside the cluster, as for the application.
+
+Try it on this machine: `make up-lakehouse`, then `make kind-data` (Docker needs
+about 12 GB for both).
+
+**What each part keeps, and what it asks for** (requests; one replica each):
+
+| Part                              | Keeps                                    | Back up                                                          | CPU / memory | Managed in its place                    |
+| --------------------------------- | ---------------------------------------- | ---------------------------------------------------------------- | ------------ | --------------------------------------- |
+| Lake files                        | every row                                | the bucket's versioning and a copy elsewhere                     | —            | S3 as it is                             |
+| Polaris                           | which files make up a table (PostgreSQL) | **its database, with the lake**: neither reads without the other | 0.1 / 512Mi  | AWS Glue, Snowflake Open Catalog        |
+| Flink jobs (two)                  | how far each has read (S3 savepoints)    | no: lost, they read again and silver drops the repeats           | 1.4 / 5Gi    | Amazon Managed Service for Apache Flink |
+| Kafka Connect and schema registry | position and schemas (Kafka topics)      | no: Kafka replicates them                                        | 0.3 / 1.1Gi  | Confluent Cloud, MSK Connect            |
+| Trino                             | nothing                                  | no                                                               | 0.5 / 2Gi    | Athena, Starburst Galaxy                |
+| Spark                             | nothing                                  | no                                                               | 0.2 / 1.5Gi  | EMR Serverless, Databricks              |
+| Airflow                           | history of runs (PostgreSQL)             | its database; the DAGs are in Git                                | 0.8 / 2.25Gi | MWAA, Astronomer                        |
+| Superset                          | charts made in the UI (PostgreSQL)       | its database; the shipped dashboards are in Git                  | 0.2 / 512Mi  | Preset                                  |
+
+That is 3.5 CPU and 13 GB of memory all day, several times the application's
+own. For a small product the managed query engine and catalog are cheaper than
+the people who run these; the tables are Iceberg either way, so moving is a
+change of settings and not of data. Marquez (lineage) is for development only
+and has no manifests: its images are amd64 only and its last release is of 2024.
+
+**Installing it**
+
+1. Kafka with `cdc.tropis.outbox` allowed, three PostgreSQL databases (Polaris's
+   with `data/polaris/schema.sql` run in it), and two buckets: the lake's, and one
+   for the state of the Flink jobs, where nothing may expire files.
+2. Vault: every key named in `data/k8s/overlays/prod/external-secret.yaml` at
+   `secret/tropis-data`, and the role `tropis-data-eso` (`infra/vault/policy.hcl`).
+   `LAKE_PERSON_KEY` makes people's ids unreadable in the lake: another value
+   later, and nobody in the old rows can be found or erased.
+3. Addresses in `data/k8s/overlays/prod` (`config.env`, `flink.yaml`), and the
+   images: CI publishes `lake-airflow`, `lake-spark`, `lake-superset` and
+   `lake-flink` as `sha-<commit>` when a change touches them. Name one with
+   `kustomize edit set image` in a pull request; that is the release.
+4. `kubectl apply -f infra/argocd/data-platform.yaml`: the Flink operator (once per
+   cluster, a project of its own) and the platform.
+
+**Upgrading a job.** The operator stops the old version with a savepoint and
+starts the new one from it. Tested in kind with 400 events written while a job
+was replaced: 400 rows, none twice. A new version that cannot read the old state
+does not start; give the changed operator a new `uid` and accept that it reads
+its topic again, or put the old image back. The savepoints stay in the state bucket
+(one a day and one for each upgrade).
+
+**Who gets in.** Polaris, Trino, Spark and Airflow have no login for people and
+no route from outside: `kubectl -n tropis-data port-forward svc/airflow 8088:8080`.
+Network policies name who may call whom, and refuse the rest. The cluster's rule
+for signed images covers the application's namespaces and not this one, which
+runs other projects' images too.
+
 ## GitOps with Argo CD
 
 Argo CD watches the repo and syncs the cluster to git instead of CI running
 `kubectl apply`. Manifests are in `infra/argocd/`; install and UI access are in
 `infra/argocd/README.md`.
 
-| File               | What                                                                                                                                                                                    |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `project.yaml`     | AppProject `tropis`: this repo only, destination namespace `tropis` only, cluster-scoped kind `Namespace` allowed                                                                       |
-| `app-prod.yaml`    | Application `tropis-prod`: tracks `infra/k8s/overlays/prod` on the branch `deploy/prod`, automated sync with `prune` and `selfHeal`, `CreateNamespace=true`, `revisionHistoryLimit: 10` |
-| `app-dev.yaml`     | Optional Application `tropis-dev` for a dev cluster, tracks the base (`infra/k8s`)                                                                                                      |
-| `app-staging.yaml` | Fully commented Application `tropis-staging` for `infra/k8s/overlays/staging`. Uncomment it and add `tropis-staging` to the `project.yaml` destinations before applying                 |
+| File                 | What                                                                                                                                                                                    |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `project.yaml`       | AppProject `tropis`: this repo only, destination namespace `tropis` only, cluster-scoped kind `Namespace` allowed                                                                       |
+| `app-prod.yaml`      | Application `tropis-prod`: tracks `infra/k8s/overlays/prod` on the branch `deploy/prod`, automated sync with `prune` and `selfHeal`, `CreateNamespace=true`, `revisionHistoryLimit: 10` |
+| `app-dev.yaml`       | Optional Application `tropis-dev` for a dev cluster, tracks the base (`infra/k8s`)                                                                                                      |
+| `data-platform.yaml` | The [data platform](#data-platform): projects `tropis-data` and `cluster-addons`, Applications `tropis-data` and `flink-operator`                                                       |
+| `app-staging.yaml`   | Fully commented Application `tropis-staging` for `infra/k8s/overlays/staging`. Uncomment it and add `tropis-staging` to the `project.yaml` destinations before applying                 |
 
 Replace the placeholder repo URL in every file first; a private repo also
 needs a repo credential (`argocd repo add ...` or a repo Secret). Then:
@@ -1378,6 +1441,7 @@ on purpose.
 | KEDA                              | the same                                                                               | v2.21.2                                                                              |
 | Argo Rollouts                     | the same                                                                               | v1.11.0                                                                              |
 | Kyverno                           | the same                                                                               | v1.20.0                                                                              |
+| Flink Kubernetes Operator         | `infra/argocd/data-platform.yaml` and `infra/kind/kind.sh`                             | 1.16.1                                                                               |
 | Observability stack               | `infra/k8s/monitoring/install.sh`                                                      | see the script                                                                       |
 | Datastore operators / managed DBs | the provider                                                                           | per store                                                                            |
 

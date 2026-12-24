@@ -1,0 +1,134 @@
+# The data platform: its images, built, tried, scanned and published.
+# Called by ci.yml, which decides when it runs. The images are their own
+# release, apart from the application's (docs/deployment.md#data-platform).
+name: CI — Data
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Data platform — ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write # push to GHCR
+      id-token: write # sign the attestations (Sigstore)
+      attestations: write
+    env:
+      # As the application's images: nothing is published until the project
+      # goes live (docs/deployment.md#going-live).
+      PUBLISH: ${{ vars.DEPLOY_ENABLED == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+      IMAGE: ${{ matrix.image }}
+      LOCAL_IMAGE: ci-${{ matrix.image }}:${{ github.sha }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: lake-airflow
+            context: data
+            file: data/airflow/Dockerfile
+          - image: lake-spark
+            context: data
+            file: data/spark/Dockerfile
+          - image: lake-superset
+            context: data
+            file: data/superset/Dockerfile
+          - image: lake-flink
+            context: .
+            file: services/flink/Dockerfile
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          push: false
+          load: true
+          tags: ${{ env.LOCAL_IMAGE }}
+
+      - name: Check the DAGs, the models and the scripts
+        if: matrix.image == 'lake-airflow'
+        run: docker run --rm --entrypoint bash -v "$PWD/data/check.sh:/check.sh:ro" "$LOCAL_IMAGE" /check.sh
+
+      # A dashboard that does not import stops Superset's start.
+      - name: Start it with the dashboards
+        if: matrix.image == 'lake-superset'
+        run: |
+          docker run -d --name superset -e SUPERSET_SECRET_KEY=ci -e SUPERSET_ADMIN=admin -e SUPERSET_ADMIN_PASSWORD=ci "$LOCAL_IMAGE"
+          for _ in $(seq 60); do
+            docker exec superset curl -sf http://localhost:8088/health && exit 0
+            sleep 2
+          done
+          docker logs --tail 50 superset
+          exit 1
+
+      - name: Start it
+        if: matrix.image == 'lake-spark'
+        run: |
+          docker run -d --name spark -e POLARIS_URL=http://none -e S3_URL=http://none -e AWS_REGION=none -e LAKE_SPARK_SECRET=none "$LOCAL_IMAGE"
+          for _ in $(seq 60); do
+            docker exec spark bash -c '</dev/tcp/localhost/15002' 2>/dev/null && exit 0
+            sleep 2
+          done
+          docker logs --tail 50 spark
+          exit 1
+
+      - name: Scan (Trivy)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.LOCAL_IMAGE }}
+          format: table
+          exit-code: '1'
+          severity: CRITICAL
+          ignore-unfixed: true
+        env:
+          TRIVY_IGNOREFILE: .trivyignore.yaml
+
+      - name: Generate the SBOM (SPDX)
+        uses: anchore/sbom-action@3ad7283483fc7af8ff2b4ea19663c2d5ca935e26 # v0.24.2
+        with:
+          image: ${{ env.LOCAL_IMAGE }}
+          format: spdx-json
+          output-file: ${{ env.IMAGE }}-sbom.spdx.json
+          artifact-name: ${{ env.IMAGE }}-sbom.spdx.json
+          upload-release-assets: false
+
+      - name: Log in to GHCR
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push the scanned image
+        id: push
+        if: env.PUBLISH == 'true'
+        run: .github/scripts/push-scanned-image.sh "$LOCAL_IMAGE" "$IMAGE"
+
+      - name: Attest build provenance
+        if: env.PUBLISH == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.push.outputs.name }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+      - name: Attest the SBOM
+        if: env.PUBLISH == 'true'
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-name: ${{ steps.push.outputs.name }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          sbom-path: ${{ env.IMAGE }}-sbom.spdx.json
+          push-to-registry: true

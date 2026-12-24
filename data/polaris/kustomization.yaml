@@ -1,0 +1,10 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - k8s.yaml
+
+configMapGenerator:
+  - name: polaris-init
+    files:
+      - init.sh

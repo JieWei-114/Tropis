@@ -1085,7 +1085,9 @@ services:
   # over what it has; what you make in the UI beside them stays in its volume.
   superset:
     profiles: ['tools']
-    build: ../../data/superset
+    build:
+      context: ../../data
+      dockerfile: superset/Dockerfile
     image: tropis-superset
     container_name: tropis_superset
     depends_on:
