@@ -1,5 +1,5 @@
 # Superset with the ClickHouse driver and the dashboards of this folder.
-FROM apache/superset:6.1.0-py312
+FROM apache/superset:7.0.0rc3-py312
 
 USER root
 # The second line replaces what the base image brings and CI's scan calls
