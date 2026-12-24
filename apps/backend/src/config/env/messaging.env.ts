@@ -1,5 +1,8 @@
 import * as Joi from 'joi';
-import { connection } from './rules';
+import { connection, inProduction } from './rules';
+
+const NO_TOKEN =
+  'PULSAR_TOKEN is required in production: a token of this role (docs/deployment.md#pulsar-access); ALLOW_DEV_SECRETS=true accepts a broker without authentication on a throwaway dev cluster only';
 
 /** The event bus: published to by every role with an API that writes, consumed by the worker. */
 export const messagingEnv = {
@@ -44,6 +47,21 @@ export const messagingEnv = {
     'a pulsar:// or pulsar+ssl:// URL',
     { key: 'MESSAGING_ADAPTER', is: 'pulsar' },
   ),
+  // What this role signs in to the broker with: a token of its own, which the
+  // broker lets do what infra/pulsar/access.txt says. In production a broker
+  // that asks for none is refused: whoever reached its port could publish an
+  // event in any tenant's name, and the consumers would believe it.
+  PULSAR_TOKEN: Joi.when('MESSAGING_ADAPTER', {
+    is: 'pulsar',
+    then: inProduction(
+      Joi.string().allow('').optional(),
+      Joi.string().required().messages({
+        'any.required': NO_TOKEN,
+        'string.empty': NO_TOKEN,
+      }),
+    ),
+    otherwise: Joi.string().allow('').optional(),
+  }),
   // `<tenant>/<namespace>` every topic of this deployment lives in. One per
   // environment, so deployments sharing a cluster never read each other's
   // events (a subscription name cannot isolate them: every subscription of

@@ -30,7 +30,7 @@ vault kv put secret/tropis \
   CLICKHOUSE_HOST="http://clickhouse:8123" CLICKHOUSE_USER="default" \
   CLICKHOUSE_PASSWORD="" CLICKHOUSE_DATABASE="logs" \
   AEROSPIKE_HOSTS="aerospike:3000" \
-  PULSAR_SERVICE_URL="pulsar://pulsar:6650" \
+  PULSAR_SERVICE_URL="pulsar://pulsar:6650" PULSAR_TOKEN="" \
   OTEL_SERVICE_NAME="tropis-backend" \
   OTEL_EXPORTER_OTLP_ENDPOINT="http://otel-collector:4318" \
   POSTGRES_HOST="postgres" POSTGRES_PORT="5432" \

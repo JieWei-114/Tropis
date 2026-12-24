@@ -80,6 +80,14 @@ class JobConfigTest {
         assertTrue(e.getMessage().contains(JobConfig.CH_PASSWORD_ENV), e.getMessage());
     }
 
+    @Test
+    void signsInToTheBrokerOnlyWithATokenGiven() {
+        String[] a = args().toArray(new String[0]);
+
+        assertEquals("", JobConfig.from(a, ENV).pulsarToken);
+        assertEquals("t", JobConfig.from(a, Map.of(JobConfig.CH_PASSWORD_ENV, "", JobConfig.PULSAR_TOKEN_ENV, "t")).pulsarToken);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"Prod", "has space", "-x"})
     void rejectsAnInvalidEnvironment(String env) {

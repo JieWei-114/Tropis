@@ -62,13 +62,14 @@ export function toPulsarTopic(topic: string, namespace: string): string {
 }
 
 /**
- * Client errors that mean the broker is unreachable or not ready, not that
+ * Client errors that mean the broker is unreachable, not ready or does not let
+ * this role in (an expired token, a grant that is missing), not that
  * the message was rejected. They surface as CapabilityUnavailableError, so
  * the outbox relay and consumers retry them without spending attempts. The
  * native client reports its result code in the message text.
  */
 const UNAVAILABLE =
-  /\b(TimeOut|ConnectError|NotConnected|Disconnected|ServiceUnitNotReady|BrokerNotAvailable|BrokerMetadataError|LookupError|RetryableError|TooManyLookupRequestException|ProducerQueueIsFull|ProducerBlockedQuotaExceeded\w*)\b/;
+  /\b(TimeOut|ConnectError|NotConnected|Disconnected|ServiceUnitNotReady|BrokerNotAvailable|BrokerMetadataError|LookupError|RetryableError|TooManyLookupRequestException|ProducerQueueIsFull|ProducerBlockedQuotaExceeded\w*|AuthenticationError|AuthorizationError)\b/;
 
 /**
  * Client errors that reject the message itself: sending it again gets the
@@ -76,7 +77,7 @@ const UNAVAILABLE =
  * spending its retries.
  */
 const REJECTED =
-  /\b(MessageTooBig|InvalidMessage|IncompatibleSchema|AuthenticationError|AuthorizationError|ChecksumError)\b/;
+  /\b(MessageTooBig|InvalidMessage|IncompatibleSchema|ChecksumError)\b/;
 
 /** Errors after which a cached producer can never send again. */
 const PRODUCER_DEAD =

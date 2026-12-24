@@ -13,6 +13,9 @@ KEYS_SERVICE_TOKEN             90    identity
 KEYS_ADMIN_TOKEN               90    identity
 SERVICE_TOKEN                  90    platform
 SERVICE_CALLER_TOKENS          90    platform
+PULSAR_PUBLIC_TOKEN            90    platform
+PULSAR_ADMIN_TOKEN             90    platform
+PULSAR_WORKER_TOKEN            90    platform
 API_KEY_SEAL_KEY               365   identity
 
 # The stores and the backups.
