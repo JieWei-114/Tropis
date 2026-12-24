@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -7,6 +15,7 @@ import { createMockBackend, MOCK_PASSWORD } from '@tropis/sdk/mock';
 import { api } from '../../lib/api';
 import { queryClient } from '../../state/tanstack/queryClient';
 import { useAuthStore } from '../../state/zustand/authStore';
+import { pages } from '../preload';
 import { routes } from '../routes';
 import { ThemeProvider } from '../ThemeProvider';
 
@@ -37,6 +46,16 @@ async function signIn(ui: ReturnType<typeof userEvent.setup>, email: string) {
 }
 
 describe('routes', () => {
+  // The first import of a page compiles it, which on a busy machine takes
+  // longer than any of these tests waits.
+  beforeAll(async () => {
+    await Promise.all([
+      import('../Shell'),
+      import('../../features/auth'),
+      ...Object.values(pages).map((load) => load()),
+    ]);
+  }, 60_000);
+
   beforeEach(() => {
     asked.length = 0;
     const backend = createMockBackend({ users: 30 });
