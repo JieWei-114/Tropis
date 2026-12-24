@@ -7,7 +7,7 @@ COPY proto proto
 COPY services/flink services/flink
 RUN mvn -q -f services/flink/pom.xml package -DskipTests
 
-FROM flink:1.20.6-java17
+FROM flink:2.3.1-java17
 # Checkpoints and savepoints go to S3.
 RUN mkdir -p plugins/s3-fs-hadoop usrlib && cp opt/flink-s3-fs-hadoop-*.jar plugins/s3-fs-hadoop/ \
   && rm -rf examples && chown -R flink:flink plugins usrlib \
