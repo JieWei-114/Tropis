@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { User } from '../../../lib/api';
-import { ROLES } from '../useUserRoles';
+import { ROLES } from '../roles';
 import { ConfirmButton } from '../../../components/ConfirmButton';
 import { useAuthStore } from '../../../state/zustand/authStore';
 import { usePresenceStore } from '../../../state/zustand/presenceStore';
-import { isPendingUser } from '../../../state/tanstack/useUsersQuery';
+import { isPendingUser } from '../api/mutations';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {

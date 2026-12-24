@@ -6,9 +6,10 @@
  * refetchInterval does not run in the background), overlapping probes are
  * deduplicated, and leaving the page cancels the request in flight.
  */
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import { getStack, type Stack } from '../../../lib/api';
 import { parseApiError } from '../../../lib/error';
+import { stackKeys } from './keys';
 
 export interface ServiceState {
   name: string;
@@ -83,16 +84,20 @@ function servicesWithout(forbidden: boolean): ServiceState[] {
   }));
 }
 
+export const stackQuery = queryOptions({
+  queryKey: stackKeys.health(),
+  queryFn: ({ signal }) => getStack({ signal }),
+  // The next poll is the retry: retrying first would only delay showing
+  // that the backend is unreachable.
+  retry: false,
+});
+
 export function useStackHealth() {
   const query = useQuery({
-    queryKey: ['stack', 'health'],
-    queryFn: ({ signal }) => getStack({ signal }),
+    ...stackQuery,
     // A refusal is the answer for as long as this user is signed in.
     refetchInterval: (q) =>
       q.state.error && parseApiError(q.state.error).isAuth ? false : POLL_MS,
-    // The next poll is the retry: retrying first would only delay showing
-    // that the backend is unreachable.
-    retry: false,
   });
 
   const forbidden = query.isError && parseApiError(query.error).isAuth;

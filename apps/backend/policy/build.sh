@@ -15,8 +15,8 @@ opa test .
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-# A named entrypoint: the module can answer this one question only.
-opa build --target wasm --entrypoint authz/decision --output /dev/stdout authz.rego >"$work/bundle.tar.gz"
+# Named entrypoints: the module can answer these two questions only.
+opa build --target wasm --entrypoint authz/decision --entrypoint authz/permissions --output /dev/stdout authz.rego >"$work/bundle.tar.gz"
 tar -xzf "$work/bundle.tar.gz" -C "$work" 2>/dev/null
 
 {

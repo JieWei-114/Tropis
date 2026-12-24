@@ -57,7 +57,7 @@ describe('useRealtimeSync', () => {
     ['userUpdated', [['users'], ['me']]],
   ])('refetches what a %s event changed, and hands it on', (name, keys) => {
     const onEvent = vi.fn();
-    renderHook(() => useRealtimeSync(true, onEvent));
+    renderHook(() => useRealtimeSync(onEvent));
     deliver({ case: name, value: { userId: 'u1' } });
     expect(invalidate.mock.calls.map(([f]) => f?.queryKey)).toEqual(keys);
     expect(onEvent).toHaveBeenCalledTimes(1);
@@ -65,7 +65,7 @@ describe('useRealtimeSync', () => {
 
   // The stream resumes, so a reconnect alone means nothing was missed.
   it('refetches what is on screen when told to, not on a reconnect', () => {
-    const { result } = renderHook(() => useRealtimeSync(true, vi.fn()));
+    const { result } = renderHook(() => useRealtimeSync(vi.fn()));
     for (const open of [true, false, true]) {
       act(() => server.onStatus?.(open));
       expect(result.current).toBe(open);
@@ -79,10 +79,9 @@ describe('useRealtimeSync', () => {
   it('keeps the stream when the handler changes, and uses the new one', () => {
     const first = vi.fn();
     const second = vi.fn();
-    const { rerender } = renderHook(
-      ({ onEvent }) => useRealtimeSync(true, onEvent),
-      { initialProps: { onEvent: first } },
-    );
+    const { rerender } = renderHook(({ onEvent }) => useRealtimeSync(onEvent), {
+      initialProps: { onEvent: first },
+    });
     // A language switch gives a new handler; the stream stays as it is.
     rerender({ onEvent: second });
     deliver({ case: 'notification', value: { message: 'hi' } });
@@ -92,13 +91,10 @@ describe('useRealtimeSync', () => {
   });
 
   it('knows who is online while signed in, and nothing after', () => {
-    const { rerender } = renderHook(
-      ({ authed }) => useRealtimeSync(authed, vi.fn()),
-      { initialProps: { authed: true } },
-    );
+    const { unmount } = renderHook(() => useRealtimeSync(vi.fn()));
     act(() => server.onOnline?.(new Map([['u1', 'away']])));
     expect(usePresenceStore.getState().online?.get('u1')).toBe('away');
-    rerender({ authed: false });
+    unmount();
     expect(usePresenceStore.getState().online).toBeNull();
     expect(server.closed).toBe(2);
   });

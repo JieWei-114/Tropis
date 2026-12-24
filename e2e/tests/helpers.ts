@@ -97,12 +97,11 @@ export async function logout(page: Page): Promise<void> {
   await revoked;
 }
 
-/** Authenticated Users page shows the "+ New User" / "Logout" actions. */
+/** Whoever is signed in can sign out; the rest depends on their roles. */
 export async function expectAuthenticated(page: Page): Promise<void> {
-  await expect(page.getByRole('button', { name: '+ New User' })).toBeVisible({
+  await expect(page.getByRole('button', { name: 'Logout' })).toBeVisible({
     timeout: 20_000,
   });
-  await expect(page.getByRole('button', { name: 'Logout' })).toBeVisible();
 }
 
 /**

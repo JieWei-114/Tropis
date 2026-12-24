@@ -9,7 +9,7 @@ vi.mock('../../../lib/api', () => ({
 }));
 
 import * as api from '../../../lib/api';
-import { useOnboardingWorkflows } from '../useOnboardingWorkflows';
+import { useOnboardingWorkflows } from '../api/queries';
 
 function wrapper({ children }: { children: ReactNode }) {
   const client = new QueryClient({

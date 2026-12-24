@@ -1,6 +1,6 @@
-import { lazy, Suspense } from 'react';
+import { Suspense, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Navigate, NavLink, Route, Routes } from 'react-router';
+import { NavLink, Outlet } from 'react-router';
 import { TRACKING_EVENTS } from '@tropis/shared';
 import {
   DropdownMenu,
@@ -12,23 +12,15 @@ import {
 import { Toasts } from '../components/Toasts';
 import { ErrorBoundary } from '../features/errors';
 import { PrivacyChoices } from '../features/privacy';
+import type { RealtimeEvent } from '../lib/realtime';
 import { tracker } from '../lib/tracking';
 import { useAuthStore } from '../state/zustand/authStore';
 import { useToastStore } from '../state/zustand/toastStore';
 import { PageFallback } from './PageFallback';
+import { preload } from './preload';
 import { RouteErrorBoundary } from './RouteErrorBoundary';
 import { useTheme, type Theme } from './ThemeProvider';
-
-// Route-level code splitting — each page loads as its own chunk on first visit.
-const AnalyticsPage = lazy(() =>
-  import('../pages/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })),
-);
-const UsersPage = lazy(() =>
-  import('../pages/UsersPage').then((m) => ({ default: m.UsersPage })),
-);
-const StackPage = lazy(() =>
-  import('../pages/StackPage').then((m) => ({ default: m.StackPage })),
-);
+import { useRealtimeSync } from './useRealtimeSync';
 
 const NAV_LINKS: { to: string; labelKey: string }[] = [
   { to: '/analytics', labelKey: 'nav.analytics' },
@@ -112,11 +104,41 @@ function LanguageSwitcher() {
 }
 
 /** What a signed-in user sees around every page: navigation, menus, toasts. */
-export function Shell({ live }: { live: boolean }) {
+export function Shell() {
   const { t } = useTranslation();
   const logout = useAuthStore((s) => s.logout);
   const toasts = useToastStore((s) => s.toasts);
   const dismiss = useToastStore((s) => s.dismiss);
+  const push = useToastStore((s) => s.push);
+
+  const announce = useCallback(
+    ({ payload }: RealtimeEvent) => {
+      if (payload.case === 'userCreated') {
+        const name = payload.value.name || t('toasts.someone');
+        push({
+          type: 'success',
+          title: t('toasts.newUserTitle'),
+          message: t('toasts.newUserJoined', { name }),
+        });
+      } else if (payload.case === 'userUpdated') {
+        // Sent only to the user whose account it is.
+        push({
+          type: 'info',
+          title: t('toasts.userUpdatedTitle'),
+          message: t('toasts.userUpdatedBody'),
+        });
+      } else if (payload.case === 'notification') {
+        push({
+          type: 'info',
+          title: t('toasts.notification'),
+          message: payload.value.message,
+        });
+      }
+    },
+    [push, t],
+  );
+
+  const live = useRealtimeSync(announce);
 
   const navItem = ({ isActive }: { isActive: boolean }) =>
     `relative flex items-center rounded-lg px-3 py-2 text-[13.5px] transition-colors ${
@@ -130,6 +152,8 @@ export function Shell({ live }: { live: boolean }) {
       <NavLink
         key={to}
         to={to}
+        onPointerEnter={() => preload(to)}
+        onFocus={() => preload(to)}
         onClick={() => {
           tracker.track(TRACKING_EVENTS.NAV_CLICK.name, {
             to,
@@ -236,23 +260,7 @@ export function Shell({ live }: { live: boolean }) {
         <main id="main-content" className="min-w-0 flex-1">
           <RouteErrorBoundary>
             <Suspense fallback={<PageFallback />}>
-              <Routes>
-                <Route
-                  path="/"
-                  element={<Navigate to="/analytics" replace />}
-                />
-                <Route path="/analytics" element={<AnalyticsPage />} />
-                <Route path="/users" element={<UsersPage />} />
-                <Route path="/stack" element={<StackPage />} />
-                <Route
-                  path="/behavior"
-                  element={<Navigate to="/analytics" replace />}
-                />
-                <Route
-                  path="*"
-                  element={<Navigate to="/analytics" replace />}
-                />
-              </Routes>
+              <Outlet />
             </Suspense>
           </RouteErrorBoundary>
           <PrivacyChoices />

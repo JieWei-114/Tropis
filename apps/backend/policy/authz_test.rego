@@ -104,3 +104,37 @@ test_unknowns_are_denied if {
   not authz.allow with input as {}
   authz.decision == {"allow": false, "reason": "no_role_grants_it"} with input as {}
 }
+
+# ── The list a client shows by ─────────────────────────────────────────────
+
+granted_to(some_roles) := granted if {
+  granted := authz.permissions with input as {"subject": {"id": "u1", "tenant": "acme", "roles": some_roles}}
+}
+
+test_permissions_add_up_over_roles if {
+  granted_to([]) == set()
+  granted_to(["root"]) == set()
+  granted_to(["member"]) == {
+    "account:read", "account:update",
+    "avatar:read", "avatar:update",
+    "realtime:subscribe",
+  }
+  granted_to(["member", "viewer"]) == granted_to(["member"]) | {"analytics:read"}
+}
+
+# The list and the decision never disagree: listed is what is allowed on
+# one's own records, and nothing else is.
+test_permissions_match_the_decisions if {
+  every role in roles {
+    every resource, actions in authz.role_permissions[role] {
+      every action in actions {
+        sprintf("%s:%s", [resource, action]) in granted_to([role])
+        authz.allow with input as {
+          "subject": {"id": "u1", "tenant": "acme", "roles": [role]},
+          "action": action,
+          "resource": {"type": resource, "owner": "u1"},
+        }
+      }
+    }
+  }
+}

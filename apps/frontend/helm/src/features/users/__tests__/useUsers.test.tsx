@@ -2,10 +2,10 @@ import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useUsers } from '../tanstack/useUsersQuery';
+import { useUsers } from '../api/queries';
 
 const listUsers = vi.hoisted(() => vi.fn());
-vi.mock('../../lib/api', () => ({ listUsers }));
+vi.mock('../../../lib/api', () => ({ listUsers }));
 
 const user = (id: string) => ({
   id,

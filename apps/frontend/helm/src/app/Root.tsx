@@ -1,0 +1,113 @@
+import { lazy, Suspense, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Outlet, useLocation, useNavigate } from 'react-router';
+import { PrivacyChoices } from '../features/privacy';
+import { useAuthStore } from '../state/zustand/authStore';
+import { PageFallback } from './PageFallback';
+import { PageTracker } from './PageTracker';
+import { preload } from './preload';
+import { useKeyboardAwareInputs } from './useKeyboardAwareInputs';
+import { useNativeBackButton } from './useNativeBackButton';
+import { useNativeOAuthCallback } from './useNativeOAuthCallback';
+
+// What a signed-in user needs and what a visitor needs load apart: neither
+// downloads the other's form library, menus or pages.
+const loadAuth = () => import('../features/auth');
+const LoginForm = lazy(() =>
+  loadAuth().then((m) => ({ default: m.LoginForm })),
+);
+const OAuthCallback = lazy(() =>
+  loadAuth().then((m) => ({ default: m.OAuthCallback })),
+);
+const Shell = lazy(() => import('./Shell').then((m) => ({ default: m.Shell })));
+
+/** What holds on every route, signed in or not. */
+export function Root() {
+  // Android back gesture -> SPA history. No-op on web and desktop.
+  useNativeBackButton();
+  // Native OAuth return (custom-scheme deep link) -> /auth/callback.
+  useNativeOAuthCallback();
+  // Keep a focused field above the soft keyboard. No-op without one.
+  useKeyboardAwareInputs();
+  return (
+    <>
+      <PageTracker />
+      <Outlet />
+    </>
+  );
+}
+
+/** Where an OAuth provider sends the visitor back to, with a one-time code. */
+export function OAuthReturn() {
+  const login = useAuthStore((s) => s.login);
+  const navigate = useNavigate();
+  const leave = () => void navigate('/', { replace: true });
+  return (
+    <main className="min-h-dvh">
+      <Suspense fallback={<PageFallback />}>
+        <OAuthCallback
+          onLogin={(token) => {
+            login(token);
+            leave();
+          }}
+          onCancel={leave}
+        />
+      </Suspense>
+    </main>
+  );
+}
+
+/**
+ * The auth gate: an unauthenticated visitor only ever sees the login screen,
+ * no nav, no pages. The URL stays, so signing in shows what was asked for.
+ */
+export function SignedIn() {
+  const { t } = useTranslation();
+  const authed = useAuthStore((s) => s.authed);
+  const restoring = useAuthStore((s) => s.restoring);
+  const unreachable = useAuthStore((s) => s.unreachable);
+  const restore = useAuthStore((s) => s.restore);
+  const login = useAuthStore((s) => s.login);
+  const { pathname } = useLocation();
+
+  // The access token lives in memory, so a reload starts signed out until
+  // the refresh cookie restores the session. Not on the OAuth callback,
+  // which mints its own.
+  useEffect(() => void restore(), [restore]);
+  // The router went here before anyone was signed in.
+  useEffect(() => {
+    if (authed) preload(pathname);
+  }, [authed, pathname]);
+
+  if (restoring && !authed) {
+    return (
+      <main className="min-h-dvh">
+        <PageFallback />
+        {unreachable && (
+          <p role="status" className="text-center text-sm text-muted">
+            {t('auth.restoreUnreachable')}
+          </p>
+        )}
+      </main>
+    );
+  }
+
+  // Auth gate: an unauthenticated visitor only ever sees the login screen —
+  // no nav, no pages. Everything below renders only once signed in.
+  if (!authed) {
+    return (
+      <main className="min-h-dvh">
+        <Suspense fallback={<PageFallback />}>
+          <LoginForm onLogin={login} />
+        </Suspense>
+        <PrivacyChoices />
+      </main>
+    );
+  }
+
+  return (
+    <Suspense fallback={<PageFallback />}>
+      <Shell />
+    </Suspense>
+  );
+}

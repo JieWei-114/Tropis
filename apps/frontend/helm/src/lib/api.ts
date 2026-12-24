@@ -53,7 +53,7 @@ export function onNativeOAuthCallback(
 }
 
 // The session's access token (memory only, lives in the client)
-export const { getToken, setToken, onTokenChange } = api.session;
+export const { getToken, getUserId, setToken, onTokenChange } = api.session;
 
 // Domain types
 export type {

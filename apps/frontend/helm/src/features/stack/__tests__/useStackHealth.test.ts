@@ -11,7 +11,7 @@ vi.mock('../../../lib/api', () => ({ getStack: vi.fn() }));
 
 import { Code, ConnectError } from '@tropis/sdk';
 import * as api from '../../../lib/api';
-import { useStackHealth } from '../hooks/useStackHealth';
+import { useStackHealth } from '../api/queries';
 
 const getStack = api.getStack as Mock;
 

@@ -6,6 +6,7 @@ import type {
   PolicyDecision,
   PolicyInput,
   PolicyPort,
+  PolicySubject,
 } from '../../policy.port';
 import { AUTHZ_WASM_BASE64 } from './authz.wasm';
 
@@ -33,8 +34,26 @@ export class OpaWasmPolicyAdapter implements PolicyPort {
   // Evaluation is synchronous and holds nothing between calls, so concurrent
   // requests cannot see each other's input.
   decide(input: PolicyInput): Promise<PolicyDecision> {
+    return this.answer(() => this.evaluate(input));
+  }
+
+  permissions(subject: PolicySubject): Promise<string[]> {
+    return this.answer(() => {
+      const [answer] = this.policy.evaluate(
+        { subject },
+        'authz/permissions',
+      ) as { result?: unknown }[];
+      const granted = answer?.result;
+      if (!Array.isArray(granted)) {
+        throw new Error('The policy returned no permissions');
+      }
+      return (granted as string[]).sort();
+    });
+  }
+
+  private answer<T>(ask: () => T): Promise<T> {
     try {
-      return Promise.resolve(this.evaluate(input));
+      return Promise.resolve(ask());
     } catch (err) {
       this.logger.error('evaluation-failed', 'The policy cannot answer', err);
       return Promise.reject(
@@ -59,7 +78,7 @@ export class OpaWasmPolicyAdapter implements PolicyPort {
   }
 
   private evaluate(input: PolicyInput): PolicyDecision {
-    const [answer] = this.policy.evaluate(input) as {
+    const [answer] = this.policy.evaluate(input, 'authz/decision') as {
       result?: Partial<PolicyDecision>;
     }[];
     const { allow, reason } = answer?.result ?? {};

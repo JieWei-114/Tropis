@@ -16,13 +16,13 @@ import { NetworkError } from '@tropis/sdk';
 import { devtools } from 'zustand/middleware';
 import {
   getToken,
+  getUserId,
   setToken,
   onTokenChange,
   restoreSession,
   logout as apiLogout,
 } from '../../lib/api';
 import { clearRuntimeCaches } from '../../lib/caches';
-import { sessionUserId } from '../../lib/session';
 import { tracker } from '../../lib/tracking';
 import { queryClient } from '../tanstack/queryClient';
 
@@ -40,7 +40,7 @@ interface AuthState {
    * Who is signed in, read from the access token each time it changes. Kept here rather than decoded on demand: the SDK drops
    * an expired token (getToken() is null after ~15 min idle), but the person
    * at the screen is still the same, and "is this my own account?" must not
-   * flip with it. Their roles are server data (useMyRoles).
+   * flip with it. What they may do is server data (useCan).
    */
   userId: string | null;
 
@@ -135,7 +135,7 @@ let signedInAs: string | null = null;
  * A refresh for the same user changes neither.
  */
 function onSessionChange(token: string | null): void {
-  const userId = token ? sessionUserId() : null;
+  const userId = token ? getUserId() : null;
   useAuthStore.setState({ authed: !!token, userId }, false, 'auth/tokenChange');
   if (userId === signedInAs) return;
   if (signedInAs !== null) {

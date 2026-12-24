@@ -34,4 +34,10 @@ export interface PolicyDecision {
 
 export interface PolicyPort extends HealthCheckable {
   decide(input: PolicyInput): Promise<PolicyDecision>;
+  /**
+   * Every `resource:action` the subject's roles grant, sorted, for a client
+   * that decides what to show. Never a substitute for decide(), which also
+   * knows whose record it is.
+   */
+  permissions(subject: PolicySubject): Promise<string[]>;
 }

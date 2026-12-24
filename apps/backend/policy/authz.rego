@@ -101,3 +101,13 @@ reason := "not_the_owner" if {
 }
 
 reason := "no_role_grants_it" if not granted
+
+# ── What a caller may ask for at all ───────────────────────────────────────
+# Every `resource:action` the roles grant, for a client that decides what to
+# show (AuthService.GetCurrentUser). A list, not a decision: a resource one
+# user owns is in it although the owner is still checked on each call.
+permissions contains concat(":", [resource, action]) if {
+  some role in input.subject.roles
+  some resource, actions in role_permissions[role]
+  some action in actions
+}

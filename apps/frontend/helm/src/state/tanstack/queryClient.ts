@@ -41,31 +41,3 @@ export const queryClient = new QueryClient({
     },
   },
 });
-
-/**
- * Query Keys — centralised so invalidation is consistent everywhere.
- *
- * Pattern: ['resource', 'action', ...params]
- * Invalidating ['users'] will bust ALL user queries (list + individual).
- */
-export const queryKeys = {
-  /** Who is signed in; dropped with the cache when that changes. */
-  me: () => ['me'] as const,
-  users: {
-    all: () => ['users'] as const,
-    list: () => ['users', 'list'] as const,
-    detail: (id: string) => ['users', 'detail', id] as const,
-    search: (q: string) => ['users', 'search', q] as const,
-    similar: (id: string) => ['users', 'similar', id] as const,
-  },
-  analytics: {
-    all: () => ['analytics'] as const,
-    stats: () => ['analytics', 'stats'] as const,
-    recent: () => ['analytics', 'recent'] as const,
-    minutely: (m: number) => ['analytics', 'minutely', m] as const,
-  },
-  workflows: {
-    all: () => ['workflows'] as const,
-    onboarding: () => ['workflows', 'onboarding'] as const,
-  },
-};

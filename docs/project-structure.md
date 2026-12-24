@@ -117,7 +117,8 @@ Two rules for working on a feature:
 **Enabling** a feature is importing its NestJS modules in the role roots that
 run them (`apps/backend/src/roles/<role>/<role>.module.ts`: the `-api` module
 in public, `-admin` in admin, `-internal` in internal, `-worker` in worker, `-schedule` in
-scheduler) and adding its route and nav entry in helm's `src/app/App.tsx`.
+scheduler) and adding its page to helm: `pages/<name>.route.ts`, an entry in
+`app/preload.ts` and `app/routes.tsx`, a link in `app/Shell.tsx`.
 **Removing** it is the steps in its entry.
 
 ### `analytics`
@@ -942,26 +943,30 @@ Feature-first — the frontend mirror of the backend's module anatomy.
 
 ```
 main.tsx           # entrypoint — the only file allowed to import app/
-app/               # App shell: App.tsx (router, QueryClientProvider, sidebar nav +
-│                  #   mobile top bar), RouteErrorBoundary, PageTracker, ThemeProvider
-│                  #   (light default / dark / system), native-shell hooks
-│                  #   (useNativeBackButton, useKeyboardAwareInputs)
+app/               # App shell: App.tsx (providers), routes.tsx (the route table),
+│                  #   Root.tsx (sign-in gate), Shell.tsx (sidebar nav + mobile top
+│                  #   bar), preload.ts, RouteErrorBoundary, PageTracker,
+│                  #   ThemeProvider (light default / dark / system), native-shell
+│                  #   hooks (useNativeBackButton, useKeyboardAwareInputs)
 features/          # one folder per domain feature: analytics, auth, behavior,
 ├── <feature>/     #   errors (ErrorBoundary, QueryPanel), privacy, seo, stack,
 │                  #   users, workflows
+│   ├── api/         # its server data: keys.ts, queries.ts, mutations.ts
 │   ├── components/  # feature-private components
-│   ├── hooks/       # feature-specific hooks
 │   ├── __tests__/   # feature specs
-│   └── index.ts     # barrel — the feature's ONLY public surface
+│   └── index.ts     # barrel — the feature's public surface (with api/keys.ts)
 pages/             # Route-level views — THIN: compose features, no business logic
-                   #   (AnalyticsPage, UsersPage, StackPage)
+                   #   (AnalyticsPage, UsersPage, StackPage); <name>.route.ts is
+                   #   the chunk: the page and `prefetch()`, the reads it opens with
 components/        # Shared *presentational* components used by 2+ features (Toasts)
 ├── ui/            # shadcn/ui primitives (badge, button, card, dialog, dropdown-menu,
 │                  #   input, label, select, table) — copied-in, owned code restyled
 │                  #   onto the design tokens (@tropis/design-tokens) (edit freely)
 state/
 ├── zustand/       # Global client state (authStore, presenceStore, toastStore)
-└── tanstack/      # Server-state cache: queryClient + query hooks — DEFAULT for API data
+├── tanstack/      # queryClient, and who is signed in: useCan (usePermissions.ts)
+└── Can.tsx        # <Can perm="user:create">: shows a control by permission
+mock/              # `pnpm dev:mock`: the backend that runs in the page
 lib/               # SDK wiring: api.ts, tracking.ts, realtime.ts, env.ts, error.ts,
                    #   webVitals.ts, utils.ts (shadcn `cn`), forms.ts, i18n.ts,
                    #   format.ts (Intl), useUrlState.ts, native.ts (shells)
@@ -976,13 +981,43 @@ thrown value (RFC 9457 problem, Connect error, network failure) into one
 `fieldErrors`, `traceId`, `isAuth`, `isNetwork`. Catch API errors through it rather than reading
 `err.message`, so every screen shows the same error text.
 
+### Pages, and loading them ahead
+
+Every page is a chunk of its own. Pointing at its link, or going there, loads
+the chunk and runs its `prefetch()` side by side (`app/preload.ts`), so by the
+click the page is usually there with its data. A read declared with
+`queryOptions` in the feature's `api/queries.ts` serves both the hook and the
+prefetch, under one key.
+
+What a visitor needs (the sign-in form) and what a signed-in user needs (the
+shell, its menus) load apart as well. `scripts/check-bundle-size.mjs` holds
+the budget of a first visit.
+
+### Who sees a control
+
+By permission, never by the name of a role: `useCan('user:manage_roles')` or
+`<Can>`. The server lists what the caller's roles grant
+(`AuthService.GetCurrentUser`, from `policy/authz.rego`), so a changed policy
+changes the console without a release. It is for showing only; the server
+checks every call.
+
+### Without a backend
+
+`pnpm --filter @tropis/helm dev:mock` runs the console against
+`@tropis/sdk/mock`: a backend in the page, with people, events, pushes and
+presence. Sign in as `admin@`, `editor@`, `viewer@` or `member@example.com`,
+password `Password123!`. `?mock-latency=800` slows its answers,
+`?mock-push=0` stops the pushes. It implements the generated services, so a
+contract change that it does not follow fails the build; tests of whole
+screens use it too (`app/__tests__/routes.test.tsx`).
+
 ### State management
 
 | Where                | Pattern             | Use for                                      | Limitation                                        |
 | -------------------- | ------------------- | -------------------------------------------- | ------------------------------------------------- |
 | component `useState` | Local state         | Form state, UI toggles, component-local data | Lost on unmount; no sharing without prop-drilling |
 | `state/zustand/`     | Global client store | Auth session, toasts, UI globals             | Manual invalidation; no background refetch        |
-| `state/tanstack/`    | TanStack Query      | Any server data                              | Overkill for purely local UI state                |
+| `features/*/api/`    | TanStack Query      | Any server data                              | Overkill for purely local UI state                |
 
 State someone would want back after a reload, with Back or from a link (a
 search, a selection) goes in the URL: `useUrlState(schema)`.
@@ -1011,6 +1046,7 @@ Browser → NestJS :50051 (Connect protocol, binary protobuf over HTTP/1.1 or HT
 | `client/`             | Connect RPC transport and typed service clients                                                       |
 | `rest/`               | REST helpers                                                                                          |
 | `realtime/`           | Event stream and presence (`@tropis/sdk/realtime`)                                                    |
+| `mock/`               | The backend in the page, for this workspace (`@tropis/sdk/mock`)                                      |
 | `signing/`, `server/` | Request signing for servers (`@tropis/sdk/server`); a browser app may not import it (`no-server-sdk`) |
 | `tracking/`           | Tracking SDK — batches events, flushes via `navigator.sendBeacon`                                     |
 | `auth/`, `errors/`    | Token handling, typed errors                                                                          |
@@ -1049,7 +1085,7 @@ the frontend CI job after Lint. All `error` severity; the only carve-out is
 - `only-main-imports-app` — `app/` is the composition root; only `main.tsx` imports it.
 - `features-not-into-pages-or-app` — pages compose features, never the reverse.
 - `no-cross-feature-imports` — features are independent verticals; shared UI is promoted to `src/components/`, shared logic to `lib/`/`state/`.
-- `feature-internals-are-private` — everything outside a feature imports it via its `index.ts` barrel.
+- `feature-internals-are-private` — everything outside a feature imports it via its `index.ts` barrel, or its `api/keys.ts` to invalidate its data without loading it.
 - `shared-components-are-presentational` — `src/components/` may not import features, pages, state, lib or app (props only). Sole exception: `src/lib/utils.ts` (the shadcn `cn` helper, a pure function).
 - `state-not-into-ui` — state hooks/stores may wrap `lib/` API calls but never import components/features/pages/app.
 - `lib-is-a-leaf` — `lib/` depends only on `packages/` (`@tropis/sdk`, `@tropis/shared`), never on any `src/` layer.

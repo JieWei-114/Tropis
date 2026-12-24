@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { onBackButton } from '../lib/native';
 
@@ -19,22 +19,16 @@ import { onBackButton } from '../lib/native';
 export function useNativeBackButton(): void {
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  // Read when the gesture comes, so moving between routes keeps the one
-  // listener: registering is asynchronous, and a gesture in the gap between
-  // two listeners would close the app.
-  const current = useRef({ navigate, pathname });
-  useEffect(() => {
-    current.current = { navigate, pathname };
-  }, [navigate, pathname]);
-
+  // An effect event reads the route when the gesture comes, so moving between
+  // routes keeps the one listener: registering is asynchronous, and a gesture
+  // in the gap between two listeners would close the app.
+  const goBack = useEffectEvent((canGoBack: boolean, exitApp: () => void) => {
+    const atRoot = pathname === '/' || pathname === '/analytics';
+    if (canGoBack && !atRoot) void navigate(-1);
+    else exitApp();
+  });
   useEffect(
-    () =>
-      onBackButton(({ canGoBack, exitApp }) => {
-        const { navigate, pathname } = current.current;
-        const atRoot = pathname === '/' || pathname === '/analytics';
-        if (canGoBack && !atRoot) void navigate(-1);
-        else exitApp();
-      }),
+    () => onBackButton(({ canGoBack, exitApp }) => goBack(canGoBack, exitApp)),
     [],
   );
 }

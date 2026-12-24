@@ -44,9 +44,38 @@ function requireReleaseEndpoints(): Plugin {
   };
 }
 
+/**
+ * `vite dev --mode mock` (pnpm dev:mock): the console against a backend that
+ * runs in the page (src/mock/start.ts). A script of its own before the app's,
+ * so no other build knows the mock.
+ */
+function mockBackend(): Plugin {
+  let mock = false;
+  return {
+    name: 'tropis-mock-backend',
+    configResolved(config) {
+      mock = config.mode === 'mock';
+    },
+    transformIndexHtml: {
+      order: 'pre',
+      handler: () =>
+        mock
+          ? [
+              {
+                tag: 'script',
+                attrs: { type: 'module', src: '/src/mock/start.ts' },
+                injectTo: 'head',
+              },
+            ]
+          : [],
+    },
+  };
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
+    mockBackend(),
     requireReleaseEndpoints(),
     // The compiler memoizes components and hooks at build time, so a render
     // costs what changed; useMemo and useCallback are for the identity of a

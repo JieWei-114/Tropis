@@ -60,15 +60,16 @@ export class AuthRpcController implements ServiceImpl<typeof AuthService> {
   }
 
   @Authorize(ACCOUNT_RESOURCE, 'read', 'caller')
-  getCurrentUser(
+  async getCurrentUser(
     _req: EmptyRequest,
     ctx: HandlerContext,
-  ): MessageInitShape<typeof CurrentUserResponseSchema> {
+  ): Promise<MessageInitShape<typeof CurrentUserResponseSchema>> {
     const caller = this.authz.caller(ctx);
     return {
       userId: caller.sub,
       email: caller.email,
       roles: [...caller.roles],
+      permissions: await this.authz.permissions(caller),
     };
   }
 }

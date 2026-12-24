@@ -31,9 +31,7 @@ test.describe('auth', () => {
       timeout: 20_000,
     });
     // Still unauthenticated
-    await expect(page.getByRole('button', { name: '+ New User' })).toHaveCount(
-      0,
-    );
+    await expect(page.getByRole('button', { name: 'Logout' })).toHaveCount(0);
   });
 
   test('a password shorter than 8 characters is rejected client-side', async ({
@@ -51,9 +49,7 @@ test.describe('auth', () => {
     await expect(
       page.getByText('Password must be at least 8 characters'),
     ).toBeVisible();
-    await expect(page.getByRole('button', { name: '+ New User' })).toHaveCount(
-      0,
-    );
+    await expect(page.getByRole('button', { name: 'Logout' })).toHaveCount(0);
   });
 
   test('unknown user cannot sign in', async ({ page }) => {

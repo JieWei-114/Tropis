@@ -5,3 +5,4 @@ export {
   DailyUniquesTable,
   FunnelChart,
 } from './components/InsightsWidgets';
+export { insightsQuery, useTrackingInsights } from './api/queries';

@@ -77,6 +77,23 @@ export function describePolicyPort(
         }
       });
 
+      it('lists what the roles grant, each once and sorted', async () => {
+        const subject = { id: 'u1', tenant: 'acme' };
+        await expect(
+          policy.permissions({ ...subject, roles: ['viewer', 'member'] }),
+        ).resolves.toEqual([
+          'account:read',
+          'account:update',
+          'analytics:read',
+          'avatar:read',
+          'avatar:update',
+          'realtime:subscribe',
+        ]);
+        await expect(
+          policy.permissions({ ...subject, roles: [] }),
+        ).resolves.toEqual([]);
+      });
+
       it('answers concurrent questions independently', async () => {
         const answers = await Promise.all(
           Array.from({ length: 50 }, (_, i) =>
@@ -107,6 +124,9 @@ export function describePolicyPort(
       it('rejects with SERVICE_UNAVAILABLE instead of denying', async () => {
         await expect(
           policy.decide(ask(['admin'], 'user', 'read')),
+        ).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+        await expect(
+          policy.permissions({ id: 'u1', tenant: 'acme', roles: ['admin'] }),
         ).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
       });
     });
