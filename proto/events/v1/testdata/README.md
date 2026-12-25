@@ -8,8 +8,9 @@ proves against the same files that it accepts them:
   one back unchanged, so the wire did not move when the proto became the
   source; `decodeEventData` reads each one.
 - Java (`services/flink`): the analytics vectors parse into the generated
-  message and into the job's `AppEvent`.
+  message and into the job's `AppEvent`, and the tracking vectors into the
+  lake's rows.
 - Rust (`services/rust/contracts-events`): every vector parses into its
-  generated message.
+  generated message and is written back unchanged.
 
 A new field goes into the proto and into a vector here, in the same change.

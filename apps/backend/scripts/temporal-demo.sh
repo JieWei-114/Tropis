@@ -10,7 +10,7 @@
 #
 # Runs the shipped per-role bundles (dist/public/main.js serves the API on
 # :3100, dist/worker/main.js runs the consumers, the outbox relay and the
-# Temporal worker, ops on :9465), rebuilding them first when src/ is newer.
+# Temporal worker, ops on :9466), rebuilding them first when src/ is newer.
 # Assumes: docker stack up (make up), Mailpit on :8025, Temporal on :7233
 # (+ UI on :8233), and nothing else listening on :3100.
 #
@@ -20,7 +20,7 @@ cd "$(dirname "$0")/.."
 MODE="${1:-happy}"
 DELAY_MS="${DELAY_MS:-40000}"
 API=http://localhost:3100
-WORKER_OPS_PORT="${WORKER_OPS_PORT:-9465}"
+WORKER_OPS_PORT="${WORKER_OPS_PORT:-9466}"
 MAILPIT=http://localhost:8025
 TEMPORAL_UI=http://localhost:8233
 LOG_DIR="${TMPDIR:-/tmp}/tropis-wf-demo"

@@ -57,6 +57,21 @@ run('seed', async () => {
 
   let created = 0;
   let skipped = 0;
+  // A repeated key answers with the user an earlier run made, not an error,
+  // so only the time it was made tells the two apart.
+  const startedAt = Math.floor(Date.now() / 1000);
+  const count = (
+    what: string,
+    user: { email: string; id: string; createdAt?: { seconds: bigint } },
+  ) => {
+    if (Number(user.createdAt?.seconds ?? 0) < startedAt) {
+      skipped++;
+      console.log(`  ~ ${what} ${user.email} is already there (${user.id})`);
+    } else {
+      created++;
+      console.log(`  + ${what} ${user.email} (${user.id})`);
+    }
+  };
   for (const [account, role] of [
     [ADMIN, 'admin'],
     [OPERATOR, 'operator'],
@@ -67,8 +82,7 @@ run('seed', async () => {
         password: PASSWORD,
         idempotencyKey: `seed-${account.email}`,
       });
-      created++;
-      console.log(`  + ${role} ${res.email} (${res.id})`);
+      count(role, res);
     } catch (err) {
       skipped++;
       const msg = err instanceof Error ? err.message : String(err);
@@ -104,8 +118,7 @@ run('seed', async () => {
         password: PASSWORD,
         idempotencyKey: `seed-${u.email}`,
       });
-      created++;
-      console.log(`  + user ${res.email} (${res.id})`);
+      count('user', res);
     } catch (err) {
       skipped++;
       const msg = err instanceof Error ? err.message : String(err);

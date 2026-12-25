@@ -4,8 +4,8 @@
 //! comes back as 42.0).
 
 use contracts_events::v1::{
-    AnalyticsEventRecorded, TenantSuspended, TrackingBatchReceived, UserCreated, UserDeleted,
-    UserErased, UserUpdated,
+    AnalyticsEventRecorded, AuditEntryRecorded, TenantSuspended, TrackingBatchReceived,
+    UserCreated, UserDeleted, UserErased, UserUpdated,
 };
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
@@ -53,6 +53,11 @@ fn user_events_round_trip() {
 #[test]
 fn tenant_events_round_trip() {
     round_trips::<TenantSuspended>("tenancy.tenant.suspended");
+}
+
+#[test]
+fn audit_entries_round_trip() {
+    round_trips::<AuditEntryRecorded>("audit.entry.recorded");
 }
 
 #[test]
