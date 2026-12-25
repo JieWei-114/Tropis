@@ -16,13 +16,40 @@
     <flink.connector.jdbc.version>3.4.0-1.20</flink.connector.jdbc.version>
     <kafka.connector.version>3.4.0-1.20</kafka.connector.version>
     <iceberg.version>1.12.0</iceberg.version>
-    <hadoop.version>3.4.3</hadoop.version>
+    <hadoop.version>3.5.0</hadoop.version>
     <clickhouse.jdbc.version>0.11.3</clickhouse.jdbc.version>
     <jackson.version>2.23.1</jackson.version>
     <!-- The event contracts (proto/events/v1): the runtime and the protoc the
          plugin below generates the Java classes with, one version. -->
     <protobuf.version>4.37.1</protobuf.version>
   </properties>
+
+  <!-- Maven Central refuses CI's shared runners at times (429), so Google's copy
+       of it is asked first, and Central for what the copy does not have. -->
+  <repositories>
+    <repository>
+      <id>central-mirror</id>
+      <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+      <snapshots><enabled>false</enabled></snapshots>
+    </repository>
+    <repository>
+      <id>central</id>
+      <url>https://repo.maven.apache.org/maven2</url>
+      <snapshots><enabled>false</enabled></snapshots>
+    </repository>
+  </repositories>
+  <pluginRepositories>
+    <pluginRepository>
+      <id>central-mirror</id>
+      <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+      <snapshots><enabled>false</enabled></snapshots>
+    </pluginRepository>
+    <pluginRepository>
+      <id>central</id>
+      <url>https://repo.maven.apache.org/maven2</url>
+      <snapshots><enabled>false</enabled></snapshots>
+    </pluginRepository>
+  </pluginRepositories>
 
   <!-- Versions of transitive dependencies the shaded jar ships, raised past
        known advisories (the audit job in ci.yml scans the runtime scope).
@@ -270,7 +297,7 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
-        <version>3.2.5</version>
+        <version>3.7.0</version>
       </plugin>
       <!-- Fat JAR — bundles all deps except Flink core (provided) -->
       <plugin>
