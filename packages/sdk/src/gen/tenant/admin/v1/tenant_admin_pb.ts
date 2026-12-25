@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file tenant/admin/v1/tenant_admin.proto.
  */
 export const file_tenant_admin_v1_tenant_admin: GenFile = /*@__PURE__*/
-  fileDesc("CiJ0ZW5hbnQvYWRtaW4vdjEvdGVuYW50X2FkbWluLnByb3RvEhZ0cm9waXMudGVuYW50LmFkbWluLnYxIkcKBlRlbmFudBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEg4KBnN0YXR1cxgDIAEoCRITCgtzZWxmX3NpZ251cBgEIAEoCCI7ChJMaXN0VGVuYW50c1JlcXVlc3QSEQoJcGFnZV9zaXplGAEgASgFEhIKCnBhZ2VfdG9rZW4YAiABKAkiXwoTTGlzdFRlbmFudHNSZXNwb25zZRIvCgd0ZW5hbnRzGAEgAygLMh4udHJvcGlzLnRlbmFudC5hZG1pbi52MS5UZW5hbnQSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIkQKE0NyZWF0ZVRlbmFudFJlcXVlc3QSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRITCgtzZWxmX3NpZ251cBgDIAEoCCKFAQoTVXBkYXRlVGVuYW50UmVxdWVzdBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEg4KBnN0YXR1cxgDIAEoCRITCgtzZWxmX3NpZ251cBgEIAEoCBIvCgt1cGRhdGVfbWFzaxgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2sytgIKElRlbmFudEFkbWluU2VydmljZRJmCgtMaXN0VGVuYW50cxIqLnRyb3Bpcy50ZW5hbnQuYWRtaW4udjEuTGlzdFRlbmFudHNSZXF1ZXN0GisudHJvcGlzLnRlbmFudC5hZG1pbi52MS5MaXN0VGVuYW50c1Jlc3BvbnNlElsKDENyZWF0ZVRlbmFudBIrLnRyb3Bpcy50ZW5hbnQuYWRtaW4udjEuQ3JlYXRlVGVuYW50UmVxdWVzdBoeLnRyb3Bpcy50ZW5hbnQuYWRtaW4udjEuVGVuYW50ElsKDFVwZGF0ZVRlbmFudBIrLnRyb3Bpcy50ZW5hbnQuYWRtaW4udjEuVXBkYXRlVGVuYW50UmVxdWVzdBoeLnRyb3Bpcy50ZW5hbnQuYWRtaW4udjEuVGVuYW50YgZwcm90bzM", [file_google_protobuf_field_mask]);
+  fileDesc("CiJ0ZW5hbnQvYWRtaW4vdjEvdGVuYW50X2FkbWluLnByb3RvEhZ0cm9waXMudGVuYW50LmFkbWluLnYxIlcKBlRlbmFudBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEg4KBnN0YXR1cxgDIAEoCRITCgtzZWxmX3NpZ251cBgEIAEoCBIOCgZyZWdpb24YBSABKAkiOwoSTGlzdFRlbmFudHNSZXF1ZXN0EhEKCXBhZ2Vfc2l6ZRgBIAEoBRISCgpwYWdlX3Rva2VuGAIgASgJIl8KE0xpc3RUZW5hbnRzUmVzcG9uc2USLwoHdGVuYW50cxgBIAMoCzIeLnRyb3Bpcy50ZW5hbnQuYWRtaW4udjEuVGVuYW50EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSJUChNDcmVhdGVUZW5hbnRSZXF1ZXN0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSEwoLc2VsZl9zaWdudXAYAyABKAgSDgoGcmVnaW9uGAQgASgJIpUBChNVcGRhdGVUZW5hbnRSZXF1ZXN0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDgoGc3RhdHVzGAMgASgJEhMKC3NlbGZfc2lnbnVwGAQgASgIEi8KC3VwZGF0ZV9tYXNrGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzaxIOCgZyZWdpb24YBiABKAkytgIKElRlbmFudEFkbWluU2VydmljZRJmCgtMaXN0VGVuYW50cxIqLnRyb3Bpcy50ZW5hbnQuYWRtaW4udjEuTGlzdFRlbmFudHNSZXF1ZXN0GisudHJvcGlzLnRlbmFudC5hZG1pbi52MS5MaXN0VGVuYW50c1Jlc3BvbnNlElsKDENyZWF0ZVRlbmFudBIrLnRyb3Bpcy50ZW5hbnQuYWRtaW4udjEuQ3JlYXRlVGVuYW50UmVxdWVzdBoeLnRyb3Bpcy50ZW5hbnQuYWRtaW4udjEuVGVuYW50ElsKDFVwZGF0ZVRlbmFudBIrLnRyb3Bpcy50ZW5hbnQuYWRtaW4udjEuVXBkYXRlVGVuYW50UmVxdWVzdBoeLnRyb3Bpcy50ZW5hbnQuYWRtaW4udjEuVGVuYW50YgZwcm90bzM", [file_google_protobuf_field_mask]);
 
 /**
  * @generated from message tropis.tenant.admin.v1.Tenant
@@ -41,6 +41,14 @@ export type Tenant = Message<"tropis.tenant.admin.v1.Tenant"> & {
    * @generated from field: bool self_signup = 4;
    */
   selfSignup: boolean;
+
+  /**
+   * Where its data belongs, e.g. eu-west-1; empty when nobody said. Recorded for
+   * operators: nothing is stored or routed by it.
+   *
+   * @generated from field: string region = 5;
+   */
+  region: string;
 };
 
 /**
@@ -120,6 +128,11 @@ export type CreateTenantRequest = Message<"tropis.tenant.admin.v1.CreateTenantRe
    * @generated from field: bool self_signup = 3;
    */
   selfSignup: boolean;
+
+  /**
+   * @generated from field: string region = 4;
+   */
+  region: string;
 };
 
 /**
@@ -154,11 +167,18 @@ export type UpdateTenantRequest = Message<"tropis.tenant.admin.v1.UpdateTenantRe
   selfSignup: boolean;
 
   /**
-   * Paths among name, status, self_signup. Required.
+   * Paths among name, status, self_signup, region. Required.
    *
    * @generated from field: google.protobuf.FieldMask update_mask = 5;
    */
   updateMask?: FieldMask;
+
+  /**
+   * empty: no longer recorded
+   *
+   * @generated from field: string region = 6;
+   */
+  region: string;
 };
 
 /**
@@ -196,7 +216,8 @@ export const TenantAdminService: GenService<{
     output: typeof TenantSchema;
   },
   /**
-   * Writes the fields update_mask lists. Every process sees it within a minute.
+   * Writes the fields update_mask lists. A suspension
+   * ends the tenant's open streams and sockets within seconds.
    *
    * @generated from rpc tropis.tenant.admin.v1.TenantAdminService.UpdateTenant
    */

@@ -6,7 +6,7 @@ evaluation_interval: 1m
 
 tests:
   # A healthy staging in the same Prometheus must not hide what production
-  # lacks. Production runs all but its worker, whose relay stopped with it.
+  # lacks. Production runs all but its outbox relay.
   - interval: 1m
     input_series:
       - series: 'kube_namespace_created{namespace="tropis"}'
@@ -23,9 +23,15 @@ tests:
         values: '1x60'
       - series: 'up{job="nestjs", namespace="tropis", role="scheduler"}'
         values: '1x60'
-      - series: 'up{job="nestjs", namespace="tropis", role="worker"}'
+      - series: 'up{job="nestjs", namespace="tropis", role="worker-relay"}'
         values: '1x20 stale'
-      - series: 'tropis_outbox_relay_last_poll_timestamp_seconds{job="nestjs", namespace="tropis", role="worker"}'
+      - series: 'up{job="nestjs", namespace="tropis", role="worker-events"}'
+        values: '1x60'
+      - series: 'up{job="nestjs", namespace="tropis", role="worker-jobs"}'
+        values: '1x60'
+      - series: 'up{job="nestjs", namespace="tropis", role="worker-workflows"}'
+        values: '1x60'
+      - series: 'tropis_outbox_relay_last_poll_timestamp_seconds{job="nestjs", namespace="tropis", role="worker-relay"}'
         values: '0+60x20 stale'
       - series: 'up{job="nestjs", namespace="tropis-staging", role="public"}'
         values: '1x60'
@@ -37,9 +43,15 @@ tests:
         values: '1x60'
       - series: 'up{job="nestjs", namespace="tropis-staging", role="scheduler"}'
         values: '1x60'
-      - series: 'up{job="nestjs", namespace="tropis-staging", role="worker"}'
+      - series: 'up{job="nestjs", namespace="tropis-staging", role="worker-relay"}'
         values: '1x60'
-      - series: 'tropis_outbox_relay_last_poll_timestamp_seconds{job="nestjs", namespace="tropis-staging", role="worker"}'
+      - series: 'up{job="nestjs", namespace="tropis-staging", role="worker-events"}'
+        values: '1x60'
+      - series: 'up{job="nestjs", namespace="tropis-staging", role="worker-jobs"}'
+        values: '1x60'
+      - series: 'up{job="nestjs", namespace="tropis-staging", role="worker-workflows"}'
+        values: '1x60'
+      - series: 'tropis_outbox_relay_last_poll_timestamp_seconds{job="nestjs", namespace="tropis-staging", role="worker-relay"}'
         values: '0+60x60'
     promql_expr_test:
       - expr: ALERTS{alertname=~"BackendRoleNotScraped|OutboxRelayStalled"}
@@ -48,7 +60,7 @@ tests:
       - expr: ALERTS{alertname=~"BackendRoleNotScraped|OutboxRelayStalled"}
         eval_time: 40m
         exp_samples:
-          - labels: 'ALERTS{alertname="BackendRoleNotScraped", alertstate="firing", severity="critical", namespace="tropis", role="worker"}'
+          - labels: 'ALERTS{alertname="BackendRoleNotScraped", alertstate="firing", severity="critical", namespace="tropis", role="worker-relay"}'
             value: 1
           - labels: 'ALERTS{alertname="OutboxRelayStalled", alertstate="firing", severity="critical", namespace="tropis"}'
             value: 1

@@ -40,6 +40,9 @@ const UNFINISHED_STATES = [
   'waiting-children',
 ] as const;
 
+/** How often the queues are counted (tropis_jobs_queue_jobs). */
+export const QUEUE_COUNT_INTERVAL_MS = 15_000;
+
 /** The wait before a job is tried again while its dependency is down: doubles. */
 export const OUTAGE_RETRY_BASE_MS = 5_000;
 export const OUTAGE_RETRY_MAX_MS = 5 * 60_000;
@@ -105,6 +108,9 @@ export class BullmqWorkersService
 {
   private readonly logger = createLogger('jobs');
   private readonly workers: Worker[] = [];
+  /** Queues this process has a handler for. */
+  private readonly handled = new Set<string>();
+  private counting?: NodeJS.Timeout;
   /** Copies to the dead-letter queue still being written. */
   private readonly deadLetters = new Set<Promise<void>>();
   private readonly queues: BullmqQueues;
@@ -130,10 +136,18 @@ export class BullmqWorkersService
       );
       if (!queue) continue;
       this.start(queue, instance as JobProcessor);
+      this.handled.add(queue);
     }
+    void this.countQueues();
+    this.counting = setInterval(
+      () => void this.countQueues(),
+      QUEUE_COUNT_INTERVAL_MS,
+    );
+    this.counting.unref();
   }
 
   async onModuleDestroy(): Promise<void> {
+    clearInterval(this.counting);
     await Promise.all(
       this.workers.map((w) => w.close().catch(() => undefined)),
     );
@@ -142,6 +156,37 @@ export class BullmqWorkersService
     // need the queues.
     await Promise.all(this.deadLetters);
     await this.queues.close();
+  }
+
+  /** Not counted on scrape: a Redis that hangs would take all metrics with it. */
+  private async countQueues(): Promise<void> {
+    const { queued } = jobMetrics();
+    await Promise.all(
+      [...this.handled].map(async (queue) => {
+        try {
+          const counts = await this.queues
+            .get(queue)
+            .getJobCounts('waiting', 'prioritized', 'active', 'delayed');
+          queued.set(
+            { queue, state: 'waiting' },
+            counts.waiting + counts.prioritized,
+          );
+          queued.set({ queue, state: 'active' }, counts.active);
+          queued.set({ queue, state: 'delayed' }, counts.delayed);
+        } catch (err) {
+          // No number is better than an old one, which the autoscaler would follow.
+          for (const state of ['waiting', 'active', 'delayed']) {
+            queued.remove({ queue, state });
+          }
+          this.logger.warn(
+            'queue-count-failed',
+            'The jobs of a queue could not be counted',
+            { 'messaging.destination.name': queue },
+            err,
+          );
+        }
+      }),
+    );
   }
 
   private start(queue: string, handler: JobProcessor): void {
@@ -197,6 +242,14 @@ export class BullmqWorkersService
     const worker = new Worker(
       queue,
       (job: Job, token?: string) => {
+        // A retry's wait is its backoff, not a queue nobody works on.
+        if (job.attemptsStarted <= 1) {
+          const due = job.timestamp + (job.opts.delay ?? 0);
+          jobMetrics().waited.observe(
+            { queue },
+            Math.max(0, Date.now() - due) / 1000,
+          );
+        }
         const attempt = {
           id: job.id,
           name: job.name,

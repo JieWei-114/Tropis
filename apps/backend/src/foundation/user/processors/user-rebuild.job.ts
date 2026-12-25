@@ -22,6 +22,7 @@ import {
   REBUILD_LEASE_TTL_MS,
   REBUILD_PAGE_SIZE,
 } from '../constants/user-rebuild.constants';
+import { USER_SEARCH_MAPPING } from '../../user-directory/constants/user-directory.constants';
 import { UserProjectionService } from '../services/user-projection.service';
 import {
   UserRebuildService,
@@ -89,6 +90,25 @@ export class UserRebuildJob implements JobProcessor {
     return lease;
   }
 
+  private async publish({ projection, run, allOf }: RebuildPage) {
+    const attributes = { 'rebuild.projection': projection, 'rebuild.run': run };
+    if (allOf !== USER_SEARCH_MAPPING.version) {
+      // A release came in between: its version has only the later pages.
+      this.logger.warn(
+        'rebuild-outdated',
+        'Projection rebuild ran across a release and is not published; start it again',
+        attributes,
+      );
+      return;
+    }
+    await this.projection.publishRebuilt(projection);
+    this.logger.info(
+      'rebuild-all-done',
+      'Projection rebuild: every tenant done',
+      attributes,
+    );
+  }
+
   private async writePage(
     tenant: TenantId,
     data: RebuildPage,
@@ -116,6 +136,9 @@ export class UserRebuildJob implements JobProcessor {
     );
     if (more) {
       await this.rebuilds.enqueue(tenant, { ...data, after: ids.at(-1) });
+    } else if (data.allOf !== undefined) {
+      if (await this.rebuilds.startNext(tenant, data)) return;
+      await this.publish(data);
     }
   }
 }

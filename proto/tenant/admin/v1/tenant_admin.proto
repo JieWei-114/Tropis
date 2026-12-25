@@ -13,7 +13,8 @@ service TenantAdminService {
   // Registers a tenant: nobody can sign up or sign in to one that is not.
   // TENANT_ALREADY_EXISTS when the id is taken.
   rpc CreateTenant (CreateTenantRequest) returns (Tenant);
-  // Writes the fields update_mask lists. Every process sees it within a minute.
+  // Writes the fields update_mask lists. A suspension
+  // ends the tenant's open streams and sockets within seconds.
   rpc UpdateTenant (UpdateTenantRequest) returns (Tenant);
 }
 
@@ -22,6 +23,9 @@ message Tenant {
   string name = 2;
   string status = 3;    // active | suspended (nobody can sign in)
   bool self_signup = 4; // anyone may create an account in it
+  // Where its data belongs, e.g. eu-west-1; empty when nobody said. Recorded for
+  // operators: nothing is stored or routed by it.
+  string region = 5;
 }
 
 message ListTenantsRequest {
@@ -41,6 +45,7 @@ message CreateTenantRequest {
   string id = 1 [(buf.validate.field).string = {pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"}];
   string name = 2 [(buf.validate.field).string = {min_len: 1, max_len: 100}];
   bool self_signup = 3;
+  string region = 4 [(buf.validate.field).string = {pattern: "^([a-z0-9][a-z0-9-]{0,31})?$"}];
 }
 
 message UpdateTenantRequest {
@@ -51,6 +56,7 @@ message UpdateTenantRequest {
     (buf.validate.field).string = {in: ["active", "suspended"]}
   ];
   bool self_signup = 4;
-  // Paths among name, status, self_signup. Required.
+  // Paths among name, status, self_signup, region. Required.
   google.protobuf.FieldMask update_mask = 5;
+  string region = 6 [(buf.validate.field).string = {pattern: "^([a-z0-9][a-z0-9-]{0,31})?$"}]; // empty: no longer recorded
 }

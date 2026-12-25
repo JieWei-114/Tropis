@@ -72,7 +72,7 @@ patches:
         path: /spec/template/spec/containers/0/envFrom/2
   - target:
       kind: Deployment
-      name: backend-worker
+      name: backend-worker-.*
     patch: |-
       - op: test
         path: /spec/template/spec/containers/0/envFrom/2/secretRef/name

@@ -4,6 +4,7 @@ import { useAuthStore } from '../zustand/authStore';
 
 /** The permissions the console shows something by (policy/authz.rego). */
 export type Permission =
+  | 'analytics:export'
   | 'analytics:read'
   | 'analytics:write'
   | 'membership:read'

@@ -12,8 +12,8 @@ const SNIFF_TIMEOUT_MS = 10_000;
 /**
  * Transport limits, so a slow or greedy client holds bounded resources:
  *
- * - HTTP/1.1: the headers must arrive within HEADERS_TIMEOUT_MS and the
- *   whole request within REQUEST_TIMEOUT_MS (slowloris), headers at most
+ * - HTTP/1.1: the headers must arrive within `headersTimeout` and the
+ *   whole request within `requestTimeout` (slowloris), headers at most
  *   MAX_HEADER_BYTES;
  * - HTTP/2: at most MAX_CONCURRENT_STREAMS calls per connection, the same
  *   header cap, and MAX_SESSION_MEMORY_MB of buffered data per session
@@ -22,8 +22,12 @@ const SNIFF_TIMEOUT_MS = 10_000;
  * The request timeout sits above the RPC server deadline
  * (admission.interceptor.ts), so it only ends a request still uploading.
  */
-const HEADERS_TIMEOUT_MS = 10_000;
-const REQUEST_TIMEOUT_MS = 30_000;
+const HTTP1_TIMEOUTS = {
+  headersTimeout: 10_000,
+  requestTimeout: 30_000,
+  /** How often connections are looked at, so the most either is overrun by. */
+  connectionsCheckingInterval: 5_000,
+};
 const MAX_HEADER_BYTES = 16 * 1024;
 const MAX_CONCURRENT_STREAMS = 100;
 const MAX_SESSION_MEMORY_MB = 10;
@@ -48,13 +52,9 @@ export class RpcListener {
   private readonly unrouted = new Set<net.Socket>();
   private closing = false;
 
-  constructor(handler: RpcRequestHandler) {
+  constructor(handler: RpcRequestHandler, timeouts = HTTP1_TIMEOUTS) {
     this.h1 = http.createServer(
-      {
-        headersTimeout: HEADERS_TIMEOUT_MS,
-        requestTimeout: REQUEST_TIMEOUT_MS,
-        maxHeaderSize: MAX_HEADER_BYTES,
-      },
+      { ...timeouts, maxHeaderSize: MAX_HEADER_BYTES },
       (req, res) => {
         const socket = req.socket;
         if (this.h1Sockets.has(socket)) {
@@ -70,6 +70,9 @@ export class RpcListener {
         handler(req, res);
       },
     );
+    // Node looks for overdue requests only from its `listening` event on, and
+    // this server never listens itself: it is handed its connections.
+    this.h1.emit('listening');
     this.h2 = http2.createServer(
       {
         maxSessionMemory: MAX_SESSION_MEMORY_MB,

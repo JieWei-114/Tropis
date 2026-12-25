@@ -24,6 +24,10 @@ export class Tenant {
 
   @Prop({ default: false })
   selfSignup: boolean;
+
+  /** Only recorded; absent or empty when nobody said. */
+  @Prop({ type: String })
+  region?: string;
 }
 
 export const TenantSchema = SchemaFactory.createForClass(Tenant);

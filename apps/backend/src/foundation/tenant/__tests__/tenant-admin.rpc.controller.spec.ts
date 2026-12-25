@@ -106,6 +106,7 @@ describe('TenantAdminRpcController', () => {
       id: 'acme',
       name: 'Acme',
       selfSignup: false,
+      region: '',
     });
   });
 

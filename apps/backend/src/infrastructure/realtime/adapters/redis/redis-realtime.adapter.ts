@@ -78,6 +78,7 @@ export class RedisRealtimeAdapter implements RealtimeAdapter, FeedHistory {
   private readonly hub = new FeedHub(this);
   private readonly commands: FeedCommands;
   private listener?: Redis;
+  private hearsDisconnects = false;
   private readonly channels = new Map<
     TenantId,
     { clients: number; ready: Promise<void> }
@@ -118,6 +119,24 @@ export class RedisRealtimeAdapter implements RealtimeAdapter, FeedHistory {
 
   publishToTenant(tenantId: TenantId, payload: RealtimePayload) {
     return this.publish(tenantId, [tenantRoom(tenantId)], payload);
+  }
+
+  async disconnectTenant(tenantId: TenantId): Promise<void> {
+    await this.redis.publish(this.keys.disconnectChannel, tenantId);
+  }
+
+  async onDisconnect(listener: (tenantId: TenantId) => void): Promise<void> {
+    const connection = this.connection();
+    connection.on('message', (_channel: string, tenantId: string) =>
+      listener(tenantId as TenantId),
+    );
+    this.hearsDisconnects = true;
+    await this.listenForDisconnects();
+  }
+
+  private async listenForDisconnects(): Promise<void> {
+    if (!this.hearsDisconnects) return;
+    await this.listener?.subscribe(this.keys.disconnectChannel);
   }
 
   private async publish(
@@ -223,7 +242,7 @@ export class RedisRealtimeAdapter implements RealtimeAdapter, FeedHistory {
     await this.connection().ssubscribe(this.keys.feed(tenantId));
   }
 
-  /** This process's one listening connection, opened by the first client. */
+  /** This process's one listening connection, opened when first needed. */
   private connection(): Redis {
     if (this.listener) return this.listener;
     const listener = this.redis.duplicate();
@@ -239,7 +258,10 @@ export class RedisRealtimeAdapter implements RealtimeAdapter, FeedHistory {
     // Subscribed again before reading the gap: ioredis would do it too,
     // but does not say when it is done.
     listener.on('ready', () => {
-      Promise.all([...this.channels.keys()].map((id) => this.listen(id)))
+      Promise.all([
+        this.listenForDisconnects(),
+        ...[...this.channels.keys()].map((id) => this.listen(id)),
+      ])
         .then(() => this.hub.catchUp())
         .catch((err: unknown) =>
           this.logger.warn(

@@ -224,6 +224,27 @@ export function describeRealtimePort(
       expect(client.texts()).toEqual(['during', 'after']);
     });
 
+    it('tells every process to end a tenant, also after an outage', async () => {
+      const heard: TenantId[][] = [];
+      for (const node of cluster.nodes) {
+        const tenants: TenantId[] = [];
+        heard.push(tenants);
+        await node.onDisconnect((tenantId) => tenants.push(tenantId));
+      }
+      await cluster.publisher.disconnectTenant(tenantA);
+      await eventually(() => heard.every((h) => h.includes(tenantA)));
+
+      if (!cluster.interrupt) return;
+      await cluster.interrupt();
+      // Not kept: said again until the subscriptions are back.
+      const deadline = Date.now() + 5_000;
+      while (!heard.every((h) => h.includes(tenantB))) {
+        if (Date.now() > deadline) throw new Error('not every process heard');
+        await cluster.publisher.disconnectTenant(tenantB);
+        await sleep(100);
+      }
+    });
+
     it('tells clients to resync when the past was evicted', async () => {
       if (!cluster.forget) return;
       const { subscription } = await connect(tenantA, 'u1');

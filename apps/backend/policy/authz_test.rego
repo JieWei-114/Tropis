@@ -86,6 +86,8 @@ test_only_admin_handles_points if {
 test_analytics if {
   only({"admin", "editor", "viewer"}, "analytics", "read")
   only({"admin", "editor"}, "analytics", "write")
+  # A file leaves the console, and costs a query on the lake.
+  only({"admin"}, "analytics", "export")
 }
 
 # Across tenants: a tenant's admin must never reach them.

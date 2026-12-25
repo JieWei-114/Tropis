@@ -33,16 +33,8 @@ path "secret/metadata/tropis" {
   capabilities = ["read"]
 }
 
-# Transit encryption + dynamic DB credentials — both used by
+# Dynamic DB credentials, used by
 # apps/backend/src/infrastructure/secrets/adapters/vault/vault-secrets.adapter.ts.
-path "transit/encrypt/user-data" {
-  capabilities = ["update"]
-}
-
-path "transit/decrypt/user-data" {
-  capabilities = ["update"]
-}
-
 path "database/creds/tropis-app" {
   capabilities = ["read"]
 }

@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { EVENT_TYPES } from '@tropis/contracts-events';
 import { AppError } from '../../../kernel/errors';
 import { toTenantId, type TenantId } from '../../../kernel/keyspace';
 import { createLogger } from '../../../kernel/observability/logger';
@@ -12,11 +13,17 @@ import {
   CACHE,
   type CachePort,
 } from '../../../infrastructure/cache/cache.port';
+import {
+  DOCUMENTS,
+  type DocumentsPort,
+} from '../../../infrastructure/documents/documents.port';
+import { OutboxService } from '../../../infrastructure/outbox/outbox.service';
 import { TenantRepository } from '../repositories/tenant.repository';
 import type { TenantDocument } from '../schemas/tenant.schema';
 import {
   TENANT_RECORD_CACHE,
   TENANT_RECORD_CACHE_TTL_SECONDS,
+  TENANT_TOPIC,
 } from '../constants/tenant.constants';
 
 function toRecord(doc: TenantDocument): TenantRecord {
@@ -25,6 +32,7 @@ function toRecord(doc: TenantDocument): TenantRecord {
     name: doc.name,
     status: doc.status,
     selfSignup: doc.selfSignup === true,
+    region: doc.region ?? '',
   };
 }
 
@@ -41,6 +49,8 @@ export class TenantDirectoryService implements TenantDirectory {
   constructor(
     private readonly repo: TenantRepository,
     @Inject(CACHE) private readonly cache: CachePort,
+    @Inject(DOCUMENTS) private readonly documents: DocumentsPort,
+    private readonly outbox: OutboxService,
   ) {}
 
   find(id: TenantId): Promise<TenantRecord | null> {
@@ -71,6 +81,7 @@ export class TenantDirectoryService implements TenantDirectory {
       name: input.name,
       status: input.status ?? 'active',
       selfSignup: input.selfSignup ?? false,
+      region: input.region ?? '',
     });
     if (!doc) throw new AppError('TENANT_ALREADY_EXISTS');
     // It may be cached as not registered.
@@ -83,22 +94,33 @@ export class TenantDirectoryService implements TenantDirectory {
     patch: Partial<Omit<TenantRecord, 'id'>>,
   ): Promise<TenantRecord> {
     const id = parseTenantId(tenantId);
-    const doc = await this.repo.update(id, patch);
-    if (!doc) throw new AppError('TENANT_NOT_FOUND');
+    const doc = await this.documents.withTransaction(async (tx) => {
+      const before = await this.repo.findById(id, tx);
+      const after = before && (await this.repo.update(id, patch, tx));
+      if (!after) throw new AppError('TENANT_NOT_FOUND');
+      if (before.status !== 'suspended' && after.status === 'suspended') {
+        await this.outbox.write(
+          {
+            topic: TENANT_TOPIC,
+            aggregateId: `tenant-${id}`,
+            subject: id,
+            type: EVENT_TYPES.TENANT_SUSPENDED,
+            tenantId: id,
+            data: { tenantId: id },
+          },
+          tx,
+        );
+      }
+      return after;
+    });
     await this.forget(id);
     return toRecord(doc);
   }
 
-  async register(input: RegisterTenantInput): Promise<TenantRecord> {
-    const id = parseTenantId(input.id);
-    const doc = await this.repo.upsert({
-      _id: id,
-      name: input.name,
-      status: input.status ?? 'active',
-      selfSignup: input.selfSignup ?? false,
-    });
-    await this.forget(id);
-    return toRecord(doc);
+  /** The record as stored now; throws when the cached one cannot be removed. */
+  async refresh(id: TenantId): Promise<TenantRecord | null> {
+    await this.cache.del(TENANT_RECORD_CACHE.forTenant(id));
+    return this.find(id);
   }
 
   /** Best effort: a cache that cannot be reached expires the entry itself. */

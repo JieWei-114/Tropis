@@ -203,6 +203,27 @@ with `__failReason`; the source queue names the producer.
 **Fix**: fix the cause, then `make jobs-dlq-replay ID=<id>`. Entries expire
 after 14 days.
 
+### JobsNotTaken
+
+**Means**: jobs are due and no worker starts one, for ten minutes.
+**Check**: the dashboard's "Jobs Waiting, Active and Delayed": as many active as
+the queue's concurrency means its workers are stuck in long jobs; none active
+means the queue is paused or the `backend-worker-jobs` pods do not take from it
+(their logs, `jobs.worker-error`).
+**Fix**: restart the `backend-worker-jobs` pods; a job a stopped worker held is
+taken up by another. A job that always runs to its timeout is a bug in it.
+
+### DatabasePoolWait
+
+**Means**: every connection of a role's MongoDB or Postgres pool is busy, so
+queries queue before they start.
+**Check**: slow queries first (MongoDB's `system.profile`, `pg_stat_activity`, the
+"Capability Latency p95" panel): connections that are held long are the usual
+cause. Then the traffic of the role.
+**Fix**: the slow query; else more replicas, or a larger pool
+(`MONGODB_MAX_POOL_SIZE`, `POSTGRES_POOL_MAX`) as far as the database's limit
+allows ([deployment.md](deployment.md#capacity-and-cost)).
+
 ### CapabilityUnavailable
 
 **Means**: calls to one dependency (Redis, Elasticsearch, ClickHouse, ...)
@@ -234,15 +255,15 @@ topic's permissions.
 
 **Means**: the relays publish slower than events are written.
 **Check**: relay poll duration, broker latency, worker CPU.
-**Fix**: a slow broker first; else more worker replicas (each relays).
+**Fix**: a slow broker first; else more `backend-worker-relay` replicas.
 
 ### OutboxRelayStalled
 
 **Means**: nothing publishes at all.
-**Check**: are worker pods running; their logs for `outbox.relay-poll-failed` and
+**Check**: are the `backend-worker-relay` pods running; their logs for `outbox.relay-poll-failed` and
 `outbox.relay-lease-failed` (both mean MongoDB: the rows and the leases,
 `outbox_leases`, are there).
-**Fix**: restore the worker role or MongoDB; events wait as PENDING
+**Fix**: restore the relay or MongoDB; events wait as PENDING
 and nothing is lost.
 
 ### ConsumerDeadLettering
@@ -264,7 +285,7 @@ message id.
 
 **Means**: unacknowledged messages keep growing.
 **Check**: the subscription's consumers (`pulsar-admin topics stats`), the
-worker pods, ConsumerFailureRateHigh.
+`backend-worker-events` pods, ConsumerFailureRateHigh.
 **Fix**: restore or scale the consumers. At the backlog quota producers wait
 ([deployment.md](deployment.md#data-retention)).
 

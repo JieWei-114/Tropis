@@ -1,29 +1,39 @@
-# backend-worker: Message consumers, outbox relay, BullMQ job workers and the Temporal
-# worker. No inbound API and no Service. The grace period covers the relay
-# and consumer drains on SIGTERM.
+# backend-worker-<profile>: the worker image, four times. WORKER_PROFILE says which
+# part of the role a Deployment runs, because each waits for something else
+# and scales on it (overlays/*/hpa.yaml), and a busy one must not hold up the
+# others: docs/architecture.md#worker-profiles. A small install runs one Deployment
+# without WORKER_PROFILE, which does all of it. All four share
+# backend-worker-secret and user-data-secret.
+#
+# A profile runs tens of things at once where an API runs hundreds, so its
+# database pools are smaller: 24 workers at full scale must leave connections for
+# the rest (infra/k8s/check-overlays.mjs adds them up).
+#
+# No inbound API and no Service, so no preStop. The grace period covers what a
+# profile has in flight on SIGTERM: an outbox publish (at most 30s,
+# OUTBOX_PUBLISH_TIMEOUT_MS), the consumer and job drains, a workflow activity.
+# Publishes the outbox to the broker.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: backend-worker
+  name: backend-worker-relay
   namespace: tropis
   labels:
-    app: backend-worker
+    app: backend-worker-relay
     component: backend
   annotations:
     argocd.argoproj.io/sync-wave: '2'
 spec:
-  replicas: 2
+  replicas: 1
   selector:
     matchLabels:
-      app: backend-worker
+      app: backend-worker-relay
   template:
     metadata:
       labels:
-        app: backend-worker
+        app: backend-worker-relay
         component: backend
     spec:
-      # No Service, so no preStop. Covers an in-flight outbox publish (at most
-      # 30s, OUTBOX_PUBLISH_TIMEOUT_MS) plus the consumer and job drains.
       terminationGracePeriodSeconds: 60
       topologySpreadConstraints:
         - maxSkew: 1
@@ -31,13 +41,13 @@ spec:
           whenUnsatisfiable: ScheduleAnyway
           labelSelector:
             matchLabels:
-              app: backend-worker
+              app: backend-worker-relay
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
           whenUnsatisfiable: ScheduleAnyway
           labelSelector:
             matchLabels:
-              app: backend-worker
+              app: backend-worker-relay
       containers:
         - name: backend
           image: ghcr.io/tropis/backend-worker:latest # docker build --target role --build-arg ROLE=worker
@@ -45,6 +55,211 @@ spec:
             # Ops listener: /livez, /readyz, /metrics. No Service or ingress routes it.
             - containerPort: 9464
               name: ops
+          env:
+            - name: WORKER_PROFILE
+              value: relay
+            - name: MONGODB_MAX_POOL_SIZE
+              value: '64'
+            - name: POSTGRES_POOL_MAX
+              value: '10'
+          envFrom:
+            - configMapRef:
+                name: backend-config
+            - secretRef:
+                name: backend-worker-secret
+            # Wraps the keys that names, emails and ages are encrypted with.
+            - secretRef:
+                name: user-data-secret
+          # No CPU limit, memory limited: see deployment-public.yaml.
+          resources:
+            requests:
+              cpu: '100m'
+              memory: '256Mi'
+            limits:
+              memory: '1Gi'
+---
+# The event consumers.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend-worker-events
+  namespace: tropis
+  labels:
+    app: backend-worker-events
+    component: backend
+  annotations:
+    argocd.argoproj.io/sync-wave: '2'
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: backend-worker-events
+  template:
+    metadata:
+      labels:
+        app: backend-worker-events
+        component: backend
+    spec:
+      terminationGracePeriodSeconds: 60
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: backend-worker-events
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: backend-worker-events
+      containers:
+        - name: backend
+          image: ghcr.io/tropis/backend-worker:latest # docker build --target role --build-arg ROLE=worker
+          ports:
+            # Ops listener: /livez, /readyz, /metrics. No Service or ingress routes it.
+            - containerPort: 9464
+              name: ops
+          env:
+            - name: WORKER_PROFILE
+              value: events
+            - name: MONGODB_MAX_POOL_SIZE
+              value: '64'
+            - name: POSTGRES_POOL_MAX
+              value: '10'
+          envFrom:
+            - configMapRef:
+                name: backend-config
+            - secretRef:
+                name: backend-worker-secret
+            # Wraps the keys that names, emails and ages are encrypted with.
+            - secretRef:
+                name: user-data-secret
+          # No CPU limit, memory limited: see deployment-public.yaml.
+          resources:
+            requests:
+              cpu: '100m'
+              memory: '256Mi'
+            limits:
+              memory: '1Gi'
+---
+# The BullMQ job workers: mail, retention, rebuilds, the outbox sweep.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend-worker-jobs
+  namespace: tropis
+  labels:
+    app: backend-worker-jobs
+    component: backend
+  annotations:
+    argocd.argoproj.io/sync-wave: '2'
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: backend-worker-jobs
+  template:
+    metadata:
+      labels:
+        app: backend-worker-jobs
+        component: backend
+    spec:
+      terminationGracePeriodSeconds: 60
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: backend-worker-jobs
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: backend-worker-jobs
+      containers:
+        - name: backend
+          image: ghcr.io/tropis/backend-worker:latest # docker build --target role --build-arg ROLE=worker
+          ports:
+            # Ops listener: /livez, /readyz, /metrics. No Service or ingress routes it.
+            - containerPort: 9464
+              name: ops
+          env:
+            - name: WORKER_PROFILE
+              value: jobs
+            - name: MONGODB_MAX_POOL_SIZE
+              value: '64'
+            - name: POSTGRES_POOL_MAX
+              value: '10'
+          envFrom:
+            - configMapRef:
+                name: backend-config
+            - secretRef:
+                name: backend-worker-secret
+            # Wraps the keys that names, emails and ages are encrypted with.
+            - secretRef:
+                name: user-data-secret
+          # No CPU limit, memory limited: see deployment-public.yaml.
+          resources:
+            requests:
+              cpu: '100m'
+              memory: '256Mi'
+            limits:
+              memory: '1Gi'
+---
+# The Temporal workers.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend-worker-workflows
+  namespace: tropis
+  labels:
+    app: backend-worker-workflows
+    component: backend
+  annotations:
+    argocd.argoproj.io/sync-wave: '2'
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: backend-worker-workflows
+  template:
+    metadata:
+      labels:
+        app: backend-worker-workflows
+        component: backend
+    spec:
+      terminationGracePeriodSeconds: 60
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: backend-worker-workflows
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: backend-worker-workflows
+      containers:
+        - name: backend
+          image: ghcr.io/tropis/backend-worker:latest # docker build --target role --build-arg ROLE=worker
+          ports:
+            # Ops listener: /livez, /readyz, /metrics. No Service or ingress routes it.
+            - containerPort: 9464
+              name: ops
+          env:
+            - name: WORKER_PROFILE
+              value: workflows
+            - name: MONGODB_MAX_POOL_SIZE
+              value: '64'
+            - name: POSTGRES_POOL_MAX
+              value: '10'
           envFrom:
             - configMapRef:
                 name: backend-config

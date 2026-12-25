@@ -25,7 +25,7 @@ export class HealthController {
   @ApiOperation({ summary: 'Whether the API can serve' })
   async check(): Promise<{ status: 'ok' }> {
     const { status } = await this.probes.report(
-      requiredProbes(serviceInfo().role),
+      requiredProbes(serviceInfo()),
       'readiness',
     );
     if (status !== 'ok') throw new AppError('HEALTH_CHECK_FAILED');

@@ -73,7 +73,7 @@ interface TenantFeed {
  * way for every store: hold what arrives, read the past, deliver it, then
  * deliver what was held and is newer.
  */
-export class FeedHub implements RealtimeFeed {
+export class FeedHub implements Pick<RealtimeFeed, 'subscribe'> {
   private readonly logger = createLogger('realtime');
   private readonly tenants = new Map<TenantId, TenantFeed>();
 

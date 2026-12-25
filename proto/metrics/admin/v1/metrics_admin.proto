@@ -1,0 +1,48 @@
+syntax = "proto3";
+
+package tropis.metrics.admin.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+
+// ── Export of the product metrics ────────────────────────────────────────────
+// One metric of the caller's own tenant over a period, as a CSV file. It is
+// made in the background from the lake, which takes seconds to minutes: create
+// one, then read it until it is ready. Needs `analytics:export`. Served on the
+// admin listener only.
+service MetricsAdminService {
+  rpc CreateMetricsExport (CreateMetricsExportRequest) returns (MetricsExport);
+  rpc GetMetricsExport (GetMetricsExportRequest) returns (MetricsExport);
+}
+
+message MetricsExport {
+  string id         = 1;
+  string metric     = 2; // as asked for
+  string first_day  = 3; // YYYY-MM-DD, UTC
+  string last_day   = 4; // YYYY-MM-DD, UTC; included
+  string status     = 5; // pending | ready | failed
+  int32  row_count  = 6; // once ready
+  // Once ready: downloads the file, for some minutes; read again for a new one.
+  string download_url = 7;
+  string created_by = 8; // user id
+  google.protobuf.Timestamp create_time = 9;
+  google.protobuf.Timestamp finish_time = 10; // unset: pending
+  // The export and its file are deleted then.
+  google.protobuf.Timestamp expire_time = 11;
+}
+
+message CreateMetricsExportRequest {
+  string metric = 1 [
+    (buf.validate.field).string = {in: ["daily_active_users", "signup_funnel", "retention_cohorts", "events_per_tenant"]}
+  ];
+  // At most 366 days. For retention_cohorts: the weeks people joined in, each
+  // by its Monday.
+  string first_day = 2 [(buf.validate.field).string = {pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}];
+  string last_day  = 3 [(buf.validate.field).string = {pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}];
+  // A repeat with the same key answers the export the first one made.
+  string idempotency_key = 4 [(buf.validate.field).string.max_len = 128];
+}
+
+message GetMetricsExportRequest {
+  string id = 1 [(buf.validate.field).string = {pattern: "^[0-9a-f]{24}$"}];
+}

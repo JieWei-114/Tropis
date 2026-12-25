@@ -15,7 +15,10 @@ spec:
     - from:
         - podSelector:
             matchLabels:
-              app: backend-worker
+              app: backend-worker-events
+        - podSelector:
+            matchLabels:
+              app: backend-worker-jobs
         - podSelector:
             matchLabels:
               app: backend-admin

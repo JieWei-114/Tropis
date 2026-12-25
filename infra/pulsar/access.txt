@@ -17,6 +17,8 @@ analytics-events         worker  produce,consume
 analytics-events         admin   produce
 audit-events             worker  produce,consume
 audit-events             admin   produce
+tenant-events            worker  produce,consume
+tenant-events            admin   produce
 
 # STREAM_ENGINE=flink, and the lake (services/flink).
 analytics-events         flink   consume
@@ -32,6 +34,8 @@ analytics-events-DLQ     worker  produce,consume
 analytics-events-DLQ     admin   consume
 audit-events-DLQ         worker  produce,consume
 audit-events-DLQ         admin   consume
+tenant-events-DLQ        worker  produce,consume
+tenant-events-DLQ        admin   consume
 
 # The readiness probe (connections/pulsar/pulsar.probe.ts).
 __health_probe__         public  produce

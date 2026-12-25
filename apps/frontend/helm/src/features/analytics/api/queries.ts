@@ -20,6 +20,7 @@ import {
   fetchMinutelyStats,
   fetchRecent,
   fetchStats,
+  getMetricsExport,
   listEvents,
   type AnalyticsEvent,
   type EventType,
@@ -98,3 +99,21 @@ export function pushRecentEvents(
     return [...fresh.reverse(), ...list].slice(0, MAX_FEED);
   });
 }
+
+const EXPORT_POLL_MS = 2_000;
+/** Its download link lives 15 minutes; reading the export again makes a new one. */
+const EXPORT_LINK_MS = 10 * 60_000;
+
+/** One export: followed until it is made, then kept downloadable. */
+export const useMetricsExport = (id: string) =>
+  useQuery({
+    queryKey: analyticsKeys.export(id),
+    queryFn: ({ signal }) => getMetricsExport(id, { signal }),
+    enabled: id !== '',
+    refetchInterval: ({ state }) => {
+      if (state.data?.status === 'pending') return EXPORT_POLL_MS;
+      return state.data?.status === 'ready' && EXPORT_LINK_MS;
+    },
+    // The interval rests while the tab is hidden, and the link runs out.
+    refetchOnWindowFocus: 'always',
+  });

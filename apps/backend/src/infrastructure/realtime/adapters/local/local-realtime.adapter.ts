@@ -23,6 +23,7 @@ import { roleRoom, tenantRoom, userRoom } from '../../realtime.rooms';
 export class LocalRealtimeAdapter implements RealtimeAdapter, FeedHistory {
   private readonly hub = new FeedHub(this);
   private readonly feeds = new Map<TenantId, FeedEntry[]>();
+  private readonly disconnectListeners: ((tenantId: TenantId) => void)[] = [];
   private last = { ms: 0, seq: 0 };
 
   publishToUser(tenantId: TenantId, userId: string, payload: RealtimePayload) {
@@ -43,6 +44,16 @@ export class LocalRealtimeAdapter implements RealtimeAdapter, FeedHistory {
 
   publishToTenant(tenantId: TenantId, payload: RealtimePayload) {
     return this.publish(tenantId, [tenantRoom(tenantId)], payload);
+  }
+
+  disconnectTenant(tenantId: TenantId): Promise<void> {
+    for (const listener of this.disconnectListeners) listener(tenantId);
+    return Promise.resolve();
+  }
+
+  onDisconnect(listener: (tenantId: TenantId) => void): Promise<void> {
+    this.disconnectListeners.push(listener);
+    return Promise.resolve();
   }
 
   private publish(

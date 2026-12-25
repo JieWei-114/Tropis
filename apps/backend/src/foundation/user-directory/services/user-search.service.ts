@@ -10,7 +10,10 @@ import {
 } from '../../../infrastructure/search/search.port';
 import { USER_ERROR_CODES } from '../../user/constants/user.constants';
 import { UserService } from '../../user/services/user.service';
-import { USER_SEARCH_INDEX } from '../constants/user-directory.constants';
+import {
+  USER_SEARCH_INDEX,
+  USER_SEARCH_MAPPING,
+} from '../constants/user-directory.constants';
 import type { IUserResponse } from '../../user/interfaces/user.interface';
 import { UserSimilarityService } from './user-similarity.service';
 
@@ -50,13 +53,7 @@ export class UserSearchService implements OnModuleInit {
 
   async onModuleInit() {
     try {
-      await this.searchPort.ensureIndex(USER_SEARCH_INDEX, {
-        id: { type: 'keyword' },
-        name: { type: 'text', analyzer: 'standard' },
-        email: { type: 'text', analyzer: 'standard' },
-        status: { type: 'keyword' },
-        age: { type: 'integer' },
-      });
+      await this.searchPort.ensureIndex(USER_SEARCH_INDEX, USER_SEARCH_MAPPING);
     } catch (err) {
       this.logger.warn(
         'search-index-init-failed',
@@ -155,6 +152,14 @@ export class UserSearchService implements OnModuleInit {
       status: u.status,
       age: u.age ?? 0,
     });
+  }
+
+  /**
+   * Has queries read the mapping this release declares, once every user of
+   * every tenant was written to it.
+   */
+  async publish(): Promise<void> {
+    await this.searchPort.publishIndex(USER_SEARCH_INDEX);
   }
 
   async remove(tenantId: TenantId, userId: string): Promise<void> {

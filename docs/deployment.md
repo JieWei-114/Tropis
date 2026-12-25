@@ -299,8 +299,8 @@ public and admin RPC listeners, so the forwarded console's calls pass CORS.
 
 A pod turns Ready once boot has finished (`/readyz` answers 503
 `{"status":"starting"}` until then) and every probe its role requires passes
-([Probes](#manifest-layout)); the worker also requires its event consumers to
-be subscribed (the `consumers` probe). Any other capability that is down is
+([Probes](#manifest-layout)); the worker's events profile also requires its
+consumers to be subscribed (the `consumers` probe). Any other capability that is down is
 only listed in `degraded`. `config.env` points SMTP at the Compose Mailpit
 (`host.docker.internal:1025`), sets `KEYSPACE_ENV=kind` and selects every adapter explicitly (vector,
 search and objects on, graph off), so the local cluster exercises the same
@@ -360,7 +360,7 @@ Admission `restricted` profile (`pod-security.kubernetes.io/enforce`), so API se
 before that (`infra/policy/`, below). Every multi-replica Deployment spreads its pods
 across zones and nodes (`topologySpreadConstraints`, `ScheduleAnyway`, so a
 small cluster still schedules). Base replicas: backend-public 2,
-backend-admin 2, backend-internal 2, backend-realtime 2, backend-worker 2, backend-scheduler 1 (strategy `Recreate`),
+backend-admin 2, backend-internal 2, backend-realtime 2, the four backend-worker-<profile> 1 each, backend-scheduler 1 (strategy `Recreate`),
 helm 2, harbor 2. Backend pods carry `prometheus.io/scrape|port|path`
 annotations for the ops port (`9464`, `/metrics`); no Service routes that
 port, so Prometheus scrapes the pods directly. Readiness fails only on a
@@ -380,7 +380,7 @@ SIGTERM; then `/readyz` flips, the listeners stop accepting and drain
 in-flight calls for at most 10 s (`DRAIN_TIMEOUT_MS`), the modules and
 connections close, and the buffered spans are exported last (so the spans of
 the drained calls are kept). Their grace is 35 s: `preStop` 10 s + the 20 s
-shutdown deadline + 5 s. backend-worker has no Service and no `preStop`; its
+shutdown deadline + 5 s. The workers have no Service and no `preStop`; their
 60 s grace covers an in-flight outbox publish (at most 30 s) plus the consumer
 and job drains. backend-scheduler has 30 s. Each role also ends itself at a
 hard shutdown deadline inside its grace (`SHUTDOWN_TIMEOUT_MS`, default 55 s
@@ -400,7 +400,7 @@ on; memory keeps a limit, because it is not compressible.
 | backend-admin     | same                                                                                       | 50m / 128Mi, — / 512Mi   |
 | backend-internal  | same                                                                                       | 50m / 128Mi, — / 512Mi   |
 | backend-realtime  | same                                                                                       | 100m / 256Mi, — / 512Mi  |
-| backend-worker    | same                                                                                       | 100m / 256Mi, — / 1Gi    |
+| backend-worker-\* | same                                                                                       | 100m / 256Mi, — / 1Gi    |
 | backend-scheduler | same                                                                                       | 25m / 96Mi, — / 256Mi    |
 | helm              | readiness + liveness `GET /` on 8080                                                       | 50m / 64Mi, 200m / 128Mi |
 | harbor            | startup (up to 120 s) + liveness `GET /api/livez`, readiness `GET /` (3 s timeout) on 4000 | 100m / 128Mi, — / 256Mi  |
@@ -434,7 +434,7 @@ started and scanned (`ci-data.yml`), and run together only by `make kind-data`.
 | ----------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Namespace         | `tropis` (from the base)                                                                                          | `tropis-staging` (namespace transformer)                                                                                                           |
 | Replicas          | admin 2, internal 2, scheduler 1, harbor 2; public, realtime, worker and helm: HPA                                | admin 1, internal 1, scheduler 1, harbor 2 (base); public, realtime, worker and helm: HPA                                                          |
-| HPA               | backend public 3–10, realtime 2–10, worker 3–10, helm 2–6                                                         | backend public 1–2, realtime 1–2, worker 1–2, helm 1–2                                                                                             |
+| HPA               | backend public 3–10, realtime 2–10, worker 2–4 / 10 / 6 / 4 (relay / events / jobs / workflows), helm 2–6         | backend public 1–2, realtime 1–2, each worker profile 1–2, helm 1–2                                                                                |
 | Requests          | base                                                                                                              | backend public and worker 50m/128Mi, helm 25m/32Mi                                                                                                 |
 | `LOG_LEVEL`       | `info`                                                                                                            | `info`                                                                                                                                             |
 | Trace sampling    | `always_on`; the collector decides what is kept                                                                   |
@@ -442,7 +442,7 @@ started and scanned (`ci-data.yml`), and run together only by `make kind-data`.
 | `KEYSPACE_ENV`    | `production`                                                                                                      | `staging`                                                                                                                                          |
 | `SERVICE_VERSION` | the release tag (set by `deploy-prod.yml`)                                                                        | `sha-<commit>` (set by `deploy-staging.yml`)                                                                                                       |
 | `CORS_ORIGIN`     | `https://app.yourdomain.com`                                                                                      | `https://staging.yourdomain.com`                                                                                                                   |
-| Quota             | 70 pods, 8 CPU, 16 Gi requested                                                                                   | 30 pods, 3 CPU, 6 Gi requested                                                                                                                     |
+| Quota             | 90 pods, 8 CPU, 20 Gi requested                                                                                   | 40 pods, 3 CPU, 6 Gi requested                                                                                                                     |
 | Image pins        | every image                                                                                                       | every image                                                                                                                                        |
 | Gateway hosts     | apex + www (harbor), `app.` (helm), `api.` (backend HTTP), `rpc.` (backend RPC), `admin-rpc.` (backend admin RPC) | `site.staging.` (harbor), `staging.` (helm), `api.staging.` (backend HTTP), `rpc.staging.` (backend RPC), `admin-rpc.staging.` (backend admin RPC) |
 
@@ -691,12 +691,15 @@ kubectl apply -f infra/k8s/cluster/known-images.yaml -f infra/k8s/cluster/signed
 
 `infra/k8s/overlays/prod/hpa.yaml`:
 
-| HPA                    | Target           | Min–max | Metrics                                                            |
-| ---------------------- | ---------------- | ------- | ------------------------------------------------------------------ |
-| `backend-public-hpa`   | backend-public   | 3–10    | CPU 70 %                                                           |
-| `backend-worker-hpa`   | backend-worker   | 3–10    | unread messages, 200 a pod; unpublished events, 50 a pod; CPU 70 % |
-| `backend-realtime-hpa` | backend-realtime | 2–10    | CPU 70 %                                                           |
-| `helm-hpa`             | helm             | 2–6     | CPU 70 %                                                           |
+| HPA                            | Target                   | Min–max | Metrics                                |
+| ------------------------------ | ------------------------ | ------- | -------------------------------------- |
+| `backend-public-hpa`           | backend-public           | 3–10    | CPU 70 %                               |
+| `backend-worker-relay-hpa`     | backend-worker-relay     | 2–4     | unpublished events, 50 a pod; CPU 70 % |
+| `backend-worker-events-hpa`    | backend-worker-events    | 2–10    | unread messages, 200 a pod; CPU 70 %   |
+| `backend-worker-jobs-hpa`      | backend-worker-jobs      | 2–6     | waiting jobs, 50 a pod; CPU 70 %       |
+| `backend-worker-workflows-hpa` | backend-worker-workflows | 2–4     | CPU 70 %                               |
+| `backend-realtime-hpa`         | backend-realtime         | 2–10    | CPU 70 %                               |
+| `helm-hpa`                     | helm                     | 2–6     | CPU 70 %                               |
 
 harbor has no HPA. The HPA targets carry no `replicas` in the overlays
 ([Overlays](#overlays)). None scales on memory: a Node process's resident
@@ -709,17 +712,18 @@ from a step-load measurement on the target cluster and tune min/max from it
 HPA has no room left. The cluster needs metrics-server.
 
 The worker's load is what waits for it: a consumer that waits on a database is
-slow at 10 % CPU. Its HPA is made by [KEDA](https://keda.sh) from a
-`ScaledObject`, whose triggers are the queue lengths in Prometheus. The largest
-one decides. When Prometheus does not answer, the worker keeps the pods it has.
+slow at 10 % CPU. So each [worker profile](architecture.md#worker-profiles) is
+a Deployment with an HPA of its own, made by [KEDA](https://keda.sh) from a
+`ScaledObject` whose triggers are the queue lengths in Prometheus. The largest
+one decides. Temporal's queue is not in Prometheus, so the workflows profile
+scales on CPU. When Prometheus does not answer, the worker keeps the pods it has.
 More pods help only as far as the subscription is shared out: a key-shared one
-keeps the messages of one key on one pod. The two thresholds are starting
-values; the right one is what a pod works off in the delay you accept, from a
-load test. BullMQ queues have no trigger: their jobs are few and long, and show
-up as CPU.
+keeps the messages of one key on one pod. The thresholds are starting values;
+the right one is what a pod works off in the delay you accept, from a load
+test.
 
 backend-public, backend-admin, backend-internal, backend-realtime,
-backend-worker, helm and harbor each have a PodDisruptionBudget with `maxUnavailable: 1`, not `minAvailable: 1`:
+each worker profile, helm and harbor have a PodDisruptionBudget with `maxUnavailable: 1`, not `minAvailable: 1`:
 with a single replica (staging, or an HPA at its floor) `minAvailable: 1`
 allows no eviction at all and blocks every node drain and cluster upgrade.
 The scheduler has none: a drain restarts it and the next tick enqueues again.
@@ -730,13 +734,15 @@ The scheduler has none: a drain restarts it and the next tick enqueues again.
 a container that names no limit a small one. `infra/k8s/check-overlays.mjs`
 adds up every workload at its HPA maximum during a rollout and compares:
 
-| At full scale        | prod                                 | staging                            |
-| -------------------- | ------------------------------------ | ---------------------------------- |
-| Pods                 | 60 of 70                             | 23 of 30                           |
-| MongoDB connections  | 47 pods × 256 = 12,032, limit 16,000 | 15 pods × 256 = 3,840, limit 4,000 |
-| Postgres connections | 47 pods × 20 = 940, limit 1,000      | 15 pods × 20 = 300, limit 400      |
+| At full scale        | prod             | staging        |
+| -------------------- | ---------------- | -------------- |
+| Pods                 | 78 of 90         | 32 of 40       |
+| MongoDB connections  | 10,688 of 16,000 | 3,840 of 4,000 |
+| Postgres connections | 990 of 1,000     | 360 of 400     |
 
-The pools are ceilings, opened on demand. The limits are placeholders: put
+The pools are ceilings, opened on demand: 256 MongoDB and 20 Postgres connections
+a process, 64 and 10 for a worker, which does tens of things at once where an API
+does hundreds. The limits are placeholders: put
 your databases' own numbers in `DATABASE_CONNECTIONS`. Raising an HPA maximum
 past any of them fails CI; the answers are a smaller pool
 (`MONGODB_MAX_POOL_SIZE`, at least `RPC_MAX_IN_FLIGHT` on a role that serves
@@ -785,7 +791,7 @@ only the newest is kept.
 3. It pins the images in `infra/k8s/overlays/prod` and sets `SERVICE_VERSION`
    (on the runner only, not committed).
 4. It rolls out in waves (`.github/scripts/rollout.sh`), each waiting for its
-   Deployments (180 s each) before the next: config and keys; the migrations; worker; scheduler,
+   Deployments (180 s each) before the next: config and keys; the migrations; the workers; scheduler,
    internal, admin and realtime; public; helm and harbor; routes. Consumers go
    first because an older one would acknowledge and drop an event type it does not
    know. The order is the `argocd.argoproj.io/sync-wave` in the manifests, so
@@ -941,14 +947,14 @@ The rest is the operator's, against the target environment.
    `membership-graph-sub` on `user-events` are `key_shared`, and Pulsar refuses
    a consumer whose type differs from the subscription's while other consumers
    are connected. Where those subscriptions exist as `Shared`, either scale
-   `backend-worker` to 0 and then roll out (no backlog is lost; through KEDA,
+   `backend-worker-events` to 0 and then roll out (no backlog is lost; through KEDA,
    which would undo a `kubectl scale`), or, once the
    workers holding them have stopped, drop the subscription, which discards
    its unacknowledged backlog:
 
    ```bash
-   kubectl -n tropis annotate scaledobject/backend-worker autoscaling.keda.sh/paused-replicas=0   # option 1, then roll out
-   kubectl -n tropis annotate scaledobject/backend-worker autoscaling.keda.sh/paused-replicas-    # once it is out
+   kubectl -n tropis annotate scaledobject/backend-worker-events autoscaling.keda.sh/paused-replicas=0   # option 1, then roll out
+   kubectl -n tropis annotate scaledobject/backend-worker-events autoscaling.keda.sh/paused-replicas-    # once it is out
    pulsar-admin topics unsubscribe persistent://public/default/user-events -s user-processor-sub     # option 2
    pulsar-admin topics unsubscribe persistent://public/default/user-events -s membership-graph-sub
    ```
@@ -977,12 +983,28 @@ The rest is the operator's, against the target environment.
    taken only once no old-named message can still arrive
    ([api-conventions.md](api-conventions.md#event-payloads)).
 
+9. **One worker Deployment became four.** A cluster that ran the single
+   `backend-worker` still has it after the rollout, because `kubectl apply`
+   deletes nothing (Argo CD prunes it by itself). The two can run side by side,
+   so remove the old one once the four are Ready:
+
+   ```bash
+   kubectl -n tropis delete scaledobject/backend-worker pdb/backend-worker deploy/backend-worker --ignore-not-found
+   ```
+
+10. **A new topic.** Suspending a tenant publishes to `tenant-events`: run
+    `infra/pulsar/setup.sh` before the rollout ([Pulsar access](#pulsar-access)).
+
+11. **The search index has versions now.** The plain `users` index is served
+    until `make projection-rebuild PROJECTION=user-search` replaces it
+    ([Search index versions](#search-index-versions)).
+
 ### Post-deploy verification
 
 ```bash
 kubectl -n tropis get pods
 curl -sf https://api.yourdomain.com/api/health  # {"status":"ok"}; the admin role's dependencies are on the console's System page, every role's on its /readyz
-kubectl -n tropis port-forward deploy/backend-worker 9464:9464 & curl -sf localhost:9464/readyz | jq .
+kubectl -n tropis port-forward deploy/backend-worker-events 9464:9464 & curl -sf localhost:9464/readyz | jq .
 ```
 
 Then compare error rate and latency in Grafana and traces in the tracing
@@ -1096,7 +1118,7 @@ only as part of a release that was approved. `tropis-prod` has no
 `resources-finalizer`: deleting the Application leaves prod running.
 
 `app-prod.yaml` ignores `/spec/replicas` on the HPA targets (backend-public,
-backend-realtime, backend-worker, helm) with `RespectIgnoreDifferences=true`, so self-heal
+backend-realtime, the four backend-worker-<profile>, helm) with `RespectIgnoreDifferences=true`, so self-heal
 never scales them back against the HPA.
 
 Argo then detects the commit and rolls it out. CI needs no cluster
@@ -1120,21 +1142,21 @@ component, so a production apply cannot reset one to a placeholder.
 Each workload has its own Secret with the keys it uses and no other, so a
 compromised pod gives away one role's credentials, not all of them:
 
-| Secret                     | Read by                                                                                                |
-| -------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `backend-public-secret`    | backend-public                                                                                         |
-| `session-keys-secret`      | backend-public, or the keys service in its place (`components/keys`)                                   |
-| `api-keys-secret`          | backend-public and backend-admin, or the keys service in their place                                   |
-| `user-data-secret`         | backend-public, backend-admin, backend-internal and backend-worker, or the keys service in their place |
-| `backend-admin-secret`     | backend-admin                                                                                          |
-| `backend-internal-secret`  | backend-internal                                                                                       |
-| `backend-realtime-secret`  | backend-realtime                                                                                       |
-| `backend-worker-secret`    | backend-worker                                                                                         |
-| `backend-scheduler-secret` | backend-scheduler                                                                                      |
-| `backend-migrate-secret`   | the backend-migrate Job: accounts that may change a schema                                             |
-| `harbor-secret`            | harbor (optional: without it the poll is closed)                                                       |
-| `backup-stores-secret`     | the backup CronJob, with `backup-s3`                                                                   |
-| `neo4j-secret`             | Neo4j, backend-worker, backend-admin and backend-migrate; only with `components/neo4j`                 |
+| Secret                     | Read by                                                                                                                   |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `backend-public-secret`    | backend-public                                                                                                            |
+| `session-keys-secret`      | backend-public, or the keys service in its place (`components/keys`)                                                      |
+| `api-keys-secret`          | backend-public and backend-admin, or the keys service in their place                                                      |
+| `user-data-secret`         | backend-public, backend-admin, backend-internal and the four backend-worker-<profile>, or the keys service in their place |
+| `backend-admin-secret`     | backend-admin                                                                                                             |
+| `backend-internal-secret`  | backend-internal                                                                                                          |
+| `backend-realtime-secret`  | backend-realtime                                                                                                          |
+| `backend-worker-secret`    | the four backend-worker-<profile>                                                                                         |
+| `backend-scheduler-secret` | backend-scheduler                                                                                                         |
+| `backend-migrate-secret`   | the backend-migrate Job: accounts that may change a schema                                                                |
+| `harbor-secret`            | harbor (optional: without it the poll is closed)                                                                          |
+| `backup-stores-secret`     | the backup CronJob, with `backup-s3`                                                                                      |
+| `neo4j-secret`             | Neo4j, backend-worker-events, backend-worker-jobs, backend-admin and backend-migrate; only with `components/neo4j`        |
 
 `ROLE_ENV` (`apps/backend/src/config/env.validation.ts`) says which keys a role
 is configured with, and the role validates only those at startup. Two unit
@@ -1257,7 +1279,15 @@ with credentials keeps working against an open Mongo.
 Enabling Elasticsearch or object storage adds their credentials (`ELASTICSEARCH_PASSWORD`,
 `S3_ACCESS_KEY`, `S3_SECRET_KEY`) to the Secrets of the roles that use them, in
 both `overlays/dev/secret.yaml` and `components/external-secrets` (search:
-admin and worker; objects: public and worker).
+admin and worker; objects: public, admin and worker).
+
+Enabling the export of the metrics (`WAREHOUSE_ADAPTER=trino`, and object storage
+for its files) needs `TRINO_URL=http://trino.tropis-data:8080` and the network
+opened on both sides, for the worker alone: egress to port 8080 of the namespace
+`tropis-data`, and there an ingress rule on `trino`
+(`data/k8s/base/networkpolicy.yaml`). Trino has no login, so whoever reaches it
+reads every tenant. The link an admin gets leads to `S3_ENDPOINT`, which their
+browser must reach.
 
 ### Pulsar access
 
@@ -1306,10 +1336,10 @@ Secrets Operator writes them into each role's Secret, and the pods read them fro
 the environment (`SECRETS_ADAPTER=env`, the default). The backend reads Vault
 itself only with `SECRETS_ADAPTER=vault` and `VAULT_ADDR`, and then
 `VaultSecretsAdapter` (`infrastructure/secrets/adapters/vault/`) handles token
-renewal, Transit and dynamic PostgreSQL credentials; how it behaves is in
+renewal and dynamic PostgreSQL credentials; how it behaves is in
 [architecture.md](architecture.md#how-the-backend-uses-vault). Nothing in the
-cluster gives a pod Vault credentials yet: when a feature needs Transit or
-dynamic credentials in production, give the backend a Vault Kubernetes-auth
+cluster gives a pod Vault credentials yet: to use dynamic
+credentials in production, give the backend a Vault Kubernetes-auth
 role (as ESO has) rather than an AppRole secret-id stored somewhere.
 
 In development, `SECRETS_ADAPTER=vault` also merges the KV secrets into the
@@ -1463,8 +1493,8 @@ The base ConfigMap (`backend-config`, generated from `infra/k8s/base/backend/con
 adapter explicitly: `MESSAGING_ADAPTER=pulsar`, the Redis-backed ports on `redis`,
 `OLAP_ADAPTER=clickhouse`, `WORKFLOW_ADAPTER=temporal`, `MAIL_ADAPTER=smtp`,
 `STREAM_ENGINE=node`, `KEYS_ADAPTER=local`, `SECRETS_ADAPTER=env`, and
-`VECTOR_ADAPTER`, `SEARCH_ADAPTER`, `OBJECTS_ADAPTER` and `GRAPH_ADAPTER` on
-`disabled`, so a deployment runs exactly the capabilities it names and enables
+`VECTOR_ADAPTER`, `SEARCH_ADAPTER`, `OBJECTS_ADAPTER`, `WAREHOUSE_ADAPTER` and
+`GRAPH_ADAPTER` on `disabled`, so a deployment runs exactly the capabilities it names and enables
 the others on purpose. Any
 key it does not set falls back to its default in
 `apps/backend/src/config/env.validation.ts`, which for endpoints is
@@ -1691,14 +1721,14 @@ point-in-time restore and failover.
 ## Horizontal scaling
 
 Every role is stateless apart from the items below; prod runs backend-public
-and backend-worker at 3 replicas and more under the HPAs.
+at 3 replicas and more and each worker profile at 2 and more under the HPAs.
 
 | Concern                                                                        | Multi-replica behaviour                                                                                                                                                                                                                                               |
 | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Outbox relay                                                                   | Runs in every worker replica; a per-aggregate lease in MongoDB (45 s, renewed every 5 s while a publish is in flight) keeps each aggregate on one replica at a time and its events in order. Safe                                                                     |
+| Outbox relay                                                                   | Runs in every relay replica; a per-aggregate lease in MongoDB (45 s, renewed every 5 s while a publish is in flight) keeps each aggregate on one replica at a time and its events in order. Safe                                                                      |
 | BullMQ jobs                                                                    | Workers claim jobs atomically in Redis. Safe to scale                                                                                                                                                                                                                 |
 | Scheduled triggers                                                             | The scheduler only enqueues; job ids are per tick, so extra scheduler replicas enqueue each tick once                                                                                                                                                                 |
-| Temporal worker                                                                | Runs in the worker role (`WorkflowWorkerModule`), so workflow capacity scales with worker replicas                                                                                                                                                                    |
+| Temporal worker                                                                | Runs in the worker's workflows profile (`WorkflowWorkerModule`), so workflow capacity scales with its replicas                                                                                                                                                        |
 | Realtime connections                                                           | With `REALTIME_ADAPTER=redis` (the default) a publish from any process reaches the clients of every realtime replica, and a client that lands on another replica resumes there. The SDK uses Socket.IO's `websocket` transport only, so no sticky sessions are needed |
 | Global rate limit                                                              | `@nestjs/throttler` counts through the `ratelimit` port in Redis, so `RATE_LIMIT_DEFAULT` / `RATE_LIMIT_AUTH` / `RATE_LIMIT_REFRESH` hold across every public replica. Safe                                                                                           |
 | Tenant and API key quotas                                                      | Counted the same way (`RATE_LIMIT_TENANT`, `RATE_LIMIT_API_KEY`), one counter over HTTP and RPC. Safe                                                                                                                                                                 |
@@ -1755,6 +1785,28 @@ CI holds both halves. A migration that drops, renames or deletes must say why in
 a `contract: …` or `by-hand: …` line, or a unit test fails. And when a pull request changes
 a migration, the end-to-end job runs the **previous** version's backend tests on
 the new schema: that is the state of a rollout halfway, and after a rollback.
+
+### Search index versions
+
+The user search index is `users_v<N>`, and `users` is an alias of the version
+queries read. `USER_SEARCH_MAPPING`
+(`apps/backend/src/foundation/user-directory/constants/user-directory.constants.ts`)
+holds N and the fields. A new field needs nothing. A field whose type or
+analyzer changes needs the next N, and one step after the rollout:
+
+1. Deploy. The new pods create `users_v<N>` and write to it and to the version
+   being served; queries stay on that one. The log warns `index-not-published`
+   until step 2 is done.
+2. When no pod of the release before is left (they do not write to the new
+   version): `make projection-rebuild PROJECTION=user-search`, without `TENANT`.
+   It writes every user of every tenant to the new version and then, in one
+   step, points `users` at it and deletes the old one (`rebuild-all-done`).
+
+A write that comes meanwhile is in both. A user who changes while they are
+rebuilt is written again. The same two steps replace the plain `users` index of
+an installation from before versions, which is served until then. A release
+rolled back after step 2 goes on reading and writing `users`; if its own version
+is to be served again, run step 2 on it.
 
 ### 3. Events
 

@@ -1,8 +1,13 @@
+import { register } from 'prom-client';
 import type { ConfigService } from '@nestjs/config';
 import type { DiscoveryService, Reflector } from '@nestjs/core';
 import { BullmqJobsAdapter } from '../../src/infrastructure/jobs/adapters/bullmq/bullmq-jobs.adapter';
 import { BullmqWorkersService } from '../../src/infrastructure/jobs/adapters/bullmq/bullmq-workers.service';
 import { describeJobsPort } from '../../src/infrastructure/jobs/__tests__/jobs.conformance';
+import {
+  JOBS_QUEUE_METRIC,
+  JOBS_WAIT_METRIC,
+} from '../../src/infrastructure/jobs/job-metrics';
 import { BullmqQueues } from '../../src/infrastructure/jobs/adapters/bullmq/bullmq-queues';
 import { describeWithDocker } from '../support/docker';
 import { startRedis, type StartedContainer } from '../support/containers';
@@ -54,6 +59,33 @@ describeWithDocker('Jobs conformance (bullmq)')(
         workers.onApplicationBootstrap();
         return Promise.resolve(new BullmqJobsAdapter(registry, queues));
       },
+    });
+
+    it('measures how full the queues are and how long jobs waited', async () => {
+      // The jobs of the suite above have run on this queue.
+      const labels = { queue: 'conformance-retry' };
+      const values = async (name: string) =>
+        (await register.getSingleMetric(name)!.get()).values;
+
+      const queued = (await values(JOBS_QUEUE_METRIC)).filter(
+        (v) => v.labels.queue === labels.queue,
+      );
+      expect(queued.map((v) => v.labels.state).sort()).toEqual([
+        'active',
+        'delayed',
+        'waiting',
+      ]);
+      const waits = (await values(JOBS_WAIT_METRIC)) as {
+        metricName?: string;
+        labels: Record<string, unknown>;
+        value: number;
+      }[];
+      const count = waits.find(
+        (v) =>
+          v.labels.queue === labels.queue &&
+          v.metricName === `${JOBS_WAIT_METRIC}_count`,
+      );
+      expect(count?.value).toBeGreaterThan(0);
     });
   },
 );

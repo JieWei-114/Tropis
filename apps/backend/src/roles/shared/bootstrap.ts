@@ -1,5 +1,9 @@
 import { NestFactory } from '@nestjs/core';
-import type { INestApplicationContext, Type } from '@nestjs/common';
+import type {
+  DynamicModule,
+  INestApplicationContext,
+  Type,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Logger } from 'nestjs-pino';
 import { EventEmitter } from 'events';
@@ -20,9 +24,11 @@ export type Surface = (
   listening: Record<string, unknown>,
 ) => Promise<StopAccepting | void>;
 
+export type RootModule = Type<unknown> | DynamicModule;
+
 export interface RoleBoot {
   /** Creates the Nest app; a plain application context unless the role serves HTTP. */
-  create?: (root: Type<unknown>) => Promise<INestApplicationContext>;
+  create?: (root: RootModule) => Promise<INestApplicationContext>;
   surfaces?: readonly Surface[];
   /** Exports buffered telemetry (tracing.ts flushTracing); runs last on shutdown. */
   flush?: () => Promise<void>;
@@ -212,7 +218,7 @@ function bootTimeoutMs(): number {
 }
 
 export async function bootstrapRole(
-  root: Type<unknown>,
+  root: RootModule,
   boot: RoleBoot = {},
 ): Promise<void> {
   installProcessGuards();
@@ -236,7 +242,8 @@ export async function bootstrapRole(
     const stops: StopAccepting[] = [];
     installShutdown(app, stops, ops, boot.flush);
 
-    const listening: Record<string, unknown> = { role: serviceInfo().role };
+    const { role, profile } = serviceInfo();
+    const listening: Record<string, unknown> = { role, profile };
     for (const surface of boot.surfaces ?? []) {
       const stop = await surface(app, listening);
       if (stop) stops.push(stop);

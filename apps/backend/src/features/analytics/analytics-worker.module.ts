@@ -4,6 +4,7 @@ import { RealtimeModule } from '../../infrastructure/realtime/realtime.module';
 import { AnalyticsModule } from './analytics.module';
 import { AnalyticsErasureProcessor } from './processors/analytics-erasure.processor';
 import { AnalyticsProcessor } from './processors/analytics.processor';
+import { AnalyticsLiveFeed } from './services/analytics-live-feed.service';
 import { AnalyticsSinkService } from './services/analytics-sink.service';
 
 /** Broker → OLAP sink for analytics events. */
@@ -15,6 +16,7 @@ import { AnalyticsSinkService } from './services/analytics-sink.service';
   ],
   providers: [
     AnalyticsSinkService,
+    AnalyticsLiveFeed,
     AnalyticsProcessor,
     AnalyticsErasureProcessor,
   ],

@@ -13,7 +13,7 @@ import {
  * Provides SECRETS (SecretsPort), adapter chosen by SECRETS_ADAPTER.
  *
  * `vault` (default) is opt-in at runtime: with VAULT_ADDR unset it logs and
- * behaves like `env` for encryption (resolves null). The KV secrets reach
+ * resolves null. The KV secrets reach
  * process.env through secretsLoaded() (secrets-env.ts), which the config
  * module awaits before it validates the environment.
  */

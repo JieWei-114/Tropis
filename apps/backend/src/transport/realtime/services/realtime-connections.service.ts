@@ -7,6 +7,10 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { AuditLogService } from '../../../common/audit/audit-log.service';
 import { AUDIT_OUTCOME } from '../../../common/audit/audit.constants';
+import {
+  REALTIME_FEED,
+  type RealtimeFeed,
+} from '../../../infrastructure/realtime/realtime.port';
 import { userRoom } from '../../../infrastructure/realtime/realtime.rooms';
 import {
   TOKEN_VERIFIER,
@@ -14,6 +18,7 @@ import {
   type TokenVerifier,
 } from '../../../kernel/auth/token-verifier.port';
 import { AppError, isAppErrorLike } from '../../../kernel/errors/app-error';
+import type { TenantId } from '../../../kernel/keyspace';
 import { createLogger, gauge } from '../../../kernel/observability';
 
 export const REALTIME_CONNECTIONS_METRIC = 'tropis_realtime_connections';
@@ -65,7 +70,8 @@ const sameRoles = (a: readonly string[], b: readonly string[]): boolean =>
  * alike, and the rules they share. A request is checked once; a connection
  * stays open for hours, so what let it in is checked again: it ends when its
  * token expires and when a sweep finds the session over (logout, suspension,
- * deletion, an inactive tenant), and hears when the user's roles changed.
+ * deletion, an inactive tenant), and hears when the user's roles changed. A
+ * suspended tenant's connections end at once (onDisconnect), not at the sweep.
  */
 @Injectable()
 export class RealtimeConnections
@@ -87,6 +93,7 @@ export class RealtimeConnections
 
   constructor(
     @Inject(TOKEN_VERIFIER) private readonly verifier: TokenVerifier,
+    @Inject(REALTIME_FEED) private readonly feed: RealtimeFeed,
     private readonly audit: AuditLogService,
     config: ConfigService,
   ) {
@@ -96,9 +103,10 @@ export class RealtimeConnections
     );
   }
 
-  onApplicationBootstrap(): void {
+  async onApplicationBootstrap(): Promise<void> {
     this.sweep = setInterval(() => void this.tick(), REVALIDATE_INTERVAL_MS);
     this.sweep.unref();
+    await this.feed.onDisconnect((tenantId) => this.endTenant(tenantId));
   }
 
   onModuleDestroy(): void {
@@ -184,6 +192,20 @@ export class RealtimeConnections
   closeAll(): void {
     this.closing = true;
     for (const connection of [...this.open]) connection.end();
+  }
+
+  private endTenant(tenantId: TenantId): void {
+    const ended = [...this.open].filter(
+      ({ principal }) => principal.tenantId === tenantId,
+    );
+    for (const connection of ended) connection.end();
+    if (ended.length) {
+      this.logger.info(
+        'tenant-disconnected',
+        'Ended the open connections of a tenant',
+        { tenantId, 'realtime.connections': ended.length },
+      );
+    }
   }
 
   /** One sweep at a time: a tick that finds the last one running is skipped. */

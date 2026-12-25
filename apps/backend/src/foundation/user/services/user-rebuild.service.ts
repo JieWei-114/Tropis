@@ -7,6 +7,7 @@ import {
   TENANT_DIRECTORY,
   type TenantDirectory,
 } from '../../../kernel/tenant/tenant-directory.port';
+import { USER_SEARCH_MAPPING } from '../../user-directory/constants/user-directory.constants';
 import type { RebuildableProjection } from '../constants/user-effects.constants';
 import {
   QUEUE_PROJECTION_REBUILD,
@@ -19,12 +20,18 @@ export interface RebuildPage {
   /** Identifies the run in the logs and keeps its job ids apart. */
   run: string;
   after?: string;
+  /**
+   * Set when the run is for every tenant, one after the other: the mapping
+   * version it fills, which is served when the last tenant is done.
+   */
+  allOf?: number;
 }
 
 /**
  * Queues rebuilds of the read models of the user store. The chain of page
  * jobs is the checkpoint: a crash or an outage retries one page and goes on
- * from there.
+ * from there. A run over every tenant is one chain too, so its last page is the
+ * moment when all of it is written.
  */
 @Injectable()
 export class UserRebuildService {
@@ -41,10 +48,23 @@ export class UserRebuildService {
     if (tenant && !(await this.tenants.find(tenant))) {
       throw new AppError('TENANT_NOT_FOUND');
     }
-    const tenants = tenant ? [tenant] : await this.tenants.listIds();
     const run = randomUUID();
-    for (const id of tenants) await this.enqueue(id, { projection, run });
+    if (tenant) {
+      await this.enqueue(tenant, { projection, run });
+      return 1;
+    }
+    const tenants = await this.tenants.listIds();
+    const allOf = USER_SEARCH_MAPPING.version;
+    const first = nextOf(tenants);
+    if (first) await this.enqueue(first, { projection, run, allOf });
     return tenants.length;
+  }
+
+  /** Queues the tenant that comes after `done` in the run; false when it was the last. */
+  async startNext(done: TenantId, page: RebuildPage): Promise<boolean> {
+    const next = nextOf(await this.tenants.listIds(), done);
+    if (next) await this.enqueue(next, { ...page, after: undefined });
+    return next !== undefined;
   }
 
   /** The job id names the page, so a retried page queues the next one once. */
@@ -58,3 +78,10 @@ export class UserRebuildService {
     );
   }
 }
+
+/** The smallest id after `done`: a tenant added meanwhile changes nothing. */
+const nextOf = (
+  tenants: readonly TenantId[],
+  done?: TenantId,
+): TenantId | undefined =>
+  [...tenants].sort().find((id) => done === undefined || id > done);

@@ -1,6 +1,7 @@
 import type { ConfigService } from '@nestjs/config';
 import type { EventEnvelope } from '@tropis/contracts-events';
 import { toTenantId } from '../../../kernel/keyspace';
+import { AppLogger } from '../../../kernel/observability/logger';
 import { TenantContext } from '../../../kernel/tenant/tenant.context';
 import type { CachePort } from '../../../infrastructure/cache/cache.port';
 import {
@@ -341,6 +342,31 @@ describe('UserProcessor', () => {
     // A read model restored from a backup is emptied again.
     expect(search.index).not.toHaveBeenCalled();
     expect(search.remove).toHaveBeenLastCalledWith('acme', 'users', 'user-1');
+  });
+
+  // Support is asked whether somebody is gone everywhere; production logs info.
+  it('says at info where a deleted user was removed, and nothing for an update', async () => {
+    const info = jest.spyOn(AppLogger.prototype, 'info');
+
+    await handle(created('user-1', 'acme'), { type: USER_EVENTS.UPDATED });
+    expect(info).not.toHaveBeenCalled();
+    await handle(created('user-1', 'acme'), {
+      id: 'evt-2',
+      type: USER_EVENTS.DELETED,
+    });
+
+    expect(
+      info.mock.calls.map(([event, , fields]) => [
+        event,
+        fields?.['user.id'],
+        fields?.['user.effect'],
+      ]),
+    ).toEqual([
+      ['user-removed', 'user-1', 'user-search'],
+      ['user-removed', 'user-1', 'user-similarity'],
+      ['user-removed', 'user-1', 'user-profile-cache'],
+    ]);
+    info.mockRestore();
   });
 
   it('projects the current user, not a stale event payload', async () => {

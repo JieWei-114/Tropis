@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
+import type { DocumentsTransaction } from '../../../infrastructure/documents/documents.port';
+import { sessionOf } from '../../../infrastructure/documents/transaction';
 import { Tenant, TenantDocument } from '../schemas/tenant.schema';
 
 @Injectable()
@@ -9,8 +11,14 @@ export class TenantRepository {
     @InjectModel(Tenant.name) private readonly model: Model<Tenant>,
   ) {}
 
-  findById(id: string): Promise<TenantDocument | null> {
-    return this.model.findById(id).exec();
+  findById(
+    id: string,
+    tx?: DocumentsTransaction,
+  ): Promise<TenantDocument | null> {
+    return this.model
+      .findById(id)
+      .session(sessionOf(tx) ?? null)
+      .exec();
   }
 
   /** Every registered tenant's id, for jobs that run once per tenant. */
@@ -37,21 +45,14 @@ export class TenantRepository {
   update(
     id: string,
     fields: Partial<Omit<Tenant, '_id'>>,
+    tx: DocumentsTransaction,
   ): Promise<TenantDocument | null> {
     return this.model
-      .findByIdAndUpdate(id, { $set: fields }, { returnDocument: 'after' })
-      .exec();
-  }
-
-  upsert(tenant: Tenant): Promise<TenantDocument> {
-    const { _id, ...fields } = tenant;
-    return this.model
-      .findOneAndUpdate(
-        { _id },
+      .findByIdAndUpdate(
+        id,
         { $set: fields },
-        { upsert: true, returnDocument: 'after', includeResultMetadata: false },
+        { returnDocument: 'after', session: sessionOf(tx) },
       )
-      .orFail()
       .exec();
   }
 }

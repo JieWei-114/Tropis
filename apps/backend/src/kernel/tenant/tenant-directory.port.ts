@@ -13,6 +13,8 @@ export interface TenantRecord {
   status: TenantStatus;
   /** Whether anyone may create an account in this tenant without an admin. */
   selfSignup: boolean;
+  /** Where its data belongs; only recorded, nothing is stored or routed by it. */
+  region?: string;
 }
 
 export interface RegisterTenantInput {
@@ -20,6 +22,7 @@ export interface RegisterTenantInput {
   name: string;
   status?: TenantStatus;
   selfSignup?: boolean;
+  region?: string;
 }
 
 /**
@@ -31,11 +34,12 @@ export interface RegisterTenantInput {
 export interface TenantDirectory {
   /** The tenant, or null when it is not registered. */
   find(id: TenantId): Promise<TenantRecord | null>;
-  /** Creates the tenant or replaces its name, status and self sign-up flag. */
-  register(input: RegisterTenantInput): Promise<TenantRecord>;
   /** Registers a new tenant; TENANT_ALREADY_EXISTS when the id is taken. */
   create(input: RegisterTenantInput): Promise<TenantRecord>;
-  /** Writes the given fields; TENANT_NOT_FOUND when it is not registered. */
+  /**
+   * Writes the given fields; TENANT_NOT_FOUND when it is not registered.
+   * Suspending an active tenant publishes `tenancy.tenant.suspended`.
+   */
   update(
     id: TenantId,
     patch: Partial<Omit<TenantRecord, 'id'>>,

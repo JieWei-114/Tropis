@@ -17,6 +17,7 @@ import { ConsumersHealthIndicator } from '../../../infrastructure/messaging/cons
 import { MessagingHealthIndicator } from '../../../infrastructure/messaging/messaging.health';
 import { ObjectsHealthIndicator } from '../../../infrastructure/objects/objects.health';
 import { OlapHealthIndicator } from '../../../infrastructure/olap/olap.health';
+import { WarehouseHealthIndicator } from '../../../infrastructure/warehouse/warehouse.health';
 import { RealtimeHealthIndicator } from '../../../infrastructure/realtime/realtime.health';
 import { PolicyHealthIndicator } from '../../../infrastructure/policy/policy.health';
 import { RateLimitHealthIndicator } from '../../../infrastructure/ratelimit/ratelimit.health';
@@ -47,6 +48,7 @@ const INDICATORS: Record<ProbeKey, Type<Indicator>> = {
   vector: VectorHealthIndicator,
   search: SearchHealthIndicator,
   olap: OlapHealthIndicator,
+  warehouse: WarehouseHealthIndicator,
   objects: ObjectsHealthIndicator,
   graph: GraphHealthIndicator,
   cache: CacheHealthIndicator,
@@ -124,7 +126,7 @@ export class HealthProbesService implements OnApplicationBootstrap {
    * ready without the thing it cannot serve without.
    */
   onApplicationBootstrap(): void {
-    this.assertRequiredLoaded(requiredProbes(serviceInfo().role));
+    this.assertRequiredLoaded(requiredProbes(serviceInfo()));
   }
 
   assertRequiredLoaded(required: readonly ProbeKey[]): void {

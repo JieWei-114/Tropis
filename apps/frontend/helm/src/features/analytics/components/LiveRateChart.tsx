@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ANALYTICS_EVENT_TYPES } from '@tropis/shared';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
-import { eventStream } from '../../../lib/realtime';
+import { eventStream, toAnalyticsDigest } from '../../../lib/realtime';
 import { useCssColors } from '../../../lib/useCssColors';
 import { createRate, RATE_SECONDS } from '../rate';
 
@@ -16,7 +16,7 @@ const COLORS = {
 } as const;
 
 /**
- * Events per second as they are pushed, drawn on a canvas. The other charts
+ * Events per second, from the digest pushed each second, drawn on a canvas. The other charts
  * are SVG, an element per mark the browser keeps and lays out: right for a
  * few that rarely change, and what costs the most in one redrawn every
  * second. A canvas is repainted whole and holds nothing.
@@ -40,10 +40,13 @@ export default function LiveRateChart() {
   useEffect(
     () =>
       eventStream.subscribe(({ payload }) => {
-        if (payload.case !== 'analyticsEvent') return;
+        if (payload.case !== 'analyticsDigest') return;
+        const { startMs, counts } = toAnalyticsDigest(payload.value);
         rate.add(
+          startMs,
           Date.now(),
-          payload.value.eventType === ANALYTICS_EVENT_TYPES.ERROR,
+          Object.values(counts).reduce((sum, count) => sum + count, 0),
+          counts[ANALYTICS_EVENT_TYPES.ERROR] ?? 0,
         );
       }),
     [rate],

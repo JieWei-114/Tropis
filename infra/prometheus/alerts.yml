@@ -1,7 +1,8 @@
 # Rules for the backend and Pulsar, loaded by the Compose Prometheus
 # (prometheus.yml) and by a cluster Prometheus (prometheus-k8s.yml, which also
 # loads alerts-k8s.yml). Both name the backend scrape job `nestjs` and give
-# each series a `role` (public, admin, internal, realtime, worker, scheduler; `all` locally).
+# each series a `role` (public, admin, internal, realtime, scheduler, and
+# worker-<profile> for each part of the worker; `all` locally).
 #
 # A rate or max() over series that are not scraped returns nothing, so such a
 # rule is silent exactly when the target is gone. The `absent()` rules in
@@ -152,6 +153,34 @@ groups:
           runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#jobsdeadlettered'
           summary: 'Jobs of {{ $labels.queue }} exhausted their retries'
           description: '{{ $value }} job(s) moved to the dead-letter queue in the last 10 minutes. Inspect and replay them with the devtools jobs-dlq tool once the cause is fixed.'
+
+      # Waiting and never taken: a busy queue finishes jobs all the time, and
+      # one that postpones them because a dependency is down counts as failing.
+      - alert: JobsNotTaken
+        expr: |
+          max by (namespace, queue) (min_over_time(tropis_jobs_queue_jobs{job="nestjs", state="waiting"}[10m])) > 0
+            unless on (namespace, queue)
+          sum by (namespace, queue) (increase(tropis_jobs_wait_seconds_count{job="nestjs"}[10m])) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#jobsnottaken'
+          summary: 'Jobs of {{ $labels.queue }} wait and nobody takes them'
+          description: '{{ $value }} job(s) of {{ $labels.queue }} are due, and none was started for 10 minutes: every worker of the queue is stuck in a job, or the queue is paused.'
+
+  - name: databases
+    rules:
+      - alert: DatabasePoolWait
+        expr: |
+          histogram_quantile(0.95, sum by (le, namespace, role, pool) (rate(tropis_db_pool_wait_seconds_bucket{job="nestjs"}[5m]))) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#databasepoolwait'
+          summary: 'The {{ $labels.role }} role waits for {{ $labels.pool }} connections'
+          description: 'One query in 20 waits {{ $value | humanizeDuration }} or more for a free connection, on top of its own time. At one second queries start to fail.'
 
   - name: capabilities
     rules:

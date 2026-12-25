@@ -170,9 +170,9 @@ promote-operator: ## Grant the platform operator role (every tenant, dead work):
 	@test -n "$(EMAIL)$(USER_ID)" || { echo "Usage: make promote-operator EMAIL=<email>|USER_ID=<id> [TENANT_ID=dev]"; exit 1; }
 	pnpm --filter @tropis/devtools promote operator "$(or $(USER_ID),$(EMAIL))" "$(or $(TENANT_ID),dev)"
 
-tenant-create: ## Register or update a tenant: make tenant-create ID=<tenant> NAME=<name> [SELF_SIGNUP=true] [STATUS=active|suspended] (admin RPC, as an operator; BOOTSTRAP=true writes the first one to the DB)
-	@test -n "$(ID)" || { echo "Usage: make tenant-create ID=<tenant> NAME=<name> [SELF_SIGNUP=true] [STATUS=active|suspended]"; exit 1; }
-	BOOTSTRAP=$(BOOTSTRAP) pnpm --filter @tropis/devtools tenant-create "$(ID)" "$(or $(NAME),$(ID))" "$(or $(SELF_SIGNUP),false)" "$(or $(STATUS),active)"
+tenant-create: ## Register or update a tenant: make tenant-create ID=<tenant> NAME=<name> [SELF_SIGNUP=true] [STATUS=active|suspended] [REGION=<region>] (admin RPC, as an operator; BOOTSTRAP=true writes the first one to the DB)
+	@test -n "$(ID)" || { echo "Usage: make tenant-create ID=<tenant> NAME=<name> [SELF_SIGNUP=true] [STATUS=active|suspended] [REGION=<region>]"; exit 1; }
+	BOOTSTRAP=$(BOOTSTRAP) pnpm --filter @tropis/devtools tenant-create "$(ID)" "$(or $(NAME),$(ID))" "$(or $(SELF_SIGNUP),false)" "$(or $(STATUS),active)" "$(REGION)"
 
 # ── Dev tools (devtools/ — CLI tools; map in docs/development.md#dev-tools) ──────────────
 

@@ -42,8 +42,12 @@ export class TrackingSinkService {
   }
 
   /** Deletes what a user did in the product, when their data is erased. */
-  erase(tenantId: TenantId, userId: string): Promise<void> {
-    return this.trackingRepo.eraseUser(tenantId, userId);
+  async erase(tenantId: TenantId, userId: string): Promise<void> {
+    await this.trackingRepo.eraseUser(tenantId, userId);
+    this.logger.info('user-erased', "Erased user's tracking events deleted", {
+      tenantId,
+      'user.id': userId,
+    });
   }
 
   /**

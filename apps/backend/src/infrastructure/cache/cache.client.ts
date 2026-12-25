@@ -1,4 +1,5 @@
 import type { CacheKey } from '../../kernel/keyspace';
+import { counter } from '../../kernel/observability/metrics';
 import { createLogger } from '../../kernel/observability/logger';
 import {
   assertPositiveInteger,
@@ -23,6 +24,21 @@ export const CACHE_TTL_JITTER = 0.1;
 export function jitteredTtl(ttlSeconds: number, random = Math.random): number {
   return ttlSeconds + Math.floor(ttlSeconds * CACHE_TTL_JITTER * random());
 }
+
+export const CACHE_READS_METRIC = 'tropis_cache_reads_total';
+
+/** Reads the store answered; a failed one is a capability call that failed. */
+const reads = () =>
+  counter(
+    CACHE_READS_METRIC,
+    'Cache reads, by key family and whether the value was there',
+    ['cache', 'result'] as const,
+  );
+
+/** `<module>.<name>` of a key: `<app>:<env>:<scope>:cache:<module>:<name>:…`. */
+const familyOf = (key: CacheKey): string =>
+  key.split(':').slice(4, 6).join('.');
+
 /** CachePort over any CacheDriver: codec, TTL checks and single-flight. */
 export class CacheClient implements CachePort {
   private readonly logger = createLogger('cache');
@@ -31,7 +47,12 @@ export class CacheClient implements CachePort {
   constructor(private readonly driver: CacheDriver) {}
 
   async get<T>(key: CacheKey): Promise<T | undefined> {
-    return decodeCacheValue<T>(await this.driver.getRaw(key));
+    const value = decodeCacheValue<T>(await this.driver.getRaw(key));
+    reads().inc({
+      cache: familyOf(key),
+      result: value === undefined ? 'miss' : 'hit',
+    });
+    return value;
   }
 
   async set<T>(key: CacheKey, value: T, ttlSeconds: number): Promise<void> {

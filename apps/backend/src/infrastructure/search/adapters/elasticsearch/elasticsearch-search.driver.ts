@@ -7,6 +7,7 @@ import type {
   SearchDriver,
   SearchEngineQuery,
   SearchFieldMapping,
+  SearchIndexDefinition,
   SearchResult,
 } from '../../search.port';
 import { SEARCH_TENANT_FIELD } from '../../search.port';
@@ -17,6 +18,17 @@ const TENANT_TEMPLATE = {
     mapping: { type: 'keyword' as const },
   },
 };
+
+/** How often a version not published yet is looked up again. */
+const PUBLISHED_CHECK_MS = 30_000;
+
+interface IndexVersion {
+  /** This process's index: `<index>_v<version>`. */
+  versioned: string;
+  /** Whether queries read it. */
+  published: boolean;
+  checkedAt: number;
+}
 
 function errorType(err: unknown): string | undefined {
   return (err as { meta?: { body?: { error?: { type?: string } } } }).meta?.body
@@ -34,6 +46,7 @@ export class ElasticsearchSearchDriver
 {
   private readonly logger = createLogger('search');
   private readonly es: Client;
+  private readonly versions = new Map<string, IndexVersion>();
 
   constructor(options: ElasticsearchOptions, client?: Client) {
     this.es =
@@ -69,57 +82,78 @@ export class ElasticsearchSearchDriver
   }
 
   /**
-   * Creates the index with an explicit mapping, or adds missing fields to an
-   * existing one. A dynamic template keeps the tenant field a keyword even
-   * where a mapping update is skipped, and an index whose tenant field is
-   * mapped otherwise is refused: a text field would let the tenant filter
-   * match on tokens (`acme` inside `acme-corp`).
+   * The index of a version is `<index>_v<version>`; queries read the alias
+   * `<index>`, which points at one of them. An installation from before
+   * versions has a plain index under that name: it is served, and written to,
+   * like an older version until publishIndex() replaces it.
+   *
+   * Creates this version with an explicit mapping (and the alias when nothing
+   * has the name yet), or adds missing fields to it. A dynamic template keeps
+   * the tenant field a keyword even where a mapping update is skipped, and an
+   * index whose tenant field is mapped otherwise is refused: a text field
+   * would let the tenant filter match on tokens (`acme` inside `acme-corp`).
    */
   async ensureIndex(
     index: string,
-    fields: Record<string, SearchFieldMapping>,
+    { version, fields }: SearchIndexDefinition,
   ): Promise<void> {
-    const exists = await this.es.indices.exists({ index });
-    if (!exists) {
-      const created = await this.es.indices
-        .create({
-          index,
-          mappings: {
-            dynamic_templates: [TENANT_TEMPLATE],
-            properties: fields,
-          },
+    const versioned = `${index}_v${version}`;
+    this.versions.set(index, { versioned, published: false, checkedAt: 0 });
+    const taken = await this.es.indices.exists({ index });
+    if (await this.create(versioned, fields, taken ? undefined : index)) {
+      this.logger.info('index-created', 'Search index created', {
+        'search.index': versioned,
+      });
+    } else {
+      // An index created before a field existed gets the field added; a field
+      // that already exists with another type is left alone (and logged): it
+      // needs a new version.
+      await this.es.indices
+        .putMapping({
+          index: versioned,
+          dynamic_templates: [TENANT_TEMPLATE],
+          properties: fields,
         })
-        .then(() => true)
-        .catch((err: unknown) => {
-          if (errorType(err) === 'resource_already_exists_exception') {
-            return false;
-          }
-          throw err;
-        });
-      if (created) {
-        this.logger.info('index-created', 'Search index created', {
-          'search.index': index,
-        });
-        return;
-      }
+        .catch((err: unknown) =>
+          this.logger.warn(
+            'mapping-not-updated',
+            'Search index mapping not updated',
+            { 'search.index': versioned },
+            err,
+          ),
+        );
+      if (!taken)
+        await this.es.indices.putAlias({ index: versioned, name: index });
     }
-    // An index created before a field existed gets the field added; a field
-    // that already exists with another type is left alone (and logged).
-    await this.es.indices
-      .putMapping({
-        index,
-        dynamic_templates: [TENANT_TEMPLATE],
-        properties: fields,
-      })
-      .catch((err: unknown) =>
-        this.logger.warn(
-          'mapping-not-updated',
-          'Search index mapping not updated',
-          { 'search.index': index },
-          err,
-        ),
+    if (!(await this.isPublished(index))) {
+      this.logger.warn(
+        'index-not-published',
+        'Queries still read another version of a search index; rebuild it to move them (docs/deployment.md#search-index-versions)',
+        { 'search.index': versioned },
       );
-    await this.assertTenantKeyword(index);
+      await this.assertTenantKeyword(index);
+    }
+    await this.assertTenantKeyword(versioned);
+  }
+
+  /** False when it was there already. */
+  private async create(
+    index: string,
+    properties: Record<string, SearchFieldMapping>,
+    alias: string | undefined,
+  ): Promise<boolean> {
+    if (await this.es.indices.exists({ index })) return false;
+    try {
+      await this.es.indices.create({
+        index,
+        mappings: { dynamic_templates: [TENANT_TEMPLATE], properties },
+        ...(alias && { aliases: { [alias]: {} } }),
+      });
+      return true;
+    } catch (err) {
+      if (errorType(err) === 'resource_already_exists_exception') return false;
+      throw err;
+    }
   }
 
   private async assertTenantKeyword(index: string): Promise<void> {
@@ -130,14 +164,93 @@ export class ElasticsearchSearchDriver
         | undefined;
       if (tenant?.type !== 'keyword') {
         throw new Error(
-          `Search index ${name} maps ${SEARCH_TENANT_FIELD} as ${tenant?.type ?? 'nothing'}, not keyword; writes are refused until it is reindexed`,
+          `Search index ${name} maps ${SEARCH_TENANT_FIELD} as ${tenant?.type ?? 'nothing'}, not keyword; writes are refused until it is deleted and rebuilt`,
         );
       }
     }
   }
 
+  /** What the alias points at; empty when the name is a plain index. */
+  private async servedVersions(index: string): Promise<string[]> {
+    const served = await this.es.indices.getAlias(
+      { name: index },
+      { ignore: [404] },
+    );
+    return 'error' in served ? [] : Object.keys(served);
+  }
+
+  /**
+   * Whether queries read this process's version. A no is asked again now and
+   * then, since another process publishes it.
+   */
+  private async isPublished(index: string): Promise<boolean> {
+    const state = this.versions.get(index);
+    if (!state) return true;
+    if (
+      !state.published &&
+      Date.now() - state.checkedAt >= PUBLISHED_CHECK_MS
+    ) {
+      state.published = (await this.servedVersions(index)).includes(
+        state.versioned,
+      );
+      state.checkedAt = Date.now();
+    }
+    return state.published;
+  }
+
+  /**
+   * One request, so a query finds the old index or the new one, never none.
+   * What the name stood for before goes with it: a copy nobody writes to any
+   * more would only keep personal data around.
+   */
+  async publishIndex(index: string): Promise<void> {
+    const { versioned } = this.versions.get(index)!;
+    const served = await this.servedVersions(index);
+    if (served.length === 1 && served[0] === versioned) return;
+    await this.es.indices.refresh({ index: versioned });
+    const old = served.length
+      ? served.filter((name) => name !== versioned)
+      : [index];
+    await this.es.indices.updateAliases({
+      actions: [
+        ...old.map((name) => ({ remove_index: { index: name } })),
+        { add: { index: versioned, alias: index } },
+      ],
+    });
+    this.logger.info(
+      'index-published',
+      'Queries read the new version of the search index',
+      { 'search.index': versioned, 'search.index_deleted': old.join(',') },
+    );
+  }
+
+  /**
+   * Writes go through the name queries read, so they follow it wherever it is
+   * moved, and to this process's version as well until it is the one.
+   */
   async put(index: string, docId: string, doc: SearchDocument): Promise<void> {
-    await this.es.index({ index, id: docId, document: doc });
+    if (await this.isPublished(index)) {
+      await this.es.index({ index, id: docId, document: doc });
+      return;
+    }
+    await this.es.index({
+      index: this.versions.get(index)!.versioned,
+      id: docId,
+      document: doc,
+    });
+    try {
+      await this.es.index({ index, id: docId, document: doc });
+    } catch (err) {
+      // The older mapping may not take what the new one was made for; it is
+      // replaced soon, and must not hold back the write that counts.
+      if ((err as { statusCode?: number }).statusCode !== 400) throw err;
+      this.logger.warn(
+        'old-index-refused',
+        'The version of the search index being replaced refused a document',
+        { 'search.index': index },
+        err,
+      );
+    }
   }
 
   /**
@@ -146,7 +259,12 @@ export class ElasticsearchSearchDriver
    * turns an already-satisfied delete into a permanent handler failure.
    */
   async delete(index: string, docId: string): Promise<void> {
-    await this.es.delete({ index, id: docId }, { ignore: [404] });
+    const names = (await this.isPublished(index))
+      ? [index]
+      : [this.versions.get(index)!.versioned, index];
+    for (const name of names) {
+      await this.es.delete({ index: name, id: docId }, { ignore: [404] });
+    }
   }
 
   async search(
@@ -163,6 +281,9 @@ export class ElasticsearchSearchDriver
             multi_match: {
               query: query.text,
               fields: query.fields,
+              // A field an older index version holds as a number does not
+              // match text; without this it would fail the whole query.
+              lenient: true,
               ...(query.fuzzy ? { fuzziness: 'AUTO' } : {}),
             },
           },

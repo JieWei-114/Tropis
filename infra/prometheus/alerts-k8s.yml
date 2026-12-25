@@ -17,7 +17,10 @@ groups:
               or label_replace(kube_namespace_created{namespace=~"tropis|tropis-staging"}, "role", "admin", "", "")
               or label_replace(kube_namespace_created{namespace=~"tropis|tropis-staging"}, "role", "internal", "", "")
               or label_replace(kube_namespace_created{namespace=~"tropis|tropis-staging"}, "role", "realtime", "", "")
-              or label_replace(kube_namespace_created{namespace=~"tropis|tropis-staging"}, "role", "worker", "", "")
+              or label_replace(kube_namespace_created{namespace=~"tropis|tropis-staging"}, "role", "worker-relay", "", "")
+              or label_replace(kube_namespace_created{namespace=~"tropis|tropis-staging"}, "role", "worker-events", "", "")
+              or label_replace(kube_namespace_created{namespace=~"tropis|tropis-staging"}, "role", "worker-jobs", "", "")
+              or label_replace(kube_namespace_created{namespace=~"tropis|tropis-staging"}, "role", "worker-workflows", "", "")
               or label_replace(kube_namespace_created{namespace=~"tropis|tropis-staging"}, "role", "scheduler", "", "")
           )
             unless on (namespace, role) up{job="nestjs"}

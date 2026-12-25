@@ -1,4 +1,4 @@
-# CPU, except for the worker. A Node process's resident memory (V8 heap plus the OTel
+# CPU, except for the worker, which has its queues. A Node process's resident memory (V8 heap plus the OTel
 # instrumentation) rarely shrinks after a peak, so a memory target would hold
 # the replica count at its high-water mark and never scale back down. Memory
 # pressure is alerted on instead (infra/prometheus/alerts.yml,
@@ -27,25 +27,56 @@ spec:
 ---
 # The worker's load is what waits for it, not what it computes: a consumer that
 # waits on a database is slow at 10 % CPU. KEDA (docs/deployment.md) turns the
-# queue lengths Prometheus has into an HPA. The largest of the triggers wins.
+# queue lengths Prometheus has into an HPA, one for each worker profile, since
+# each waits for something else. The larger of a profile's triggers wins.
 apiVersion: keda.sh/v1alpha1
 kind: ScaledObject
 metadata:
-  name: backend-worker
+  name: backend-worker-relay
   namespace: tropis
 spec:
   scaleTargetRef:
-    name: backend-worker
-  minReplicaCount: 3
-  maxReplicaCount: 10
+    name: backend-worker-relay
+  minReplicaCount: 2
+  maxReplicaCount: 4
   advanced:
     horizontalPodAutoscalerConfig:
-      name: backend-worker-hpa
-  # Prometheus not answering must not shrink the worker in the middle of a
+      name: backend-worker-relay-hpa
+  # Prometheus not answering must not shrink a worker in the middle of a
   # backlog.
   fallback:
     failureThreshold: 3
-    replicas: 3
+    replicas: 2
+    behavior: currentReplicasIfHigher
+  triggers:
+    # Events not published yet, 50 to a pod. Every relay reports the same table,
+    # so the maximum, not the sum.
+    - type: prometheus
+      metadata:
+        serverAddress: http://prometheus-server.monitoring.svc.cluster.local
+        query: max(tropis_outbox_backlog_rows{job="nestjs", namespace="tropis", status="pending"})
+        threshold: '50'
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: '70'
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: backend-worker-events
+  namespace: tropis
+spec:
+  scaleTargetRef:
+    name: backend-worker-events
+  minReplicaCount: 2
+  maxReplicaCount: 10
+  advanced:
+    horizontalPodAutoscalerConfig:
+      name: backend-worker-events-hpa
+  fallback:
+    failureThreshold: 3
+    replicas: 2
     behavior: currentReplicasIfHigher
   triggers:
     # Unread messages of the live subscriptions, 200 to a pod: five pods at the
@@ -55,18 +86,63 @@ spec:
         serverAddress: http://prometheus-server.monitoring.svc.cluster.local
         query: sum(pulsar_subscription_back_log{job="pulsar", topic=~"persistent://tropis/prod/.*", topic!~".*-DLQ"})
         threshold: '200'
-    # Events the relay has not published yet. Every relay reports the same
-    # table, so the maximum, not the sum.
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: '70'
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: backend-worker-jobs
+  namespace: tropis
+spec:
+  scaleTargetRef:
+    name: backend-worker-jobs
+  minReplicaCount: 2
+  maxReplicaCount: 6
+  advanced:
+    horizontalPodAutoscalerConfig:
+      name: backend-worker-jobs-hpa
+  fallback:
+    failureThreshold: 3
+    replicas: 2
+    behavior: currentReplicasIfHigher
+  triggers:
+    # Jobs due and not taken yet, 50 to a pod. Every job worker reports the same
+    # queues, so the maximum of each.
     - type: prometheus
       metadata:
         serverAddress: http://prometheus-server.monitoring.svc.cluster.local
-        query: max(tropis_outbox_backlog_rows{job="nestjs", namespace="tropis", status="pending"})
+        query: sum(max by (queue) (tropis_jobs_queue_jobs{job="nestjs", namespace="tropis", state="waiting"}))
         threshold: '50'
     # The jobs that do compute (exports, erasure).
     - type: cpu
       metricType: Utilization
       metadata:
         value: '70'
+---
+# Temporal keeps its queue to itself (no metric of it reaches Prometheus), and an
+# activity that waits holds no CPU: two pods carry what the workflows do today.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: backend-worker-workflows-hpa
+  namespace: tropis
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: backend-worker-workflows
+  minReplicas: 2
+  maxReplicas: 4
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
 ---
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler

@@ -34,6 +34,7 @@ const toMessage = (t: TenantRecord): Tenant => ({
   name: t.name,
   status: t.status,
   selfSignup: t.selfSignup,
+  region: t.region,
 });
 
 /**
@@ -76,6 +77,7 @@ export class TenantAdminRpcController implements ServiceImpl<
         id: parseTenantId(req.id),
         name: req.name,
         selfSignup: req.selfSignup,
+        region: req.region,
       }),
     );
   }
@@ -104,6 +106,7 @@ function patchFrom(
   }
   for (const path of paths) {
     if (path === 'self_signup') patch.selfSignup = req.selfSignup;
+    else if (path === 'region') patch.region = req.region;
     else if (path === 'name' && req.name) patch.name = req.name;
     else if (path === 'status' && req.status) {
       patch.status = req.status as TenantStatus;

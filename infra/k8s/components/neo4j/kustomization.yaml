@@ -25,10 +25,10 @@ configMapGenerator:
       - NEO4J_USER=neo4j
 
 patches:
-  # Writes the graph, answers the console from it, creates its constraints.
+  # Writes the graph (events, rebuild jobs), answers the console from it, creates its constraints.
   - target:
       kind: Deployment
-      name: backend-worker|backend-admin
+      name: backend-worker-(events|jobs)|backend-admin
     patch: &password |-
       - op: add
         path: /spec/template/spec/containers/0/envFrom/-

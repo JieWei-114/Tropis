@@ -10,6 +10,12 @@ export class DisabledSearchAdapter implements SearchPort {
     return Promise.reject(new CapabilityDisabledError('search', 'ensureIndex'));
   }
 
+  publishIndex(): Promise<void> {
+    return Promise.reject(
+      new CapabilityDisabledError('search', 'publishIndex'),
+    );
+  }
+
   index(): Promise<void> {
     return Promise.reject(new CapabilityDisabledError('search', 'index'));
   }

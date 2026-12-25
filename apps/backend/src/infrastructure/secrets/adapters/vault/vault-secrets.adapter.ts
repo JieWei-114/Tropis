@@ -1,6 +1,6 @@
 /**
  * Secrets adapter for HashiCorp Vault: KV v2 + AppRole auth + token renewal +
- * Transit encryption + database secrets engine.
+ * database secrets engine.
  *
  * Auth flow:
  *
@@ -52,7 +52,6 @@ interface VaultClient {
     data: Record<string, unknown>,
   ): Promise<{
     auth?: { client_token: string; lease_duration: number };
-    data?: { ciphertext?: string; plaintext?: string };
   }>;
   token: {
     renewSelf(body?: Record<string, unknown>): Promise<{
@@ -230,7 +229,7 @@ export class VaultSecretsAdapter
       // renewSelf resets the lease to RENEW_INCREMENT, so an interval pinned
       // to a longer initial TTL (e.g. 6h → every 2h) would fire on a token
       // that only lives 1h. The token then expires unnoticed and every
-      // Vault-dependent path degrades and audit-log emails are redacted.
+      // Vault-dependent path degrades.
       const renewedTtl = res?.auth?.lease_duration;
       if (typeof renewedTtl === 'number' && renewedTtl > 0) {
         const next = this.renewIntervalFor(renewedTtl);
@@ -263,46 +262,6 @@ export class VaultSecretsAdapter
       const res = await this.client.read(path);
       return res?.data?.data?.[key] ?? null;
     } catch {
-      return null;
-    }
-  }
-
-  /** Encrypt plaintext via Vault Transit engine. Returns vault:v1:... ciphertext. */
-  async encrypt(keyName: string, plaintext: string): Promise<string | null> {
-    if (!this.client) return null;
-    try {
-      const b64 = Buffer.from(plaintext).toString('base64');
-      const res = await this.client.write(`transit/encrypt/${keyName}`, {
-        plaintext: b64,
-      });
-      return res?.data?.ciphertext ?? null;
-    } catch (err) {
-      this.logger.error(
-        'transit-encrypt-failed',
-        'Vault transit encrypt failed',
-        err,
-        { 'vault.transit_key': keyName },
-      );
-      return null;
-    }
-  }
-
-  /** Decrypt ciphertext via Vault Transit engine. Returns original plaintext. */
-  async decrypt(keyName: string, ciphertext: string): Promise<string | null> {
-    if (!this.client) return null;
-    try {
-      const res = await this.client.write(`transit/decrypt/${keyName}`, {
-        ciphertext,
-      });
-      const b64 = res?.data?.plaintext;
-      return b64 ? Buffer.from(b64, 'base64').toString('utf8') : null;
-    } catch (err) {
-      this.logger.error(
-        'transit-decrypt-failed',
-        'Vault transit decrypt failed',
-        err,
-        { 'vault.transit_key': keyName },
-      );
       return null;
     }
   }

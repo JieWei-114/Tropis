@@ -108,6 +108,19 @@ for (const theme of ['light', 'dark']) {
         await expect(page).toHaveScreenshot(`invitations-${size}-${theme}.png`);
       });
 
+      test('a file of figures', async ({ page }) => {
+        await start(page, theme, '/analytics');
+        await signIn(page);
+        await page.getByRole('button', { name: 'Make the file' }).click();
+        await expect(page.getByRole('link', { name: 'Download' })).toBeVisible({
+          timeout: 30_000,
+        });
+        await page.mouse.move(0, 0);
+        await expect(
+          page.locator('section', { hasText: 'Take the figures with you' }),
+        ).toHaveScreenshot(`export-${size}-${theme}.png`);
+      });
+
       test('one ledger', async ({ page }) => {
         await start(page, theme, '/points');
         await signIn(page);

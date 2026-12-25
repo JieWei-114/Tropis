@@ -220,11 +220,11 @@ export class OpsAdminRpcController implements ServiceImpl<
   async getStack(
     _req: GetStackRequest,
   ): Promise<MessageInitShape<typeof StackSchema>> {
-    const { role } = serviceInfo();
-    const required = requiredProbes(role);
+    const service = serviceInfo();
+    const required = requiredProbes(service);
     const { status, details } = await this.probes.report(required);
     return {
-      role,
+      role: service.role,
       status,
       capabilities: Object.entries(details).map(([name, probe]) => ({
         name,

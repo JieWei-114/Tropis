@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file tenant/admin/v1/tenant_admin.proto.
  */
 export const file_tenant_admin_v1_tenant_admin: GenFile = /*@__PURE__*/
-  fileDesc("CiJ0ZW5hbnQvYWRtaW4vdjEvdGVuYW50X2FkbWluLnByb3RvEhZ0cm9waXMudGVuYW50LmFkbWluLnYxIkcKBlRlbmFudBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEg4KBnN0YXR1cxgDIAEoCRITCgtzZWxmX3NpZ251cBgEIAEoCCJOChJMaXN0VGVuYW50c1JlcXVlc3QSGgoJcGFnZV9zaXplGAEgASgFQge6SAQaAigAEhwKCnBhZ2VfdG9rZW4YAiABKAlCCLpIBXIDGIAEIl8KE0xpc3RUZW5hbnRzUmVzcG9uc2USLwoHdGVuYW50cxgBIAMoCzIeLnRyb3Bpcy50ZW5hbnQuYWRtaW4udjEuVGVuYW50EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSJ6ChNDcmVhdGVUZW5hbnRSZXF1ZXN0EjUKAmlkGAEgASgJQim6SCZyJDIiXltBLVphLXowLTldW0EtWmEtejAtOV8uLV17MCwxMjd9JBIXCgRuYW1lGAIgASgJQgm6SAZyBBABGGQSEwoLc2VsZl9zaWdudXAYAyABKAgi1gEKE1VwZGF0ZVRlbmFudFJlcXVlc3QSNQoCaWQYASABKAlCKbpIJnIkMiJeW0EtWmEtejAtOV1bQS1aYS16MC05Xy4tXXswLDEyN30kEhUKBG5hbWUYAiABKAlCB7pIBHICGGQSKwoGc3RhdHVzGAMgASgJQhu6SBjYAQFyE1IGYWN0aXZlUglzdXNwZW5kZWQSEwoLc2VsZl9zaWdudXAYBCABKAgSLwoLdXBkYXRlX21hc2sYBSABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrMrYCChJUZW5hbnRBZG1pblNlcnZpY2USZgoLTGlzdFRlbmFudHMSKi50cm9waXMudGVuYW50LmFkbWluLnYxLkxpc3RUZW5hbnRzUmVxdWVzdBorLnRyb3Bpcy50ZW5hbnQuYWRtaW4udjEuTGlzdFRlbmFudHNSZXNwb25zZRJbCgxDcmVhdGVUZW5hbnQSKy50cm9waXMudGVuYW50LmFkbWluLnYxLkNyZWF0ZVRlbmFudFJlcXVlc3QaHi50cm9waXMudGVuYW50LmFkbWluLnYxLlRlbmFudBJbCgxVcGRhdGVUZW5hbnQSKy50cm9waXMudGVuYW50LmFkbWluLnYxLlVwZGF0ZVRlbmFudFJlcXVlc3QaHi50cm9waXMudGVuYW50LmFkbWluLnYxLlRlbmFudGIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_field_mask]);
+  fileDesc("CiJ0ZW5hbnQvYWRtaW4vdjEvdGVuYW50X2FkbWluLnByb3RvEhZ0cm9waXMudGVuYW50LmFkbWluLnYxIlcKBlRlbmFudBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEg4KBnN0YXR1cxgDIAEoCRITCgtzZWxmX3NpZ251cBgEIAEoCBIOCgZyZWdpb24YBSABKAkiTgoSTGlzdFRlbmFudHNSZXF1ZXN0EhoKCXBhZ2Vfc2l6ZRgBIAEoBUIHukgEGgIoABIcCgpwYWdlX3Rva2VuGAIgASgJQgi6SAVyAxiABCJfChNMaXN0VGVuYW50c1Jlc3BvbnNlEi8KB3RlbmFudHMYASADKAsyHi50cm9waXMudGVuYW50LmFkbWluLnYxLlRlbmFudBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkirwEKE0NyZWF0ZVRlbmFudFJlcXVlc3QSNQoCaWQYASABKAlCKbpIJnIkMiJeW0EtWmEtejAtOV1bQS1aYS16MC05Xy4tXXswLDEyN30kEhcKBG5hbWUYAiABKAlCCbpIBnIEEAEYZBITCgtzZWxmX3NpZ251cBgDIAEoCBIzCgZyZWdpb24YBCABKAlCI7pIIHIeMhxeKFthLXowLTldW2EtejAtOS1dezAsMzF9KT8kIosCChNVcGRhdGVUZW5hbnRSZXF1ZXN0EjUKAmlkGAEgASgJQim6SCZyJDIiXltBLVphLXowLTldW0EtWmEtejAtOV8uLV17MCwxMjd9JBIVCgRuYW1lGAIgASgJQge6SARyAhhkEisKBnN0YXR1cxgDIAEoCUIbukgY2AEBchNSBmFjdGl2ZVIJc3VzcGVuZGVkEhMKC3NlbGZfc2lnbnVwGAQgASgIEi8KC3VwZGF0ZV9tYXNrGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzaxIzCgZyZWdpb24YBiABKAlCI7pIIHIeMhxeKFthLXowLTldW2EtejAtOS1dezAsMzF9KT8kMrYCChJUZW5hbnRBZG1pblNlcnZpY2USZgoLTGlzdFRlbmFudHMSKi50cm9waXMudGVuYW50LmFkbWluLnYxLkxpc3RUZW5hbnRzUmVxdWVzdBorLnRyb3Bpcy50ZW5hbnQuYWRtaW4udjEuTGlzdFRlbmFudHNSZXNwb25zZRJbCgxDcmVhdGVUZW5hbnQSKy50cm9waXMudGVuYW50LmFkbWluLnYxLkNyZWF0ZVRlbmFudFJlcXVlc3QaHi50cm9waXMudGVuYW50LmFkbWluLnYxLlRlbmFudBJbCgxVcGRhdGVUZW5hbnQSKy50cm9waXMudGVuYW50LmFkbWluLnYxLlVwZGF0ZVRlbmFudFJlcXVlc3QaHi50cm9waXMudGVuYW50LmFkbWluLnYxLlRlbmFudGIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_field_mask]);
 
 /**
  * @generated from message tropis.tenant.admin.v1.Tenant
@@ -42,6 +42,14 @@ export type Tenant = Message<"tropis.tenant.admin.v1.Tenant"> & {
    * @generated from field: bool self_signup = 4;
    */
   selfSignup: boolean;
+
+  /**
+   * Where its data belongs, e.g. eu-west-1; empty when nobody said. Recorded for
+   * operators: nothing is stored or routed by it.
+   *
+   * @generated from field: string region = 5;
+   */
+  region: string;
 };
 
 /**
@@ -121,6 +129,11 @@ export type CreateTenantRequest = Message<"tropis.tenant.admin.v1.CreateTenantRe
    * @generated from field: bool self_signup = 3;
    */
   selfSignup: boolean;
+
+  /**
+   * @generated from field: string region = 4;
+   */
+  region: string;
 };
 
 /**
@@ -155,11 +168,18 @@ export type UpdateTenantRequest = Message<"tropis.tenant.admin.v1.UpdateTenantRe
   selfSignup: boolean;
 
   /**
-   * Paths among name, status, self_signup. Required.
+   * Paths among name, status, self_signup, region. Required.
    *
    * @generated from field: google.protobuf.FieldMask update_mask = 5;
    */
   updateMask?: FieldMask;
+
+  /**
+   * empty: no longer recorded
+   *
+   * @generated from field: string region = 6;
+   */
+  region: string;
 };
 
 /**
@@ -197,7 +217,8 @@ export const TenantAdminService: GenService<{
     output: typeof TenantSchema;
   },
   /**
-   * Writes the fields update_mask lists. Every process sees it within a minute.
+   * Writes the fields update_mask lists. A suspension
+   * ends the tenant's open streams and sockets within seconds.
    *
    * @generated from rpc tropis.tenant.admin.v1.TenantAdminService.UpdateTenant
    */
