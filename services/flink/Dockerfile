@@ -1,10 +1,18 @@
 # The Flink jobs with the Flink they run on, for Kubernetes (data/k8s). One
 # image for every job: the FlinkDeployment names the class.
 #   docker build -f services/flink/Dockerfile .
-FROM maven:3.9-eclipse-temurin-17 AS build
+# What the build downloads, in a layer of its own: a change to the jobs does not
+# download it again, and CI keeps it between runs (Maven Central limits shared
+# runners, 429). A build without the jobs fetches exactly what the real one uses.
+FROM maven:3.9-eclipse-temurin-17 AS dependencies
 WORKDIR /src
 COPY proto proto
-COPY services/flink services/flink
+COPY services/flink/.mvn services/flink/.mvn
+COPY services/flink/pom.xml services/flink/
+RUN mvn -q -f services/flink/pom.xml package -DskipTests && rm -rf services/flink/target
+
+FROM dependencies AS build
+COPY services/flink/src services/flink/src
 RUN mvn -q -f services/flink/pom.xml package -DskipTests
 
 FROM flink:1.20.6-java17

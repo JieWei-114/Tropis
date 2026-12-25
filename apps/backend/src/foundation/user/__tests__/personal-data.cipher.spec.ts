@@ -42,7 +42,11 @@ describe('PersonalDataCipher', () => {
 
     const sealed = await cipher.seal(ACME, 'u1', ADA);
 
-    expect(JSON.stringify(sealed)).not.toMatch(/ada|36/i);
+    // The shape, not "does not contain 36": random text contains it at times.
+    expect(Object.keys(sealed).sort()).toEqual(['age', 'email', 'key', 'name']);
+    for (const value of Object.values(sealed)) {
+      expect(value).toMatch(/^v1\.[\w-]{38,}$/); // at least a nonce and a tag
+    }
     await expect(cipher.open(ACME, 'u1', sealed, never)).resolves.toEqual({
       ...ADA,
       email: 'ada@example.com',

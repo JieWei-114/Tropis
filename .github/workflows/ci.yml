@@ -402,9 +402,7 @@ jobs:
 
       - name: Start the datastores
         run: |
-          $COMPOSE up -d
-          # shellcheck disable=SC2046
-          $COMPOSE up -d --wait --wait-timeout 300 $($COMPOSE config --services | grep -vxE 'mongo-rs-reconfig')
+          $COMPOSE up -d --wait --wait-timeout 300
 
       - name: Deploy
         run: infra/kind/kind.sh up
@@ -478,7 +476,7 @@ jobs:
         run: |
           $COMPOSE up -d
           # shellcheck disable=SC2046
-          $COMPOSE up -d --wait --wait-timeout 300 $($COMPOSE config --services | grep -vxE 'mongo-rs-reconfig|vault-init')
+          $COMPOSE up -d --wait --wait-timeout 300 $($COMPOSE config --services | grep -vxE 'vault-init')
 
       - name: Copy env
         run: cp apps/backend/.env.example apps/backend/.env

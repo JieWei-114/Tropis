@@ -143,7 +143,7 @@ the backend does not boot on core alone.
 
 | Profile         | Start with              | Services (compose service names)                                                                                                                                                                                                    | Memory       |
 | --------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| _(core)_        | `make up-core`          | `mongodb`, `mongo-rs-reconfig` (one-shot), `redis`, `pulsar`, `mailpit`                                                                                                                                                             | 0.5–1.1 GB   |
+| _(core)_        | `make up-core`          | `mongodb`, `redis`, `pulsar`, `mailpit`                                                                                                                                                                                             | 0.5–1.1 GB   |
 | `relational`    | `make up`               | `postgres`                                                                                                                                                                                                                          | 0.1          |
 | `search`        | `make up`               | `elasticsearch`                                                                                                                                                                                                                     | 1.0          |
 | `olap`          | `make up`               | `clickhouse`                                                                                                                                                                                                                        | 0.7–1        |
@@ -180,8 +180,8 @@ the backend does not boot on core alone.
 - Datastores and engines carry healthchecks, and services that need another
   one wait for it (`depends_on` with `condition: service_healthy`).
   `docker compose ... up -d --wait <services>` blocks until they are healthy;
-  leave out the one-shot `mongo-rs-reconfig` and `vault-init`, which exit
-  when done and which `--wait` reports as failures (`make test-e2e` does this).
+  leave out the one-shot `vault-init`, which exits when done and which `--wait`
+  reports as a failure (`make test-e2e` does this).
 - One profiled service on its own:
   `docker compose -f infra/docker/docker-compose.yml --profile tools up -d kibana`.
 - List a profile's services:
@@ -321,7 +321,7 @@ environment set:
 ## Service reference
 
 Containers are named `tropis_<service>` with hyphens turned into underscores
-(`mongo-rs-reconfig` → `tropis_mongo_rs_reconfig`). The exceptions are
+(`pulsar-manager` → `tropis_pulsar_manager`). The exceptions are
 `tropis_otel` (`otel-collector`), `tropis_flink_jm` / `tropis_flink_tm`
 (`flink-jobmanager` / `flink-taskmanager`) and `tropis_temporal_postgres`
 (`postgresql-temporal`). `docker ps` shows them all.
@@ -1140,13 +1140,12 @@ make up
 ### MongoDB replica set not initialised
 
 Symptom: `Transaction numbers are only allowed on a replica set member`. The
-replica set is initiated by `infra/docker/mongo-rs-init.js` on the first start
-of an empty volume. Check and repair:
+container's health check sets the replica set up (`infra/docker/mongo-rs.js`), so
+the container is healthy only with a primary that takes writes. See why it is not:
 
 ```bash
-docker exec tropis_mongodb mongosh --quiet --eval 'rs.status().ok'
-docker exec tropis_mongodb mongosh --quiet --eval 'rs.initiate()'          # only if the check fails
-docker compose -f infra/docker/docker-compose.yml up mongo-rs-reconfig    # then point the member at mongodb:27017
+docker inspect --format '{{json .State.Health}}' tropis_mongodb           # the last checks and what they said
+docker exec tropis_mongodb mongosh --quiet --file /mongo-rs.js            # run it by hand (safe to repeat)
 ```
 
 If the volume is in a bad state, run
@@ -1157,26 +1156,17 @@ profiled containers stay in use and cannot be removed. Keep `MONGODB_URI` on hos
 
 ### A container cannot reach MongoDB, or mongo-express crash-loops
 
-The member must advertise `mongodb:27017`, the compose service name.
-`mongo-rs-init.js` can only seed `localhost:27017`: the initdb mongod binds to
-loopback, so any other host fails its isSelf check and the container exits. A
-set advertising `localhost` is unusable by clients that perform topology
-discovery — they resolve the member to their own loopback and get
+The member must advertise `mongodb:27017`, the compose service name. A set
+advertising `localhost` is unusable by clients that perform topology discovery —
+they resolve the member to their own loopback and get
 `ECONNREFUSED ::1:27017`. mongo-express is such a client, because it drops
 query options and cannot be told `directConnection=true`.
 
-The one-shot `mongo-rs-reconfig` service moves the member once mongod is
-listening. Check it:
+The health check (`infra/docker/mongo-rs.js`) sets this name, also on an older
+volume. See what the set advertises:
 
 ```bash
-docker logs tropis_mongo_rs_reconfig                                      # "member now advertises mongodb:27017"
 docker exec tropis_mongodb mongosh --quiet --eval 'rs.conf().members[0].host'
-```
-
-If the host is still `localhost:27017`, run it again (it is idempotent):
-
-```bash
-docker compose -f infra/docker/docker-compose.yml up mongo-rs-reconfig
 ```
 
 Host clients are a separate case: `mongodb` does not resolve outside Docker, so

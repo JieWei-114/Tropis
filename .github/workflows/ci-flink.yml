@@ -25,10 +25,17 @@ jobs:
         with:
           java-version: 17
           distribution: temurin
-          cache: maven
 
-      # Unit and MiniCluster tests, then the shaded jar. Maven Central limits
-      # shared runners (429); .mvn/maven.config has Maven wait and try again.
+      # Not setup-java's cache: that one starts empty after each change to
+      # pom.xml, and Maven Central limits shared runners (429).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: maven-test-${{ hashFiles('services/flink/pom.xml') }}
+          restore-keys: maven-test-
+
+      # Unit and MiniCluster tests, then the shaded jar. When a download is
+      # refused, .mvn/maven.config has Maven wait and try again.
       - name: Test and package
         run: mvn clean verify -q
 
@@ -46,13 +53,14 @@ jobs:
         with:
           java-version: 17
           distribution: temurin
-          cache: maven
-          # Its own cache: this job resolves fewer artifacts than the test job,
-          # and with one shared key the first to finish would save for both,
-          # leaving the test job to download its plugins on every run.
-          cache-dependency-path: |
-            services/flink/pom.xml
-            .github/scripts/audit-maven.sh
+
+      # Its own cache: this job resolves fewer artifacts than the test job, and
+      # with one shared key the first to finish would save for both.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: maven-audit-${{ hashFiles('services/flink/pom.xml', '.github/scripts/audit-maven.sh') }}
+          restore-keys: maven-audit-
 
       - name: Install osv-scanner
         run: .github/scripts/install-audit-tools.sh osv-scanner

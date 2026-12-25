@@ -160,7 +160,7 @@ jobs:
             gh release create desktop-latest --prerelease --title "Desktop updates" \
               --notes "Which version installed desktop apps update to. Downloads are on the releases themselves."
           announced=
-          if gh release view desktop-latest --json assets --jq '.assets[].name' | grep -qx latest.json; then
+          if [ "$(gh release view desktop-latest --json assets --jq 'any(.assets[]; .name == "latest.json")')" = true ]; then
             gh release download desktop-latest --pattern latest.json --output announced.json
             announced=announced.json
           fi
