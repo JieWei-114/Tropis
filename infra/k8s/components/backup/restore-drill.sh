@@ -160,7 +160,7 @@ XML
     [ "$(clickhouse-client -q "CHECK TABLE $CLICKHOUSE_DATABASE.$table SETTINGS check_query_single_value_result = 1")" = 1 ] ||
       fail "$table is damaged"
   done
-  for table in audit_log analytics_events_v2 user_behavior_v2 schema_migrations; do
+  for table in audit_log_v2 analytics_events_v2 user_behavior_v2 schema_migrations; do
     clickhouse-client -q "SELECT count() FROM $CLICKHOUSE_DATABASE.$table" >/dev/null
   done
   clickhouse-client -q "SELECT sum(total_rows) FROM system.tables WHERE database = '$CLICKHOUSE_DATABASE'" >"$DIR/rows"
