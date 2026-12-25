@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file ops/admin/v1/ops_admin.proto.
  */
 export const file_ops_admin_v1_ops_admin: GenFile = /*@__PURE__*/
-  fileDesc("ChxvcHMvYWRtaW4vdjEvb3BzX2FkbWluLnByb3RvEhN0cm9waXMub3BzLmFkbWluLnYxIjMKFUxpc3REZWFkT3V0Ym94UmVxdWVzdBIaCglwYWdlX3NpemUYASABKAVCB7pIBBoCKAAiYgoWTGlzdERlYWRPdXRib3hSZXNwb25zZRI0CgZldmVudHMYASADKAsyJC50cm9waXMub3BzLmFkbWluLnYxLkRlYWRPdXRib3hFdmVudBISCgp0b3RhbF9zaXplGAIgASgFIsABCg9EZWFkT3V0Ym94RXZlbnQSCgoCaWQYASABKAkSFAoMYWdncmVnYXRlX2lkGAIgASgJEhEKCXRlbmFudF9pZBgDIAEoCRISCgpldmVudF90eXBlGAQgASgJEg0KBXRvcGljGAUgASgJEhAKCGF0dGVtcHRzGAYgASgFEhIKCmxhc3RfZXJyb3IYByABKAkSLwoLY3JlYXRlX3RpbWUYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wInMKFFJlZHJpdmVPdXRib3hSZXF1ZXN0EiYKAmlkGAEgASgJQhi6SBVyEzIRXlswLTlhLWZBLUZdezI0fSRIABIiCgxhZ2dyZWdhdGVfaWQYAiABKAlCCrpIB3IFEAEYgAJIAEIPCgZ0YXJnZXQSBbpIAggBIiYKFVJlZHJpdmVPdXRib3hSZXNwb25zZRINCgVjb3VudBgBIAEoBSJwChFTa2lwT3V0Ym94UmVxdWVzdBImCgJpZBgBIAEoCUIYukgVchMyEV5bMC05YS1mQS1GXXsyNH0kSAASIgoMYWdncmVnYXRlX2lkGAIgASgJQgq6SAdyBRABGIACSABCDwoGdGFyZ2V0EgW6SAIIASIjChJTa2lwT3V0Ym94UmVzcG9uc2USDQoFY291bnQYASABKAUiMQoTTGlzdERlYWRKb2JzUmVxdWVzdBIaCglwYWdlX3NpemUYASABKAVCB7pIBBoCKAAiQgoUTGlzdERlYWRKb2JzUmVzcG9uc2USKgoEam9icxgBIAMoCzIcLnRyb3Bpcy5vcHMuYWRtaW4udjEuRGVhZEpvYiJ2CgdEZWFkSm9iEgoKAmlkGAEgASgJEg0KBXF1ZXVlGAIgASgJEgwKBG5hbWUYAyABKAkSEwoLZmFpbF9yZWFzb24YBCABKAkSLQoJZmFpbF90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIrChFSZWRyaXZlSm9iUmVxdWVzdBIWCgJpZBgBIAEoCUIKukgHcgUQARiAAiIzChJSZWRyaXZlSm9iUmVzcG9uc2USDQoFcXVldWUYASABKAkSDgoGam9iX2lkGAIgASgJIokBChdMaXN0RGVhZE1lc3NhZ2VzUmVxdWVzdBIZCgV0b3BpYxgBIAEoCUIKukgHcgUQARiAAhI3CgxzdWJzY3JpcHRpb24YAiABKAlCIbpIHnIcMhpeW2EtejAtOV1bYS16MC05LV17MCwxMjd9JBIaCglwYWdlX3NpemUYAyABKAVCB7pIBBoCKAAiTgoYTGlzdERlYWRNZXNzYWdlc1Jlc3BvbnNlEjIKCG1lc3NhZ2VzGAEgAygLMiAudHJvcGlzLm9wcy5hZG1pbi52MS5EZWFkTWVzc2FnZSJlCgtEZWFkTWVzc2FnZRIQCghldmVudF9pZBgBIAEoCRISCgpldmVudF90eXBlGAIgASgJEhEKCXRlbmFudF9pZBgDIAEoCRIOCgZyZWFzb24YBCABKAkSDQoFZXJyb3IYBSABKAkihgEKFlJlZHJpdmVNZXNzYWdlc1JlcXVlc3QSGQoFdG9waWMYASABKAlCCrpIB3IFEAEYgAISNwoMc3Vic2NyaXB0aW9uGAIgASgJQiG6SB5yHDIaXlthLXowLTldW2EtejAtOS1dezAsMTI3fSQSGAoFY291bnQYAyABKAVCCbpIBhoEGGQoACIoChdSZWRyaXZlTWVzc2FnZXNSZXNwb25zZRINCgVjb3VudBgBIAEoBSKmAQoYUmVidWlsZFByb2plY3Rpb25SZXF1ZXN0EkkKCnByb2plY3Rpb24YASABKAlCNbpIMnIwUgt1c2VyLXNlYXJjaFIPdXNlci1zaW1pbGFyaXR5UhBtZW1iZXJzaGlwLWdyYXBoEj8KCXRlbmFudF9pZBgCIAEoCUIsukgp2AEBciQyIl5bQS1aYS16MC05XVtBLVphLXowLTlfLi1dezAsMTI3fSQiMQoZUmVidWlsZFByb2plY3Rpb25SZXNwb25zZRIUCgx0ZW5hbnRfY291bnQYASABKAUiEQoPR2V0U3RhY2tSZXF1ZXN0ImEKBVN0YWNrEgwKBHJvbGUYASABKAkSDgoGc3RhdHVzGAIgASgJEjoKDGNhcGFiaWxpdGllcxgDIAMoCzIkLnRyb3Bpcy5vcHMuYWRtaW4udjEuU3RhY2tDYXBhYmlsaXR5IlIKD1N0YWNrQ2FwYWJpbGl0eRIMCgRuYW1lGAEgASgJEg8KB2FkYXB0ZXIYAiABKAkSDgoGc3RhdHVzGAMgASgJEhAKCHJlcXVpcmVkGAQgASgIMqgHCg9PcHNBZG1pblNlcnZpY2USaQoOTGlzdERlYWRPdXRib3gSKi50cm9waXMub3BzLmFkbWluLnYxLkxpc3REZWFkT3V0Ym94UmVxdWVzdBorLnRyb3Bpcy5vcHMuYWRtaW4udjEuTGlzdERlYWRPdXRib3hSZXNwb25zZRJmCg1SZWRyaXZlT3V0Ym94EikudHJvcGlzLm9wcy5hZG1pbi52MS5SZWRyaXZlT3V0Ym94UmVxdWVzdBoqLnRyb3Bpcy5vcHMuYWRtaW4udjEuUmVkcml2ZU91dGJveFJlc3BvbnNlEl0KClNraXBPdXRib3gSJi50cm9waXMub3BzLmFkbWluLnYxLlNraXBPdXRib3hSZXF1ZXN0GicudHJvcGlzLm9wcy5hZG1pbi52MS5Ta2lwT3V0Ym94UmVzcG9uc2USYwoMTGlzdERlYWRKb2JzEigudHJvcGlzLm9wcy5hZG1pbi52MS5MaXN0RGVhZEpvYnNSZXF1ZXN0GikudHJvcGlzLm9wcy5hZG1pbi52MS5MaXN0RGVhZEpvYnNSZXNwb25zZRJdCgpSZWRyaXZlSm9iEiYudHJvcGlzLm9wcy5hZG1pbi52MS5SZWRyaXZlSm9iUmVxdWVzdBonLnRyb3Bpcy5vcHMuYWRtaW4udjEuUmVkcml2ZUpvYlJlc3BvbnNlEm8KEExpc3REZWFkTWVzc2FnZXMSLC50cm9waXMub3BzLmFkbWluLnYxLkxpc3REZWFkTWVzc2FnZXNSZXF1ZXN0Gi0udHJvcGlzLm9wcy5hZG1pbi52MS5MaXN0RGVhZE1lc3NhZ2VzUmVzcG9uc2USbAoPUmVkcml2ZU1lc3NhZ2VzEisudHJvcGlzLm9wcy5hZG1pbi52MS5SZWRyaXZlTWVzc2FnZXNSZXF1ZXN0GiwudHJvcGlzLm9wcy5hZG1pbi52MS5SZWRyaXZlTWVzc2FnZXNSZXNwb25zZRJyChFSZWJ1aWxkUHJvamVjdGlvbhItLnRyb3Bpcy5vcHMuYWRtaW4udjEuUmVidWlsZFByb2plY3Rpb25SZXF1ZXN0Gi4udHJvcGlzLm9wcy5hZG1pbi52MS5SZWJ1aWxkUHJvamVjdGlvblJlc3BvbnNlEkwKCEdldFN0YWNrEiQudHJvcGlzLm9wcy5hZG1pbi52MS5HZXRTdGFja1JlcXVlc3QaGi50cm9waXMub3BzLmFkbWluLnYxLlN0YWNrYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp]);
+  fileDesc("ChxvcHMvYWRtaW4vdjEvb3BzX2FkbWluLnByb3RvEhN0cm9waXMub3BzLmFkbWluLnYxIjMKFUxpc3REZWFkT3V0Ym94UmVxdWVzdBIaCglwYWdlX3NpemUYASABKAVCB7pIBBoCKAAiYgoWTGlzdERlYWRPdXRib3hSZXNwb25zZRI0CgZldmVudHMYASADKAsyJC50cm9waXMub3BzLmFkbWluLnYxLkRlYWRPdXRib3hFdmVudBISCgp0b3RhbF9zaXplGAIgASgFIsABCg9EZWFkT3V0Ym94RXZlbnQSCgoCaWQYASABKAkSFAoMYWdncmVnYXRlX2lkGAIgASgJEhEKCXRlbmFudF9pZBgDIAEoCRISCgpldmVudF90eXBlGAQgASgJEg0KBXRvcGljGAUgASgJEhAKCGF0dGVtcHRzGAYgASgFEhIKCmxhc3RfZXJyb3IYByABKAkSLwoLY3JlYXRlX3RpbWUYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wInMKFFJlZHJpdmVPdXRib3hSZXF1ZXN0EiYKAmlkGAEgASgJQhi6SBVyEzIRXlswLTlhLWZBLUZdezI0fSRIABIiCgxhZ2dyZWdhdGVfaWQYAiABKAlCCrpIB3IFEAEYgAJIAEIPCgZ0YXJnZXQSBbpIAggBIiYKFVJlZHJpdmVPdXRib3hSZXNwb25zZRINCgVjb3VudBgBIAEoBSJwChFTa2lwT3V0Ym94UmVxdWVzdBImCgJpZBgBIAEoCUIYukgVchMyEV5bMC05YS1mQS1GXXsyNH0kSAASIgoMYWdncmVnYXRlX2lkGAIgASgJQgq6SAdyBRABGIACSABCDwoGdGFyZ2V0EgW6SAIIASIjChJTa2lwT3V0Ym94UmVzcG9uc2USDQoFY291bnQYASABKAUiMQoTTGlzdERlYWRKb2JzUmVxdWVzdBIaCglwYWdlX3NpemUYASABKAVCB7pIBBoCKAAiUAoUTGlzdERlYWRKb2JzUmVzcG9uc2USKgoEam9icxgBIAMoCzIcLnRyb3Bpcy5vcHMuYWRtaW4udjEuRGVhZEpvYhIMCgRtb3JlGAIgASgIIpsBCgdEZWFkSm9iEgoKAmlkGAEgASgJEg0KBXF1ZXVlGAIgASgJEgwKBG5hbWUYAyABKAkSEwoLZmFpbF9yZWFzb24YBCABKAkSLQoJZmFpbF90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCgl0ZW5hbnRfaWQYBiABKAkSEAoIYXR0ZW1wdHMYByABKAUiKwoRUmVkcml2ZUpvYlJlcXVlc3QSFgoCaWQYASABKAlCCrpIB3IFEAEYgAIiMwoSUmVkcml2ZUpvYlJlc3BvbnNlEg0KBXF1ZXVlGAEgASgJEg4KBmpvYl9pZBgCIAEoCSKKAQoXTGlzdERlYWRNZXNzYWdlc1JlcXVlc3QSFwoFdG9waWMYASABKAlCCLpIBXIDGIACEjoKDHN1YnNjcmlwdGlvbhgCIAEoCUIkukgh2AEBchwyGl5bYS16MC05XVthLXowLTktXXswLDEyN30kEhoKCXBhZ2Vfc2l6ZRgDIAEoBUIHukgEGgIoACJcChhMaXN0RGVhZE1lc3NhZ2VzUmVzcG9uc2USMgoIbWVzc2FnZXMYASADKAsyIC50cm9waXMub3BzLmFkbWluLnYxLkRlYWRNZXNzYWdlEgwKBG1vcmUYAiABKAgi1wEKC0RlYWRNZXNzYWdlEhAKCGV2ZW50X2lkGAEgASgJEhIKCmV2ZW50X3R5cGUYAiABKAkSEQoJdGVuYW50X2lkGAMgASgJEg4KBnJlYXNvbhgEIAEoCRINCgVlcnJvchgFIAEoCRIKCgJpZBgGIAEoCRINCgV0b3BpYxgHIAEoCRIUCgxzdWJzY3JpcHRpb24YCCABKAkSEAoIYXR0ZW1wdHMYCSABKAUSLQoJZmFpbF90aW1lGAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKQAgoWUmVkcml2ZU1lc3NhZ2VzUmVxdWVzdBIZCgV0b3BpYxgBIAEoCUIKukgHcgUQARiAAhI6CgxzdWJzY3JpcHRpb24YAiABKAlCJLpIIdgBAXIcMhpeW2EtejAtOV1bYS16MC05LV17MCwxMjd9JBIYCgVjb3VudBgDIAEoBUIJukgGGgQYZCgAEhQKAmlkGAQgASgJQgi6SAVyAxiAAjpvukhsGmoKFnJlZHJpdmVfbWVzc2FnZXMud2hpY2gSJnN1YnNjcmlwdGlvbiBpcyByZXF1aXJlZCB3aXRob3V0IGFuIGlkGih0aGlzLnN1YnNjcmlwdGlvbiAhPSAnJyB8fCB0aGlzLmlkICE9ICcnIigKF1JlZHJpdmVNZXNzYWdlc1Jlc3BvbnNlEg0KBWNvdW50GAEgASgFIqYBChhSZWJ1aWxkUHJvamVjdGlvblJlcXVlc3QSSQoKcHJvamVjdGlvbhgBIAEoCUI1ukgycjBSC3VzZXItc2VhcmNoUg91c2VyLXNpbWlsYXJpdHlSEG1lbWJlcnNoaXAtZ3JhcGgSPwoJdGVuYW50X2lkGAIgASgJQiy6SCnYAQFyJDIiXltBLVphLXowLTldW0EtWmEtejAtOV8uLV17MCwxMjd9JCIxChlSZWJ1aWxkUHJvamVjdGlvblJlc3BvbnNlEhQKDHRlbmFudF9jb3VudBgBIAEoBSKXAgoXTGlzdEF1ZGl0RW50cmllc1JlcXVlc3QSGgoJcGFnZV9zaXplGAEgASgFQge6SAQaAigAEhwKCnBhZ2VfdG9rZW4YAiABKAlCCLpIBXIDGIAEEh8KDWFjdG9yX3VzZXJfaWQYAyABKAlCCLpIBXIDGIABEhgKBmFjdGlvbhgEIAEoCUIIukgFcgMYgAESKQoHb3V0Y29tZRgFIAEoCUIYukgV2AEBchBSB3N1Y2Nlc3NSBWVycm9yEi4KCnN0YXJ0X3RpbWUYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZF90aW1lGAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJ2ChhMaXN0QXVkaXRFbnRyaWVzUmVzcG9uc2USMAoHZW50cmllcxgBIAMoCzIfLnRyb3Bpcy5vcHMuYWRtaW4udjEuQXVkaXRFbnRyeRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkSDwoHYWN0aW9ucxgDIAMoCSKJAgoKQXVkaXRFbnRyeRIKCgJpZBgBIAEoCRIoCgR0aW1lGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZhY3Rpb24YAyABKAkSFQoNYWN0b3JfdXNlcl9pZBgEIAEoCRISCgphY3Rvcl9uYW1lGAUgASgJEg4KBmNhbGxlchgGIAEoCRIQCghyZXNvdXJjZRgHIAEoCRIOCgZ0YXJnZXQYCCABKAkSEwoLdGFyZ2V0X25hbWUYCSABKAkSEQoJdHJhbnNwb3J0GAogASgJEg8KB291dGNvbWUYCyABKAkSDQoFZXJyb3IYDCABKAkSEAoIdHJhY2VfaWQYDSABKAkiEQoPR2V0U3RhY2tSZXF1ZXN0ImEKBVN0YWNrEgwKBHJvbGUYASABKAkSDgoGc3RhdHVzGAIgASgJEjoKDGNhcGFiaWxpdGllcxgDIAMoCzIkLnRyb3Bpcy5vcHMuYWRtaW4udjEuU3RhY2tDYXBhYmlsaXR5IlIKD1N0YWNrQ2FwYWJpbGl0eRIMCgRuYW1lGAEgASgJEg8KB2FkYXB0ZXIYAiABKAkSDgoGc3RhdHVzGAMgASgJEhAKCHJlcXVpcmVkGAQgASgIMpkICg9PcHNBZG1pblNlcnZpY2USaQoOTGlzdERlYWRPdXRib3gSKi50cm9waXMub3BzLmFkbWluLnYxLkxpc3REZWFkT3V0Ym94UmVxdWVzdBorLnRyb3Bpcy5vcHMuYWRtaW4udjEuTGlzdERlYWRPdXRib3hSZXNwb25zZRJmCg1SZWRyaXZlT3V0Ym94EikudHJvcGlzLm9wcy5hZG1pbi52MS5SZWRyaXZlT3V0Ym94UmVxdWVzdBoqLnRyb3Bpcy5vcHMuYWRtaW4udjEuUmVkcml2ZU91dGJveFJlc3BvbnNlEl0KClNraXBPdXRib3gSJi50cm9waXMub3BzLmFkbWluLnYxLlNraXBPdXRib3hSZXF1ZXN0GicudHJvcGlzLm9wcy5hZG1pbi52MS5Ta2lwT3V0Ym94UmVzcG9uc2USYwoMTGlzdERlYWRKb2JzEigudHJvcGlzLm9wcy5hZG1pbi52MS5MaXN0RGVhZEpvYnNSZXF1ZXN0GikudHJvcGlzLm9wcy5hZG1pbi52MS5MaXN0RGVhZEpvYnNSZXNwb25zZRJdCgpSZWRyaXZlSm9iEiYudHJvcGlzLm9wcy5hZG1pbi52MS5SZWRyaXZlSm9iUmVxdWVzdBonLnRyb3Bpcy5vcHMuYWRtaW4udjEuUmVkcml2ZUpvYlJlc3BvbnNlEm8KEExpc3REZWFkTWVzc2FnZXMSLC50cm9waXMub3BzLmFkbWluLnYxLkxpc3REZWFkTWVzc2FnZXNSZXF1ZXN0Gi0udHJvcGlzLm9wcy5hZG1pbi52MS5MaXN0RGVhZE1lc3NhZ2VzUmVzcG9uc2USbAoPUmVkcml2ZU1lc3NhZ2VzEisudHJvcGlzLm9wcy5hZG1pbi52MS5SZWRyaXZlTWVzc2FnZXNSZXF1ZXN0GiwudHJvcGlzLm9wcy5hZG1pbi52MS5SZWRyaXZlTWVzc2FnZXNSZXNwb25zZRJyChFSZWJ1aWxkUHJvamVjdGlvbhItLnRyb3Bpcy5vcHMuYWRtaW4udjEuUmVidWlsZFByb2plY3Rpb25SZXF1ZXN0Gi4udHJvcGlzLm9wcy5hZG1pbi52MS5SZWJ1aWxkUHJvamVjdGlvblJlc3BvbnNlEm8KEExpc3RBdWRpdEVudHJpZXMSLC50cm9waXMub3BzLmFkbWluLnYxLkxpc3RBdWRpdEVudHJpZXNSZXF1ZXN0Gi0udHJvcGlzLm9wcy5hZG1pbi52MS5MaXN0QXVkaXRFbnRyaWVzUmVzcG9uc2USTAoIR2V0U3RhY2sSJC50cm9waXMub3BzLmFkbWluLnYxLkdldFN0YWNrUmVxdWVzdBoaLnRyb3Bpcy5vcHMuYWRtaW4udjEuU3RhY2tiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message tropis.ops.admin.v1.ListDeadOutboxRequest
@@ -229,6 +229,13 @@ export type ListDeadJobsResponse = Message<"tropis.ops.admin.v1.ListDeadJobsResp
    * @generated from field: repeated tropis.ops.admin.v1.DeadJob jobs = 1;
    */
   jobs: DeadJob[];
+
+  /**
+   * there are others behind these
+   *
+   * @generated from field: bool more = 2;
+   */
+  more: boolean;
 };
 
 /**
@@ -266,6 +273,20 @@ export type DeadJob = Message<"tropis.ops.admin.v1.DeadJob"> & {
    * @generated from field: google.protobuf.Timestamp fail_time = 5;
    */
   failTime?: Timestamp;
+
+  /**
+   * empty: it belongs to none
+   *
+   * @generated from field: string tenant_id = 6;
+   */
+  tenantId: string;
+
+  /**
+   * 0: not recorded
+   *
+   * @generated from field: int32 attempts = 7;
+   */
+  attempts: number;
 };
 
 /**
@@ -323,11 +344,15 @@ export const RedriveJobResponseSchema: GenMessage<RedriveJobResponse> = /*@__PUR
  */
 export type ListDeadMessagesRequest = Message<"tropis.ops.admin.v1.ListDeadMessagesRequest"> & {
   /**
+   * empty: every topic
+   *
    * @generated from field: string topic = 1;
    */
   topic: string;
 
   /**
+   * empty: every subscription's
+   *
    * @generated from field: string subscription = 2;
    */
   subscription: string;
@@ -353,6 +378,13 @@ export type ListDeadMessagesResponse = Message<"tropis.ops.admin.v1.ListDeadMess
    * @generated from field: repeated tropis.ops.admin.v1.DeadMessage messages = 1;
    */
   messages: DeadMessage[];
+
+  /**
+   * there are others, or not all could be read in time
+   *
+   * @generated from field: bool more = 2;
+   */
+  more: boolean;
 };
 
 /**
@@ -382,7 +414,8 @@ export type DeadMessage = Message<"tropis.ops.admin.v1.DeadMessage"> & {
   tenantId: string;
 
   /**
-   * poison (can never be handled) | exhausted (spent its redeliveries)
+   * poison (can never be handled) | exhausted (spent its redeliveries) |
+   * empty (the broker set it aside: it kept ending the consumer)
    *
    * @generated from field: string reason = 4;
    */
@@ -392,6 +425,37 @@ export type DeadMessage = Message<"tropis.ops.admin.v1.DeadMessage"> & {
    * @generated from field: string error = 5;
    */
   error: string;
+
+  /**
+   * of the dead letter; two of them can carry one event
+   *
+   * @generated from field: string id = 6;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string topic = 7;
+   */
+  topic: string;
+
+  /**
+   * that gave it up; empty: not recorded
+   *
+   * @generated from field: string subscription = 8;
+   */
+  subscription: string;
+
+  /**
+   * 0: not recorded
+   *
+   * @generated from field: int32 attempts = 9;
+   */
+  attempts: number;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp fail_time = 10;
+   */
+  failTime?: Timestamp;
 };
 
 /**
@@ -411,6 +475,8 @@ export type RedriveMessagesRequest = Message<"tropis.ops.admin.v1.RedriveMessage
   topic: string;
 
   /**
+   * whose; may be left out with an id
+   *
    * @generated from field: string subscription = 2;
    */
   subscription: string;
@@ -421,6 +487,13 @@ export type RedriveMessagesRequest = Message<"tropis.ops.admin.v1.RedriveMessage
    * @generated from field: int32 count = 3;
    */
   count: number;
+
+  /**
+   * DeadMessage.id: this one and no other, whatever count says
+   *
+   * @generated from field: string id = 4;
+   */
+  id: string;
 };
 
 /**
@@ -493,6 +566,193 @@ export const RebuildProjectionResponseSchema: GenMessage<RebuildProjectionRespon
   messageDesc(file_ops_admin_v1_ops_admin, 18);
 
 /**
+ * @generated from message tropis.ops.admin.v1.ListAuditEntriesRequest
+ */
+export type ListAuditEntriesRequest = Message<"tropis.ops.admin.v1.ListAuditEntriesRequest"> & {
+  /**
+   * 0: the server default (100); at most 200
+   *
+   * @generated from field: int32 page_size = 1;
+   */
+  pageSize: number;
+
+  /**
+   * next_page_token of the previous response
+   *
+   * @generated from field: string page_token = 2;
+   */
+  pageToken: string;
+
+  /**
+   * only what this user did; empty: everybody
+   *
+   * @generated from field: string actor_user_id = 3;
+   */
+  actorUserId: string;
+
+  /**
+   * only this action, as AuditEntry.action writes it; empty: every action
+   *
+   * @generated from field: string action = 4;
+   */
+  action: string;
+
+  /**
+   * empty: whatever came of it
+   *
+   * @generated from field: string outcome = 5;
+   */
+  outcome: string;
+
+  /**
+   * From start_time up to, not including, end_time: at most 366 days. Unset:
+   * until now, and the seven days before the end.
+   *
+   * @generated from field: google.protobuf.Timestamp start_time = 6;
+   */
+  startTime?: Timestamp;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp end_time = 7;
+   */
+  endTime?: Timestamp;
+};
+
+/**
+ * Describes the message tropis.ops.admin.v1.ListAuditEntriesRequest.
+ * Use `create(ListAuditEntriesRequestSchema)` to create a new message.
+ */
+export const ListAuditEntriesRequestSchema: GenMessage<ListAuditEntriesRequest> = /*@__PURE__*/
+  messageDesc(file_ops_admin_v1_ops_admin, 19);
+
+/**
+ * @generated from message tropis.ops.admin.v1.ListAuditEntriesResponse
+ */
+export type ListAuditEntriesResponse = Message<"tropis.ops.admin.v1.ListAuditEntriesResponse"> & {
+  /**
+   * @generated from field: repeated tropis.ops.admin.v1.AuditEntry entries = 1;
+   */
+  entries: AuditEntry[];
+
+  /**
+   * empty on the last page
+   *
+   * @generated from field: string next_page_token = 2;
+   */
+  nextPageToken: string;
+
+  /**
+   * On the first page: every action of the period, to choose one from.
+   *
+   * @generated from field: repeated string actions = 3;
+   */
+  actions: string[];
+};
+
+/**
+ * Describes the message tropis.ops.admin.v1.ListAuditEntriesResponse.
+ * Use `create(ListAuditEntriesResponseSchema)` to create a new message.
+ */
+export const ListAuditEntriesResponseSchema: GenMessage<ListAuditEntriesResponse> = /*@__PURE__*/
+  messageDesc(file_ops_admin_v1_ops_admin, 20);
+
+/**
+ * @generated from message tropis.ops.admin.v1.AuditEntry
+ */
+export type AuditEntry = Message<"tropis.ops.admin.v1.AuditEntry"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp time = 2;
+   */
+  time?: Timestamp;
+
+  /**
+   * user.update, auth.login…
+   *
+   * @generated from field: string action = 3;
+   */
+  action: string;
+
+  /**
+   * empty: nobody was signed in
+   *
+   * @generated from field: string actor_user_id = 4;
+   */
+  actorUserId: string;
+
+  /**
+   * empty: not a user of the tenant (any more)
+   *
+   * @generated from field: string actor_name = 5;
+   */
+  actorName: string;
+
+  /**
+   * the internal service that made the call, if one did
+   *
+   * @generated from field: string caller = 6;
+   */
+  caller: string;
+
+  /**
+   * what was called
+   *
+   * @generated from field: string resource = 7;
+   */
+  resource: string;
+
+  /**
+   * Whom or what it was done to: an id, or for a refused sign-in the keyed hash
+   * of the address that was tried.
+   *
+   * @generated from field: string target = 8;
+   */
+  target: string;
+
+  /**
+   * when the target is a user of the tenant
+   *
+   * @generated from field: string target_name = 9;
+   */
+  targetName: string;
+
+  /**
+   * http | rpc | ws
+   *
+   * @generated from field: string transport = 10;
+   */
+  transport: string;
+
+  /**
+   * success | error
+   *
+   * @generated from field: string outcome = 11;
+   */
+  outcome: string;
+
+  /**
+   * @generated from field: string error = 12;
+   */
+  error: string;
+
+  /**
+   * @generated from field: string trace_id = 13;
+   */
+  traceId: string;
+};
+
+/**
+ * Describes the message tropis.ops.admin.v1.AuditEntry.
+ * Use `create(AuditEntrySchema)` to create a new message.
+ */
+export const AuditEntrySchema: GenMessage<AuditEntry> = /*@__PURE__*/
+  messageDesc(file_ops_admin_v1_ops_admin, 21);
+
+/**
  * @generated from message tropis.ops.admin.v1.GetStackRequest
  */
 export type GetStackRequest = Message<"tropis.ops.admin.v1.GetStackRequest"> & {
@@ -503,7 +763,7 @@ export type GetStackRequest = Message<"tropis.ops.admin.v1.GetStackRequest"> & {
  * Use `create(GetStackRequestSchema)` to create a new message.
  */
 export const GetStackRequestSchema: GenMessage<GetStackRequest> = /*@__PURE__*/
-  messageDesc(file_ops_admin_v1_ops_admin, 19);
+  messageDesc(file_ops_admin_v1_ops_admin, 22);
 
 /**
  * @generated from message tropis.ops.admin.v1.Stack
@@ -534,7 +794,7 @@ export type Stack = Message<"tropis.ops.admin.v1.Stack"> & {
  * Use `create(StackSchema)` to create a new message.
  */
 export const StackSchema: GenMessage<Stack> = /*@__PURE__*/
-  messageDesc(file_ops_admin_v1_ops_admin, 20);
+  messageDesc(file_ops_admin_v1_ops_admin, 23);
 
 /**
  * @generated from message tropis.ops.admin.v1.StackCapability
@@ -574,14 +834,15 @@ export type StackCapability = Message<"tropis.ops.admin.v1.StackCapability"> & {
  * Use `create(StackCapabilitySchema)` to create a new message.
  */
 export const StackCapabilitySchema: GenMessage<StackCapability> = /*@__PURE__*/
-  messageDesc(file_ops_admin_v1_ops_admin, 21);
+  messageDesc(file_ops_admin_v1_ops_admin, 24);
 
 /**
  * ── Running the platform ─────────────────────────────────────────────────────
  * What failed for good and waits for someone to decide, in the three places
  * work can end up: the outbox (an event that could not be published), the job
- * queues and the message topics. They hold every tenant's work, so all but
- * GetStack need the `operator` role. Served on the admin listener only.
+ * queues and the message topics. They hold every tenant's work, so they need
+ * the `operator` role. ListAuditEntries is for the admins of a tenant and shows
+ * that tenant only; GetStack is for both. Served on the admin listener only.
  *
  * Lists never carry the payload: it holds people's data, and deciding whether
  * to redrive needs only what the work was and why it failed.
@@ -641,7 +902,7 @@ export const OpsAdminService: GenService<{
     output: typeof RedriveJobResponseSchema;
   },
   /**
-   * Messages a subscription could not handle, oldest first.
+   * Messages a subscription could not handle, oldest first. Listing takes none.
    *
    * @generated from rpc tropis.ops.admin.v1.OpsAdminService.ListDeadMessages
    */
@@ -651,8 +912,10 @@ export const OpsAdminService: GenService<{
     output: typeof ListDeadMessagesResponseSchema;
   },
   /**
-   * Publishes the oldest again. Every subscription of the topic receives them;
-   * the ones that had handled an event recognise its id and skip it.
+   * Publishes the oldest, or the one named, again. Only the subscription that
+   * gave a message up handles it; one that does not say who that was goes to
+   * every subscription, and those that had handled the event skip it by its id.
+   * FailedPrecondition where the broker cannot do it (Kafka).
    *
    * @generated from rpc tropis.ops.admin.v1.OpsAdminService.RedriveMessages
    */
@@ -672,6 +935,17 @@ export const OpsAdminService: GenService<{
     methodKind: "unary";
     input: typeof RebuildProjectionRequestSchema;
     output: typeof RebuildProjectionResponseSchema;
+  },
+  /**
+   * Who did what in the caller's tenant, newest first. Actions of no tenant (a
+   * refused request that named none) are not in it.
+   *
+   * @generated from rpc tropis.ops.admin.v1.OpsAdminService.ListAuditEntries
+   */
+  listAuditEntries: {
+    methodKind: "unary";
+    input: typeof ListAuditEntriesRequestSchema;
+    output: typeof ListAuditEntriesResponseSchema;
   },
   /**
    * Each capability of the answering process: the adapter in use and whether it

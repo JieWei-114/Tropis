@@ -44,6 +44,7 @@ for (const theme of ['light', 'dark']) {
         '/events',
         '/users',
         '/points',
+        '/operations',
         '/stack',
       ]) {
         await page.goto(path);

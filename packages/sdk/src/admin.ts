@@ -61,6 +61,109 @@ export interface Stack {
   capabilities: StackCapability[];
 }
 
+/**
+ * A message a subscription gave up on. Its content stays on the server: it can
+ * hold personal data.
+ */
+export interface DeadMessage {
+  /** Names it to redriveMessages. */
+  id: string;
+  topic: string;
+  /** Who gave it up; empty when the broker did not say. */
+  subscription: string;
+  eventId: string;
+  eventType: string;
+  /** Empty for an event of no tenant. */
+  tenantId: string;
+  /**
+   * 'poison' (can never be handled), 'exhausted' (spent its attempts), or
+   * empty: the broker set it aside, as it kept ending the consumer.
+   */
+  reason: string;
+  error: string;
+  /** How often it was tried; 0 when unknown. */
+  attempts: number;
+  /** ISO 8601 UTC. */
+  failedAt: string | null;
+}
+
+export interface DeadMessages {
+  /** Oldest first. */
+  messages: DeadMessage[];
+  /** There are more than these. */
+  more: boolean;
+}
+
+/** One by `id`, or the oldest `count` of a subscription. */
+export interface RedriveMessagesPayload {
+  topic: string;
+  subscription?: string;
+  id?: string;
+  count?: number;
+}
+
+/** A background job that spent its attempts. */
+export interface DeadJob {
+  id: string;
+  /** The queue it ran on, and will run on again. */
+  queue: string;
+  name: string;
+  failReason: string;
+  /** Empty for a job of no tenant. */
+  tenantId: string;
+  /** 0 when unknown. */
+  attempts: number;
+  failedAt: string | null;
+}
+
+export interface DeadJobs {
+  /** Oldest first. */
+  jobs: DeadJob[];
+  more: boolean;
+}
+
+/** Who did what in the caller's tenant, and what came of it. */
+export interface AuditEntry {
+  id: string;
+  at: string | null;
+  /** `<what>.<done>`, as in `user.update`. */
+  action: string;
+  /** Empty when nobody was signed in. */
+  actorUserId: string;
+  /** Empty for somebody who is gone, or no person. */
+  actorName: string;
+  /** The service that acted for them, if one did. */
+  caller: string;
+  resource: string;
+  target: string;
+  /** Set when the target is one of the tenant's people. */
+  targetName: string;
+  transport: string;
+  outcome: 'success' | 'error';
+  error: string;
+  traceId: string;
+}
+
+export interface AuditPage {
+  /** Newest first. */
+  entries: AuditEntry[];
+  nextPageToken: string;
+  /** Every action of the period; on the first page only. */
+  actions: string[];
+}
+
+export interface ListAuditOptions {
+  actorUserId?: string;
+  action?: string;
+  outcome?: AuditEntry['outcome'];
+  /** The last seven days without them; at most 366. */
+  from?: Date;
+  /** Not included. */
+  to?: Date;
+  pageSize?: number;
+  pageToken?: string;
+}
+
 export const POINTS_REASONS = [
   'reward',
   'purchase',
@@ -230,6 +333,31 @@ export interface AdminApi {
     request?: RequestOptions,
   ) => AsyncIterable<OnboardingWorkflow>;
   getStack: (request?: RequestOptions) => Promise<Stack>;
+
+  /**
+   * Of every tenant, so for platform operators only, like the calls below up
+   * to redriveJob. Listing takes nothing: the messages stay where they are.
+   */
+  listDeadMessages: (
+    options?: { topic?: string; subscription?: string; pageSize?: number },
+    request?: RequestOptions,
+  ) => Promise<DeadMessages>;
+  /**
+   * Hands messages to the subscription that gave them up again, and answers
+   * how many: 0 when somebody else was first.
+   */
+  redriveMessages: (body: RedriveMessagesPayload) => Promise<number>;
+  listDeadJobs: (
+    options?: { pageSize?: number },
+    request?: RequestOptions,
+  ) => Promise<DeadJobs>;
+  /** Runs a job again with a fresh number of attempts. */
+  redriveJob: (id: string) => Promise<void>;
+  /** The audit log of the caller's own tenant, for its admins. */
+  listAuditEntries: (
+    options?: ListAuditOptions,
+    request?: RequestOptions,
+  ) => Promise<AuditPage>;
 
   /** The members in the order they joined, or those one of them invited. */
   listMembers: (
@@ -482,6 +610,83 @@ export function createAdminApi(
           status: c.status as StackCapability['status'],
           required: c.required,
         })),
+      };
+    },
+
+    async listDeadMessages(options = {}, request) {
+      const { messages, more } = await ops.listDeadMessages(options, {
+        signal: request?.signal,
+      });
+      return {
+        messages: messages.map((m) => ({
+          id: m.id,
+          topic: m.topic,
+          subscription: m.subscription,
+          eventId: m.eventId,
+          eventType: m.eventType,
+          tenantId: m.tenantId,
+          reason: m.reason,
+          error: m.error,
+          attempts: m.attempts,
+          failedAt: isoTime(m.failTime),
+        })),
+        more,
+      };
+    },
+
+    async redriveMessages(body) {
+      return (await ops.redriveMessages(body)).count;
+    },
+
+    async listDeadJobs(options = {}, request) {
+      const { jobs, more } = await ops.listDeadJobs(options, {
+        signal: request?.signal,
+      });
+      return {
+        jobs: jobs.map((j) => ({
+          id: j.id,
+          queue: j.queue,
+          name: j.name,
+          failReason: j.failReason,
+          tenantId: j.tenantId,
+          attempts: j.attempts,
+          failedAt: isoTime(j.failTime),
+        })),
+        more,
+      };
+    },
+
+    async redriveJob(id) {
+      await ops.redriveJob({ id });
+    },
+
+    async listAuditEntries({ from, to, ...options } = {}, request) {
+      const res = await ops.listAuditEntries(
+        {
+          ...options,
+          startTime: from && timestampFromDate(from),
+          endTime: to && timestampFromDate(to),
+        },
+        { signal: request?.signal },
+      );
+      return {
+        entries: res.entries.map((e) => ({
+          id: e.id,
+          at: isoTime(e.time),
+          action: e.action,
+          actorUserId: e.actorUserId,
+          actorName: e.actorName,
+          caller: e.caller,
+          resource: e.resource,
+          target: e.target,
+          targetName: e.targetName,
+          transport: e.transport,
+          outcome: e.outcome as AuditEntry['outcome'],
+          error: e.error,
+          traceId: e.traceId,
+        })),
+        nextPageToken: res.nextPageToken,
+        actions: res.actions,
       };
     },
 

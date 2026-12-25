@@ -14,6 +14,7 @@ const PAGES = {
   events: 'user-000078',
   users: 'admin@example.com',
   points: 'viewer@example.com',
+  operations: 'Changed a user',
   stack: 'Temporal',
 };
 

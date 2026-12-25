@@ -185,10 +185,13 @@ export function describeMessagingPort(
           code: 'FAILED_PRECONDITION',
         });
         await expect(
-          broker.redriveDeadMessages('t', 's', 1),
+          broker.redriveDeadMessages('t', {}, 1),
         ).rejects.toMatchObject({ code: 'FAILED_PRECONDITION' });
       });
     } else {
+      const deadLetters = async (topic: string, subscription?: string) =>
+        (await broker.deadMessages(topic, subscription, 10)).messages;
+
       it('lists dead messages without taking them, and redrives them oldest first', async () => {
         // Arrange: two messages die, then the cause is fixed.
         const topic = newTopic();
@@ -206,20 +209,29 @@ export function describeMessagingPort(
             { event: { id, type: 'conformance.dead' } },
           );
         }
-        let listed = await broker.deadMessages(topic, 'broken', 10);
+        let listed = await deadLetters(topic, 'broken');
         const deadline = Date.now() + timeout;
         while (listed.length < 2 && Date.now() < deadline) {
-          listed = await broker.deadMessages(topic, 'broken', 10);
+          listed = await deadLetters(topic, 'broken');
         }
 
         // Act
-        const again = await broker.deadMessages(topic, 'broken', 10);
+        const again = await deadLetters(topic, 'broken');
         fixed = true;
-        const sent = await broker.redriveDeadMessages(topic, 'broken', 1);
+        const sent = await broker.redriveDeadMessages(
+          topic,
+          { subscription: 'broken' },
+          1,
+        );
         await waitFor(() => handled.length === 1, timeout, 'the redriven one');
 
         // Assert
         expect(listed[0]).toEqual({
+          id: expect.any(String) as string,
+          topic,
+          subscription: 'broken',
+          attempts: 1,
+          failedAt: expect.any(Date) as Date,
           eventId: 'dead-1',
           eventType: 'conformance.dead',
           tenantId: 'acme',
@@ -231,7 +243,7 @@ export function describeMessagingPort(
           'dead-2',
         ]);
         expect(sent).toBe(1);
-        const left = await broker.deadMessages(topic, 'broken', 10);
+        const left = await deadLetters(topic, 'broken');
         expect([...handled, ...left.map((m) => m.eventId)].sort()).toEqual([
           'dead-1',
           'dead-2',
@@ -261,14 +273,18 @@ export function describeMessagingPort(
           ),
         );
         const listed = async () =>
-          (await broker.deadMessages(topic, 'broken', 10)).map(
-            (m) => m.eventId,
-          );
+          (await deadLetters(topic, 'broken')).map((m) => m.eventId);
         const deadline = Date.now() + timeout;
         while ((await listed()).length < ids.length && Date.now() < deadline);
 
         fixed = true;
-        expect(await broker.redriveDeadMessages(topic, 'broken', 2)).toBe(2);
+        expect(
+          await broker.redriveDeadMessages(
+            topic,
+            { subscription: 'broken' },
+            2,
+          ),
+        ).toBe(2);
         await waitFor(() => handled.length === 2, timeout, 'the redriven two');
 
         expect([...handled, ...(await listed())].sort()).toEqual(ids);
@@ -282,7 +298,10 @@ export function describeMessagingPort(
         const topic = newTopic();
         let fixed = false;
         const redone: string[] = [];
-        await subscribe(topic, 'healthy', () => undefined);
+        let handledElsewhere = 0;
+        await subscribe(topic, 'healthy', () => {
+          handledElsewhere += 1;
+        });
         await subscribe(topic, 'broken', (_data, envelope) => {
           if (!fixed) throw new PoisonMessageError('cannot be handled yet');
           redone.push(envelope.id);
@@ -294,9 +313,7 @@ export function describeMessagingPort(
           { event: { id: 'dead', type: 'conformance.dead' } },
         );
         const deadOf = async (subscription: string) =>
-          (await broker.deadMessages(topic, subscription, 10)).map(
-            (m) => m.eventId,
-          );
+          (await deadLetters(topic, subscription)).map((m) => m.eventId);
         const deadline = Date.now() + timeout;
         while (!(await deadOf('broken')).length && Date.now() < deadline);
 
@@ -304,16 +321,71 @@ export function describeMessagingPort(
         const listed = [await deadOf('broken'), await deadOf('healthy')];
         fixed = true;
         const redriven = [
-          await broker.redriveDeadMessages(topic, 'healthy', 10),
-          await broker.redriveDeadMessages(topic, 'broken', 10),
+          await broker.redriveDeadMessages(
+            topic,
+            { subscription: 'healthy' },
+            10,
+          ),
+          await broker.redriveDeadMessages(
+            topic,
+            { subscription: 'broken' },
+            10,
+          ),
         ];
         await waitFor(() => redone.length === 1, timeout, 'the redriven one');
+        // Handled by the other by now, if it had been going to be.
+        await sleep(500);
 
-        // Assert: nothing is left for anybody, whoever asks.
+        // Assert: nothing is left for anybody, whoever asks, and the consumer
+        // that had handled it was not given it again.
+        expect(handledElsewhere).toBe(1);
         expect(listed).toEqual([['dead'], []]);
         expect(redriven).toEqual([0, 1]);
         expect(await deadOf('broken')).toEqual([]);
         await target.expectNoBacklog?.(deadLetterTopic(topic));
+      });
+
+      it('redrives the one that is named, and shows every reader all of them', async () => {
+        // Arrange
+        const topic = newTopic();
+        let fixed = false;
+        const handled: string[] = [];
+        await subscribe(topic, 'broken', (_data, envelope) => {
+          if (!fixed) throw new PoisonMessageError('cannot be handled yet');
+          handled.push(envelope.id);
+        });
+        for (const id of ['dead-1', 'dead-2', 'dead-3']) {
+          await broker.publish(
+            toTenantId('acme'),
+            topic,
+            { id },
+            { event: { id, type: 'conformance.dead' } },
+          );
+        }
+        const deadline = Date.now() + timeout;
+        while ((await deadLetters(topic)).length < 3 && Date.now() < deadline);
+
+        // Act: two at the same time, one of them with a smaller page.
+        const [all, page] = await Promise.all([
+          broker.deadMessages(topic, undefined, 10),
+          broker.deadMessages(topic, undefined, 2),
+        ]);
+        fixed = true;
+        const second = all.messages.find((m) => m.eventId === 'dead-2')!;
+        const redrive = (id: string) =>
+          broker.redriveDeadMessages(topic, { id }, 1);
+        const sent = [await redrive('no such id'), await redrive(second.id)];
+        await waitFor(() => handled.length === 1, timeout, 'the redriven one');
+
+        // Assert
+        expect([all.messages.length, all.more]).toEqual([3, false]);
+        expect([page.messages.length, page.more]).toEqual([2, true]);
+        expect(sent).toEqual([0, 1]);
+        expect(await redrive(second.id)).toBe(0);
+        expect(handled).toEqual(['dead-2']);
+        expect((await deadLetters(topic)).map((m) => m.eventId).sort()).toEqual(
+          ['dead-1', 'dead-3'],
+        );
       });
 
       it('finds nothing where nothing died', async () => {
@@ -321,9 +393,9 @@ export function describeMessagingPort(
         await subscribe(topic, 'healthy', () => undefined);
         await expect(
           broker.deadMessages(topic, 'healthy', 10),
-        ).resolves.toEqual([]);
+        ).resolves.toEqual({ messages: [], more: false });
         await expect(
-          broker.redriveDeadMessages(topic, 'healthy', 5),
+          broker.redriveDeadMessages(topic, { subscription: 'healthy' }, 5),
         ).resolves.toBe(0);
       });
     }

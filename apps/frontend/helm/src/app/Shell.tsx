@@ -12,6 +12,7 @@ import {
   ServerCog,
   Sun,
   UsersRound,
+  Wrench,
   type LucideIcon,
 } from 'lucide-react';
 import { TRACKING_EVENTS } from '@tropis/shared';
@@ -46,6 +47,7 @@ const NAV_LINKS: { to: PagePath; labelKey: string; icon: LucideIcon }[] = [
   { to: '/events', labelKey: 'nav.events', icon: ListTree },
   { to: '/users', labelKey: 'nav.users', icon: UsersRound },
   { to: '/points', labelKey: 'nav.points', icon: Coins },
+  { to: '/operations', labelKey: 'nav.operations', icon: Wrench },
   { to: '/stack', labelKey: 'nav.stack', icon: ServerCog },
 ];
 
@@ -174,10 +176,11 @@ export function Shell() {
   const live = useRealtimeSync(announce);
   const permissions = usePermissions();
 
-  // On a phone the links share one row: all of them must fit without a swipe,
-  // also in the wider system fonts of Android and Linux.
+  // On a phone the links share one row, each with its name in small type under
+  // its icon: all of them must fit without a swipe, also in the wider system
+  // fonts of Android and Linux.
   const navItem = ({ isActive }: { isActive: boolean }) =>
-    `flex items-center gap-2.5 rounded-lg px-3 py-2 text-ui transition-colors max-md:grow max-md:justify-center max-md:px-1.5 max-slim:px-0.5 ${
+    `flex items-center gap-2.5 rounded-lg px-3 py-2 text-ui transition-colors max-md:grow max-md:flex-col max-md:gap-1 max-md:px-0.5 max-md:py-1.5 max-md:text-tiny ${
       isActive
         ? 'bg-primary/12 font-semibold text-primary-soft'
         : 'font-medium text-muted hover:bg-surface hover:text-body'
@@ -202,7 +205,7 @@ export function Shell() {
         >
           {
             <>
-              <Icon size={16} aria-hidden="true" className="max-md:hidden" />
+              <Icon size={16} aria-hidden="true" />
               {t(labelKey)}
             </>
           }

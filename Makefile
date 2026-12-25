@@ -218,8 +218,7 @@ jobs-dlq-replay: ## Replay one dead-lettered job: make jobs-dlq-replay ID=<dlq j
 	@test -n "$(ID)" || { echo "Usage: make jobs-dlq-replay ID=<dlq job id>"; exit 1; }
 	ID=$(ID) pnpm --filter @tropis/devtools jobs-dlq replay
 
-messaging-dlq: ## List dead-lettered messages: make messaging-dlq TOPIC=<topic> SUB=<subscription>
-	@test -n "$(TOPIC)" && test -n "$(SUB)" || { echo "Usage: make messaging-dlq TOPIC=<topic> SUB=<subscription>"; exit 1; }
+messaging-dlq: ## List dead-lettered messages: make messaging-dlq [TOPIC=<topic>] [SUB=<subscription>]
 	TOPIC=$(TOPIC) SUB=$(SUB) pnpm --filter @tropis/devtools messaging-dlq list
 
 messaging-dlq-redrive: ## Republish dead-lettered messages: make messaging-dlq-redrive TOPIC=<topic> SUB=<subscription> [COUNT=n]

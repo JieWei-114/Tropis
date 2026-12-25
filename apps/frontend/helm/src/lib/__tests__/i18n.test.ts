@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from 'i18next';
-import { i18nReady } from '../i18n';
+import operations from '../../locales/en/operations.json';
+import stack from '../../locales/en/stack.json';
+import { addEnglish, i18nReady } from '../i18n';
 
 describe('languages', () => {
   afterEach(() => i18n.changeLanguage('en'));
@@ -9,6 +11,7 @@ describe('languages', () => {
     await i18nReady;
     expect(i18n.hasResourceBundle('zh', 'translation')).toBe(false);
 
+    [operations, stack].forEach(addEnglish);
     await i18n.changeLanguage('zh-CN');
 
     expect(i18n.t('nav.points')).toBe('点数');

@@ -34,6 +34,7 @@
     "events": "Events",
     "users": "Users",
     "points": "Points",
+    "operations": "Operations",
     "stack": "System",
     "live": "Live",
     "connecting": "Connecting…",
@@ -377,87 +378,6 @@
       "body": "{{name}} now has {{balance}} points"
     },
     "undoFailed": "Not undone"
-  },
-  "ops": {
-    "title": "System status",
-    "lastChecked": "last checked {{time}}",
-    "categories": {
-      "services": "Application",
-      "data": "Data and storage",
-      "streaming": "Events and background work",
-      "lake": "Data platform",
-      "observability": "Monitoring",
-      "security": "Security",
-      "delivery": "Delivery and tools"
-    },
-    "builtWith": "Built with",
-    "adminOnly": "Live status is shown to admins only.",
-    "temporalNote": "{{running}} running · {{completed}} done",
-    "intro": "Whether every part Tropis runs on is up, what it is for, and where to open it.",
-    "open": "Open",
-    "openNamed": "Open {{name}}",
-    "summary": {
-      "allUp": "Everything we check is running",
-      "down_one": "{{count}} part is not answering",
-      "down_other": "{{count}} parts are not answering",
-      "count": "{{up}} of {{total}} checked parts are up.",
-      "who": "{{names}}. "
-    },
-    "status": {
-      "up": "Running",
-      "down": "Not answering",
-      "unreachable": "Can’t tell",
-      "loading": "Checking…",
-      "unchecked": "Not checked"
-    },
-    "about": {
-      "services": "The programs we wrote ourselves.",
-      "data": "Where everything is kept, each for what it does best.",
-      "streaming": "Carries events from one part to the next, and runs what takes longer.",
-      "lake": "Keeps the whole history, and turns it into answers about the business.",
-      "observability": "Shows how the system is doing, and calls when it is not well.",
-      "security": "Keeps the secrets, and decides who may do what.",
-      "delivery": "Brings new versions out, and helps while developing."
-    },
-    "builtWithAbout": "Languages and libraries in the code.",
-    "kinds": {
-      "Backend": "NestJS · RPC (Connect, gRPC, gRPC-Web) + REST",
-      "Keys": "Rust gRPC service (:50052)",
-      "PostgreSQL": "relational database",
-      "MongoDB": "document database",
-      "ClickHouse": "columnar OLAP database",
-      "Redis": "in-memory key-value store",
-      "Aerospike": "key-value store",
-      "Elasticsearch": "search engine",
-      "pgvector": "vector search (Postgres extension)",
-      "SeaweedFS": "S3 object storage",
-      "Pulsar": "message broker",
-      "Flink": "stream processing",
-      "Temporal": "workflow engine",
-      "Superset": "business dashboards",
-      "Trino": "SQL over the lake",
-      "Apache Iceberg": "table format, catalogued by Polaris",
-      "Airflow": "scheduled runs of dbt and Spark",
-      "Marquez": "data lineage",
-      "Debezium": "change capture from MongoDB, through Kafka",
-      "Prometheus": "metrics database",
-      "Grafana": "metrics dashboards",
-      "Jaeger": "distributed tracing",
-      "OpenTelemetry Collector": "telemetry pipeline",
-      "Alertmanager": "alerting",
-      "Vault": "secrets manager",
-      "OPA": "policy engine (Wasm, in the backend)",
-      "Argo CD": "GitOps continuous delivery",
-      "Mailpit": "email testing",
-      "grpcui": "gRPC test console",
-      "Dozzle": "container logs"
-    },
-    "groups": {
-      "languages": "Languages",
-      "backend": "Backend",
-      "frontend": "Frontend",
-      "platform": "Platform"
-    }
   },
   "tracking": {
     "funnelTitle": "From a visit to signing in",

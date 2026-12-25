@@ -295,6 +295,104 @@ describe('PulsarMessagingAdapter', () => {
     },
   );
 
+  describe('redriving', () => {
+    const dead = (n: number, properties: Record<string, string> = {}) => {
+      const msg = message(n, 'k');
+      return {
+        ...msg,
+        getProperties: () => ({
+          ...msg.getProperties(),
+          'x-dlq-subscription': 's',
+          'x-dlq-reason': 'exhausted',
+          ...properties,
+        }),
+      };
+    };
+    /** The adapter with these dead letters, and what happened to them in order. */
+    function withDeadLetters(messages: FakeMessage[]) {
+      const steps: string[] = [];
+      const { consumer, push } = fakeConsumer();
+      consumer.acknowledge.mockImplementation(() => {
+        steps.push('ack');
+        return Promise.resolve(null);
+      });
+      const send = jest.fn((_message: Pulsar.ProducerMessage) => {
+        steps.push('publish');
+        return Promise.resolve();
+      });
+      const { adapter, subscribe } = adapterWith(consumer, send as never);
+      subscribe.mockReset().mockResolvedValue(consumer);
+      messages.forEach(push);
+      push(new Error('TimeOut'));
+      return { adapter, consumer, send, steps, subscribe };
+    }
+
+    it('lets go of a dead letter only once the broker has the message again', async () => {
+      const { adapter, consumer, send, steps } = withDeadLetters([dead(1)]);
+
+      await expect(adapter.redriveDeadMessages('t', {}, 5)).resolves.toBe(1);
+
+      expect(steps).toEqual(['publish', 'ack']);
+      const { properties } = send.mock.calls[0][0];
+      expect(properties).toMatchObject({ 'x-redrive-subscription': 's' });
+      expect(Object.keys(properties!)).not.toContain('x-dlq-reason');
+      expect(consumer.close).toHaveBeenCalled();
+    });
+
+    it('keeps it when the publish fails, and says so', async () => {
+      const { adapter, consumer, send } = withDeadLetters([dead(1)]);
+      send.mockRejectedValue(new Error('NotConnected'));
+
+      await expect(
+        adapter.redriveDeadMessages('t', {}, 1),
+      ).rejects.toBeInstanceOf(CapabilityUnavailableError);
+
+      expect(consumer.acknowledge).not.toHaveBeenCalled();
+      expect(consumer.close).toHaveBeenCalled();
+    });
+
+    // Pulsar's own policy moved it and names nobody: every consumer gets it.
+    it('names no target for a message nobody is known to have given up', async () => {
+      const { adapter, send } = withDeadLetters([
+        dead(1, { 'x-dlq-subscription': '', REAL_TOPIC: 't' }),
+      ]);
+
+      await adapter.redriveDeadMessages('t', {}, 1);
+
+      const names = Object.keys(send.mock.calls[0][0].properties!);
+      expect(names).not.toContain('x-redrive-subscription');
+      expect(names).not.toContain('REAL_TOPIC');
+    });
+
+    it('waits for its turn while somebody else reads, and acks nothing by looking', async () => {
+      const { adapter, consumer, subscribe } = withDeadLetters([dead(1)]);
+      subscribe.mockRejectedValueOnce(new Error('ConsumerBusy'));
+
+      const { messages } = await adapter.deadMessages('t', 's', 5);
+
+      expect(messages).toHaveLength(1);
+      expect(subscribe).toHaveBeenLastCalledWith(
+        expect.objectContaining({ subscriptionType: 'Exclusive' }),
+      );
+      expect(consumer.acknowledge).not.toHaveBeenCalled();
+      expect(consumer.close).toHaveBeenCalled();
+    });
+  });
+
+  it('subscribes while an operator reads the dead letters', async () => {
+    const { consumer } = fakeConsumer();
+    const { adapter, subscribe } = adapterWith(consumer);
+    subscribe
+      .mockReset()
+      .mockRejectedValueOnce(new Error('ConsumerBusy'))
+      .mockResolvedValue(consumer);
+
+    const sub = await adapter.subscribe('t', 's', () => {});
+
+    expect(subscribe).toHaveBeenCalledTimes(2);
+    await sub.close();
+  });
+
   it('abandons an attempt at the handler timeout, aborts its signal and retries', async () => {
     // Arrange
     jest.useFakeTimers();

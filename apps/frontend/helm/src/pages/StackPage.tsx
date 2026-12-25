@@ -5,7 +5,11 @@ import { useStackHealth, SystemMap, TechStack } from '../features/ops';
 import { Page } from '../components/Page';
 import { useOnboarding } from '../features/onboarding';
 import { useFormat } from '../lib/format';
+import { addEnglish } from '../lib/i18n';
 import { Seo } from '../features/seo';
+import texts from '../locales/en/stack.json';
+
+addEnglish(texts);
 
 export function StackPage() {
   const { t } = useTranslation();

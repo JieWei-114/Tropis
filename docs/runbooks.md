@@ -209,9 +209,9 @@ and `HEALTH_URL` set ([development.md](development.md#dead-work)).
 ### JobsDeadLettered
 
 **Means**: background jobs failed every retry and moved to `dead-letter`.
-**Check**: `make jobs-dlq` (or `pnpm --filter devtools jobs-dlq`) lists them
+**Check**: the console's Operations page (as an `operator`) or `make jobs-dlq` (or `pnpm --filter devtools jobs-dlq`) lists them
 with `__failReason`; the source queue names the producer.
-**Fix**: fix the cause, then `make jobs-dlq-replay ID=<id>`. Entries expire
+**Fix**: fix the cause, then send it again there or `make jobs-dlq-replay ID=<id>`. Entries expire
 after 14 days.
 
 ### JobsNotTaken
@@ -290,8 +290,9 @@ and nothing is lost.
 the topic's DLQ.
 **Check**: consumer logs for that destination; the failing handler and
 message id.
-**Fix**: fix the handler, then redrive the DLQ
-(`make messaging-dlq-redrive TOPIC=<topic> SUB=<subscription>`).
+**Fix**: fix the handler, then send them again on the console's Operations page
+(as an `operator`), or `make messaging-dlq-redrive TOPIC=<topic>
+SUB=<subscription>`. Only that subscription gets them.
 
 ### ConsumerFailureRateHigh
 
@@ -312,7 +313,7 @@ message id.
 **Means**: messages wait on a DLQ. Each is there once, with the subscription
 that gave it up.
 **Check / Fix**: as ConsumerDeadLettering, which names the subscription; so do
-the worker's logs (`messaging.message-dead-lettered`). It clears when the last
+the console's Operations page and the worker's logs (`messaging.message-dead-lettered`). It clears when the last
 one is redriven. If nothing is listed, an earlier release's subscriptions are
 still there: [deployment.md](deployment.md#before-a-rollout), step 17.
 

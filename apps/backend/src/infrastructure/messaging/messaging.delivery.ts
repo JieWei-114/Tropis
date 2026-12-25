@@ -72,7 +72,13 @@ export class HandlerTimeoutError extends Error {
 
 export type DeliveryOutcome =
   | { kind: 'handled' }
-  | { kind: 'dead-letter'; reason: 'poison' | 'exhausted'; error: unknown }
+  | {
+      kind: 'dead-letter';
+      reason: 'poison' | 'exhausted';
+      error: unknown;
+      /** Times the handler was called, the last one included. */
+      attempts: number;
+    }
   | { kind: 'closed' };
 
 export interface Delivery {
@@ -107,10 +113,12 @@ export async function deliver(delivery: Delivery): Promise<DeliveryOutcome> {
   const { redelivery } = delivery;
   let failures = 0;
   let deferrals = 0;
+  let attempts = 0;
   let deferringSince: number | undefined;
   const isolateAfter = delivery.deferIsolationMs ?? DEFER_ISOLATION_MS;
   for (;;) {
     if (delivery.closed.aborted) return { kind: 'closed' };
+    attempts += 1;
     try {
       await attemptOnce(delivery);
       delivery.progress?.handled();
@@ -137,7 +145,7 @@ export async function deliver(delivery: Delivery): Promise<DeliveryOutcome> {
         }
       }
       if (decision === 'dead-letter') {
-        return { kind: 'dead-letter', reason: 'poison', error: err };
+        return { kind: 'dead-letter', reason: 'poison', error: err, attempts };
       }
       let delayMs: number;
       if (decision === 'defer') {
@@ -156,7 +164,12 @@ export async function deliver(delivery: Delivery): Promise<DeliveryOutcome> {
         );
       } else {
         if (failures >= redelivery.maxRedeliveries) {
-          return { kind: 'dead-letter', reason: 'exhausted', error: err };
+          return {
+            kind: 'dead-letter',
+            reason: 'exhausted',
+            error: err,
+            attempts,
+          };
         }
         delayMs = redeliveryDelay(redelivery, failures);
         failures += 1;

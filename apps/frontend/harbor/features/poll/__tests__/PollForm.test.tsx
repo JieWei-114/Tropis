@@ -37,5 +37,6 @@ it('says thanks in the element a screen reader already follows', async () => {
   send();
   await waitFor(() => expect(status).toHaveTextContent(en.poll.done));
   expect(screen.queryByRole('button')).toBeNull();
-  expect(document.activeElement).toBe(status);
+  // moved in an effect, which may run after the text is there
+  await waitFor(() => expect(document.activeElement).toBe(status));
 });

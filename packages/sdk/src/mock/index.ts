@@ -31,7 +31,12 @@ import {
   MetricsAdminService,
   type MetricsExportSchema,
 } from '../gen/metrics/admin/v1/metrics_admin_pb';
-import { OpsAdminService } from '../gen/ops/admin/v1/ops_admin_pb';
+import {
+  OpsAdminService,
+  type AuditEntrySchema,
+  type DeadJobSchema,
+  type DeadMessageSchema,
+} from '../gen/ops/admin/v1/ops_admin_pb';
 import {
   PointsAdminService,
   type PointsEntrySchema,
@@ -54,6 +59,12 @@ export interface MockBackendOptions {
   pushEveryMs?: number;
   /** Milliseconds before an answer, so loading states can be seen. */
   latencyMs?: number;
+  /** Whether anything failed for good. */
+  failures?: boolean;
+  /** The broker; Kafka cannot list what its consumers gave up on. */
+  broker?: 'pulsar' | 'kafka';
+  /** Whether there is a ClickHouse, which the audit log is read from. */
+  olap?: boolean;
   /** Whether the membership graph is switched on, as it need not be. */
   graph?: boolean;
   /** Keeps the session over a reload, as the refresh cookie does. */
@@ -85,6 +96,14 @@ type MockEntry = MessageInitShape<typeof PointsEntrySchema> & {
 };
 type MockRun = MessageInitShape<typeof OnboardingRunSchema>;
 
+type MockAuditEntry = MessageInitShape<typeof AuditEntrySchema> & {
+  id: string;
+  at: number;
+  action: string;
+  actorUserId: string;
+  outcome: string;
+};
+
 const OWN = ['account:read', 'account:update', 'realtime:subscribe'];
 const PERMISSIONS: Record<string, string[]> = {
   admin: [
@@ -93,6 +112,7 @@ const PERMISSIONS: Record<string, string[]> = {
     ),
     'analytics:read',
     'analytics:write',
+    'audit:list',
     'membership:read',
     'analytics:export',
     'points:read',
@@ -102,6 +122,7 @@ const PERMISSIONS: Record<string, string[]> = {
   ],
   editor: ['analytics:read', 'analytics:write'],
   viewer: ['analytics:read'],
+  operator: ['ops:list', 'ops:redrive', 'stack:read'],
 };
 const EVENT_TYPES = [
   'page_view',
@@ -131,6 +152,9 @@ export function createMockBackend({
   events: eventCount = 400,
   pushEveryMs = 0,
   latencyMs = 0,
+  failures = true,
+  broker = 'pulsar',
+  olap = true,
   graph = true,
   storage,
 }: MockBackendOptions = {}): MockBackend {
@@ -191,6 +215,97 @@ export function createMockBackend({
   const events = Array.from({ length: eventCount }, (_, i) =>
     event(start - i * 9_000),
   );
+  // They run the platform, and are none of the tenant's people.
+  const operators: MockUser[] = [
+    { name: 'Operator', roles: ['operator'] },
+    { name: 'Owner', roles: ['admin', 'operator'] },
+  ].map(({ name, roles }) => ({
+    ...users[0],
+    id: `user-${name.toLowerCase()}`,
+    name,
+    email: `${name.toLowerCase()}@example.com`,
+    roles,
+  }));
+
+  const dead = (
+    [
+      ['user-events', 'search-indexer-sub', 'user.updated', 'exhausted', 190],
+      ['user-events', 'search-indexer-sub', 'user.created', 'exhausted', 171],
+      ['user-events', 'search-indexer-sub', 'user.updated', 'exhausted', 64],
+      ['tracking-events', 'tracking-sub', 'tracking.batch', 'poison', 52],
+      ['analytics-events', '', 'analytics.event', '', 11],
+    ] as const
+  ).map(([topic, subscription, eventType, reason, minutesAgo], i) => ({
+    id: `12:${i}:-1:0`,
+    topic,
+    subscription,
+    eventId: `event-dead-${i + 1}`,
+    eventType,
+    tenantId: i % 2 ? 'globex' : 'acme',
+    reason,
+    error: {
+      exhausted: 'Search is unavailable: connect ECONNREFUSED 10.0.4.17:9200',
+      poison: 'Body does not match tracking.batch version 1',
+      '': '',
+    }[reason],
+    attempts: { exhausted: 11, poison: 1, '': 0 }[reason],
+    failTime: timestampFromMs(start - minutesAgo * MINUTE),
+  }));
+  let deadMessages: (MessageInitShape<typeof DeadMessageSchema> &
+    (typeof dead)[number])[] = failures ? dead : [];
+  let deadJobs: (MessageInitShape<typeof DeadJobSchema> & { id: string })[] = (
+    failures ? [310, 42] : []
+  ).map((minutesAgo, i) => ({
+    id: `dead-job-${i + 1}`,
+    queue: 'notification',
+    name: 'send-notification',
+    failReason: 'Mail server refused the connection (421)',
+    tenantId: i ? 'globex' : 'acme',
+    attempts: 3,
+    failTime: timestampFromMs(start - minutesAgo * MINUTE),
+  }));
+
+  // Newest first.
+  const audit = Array.from({ length: 240 }, (_, i): MockAuditEntry => {
+    const chance = sequence(i + 1);
+    const action = [
+      'auth.login',
+      'user.update',
+      'user.create',
+      'points.grant',
+      'user.manage_roles',
+      'metrics.export',
+      'user.delete',
+    ][Math.floor((i * 5) / 3) % 7];
+    const refused = i % 13 === 5;
+    const actor = users[i % 5 === 0 ? 1 : 0];
+    const at = start - i * 38 * MINUTE - chance(20) * MINUTE;
+    return {
+      id: `audit-${String(i).padStart(4, '0')}`,
+      at,
+      action,
+      actorUserId: actor.id,
+      resource: action.split('.')[0],
+      target:
+        action === 'metrics.export' ? '' : users[(i + 4) % users.length].id,
+      transport: action === 'auth.login' ? 'http' : 'rpc',
+      outcome: refused ? 'error' : 'success',
+      error: refused ? 'PERMISSION_DENIED' : '',
+      traceId: `${(i + 1).toString(16).padStart(8, '0')}`.repeat(4),
+    };
+  }).sort((a, b) => b.at - a.at);
+  const audited = (by: MockUser, action: string, target: string) =>
+    audit.unshift({
+      id: nextId('audit'),
+      at: Date.now(),
+      action,
+      actorUserId: by.id,
+      resource: action.split('.')[0],
+      target,
+      transport: 'rpc',
+      outcome: 'success',
+    });
+
   const runs = (): MockRun[] =>
     users.slice(0, 12).map((user, i) => ({
       workflowId: `onboarding-${user.id}`,
@@ -215,12 +330,15 @@ export function createMockBackend({
     session = null;
     storage?.removeItem(SESSION_KEY);
   };
-  const byId = (id: string | null) => users.find((u) => u.id === id);
+  const byId = (id: string | null) =>
+    [...users, ...operators].find((u) => u.id === id);
   /** Of the accounts made here; the seeded ones have MOCK_PASSWORD. */
   const passwords = new Map<string, string>();
   const byLogin = (email: string, password: string) =>
     password === (passwords.get(email) ?? MOCK_PASSWORD)
-      ? users.find((u) => u.email === email && u.status === 'active')
+      ? [...users, ...operators].find(
+          (u) => u.email === email && u.status === 'active',
+        )
       : undefined;
   const callerOf = (headers: Headers) => {
     const payload = headers.get('Authorization')?.split('.')[1];
@@ -409,6 +527,14 @@ export function createMockBackend({
     const counts = new Map<string, number>();
     for (const type of types) counts.set(type, (counts.get(type) ?? 0) + 1);
     return [...counts].sort((a, b) => b[1] - a[1]);
+  };
+  const onlyOnPulsar = () => {
+    if (broker !== 'pulsar') {
+      throw new ConnectError(
+        `Not possible with ${broker}`,
+        Code.FailedPrecondition,
+      );
+    }
   };
   const router = createConnectRouter({ grpc: false, grpcWeb: false })
     .service(AuthService, {
@@ -636,14 +762,99 @@ export function createMockBackend({
             capability('cache', 'redis'),
             capability('relational', 'postgres'),
             capability('search', 'elasticsearch'),
-            capability('olap', 'clickhouse'),
-            capability('messaging', 'pulsar'),
+            olap
+              ? capability('olap', 'clickhouse')
+              : capability('olap', 'disabled', 'disabled'),
+            capability('messaging', broker),
             capability('objects', 's3'),
             capability('policy', 'opa-wasm'),
             capability('workflow', 'temporal'),
             capability('kv', 'aerospike', 'down'),
             capability('vector', 'pgvector'),
           ],
+        };
+      },
+      listDeadMessages({ topic, subscription, pageSize }, ctx) {
+        need(ctx, 'ops:list');
+        onlyOnPulsar();
+        const matches = deadMessages.filter(
+          (m) =>
+            (!topic || m.topic === topic) &&
+            (!subscription || m.subscription === subscription),
+        );
+        const size = pageSize || 50;
+        return {
+          messages: matches.slice(0, size),
+          more: matches.length > size,
+        };
+      },
+      redriveMessages({ topic, subscription, id, count }, ctx) {
+        const caller = need(ctx, 'ops:redrive');
+        onlyOnPulsar();
+        const sent = deadMessages
+          .filter(
+            (m) =>
+              m.topic === topic &&
+              (!subscription || m.subscription === subscription) &&
+              (!id || m.id === id),
+          )
+          .slice(0, count || 1);
+        deadMessages = deadMessages.filter((m) => !sent.includes(m));
+        audited(
+          caller,
+          'ops.redrive_messages',
+          [topic, subscription, id].filter(Boolean).join('/'),
+        );
+        return { count: sent.length };
+      },
+      listDeadJobs({ pageSize }, ctx) {
+        need(ctx, 'ops:list');
+        const size = pageSize || 50;
+        return {
+          jobs: deadJobs.slice(0, size),
+          more: deadJobs.length > size,
+        };
+      },
+      redriveJob({ id }, ctx) {
+        const caller = need(ctx, 'ops:redrive');
+        const job = deadJobs.find((j) => j.id === id);
+        if (!job) throw new ConnectError('No such job', Code.NotFound);
+        deadJobs = deadJobs.filter((j) => j !== job);
+        audited(caller, 'ops.redrive_job', id);
+        return { queue: job.queue, jobId: id };
+      },
+      listAuditEntries(req, ctx) {
+        need(ctx, 'audit:list');
+        if (!olap) {
+          throw new ConnectError('olap is disabled', Code.FailedPrecondition);
+        }
+        const to = req.endTime ? Number(req.endTime.seconds) * 1000 : Infinity;
+        const from = req.startTime
+          ? Number(req.startTime.seconds) * 1000
+          : Math.min(to, Date.now()) - 7 * DAY;
+        const period = audit.filter((e) => e.at >= from && e.at < to);
+        const matches = period.filter(
+          (e) =>
+            (!req.actorUserId || e.actorUserId === req.actorUserId) &&
+            (!req.action || e.action === req.action) &&
+            (!req.outcome || e.outcome === req.outcome),
+        );
+        const first = req.pageToken
+          ? matches.findIndex((e) => e.id === req.pageToken) + 1
+          : 0;
+        const page = matches.slice(first, first + (req.pageSize || 100));
+        return {
+          entries: page.map(({ at, ...entry }) => ({
+            ...entry,
+            time: timestampFromMs(at),
+            actorName: byId(entry.actorUserId)?.name ?? '',
+            targetName: byId(entry.target ?? '')?.name ?? '',
+          })),
+          nextPageToken:
+            first + page.length < matches.length ? (page.at(-1)?.id ?? '') : '',
+          actions: req.pageToken
+            ? []
+            : [...new Set(period.map((e) => e.action))].sort(),
         };
       },
     })

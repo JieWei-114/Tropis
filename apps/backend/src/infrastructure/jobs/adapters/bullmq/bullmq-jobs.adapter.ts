@@ -11,6 +11,7 @@ import type {
   RedrivenJob,
 } from '../../jobs.port';
 import { failReason } from '../../fail-reason';
+import { tenantOfJob } from '../../job-tenant';
 import { enqueueWithTrace } from '../../job-trace';
 import { QUEUE_DLQ, type JobQueueRegistry } from '../../jobs.registry';
 import { toJobsOptions } from './bullmq-options';
@@ -25,6 +26,7 @@ interface DeadLetterData extends Record<string, unknown> {
   __sourceJobId?: string;
   __sourceOpts?: Pick<JobsOptions, 'attempts' | 'backoff'>;
   __failReason?: unknown;
+  __attemptsMade?: number;
 }
 
 function withoutMarkers(data: DeadLetterData): Record<string, unknown> {
@@ -34,6 +36,7 @@ function withoutMarkers(data: DeadLetterData): Record<string, unknown> {
     '__sourceJobId',
     '__sourceOpts',
     '__failReason',
+    '__attemptsMade',
   ]) {
     delete original[key];
   }
@@ -106,6 +109,8 @@ export class BullmqJobsAdapter implements JobsPort, OnApplicationShutdown {
       name: job.name,
       failReason: failReason(job.data.__failReason).split('\n')[0],
       failedAt: new Date(job.timestamp),
+      tenantId: tenantOfJob(job.data),
+      attempts: job.data.__attemptsMade ?? 0,
     }));
   }
 

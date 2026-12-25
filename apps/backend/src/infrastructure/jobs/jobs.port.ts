@@ -54,6 +54,10 @@ export interface DeadJob {
   name: string;
   failReason: string;
   failedAt: Date;
+  /** The tenant it was enqueued for; null when it belongs to none. */
+  tenantId: string | null;
+  /** Attempts it spent; 0 when that was not recorded. */
+  attempts: number;
 }
 
 /** The job a dead one runs as again. */

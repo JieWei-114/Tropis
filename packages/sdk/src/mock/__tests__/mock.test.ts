@@ -56,6 +56,29 @@ describe('mock backend', () => {
     });
   });
 
+  it('keeps failed work to operators and the audit log to admins', async () => {
+    await api.login('admin@example.com', MOCK_PASSWORD);
+    const first = await api.admin.listAuditEntries({ pageSize: 10 });
+    const next = await api.admin.listAuditEntries({
+      pageSize: 10,
+      pageToken: first.nextPageToken,
+    });
+    expect(first.entries).toHaveLength(10);
+    expect(next.entries[0].id).not.toBe(first.entries[0].id);
+    await expect(api.admin.listDeadMessages()).rejects.toMatchObject({
+      code: Code.PermissionDenied,
+    });
+
+    await api.login('operator@example.com', MOCK_PASSWORD);
+    const { messages } = await api.admin.listDeadMessages();
+    const { topic, id } = messages[0];
+    expect(await api.admin.redriveMessages({ topic, id })).toBe(1);
+    expect(await api.admin.redriveMessages({ topic, id })).toBe(0);
+    await expect(api.admin.listAuditEntries()).rejects.toMatchObject({
+      code: Code.PermissionDenied,
+    });
+  });
+
   it('restores the session from its storage, until a logout', async () => {
     const kept = new Map<string, string>();
     const storage = {

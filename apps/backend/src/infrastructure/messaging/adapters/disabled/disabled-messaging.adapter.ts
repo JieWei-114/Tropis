@@ -4,7 +4,7 @@ import {
   type CapabilityHealth,
 } from '../../../capability';
 import type {
-  DeadMessage,
+  DeadMessages,
   MessagingAdapter,
   MessageSubscription,
 } from '../../messaging.port';
@@ -25,7 +25,7 @@ export class DisabledMessagingAdapter implements MessagingAdapter {
     );
   }
 
-  deadMessages(): Promise<DeadMessage[]> {
+  deadMessages(): Promise<DeadMessages> {
     return Promise.reject(
       new CapabilityDisabledError('messaging', 'deadMessages'),
     );

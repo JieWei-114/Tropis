@@ -294,7 +294,12 @@ export function describeJobsPort(
       const attempts = await notification.until(name, 2);
 
       // Assert
-      expect(dead).toMatchObject({ queue: QUEUE_RETRY, failReason: 'bad' });
+      expect(dead).toMatchObject({
+        queue: QUEUE_RETRY,
+        failReason: 'bad',
+        tenantId: TENANT_A,
+        attempts: 1,
+      });
       expect(dead.failedAt).toBeInstanceOf(Date);
       expect(redriven).toEqual({ queue: QUEUE_RETRY, id });
       expect(attempts[1].job.data).toEqual({ userId: 'u7' });

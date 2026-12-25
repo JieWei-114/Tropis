@@ -1148,6 +1148,15 @@ The rest is the operator's, against the target environment.
     done
     ```
 
+18. **The admin role reads the audit log from ClickHouse.** Its Secret has
+    `CLICKHOUSE_PASSWORD` too now
+    (`infra/k8s/components/external-secrets/external-secret.yaml`); without it
+    the console's Operations page cannot show the log. No new key in Vault.
+
+19. **A redriven message goes to one subscription only.** A worker of an earlier
+    release does not know that and handles it like any other, protected by its
+    seen marker for a day. Redrive older dead letters once every worker is new.
+
 ### Post-deploy verification
 
 ```bash
