@@ -21,7 +21,11 @@ import {
   useDeadMessages,
 } from '../features/ops';
 import { Seo } from '../features/seo';
+import { addEnglish } from '../lib/i18n';
+import texts from '../locales/en/operations.json';
 import { meQuery } from '../state/tanstack/usePermissions';
+
+addEnglish(texts);
 
 /** Why something is not here: said, instead of asked for and refused. */
 const Note = ({ children }: { children: ReactNode }) => (

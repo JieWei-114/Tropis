@@ -726,6 +726,8 @@ errors render inline with `aria-invalid` and `aria-describedby`. Reference:
 (`src/locales/<language>/common.json`) when it is the one in use: every visitor
 downloaded both before, about 6 kB (gzipped) of it for nothing. The first
 render waits for that file; if it cannot be loaded, the app speaks English.
+The English of the System and Operations pages is in files of their own
+(`en/<page>.json`), which come with the page: few people open them.
 English is the default and fallback; detection order is localStorage, then
 `navigator.languages`, and a `languageChanged` listener keeps the choice of
 the language switcher in localStorage. Keys are grouped by feature (`common`,

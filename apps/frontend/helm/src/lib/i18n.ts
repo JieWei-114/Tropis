@@ -6,6 +6,9 @@
  *   visible EN text, so `en/common.json` strings are contract-stable.
  * - The first language is the one chosen here before (localStorage), else the
  *   first of the browser's that we have.
+ * - The English of a page few people open stays out of the first download: a
+ *   file of its own, which the page adds as it loads (`addEnglish`). Chinese is
+ *   one file, loaded only by those who use it.
  * - Keys are namespaced by feature (`users.*`, `auth.*`, `analytics.*`, …)
  *   plus `common.*` for cross-feature strings.
  * - zod validation messages: schemas are built inside the component with the
@@ -66,6 +69,11 @@ export const i18nReady = i18n
     supportedLngs: [...SUPPORTED_LANGUAGES],
     interpolation: { escapeValue: false }, // React already escapes
   });
+
+/** The English texts of one page, called where the page's module loads. */
+export function addEnglish(texts: object): void {
+  i18n.addResourceBundle('en', 'translation', texts, true);
+}
 
 // Keep <html lang> in sync with the active language (a11y / screen readers).
 i18n.on('languageChanged', (lng) => {

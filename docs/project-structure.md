@@ -1065,7 +1065,7 @@ mock/              # `pnpm dev:mock`: the backend that runs in the page
 lib/               # SDK wiring: api.ts, tracking.ts, realtime.ts, env.ts, error.ts,
                    #   webVitals.ts, utils.ts (shadcn `cn`), forms.ts, i18n.ts,
                    #   format.ts (Intl), useUrlState.ts, native.ts (shells)
-locales/           # en/common.json (default), zh/common.json
+locales/           # en/common.json (default), en/<page>.json (with its page), zh/common.json
 ```
 
 Only `index.ts` is mandatory in a feature; the subfolders appear when used.
