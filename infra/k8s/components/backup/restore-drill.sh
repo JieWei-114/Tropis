@@ -5,6 +5,7 @@
 #
 #   restore-drill.sh fetch        the latest dumps, from the bucket
 #   restore-drill.sh mongodb | postgres | clickhouse
+#   restore-drill.sh avatars      the uploaded pictures, against their checksums
 #   restore-drill.sh report       the result, as metrics; fails if a step did
 #
 # A store that fails is written down in $DIR/results and its step ends well, so
@@ -14,7 +15,7 @@ set -eu
 
 DIR=${DRILL_DIR:-/drill}
 RESULTS=$DIR/results
-STEP=${1:?fetch, mongodb, postgres, clickhouse or report}
+STEP=${1:?fetch, mongodb, postgres, clickhouse, avatars or report}
 
 log() { echo "$STEP: $*"; }
 fail() {
@@ -165,6 +166,23 @@ XML
   clickhouse-client -q "SELECT sum(total_rows) FROM system.tables WHERE database = '$CLICKHOUSE_DATABASE'" >"$DIR/rows"
 }
 
+restore_avatars() {
+  case "${OBJECTS_ADAPTER:-}" in
+    s3 | minio) ;;
+    *)
+      log "OBJECTS_ADAPTER is not s3: off"
+      exit 0
+      ;;
+  esac
+  [ -f "$DIR/dumps/objects.sha256" ] || fail "the backup has no pictures"
+  rows=$(wc -l <"$DIR/dumps/objects.sha256")
+  # None yet is no fault, and sha256sum refuses an empty list.
+  if [ "$rows" -gt 0 ]; then
+    (cd "$DIR/dumps/objects" && sha256sum --check --quiet ../objects.sha256)
+  fi
+  echo "$rows" >"$DIR/rows"
+}
+
 # In a backup older than this the last nights are missing, whether or not it
 # can be restored.
 MAX_AGE=172800
@@ -217,7 +235,7 @@ case $STEP in
     trap 'kill "${server:-}" 2>/dev/null && wait' EXIT
     "restore_${STEP#run-}"
     ;;
-  mongodb | postgres | clickhouse)
+  mongodb | postgres | clickhouse | avatars)
     begun=$(date +%s)
     # A shell of its own, so that whatever ends it is caught here.
     if [ ! -f "$DIR/STAMP" ]; then

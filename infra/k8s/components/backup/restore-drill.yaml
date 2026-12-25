@@ -95,6 +95,17 @@ spec:
                     name: restore-drill-s3
               resources: *store
               volumeMounts: *mounts
+            - name: avatars
+              image: amazon/aws-cli:2.22.35 # for its sha256sum: it calls nobody
+              securityContext: *restricted
+              command: ['/bin/sh', '/script/restore-drill.sh', 'avatars']
+              envFrom:
+                - configMapRef:
+                    name: backend-config # OBJECTS_ADAPTER
+              resources:
+                requests: { cpu: 50m, memory: 32Mi }
+                limits: { memory: 128Mi }
+              volumeMounts: *mounts
           containers:
             - name: report
               image: curlimages/curl:8.11.1

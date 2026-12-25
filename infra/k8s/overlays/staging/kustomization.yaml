@@ -69,6 +69,8 @@ configMapGenerator:
     literals:
       - NODE_ENV=production
       - LOG_LEVEL=info
+      # As in production, and for its reason (overlays/prod).
+      - OTEL_TRACES_SAMPLER=always_on
       - CORS_ORIGIN=https://staging.yourdomain.com # ← replace with your domain
       - KEYSPACE_ENV=staging
       # This environment's own Pulsar namespace (docs/deployment.md#before-a-rollout).

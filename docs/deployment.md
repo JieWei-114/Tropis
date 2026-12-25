@@ -456,7 +456,7 @@ started and scanned (`ci-data.yml`), and run together only by `make kind-data`.
 | HPA                  | backend public 3–10, realtime 2–10, worker 2–4 / 10 / 6 / 4 (relay / events / jobs / workflows), helm 2–6         | backend public 1–2, realtime 1–2, each worker profile 1–2, helm 1–2                                                                                |
 | Requests             | base                                                                                                              | backend public and worker 50m/128Mi, helm 25m/32Mi                                                                                                 |
 | `LOG_LEVEL`          | `info`                                                                                                            | `info`                                                                                                                                             |
-| Trace sampling       | `always_on`; the collector decides what is kept                                                                   | not set: the backend's default, every trace; the same collector                                                                                    |
+| Trace sampling       | `always_on`; the collector decides what is kept                                                                   | the same                                                                                                                                           |
 | Secrets              | ESO from Vault `secret/tropis`                                                                                    | ESO from Vault `secret/tropis-staging`                                                                                                             |
 | `KEYSPACE_ENV`       | `production`                                                                                                      | `staging`                                                                                                                                          |
 | `TEMPORAL_NAMESPACE` | `tropis-prod`                                                                                                     | `tropis-staging`                                                                                                                                   |
@@ -469,7 +469,7 @@ started and scanned (`ci-data.yml`), and run together only by `make kind-data`.
 Both set `NODE_ENV=production` and keep `LOG_LEVEL=info`: handler entries,
 state changes and decision branches log at info and on-call triage reads
 them, so a noisy line is cut at its call site rather than by raising the
-level. Every trace leaves the pods (`OTEL_TRACES_SAMPLER=always_on` in prod); the
+level. Every trace leaves the pods (`OTEL_TRACES_SAMPLER=always_on`); the
 collector keeps the failed and the slow ones and 5 % of the rest
 (`otel-sampler`, [Observability](#observability-in-kubernetes)). A request whose
 trace was not kept has its trace id all the same, so its logs still join up. `KEYSPACE_ENV` differs per environment (the
@@ -1345,6 +1345,7 @@ The keys are listed one by one, so only these reach the pods' environment:
 | `DRILL_S3_ACCESS_KEY_ID`, `DRILL_S3_SECRET_ACCESS_KEY`                                                                                | never empty: read and list on the backup bucket, for the [restore drill](#restore-drill)                                                                                                                                                                                     |
 | `BACKUP_S3_BUCKET`, `BACKUP_S3_REGION`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY`, `BACKUP_S3_ENDPOINT`                | the endpoint: AWS S3; the others are never empty: where the nightly backup goes ([Backups](#nightly-off-site-backup))                                                                                                                                                        |
 | `BACKUP_POSTGRES_USER`, `BACKUP_POSTGRES_PASSWORD`                                                                                    | PostgreSQL is off; otherwise the account of the nightly dump ([Backups](#nightly-off-site-backup))                                                                                                                                                                           |
+| `BACKUP_OBJECTS_ACCESS_KEY`, `BACKUP_OBJECTS_SECRET_KEY`                                                                              | object storage is off; otherwise a key that reads the uploads bucket, for the nightly copy ([Backups](#nightly-off-site-backup))                                                                                                                                             |
 | `API_KEY_SEAL_KEY`                                                                                                                    | never empty in the public and admin roles: encrypts partner API key secrets in the registry (32 bytes, base64url)                                                                                                                                                            |
 | `API_KEY_SEAL_KEY_PREVIOUS`                                                                                                           | no rotation in progress                                                                                                                                                                                                                                                      |
 | `USER_DATA_KEY`                                                                                                                       | never empty in the public, admin, internal and worker roles: encrypts the names, emails and ages of users (32 bytes, base64url)                                                                                                                                              |
@@ -2146,6 +2147,7 @@ system of record. Two lines of defence, because they fail differently:
 | MongoDB                            | users, tenants, outbox: the system of record | Atlas continuous backup, or Percona Backup for MongoDB with oplog slicing (`pitr.oplogSpanMin: 5`) | `mongodump`                                                      | 5 min / 4 h                                                                      |
 | PostgreSQL (when enabled)          | pgvector embeddings, migration state         | WAL archiving to the off-site bucket (WAL-G or pgBackRest, `archive_timeout = 60s`)                | `pg_dump -Fc`                                                    | 5 min / 4 h                                                                      |
 | ClickHouse (`logs`)                | analytics, tracking, audit history           | none: `BACKUP ... TO S3` nightly                                                                   | server-side                                                      | 24 h / 4 h; the gap is replayable from Pulsar while its retention (3 days) holds |
+| Object storage (when enabled)      | the pictures people uploaded                 | versioning on the bucket                                                                           | a copy of every picture, with checksums                          | 5 min / 4 h                                                                      |
 | Redis state                        | revocations, sessions, locks, queues         | AOF `everysec` + replica ([Redis](#redis))                                                         | none                                                             | 1 s / failover                                                                   |
 | Vault                              | every secret                                 | none                                                                                               | `vault operator raft snapshot save`, nightly, to the same bucket | 24 h / 1 h                                                                       |
 | Elasticsearch, Redis cache, Pulsar | derived or transient                         | none: rebuilt from MongoDB, repopulated, or the outbox replays                                     | none                                                             | n/a                                                                              |
@@ -2162,9 +2164,11 @@ capability, so it runs where Vault runs.
 
 `components/backup` (in the staging and prod overlays) runs CronJob
 `db-backup` at 03:00 UTC. In one pod: `mongodump` of `MONGODB_URI`, `pg_dump`
-when `POSTGRES_HOST` is set (skipped otherwise), and ClickHouse's own
+when `POSTGRES_HOST` is set (skipped otherwise), ClickHouse's own
 `BACKUP DATABASE logs TO S3(tropis_backups, 'clickhouse/<stamp>')` with
-`OLAP_ADAPTER=clickhouse`; then the
+`OLAP_ADAPTER=clickhouse`, and with `OBJECTS_ADAPTER=s3` a copy of the
+uploaded pictures (`t.<tenant>/avatars/`; a metrics export is gone a day later
+and is left out); then the
 dumps are copied to `s3://<BACKUP_S3_BUCKET>/dumps/<stamp>/`. It reads the
 addresses from the backend's ConfigMap, so it always backs up
 the stores the backend uses, and the accounts from `backup-stores-secret`. Nothing is kept in the cluster: a copy next to
@@ -2180,6 +2184,15 @@ Before the first run:
   user that may read everything and change nothing
   ([its SQL](#before-a-rollout)). Not the backend's: row-level security holds
   that one to a tenant's rows, and `pg_dump` refuses to dump part of a table.
+- With object storage, write `BACKUP_OBJECTS_ACCESS_KEY` and
+  `BACKUP_OBJECTS_SECRET_KEY`: a key that may list and read the uploads bucket
+  and not write to it. Until then keep both in Vault, empty. The network policy
+  opens port 443 alone, so an S3 on another port needs its own line there. Dumps
+  and pictures share the pod's 20 GiB; with more pictures than that, let the
+  bucket replicate itself to the other account instead.
+- Turn on versioning for the uploads bucket, and expire old versions after 14
+  days, like the backups: a picture deleted by mistake can be brought back, and
+  an erased person's is gone when their dumps are.
 - Give ClickHouse a named collection `tropis_backups` with the bucket URL and
   credentials (server config, `named_collections`), so no credential is part
   of the `BACKUP` query or `system.query_log`, and an account that may back up and
@@ -2239,12 +2252,12 @@ policies and the backend's role are in no backup.
 A backup that has never been restored is a hope.
 
 **Every week, by itself.** CronJob `restore-drill` (Sunday 08:00 UTC,
-`infra/k8s/components/backup/restore-drill.sh`) takes the newest backup, restores
-it into throwaway MongoDB, PostgreSQL and ClickHouse beside it in the pod, and
-counts what came back. It fails when a dump is damaged, a store comes back
-empty or the newest backup is older than 48 hours, and tells the Pushgateway
-how old the backup was, how long each store took and how many rows it had
-(`tropis_restore_drill_*`). To run it now:
+`infra/k8s/components/backup/restore-drill.sh`) takes the newest backup,
+restores it into throwaway MongoDB, PostgreSQL and ClickHouse beside it in the
+pod, counts what came back and compares each picture with its checksum. It fails
+when a dump is damaged, a store comes back empty or the newest backup is older
+than 48 hours, and tells the Pushgateway how old the backup was, how long each
+store took and how many rows it had (`tropis_restore_drill_*`). To run it now:
 `kubectl -n tropis create job --from=cronjob/restore-drill drill-now`.
 
 **Every quarter, by people**, for what the job cannot try: point-in-time
@@ -2556,12 +2569,16 @@ helm's `.env` files and the environment, as Vite reads them), and pass it to
 
 ### Verification status
 
-`cap sync` and `tauri build` succeed, CI compiles the desktop shell, and the
-native session code has unit tests (SDK, helm with mocked plugins, the Rust
-command wrappers). No CI
-job builds the Android or iOS apps, nothing runs them on a device or
-simulator, and the desktop window has no visual check. Test on real devices
-before shipping a native build.
+CI compiles the desktop shell on every pull request, and the native session
+code has unit tests (SDK, helm with mocked plugins, the Rust command wrappers).
+
+`app-packages.yml`, run by hand (Actions, App packages), builds the packages of
+all five platforms, installs each on a machine of its kind (an Android emulator,
+an iOS simulator, macOS, Linux, Windows) and opens it. On Android it waits for
+the sign-in form; elsewhere it checks that the app stays open and keeps a
+picture to look at. Run it after a change to a shell or an update of Capacitor
+or Tauri. Nothing in it is signed, no backend answers and nobody signs in: test
+that on real devices before shipping.
 
 ### Store submission
 
