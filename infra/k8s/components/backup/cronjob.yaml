@@ -1,4 +1,5 @@
-# Nightly logical backup: dump each store, then copy the dumps off-site.
+# Nightly logical backup: dump each store and copy the uploaded pictures, then
+# send it all off-site.
 #
 # The second line of defence. The first is each store's point-in-time
 # recovery (MongoDB oplog, PostgreSQL WAL archive), which gives the 5-minute
@@ -201,6 +202,61 @@ spec:
                       }
               resources: *small
               volumeMounts: *backups
+            # The pictures people uploaded, which nothing else holds. A metrics
+            # export is left out: it is gone a day later and can be made again.
+            # Their checksums go along, for the restore drill. The second pass
+            # is for a picture replaced while the first one ran: it lists again
+            # and fetches only what is missing.
+            - name: avatars
+              image: amazon/aws-cli:2.22.35
+              securityContext: *restricted
+              command: ['/bin/sh', '-c']
+              args:
+                - |
+                  set -eu
+                  case "${OBJECTS_ADAPTER:-}" in
+                    s3 | minio) ;;
+                    *)
+                      echo "OBJECTS_ADAPTER is not s3: skipped"
+                      exit 0 ;;
+                  esac
+                  scheme=http
+                  [ "${S3_USE_SSL:-false}" != true ] || scheme=https
+                  mkdir /backups/objects
+                  copy() {
+                    aws --endpoint-url "$scheme://$S3_ENDPOINT:${S3_PORT:-9900}" \
+                      --region "${S3_REGION:-us-east-1}" s3 sync --only-show-errors \
+                      --exclude '*' --include 't.*/avatars/*' \
+                      "s3://${S3_BUCKET:-app-uploads}" /backups/objects
+                  }
+                  copy || copy
+                  cd /backups/objects
+                  find . -type f -exec sha256sum {} + > ../objects.sha256
+                  echo "$(wc -l < ../objects.sha256) pictures"
+              envFrom: *backend-config
+              env:
+                - name: HOME
+                  value: /tmp
+                - name: AWS_ACCESS_KEY_ID
+                  valueFrom:
+                    secretKeyRef:
+                      {
+                        name: backup-stores-secret,
+                        key: S3_ACCESS_KEY,
+                        optional: true,
+                      }
+                - name: AWS_SECRET_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      {
+                        name: backup-stores-secret,
+                        key: S3_SECRET_KEY,
+                        optional: true,
+                      }
+              resources:
+                requests: { cpu: 50m, memory: 128Mi }
+                limits: { memory: 512Mi }
+              volumeMounts: *backups-and-tmp
           containers:
             # Copies the night's dumps off-site, encrypted at rest by the bucket
             # (SSE; with BACKUP_S3_ENDPOINT empty, AWS S3 with its default KMS key).

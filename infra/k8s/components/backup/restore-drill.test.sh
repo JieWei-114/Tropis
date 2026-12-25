@@ -66,6 +66,10 @@ CLICKHOUSE_HOST=http://$P-ch:8123
 CLICKHOUSE_USER=tropis_backup
 CLICKHOUSE_PASSWORD=ch
 CLICKHOUSE_DATABASE=logs
+OBJECTS_ADAPTER=s3
+S3_ENDPOINT=$P-s3
+S3_PORT=8333
+S3_BUCKET=uploads
 PUSHGATEWAY_URL=http://$P-push:9091
 POD_NAMESPACE=tropis
 ENV
@@ -91,6 +95,11 @@ start ch -e CLICKHOUSE_PASSWORD=admin -e CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1 
 
 s3() { docker run --rm --network "$P" --env-file "$WORK/env" amazon/aws-cli:2.22.35 --endpoint-url "http://$P-s3:8333" "$@"; }
 until_ok s3 s3 mb s3://backups
+s3 s3 mb s3://uploads
+put() { docker run --rm -i --network "$P" --env-file "$WORK/env" amazon/aws-cli:2.22.35 --endpoint-url "http://$P-s3:8333" s3 cp - "$1"; }
+echo picture-1 | put s3://uploads/t.acme/avatars/u1/a.png
+echo picture-2 | put "s3://uploads/t.globex/avatars/u2/b c.webp"
+echo export | put s3://uploads/t.acme/metrics-exports/1.csv
 
 until_ok docker exec "$P-mongo" mongosh --quiet --eval 1
 docker exec "$P-mongo" mongosh --quiet tropis --eval '
@@ -139,22 +148,24 @@ job cronjob.yaml db-backup
 job restore-drill.yaml restore-drill
 is 1 "$(metric tropis_restore_drill_success)"
 is 1 "$(metric 'tropis_restore_drill_store_success' | sort -u)"
-is 3 "$(metric 'tropis_restore_drill_store_success' | wc -l)"
+is 4 "$(metric 'tropis_restore_drill_store_success' | wc -l)"
 is 4 "$(metric 'tropis_restore_drill_store_rows{.*store="mongodb"')"
-ok "the night's backup is restored, all three stores of it"
+is 2 "$(metric 'tropis_restore_drill_store_rows{.*store="avatars"')"
+ok "the night's backup is restored, all three stores and the pictures of it"
 
-# One store damaged: the others are still tried, and the run fails.
+# A store and a picture damaged: the others are still tried, and the run fails.
 stamp=$(s3 s3api list-objects-v2 --bucket backups --prefix dumps/ --delimiter / --query 'CommonPrefixes[-1].Prefix' --output text)
 s3 s3 cp "s3://backups/${stamp}mongodb.archive.gz" - | head -c 200 >"$WORK/half.gz"
-docker run --rm -i --network "$P" --env-file "$WORK/env" amazon/aws-cli:2.22.35 \
-  --endpoint-url "http://$P-s3:8333" s3 cp - "s3://backups/${stamp}mongodb.archive.gz" <"$WORK/half.gz"
+put "s3://backups/${stamp}mongodb.archive.gz" <"$WORK/half.gz"
+echo other | put "s3://backups/${stamp}objects/t.acme/avatars/u1/a.png"
 if job restore-drill.yaml restore-drill; then
   echo "a damaged dump passed" >&2
   exit 1
 fi
 is 0 "$(metric 'tropis_restore_drill_store_success{.*store="mongodb"')"
+is 0 "$(metric 'tropis_restore_drill_store_success{.*store="avatars"')"
 is 1 "$(metric 'tropis_restore_drill_store_success{.*store="clickhouse"')"
-ok "a damaged dump does not pass, and is named"
+ok "a damaged dump and a damaged picture do not pass, and are named"
 
 # The same stores once they ask for a certificate (components/mtls, which
 # mounts it where MTLS_DIR says): the backup shows its own.

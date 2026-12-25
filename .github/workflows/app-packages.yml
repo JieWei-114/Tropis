@@ -1,0 +1,189 @@
+name: App packages
+
+# Packages the console for every platform, installs each package on a machine
+# of that platform and opens it. Android waits for the sign-in form; the others
+# check that the app stays open, and a picture of each is kept. Nothing is
+# signed or published (desktop-release.yml does that for a release). By hand
+# (Actions -> App packages -> Run workflow), after a change to a shell or an
+# update of Capacitor or Tauri: too slow for every pull request, where
+# ci-rust.yml compiles the desktop shell alone.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Only read by the build; no backend answers here.
+  VITE_API_BASE_URL: https://api.example.com
+  VITE_RPC_URL: https://rpc.example.com
+  VITE_ADMIN_RPC_URL: https://admin-rpc.example.com
+  VITE_WS_URL: https://api.example.com
+  VITE_SITE_URL: https://example.com
+  VITE_TENANT_ID: dev
+
+jobs:
+  android:
+    name: Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21 # what Capacitor 7 compiles with
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -w build:packages
+      - run: pnpm --filter @tropis/helm build:release
+      - run: pnpm --filter @tropis/helm cap:sync android
+      - name: Build the debug package, and lint it
+        working-directory: apps/frontend/helm/android
+        run: ./gradlew --no-daemon assembleDebug lintDebug
+      - name: Let the emulator use the machine's virtualization
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install it and open it
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          script: apps/frontend/helm/android/open-test.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: opened-android
+          path: out/
+
+  ios:
+    name: iOS
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -w build:packages
+      - run: pnpm --filter @tropis/helm build:release
+      # Writes the Podfile's paths for the installed versions, then `pod install`.
+      - run: pnpm --filter @tropis/helm cap:sync ios
+      - name: Build for the simulator
+        working-directory: apps/frontend/helm/ios/App
+        run: |
+          set -o pipefail
+          xcodebuild build -workspace App.xcworkspace -scheme App -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO | tail -n 60
+      - name: Install it and open it
+        run: |
+          mkdir out
+          phone=$(xcrun simctl list devices available --json |
+            jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][-1].udid')
+          xcrun simctl bootstatus "$phone" -b
+          xcrun simctl install "$phone" apps/frontend/helm/ios/App/build/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch "$phone" dev.tropis.app
+          sleep 40
+          xcrun simctl io "$phone" screenshot out/ios.png
+          xcrun simctl spawn "$phone" launchctl list | grep dev.tropis.app
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: opened-ios
+          path: out/
+
+  desktop:
+    name: Desktop (${{ matrix.os }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos, runner: macos-15 }
+          - { os: linux, runner: ubuntu-22.04 }
+          - { os: windows, runner: windows-2025 }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Tauri's system dependencies
+        if: matrix.os == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb imagemagick dbus-x11
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Read the Rust toolchain version
+        id: rust
+        run: echo "toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          toolchain: ${{ steps.rust.outputs.toolchain }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -w build:packages
+      - run: pnpm --filter @tropis/desktop run bundle -- --locked
+      - name: Install it and open it (macOS)
+        if: matrix.os == 'macos'
+        run: |
+          mkdir out
+          hdiutil attach -mountpoint /tmp/dmg apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg
+          cp -R /tmp/dmg/Tropis.app /Applications/
+          open /Applications/Tropis.app
+          sleep 20
+          screencapture -x out/macos.png || true
+          pgrep -fl /Applications/Tropis.app
+      - name: Install it and open it (Linux)
+        if: matrix.os == 'linux'
+        run: |
+          mkdir out
+          sudo apt-get install -y ./apps/desktop/src-tauri/target/release/bundle/deb/*.deb
+          app=$(dpkg -L "$(dpkg-deb -f apps/desktop/src-tauri/target/release/bundle/deb/*.deb Package)" | grep '^/usr/bin/.')
+          export app
+          # A session bus of its own, as every desktop has: the runner's answers
+          # nothing, and the app then waits on it with no window.
+          # shellcheck disable=SC2016 # expanded by the inner shell
+          xvfb-run -s '-screen 0 1280x800x24' dbus-run-session -- bash -ec '
+            "$app" & pid=$!
+            sleep 20
+            import -window root out/linux.png
+            kill -0 "$pid"
+            kill "$pid"'
+          # A window that stays black has one colour.
+          colours=$(identify -format %k out/linux.png)
+          echo "$colours colours"
+          [ "$colours" -gt 100 ]
+      - name: Install it and open it (Windows)
+        if: matrix.os == 'windows'
+        shell: pwsh
+        run: |
+          mkdir out
+          $setup = Get-ChildItem apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+          Start-Process $setup -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA/Tropis/*.exe" | Where-Object Name -ne 'uninstall.exe' | Select-Object -First 1
+          $app = Start-Process $exe.FullName -PassThru
+          Start-Sleep 20
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $p = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($p).CopyFromScreen(0, 0, 0, 0, $p.Size)
+          $p.Save("$PWD/out/windows.png")
+          if ($app.HasExited) { throw "it closed with $($app.ExitCode)" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: opened-${{ matrix.os }}
+          path: out/

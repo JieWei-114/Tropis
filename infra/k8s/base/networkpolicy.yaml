@@ -355,7 +355,7 @@ spec:
         - protocol: TCP
           port: 8443 # ClickHouse HTTPS (managed ClickHouse)
         - protocol: TCP
-          port: 443 # the off-site backup bucket (S3 API over HTTPS)
+          port: 443 # the off-site backup bucket and the uploads one (S3 API over HTTPS)
 ---
 # 7. harbor egress: the public backend role, the collector for its traces, and
 #    HTTPS outside the cluster for the list of releases (api.github.com, which

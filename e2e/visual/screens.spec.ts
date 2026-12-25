@@ -76,6 +76,10 @@ for (const theme of ['light', 'dark']) {
               .locator('visible=true')
               .first(),
           ).toBeVisible();
+          // A part further down may still be a grey block of another height.
+          await expect(page.locator('main .animate-pulse')).toHaveCount(0, {
+            timeout: 30_000,
+          });
           await expect(page).toHaveScreenshot(`${name}-${size}-${theme}.png`, {
             fullPage: true,
           });

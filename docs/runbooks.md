@@ -481,7 +481,8 @@ that failed (`kubectl -n tropis logs job/<job> --all-containers`); a Job that
 never started (`kubectl -n tropis describe cronjob db-backup`).
 **Fix**: by step: `mongodump` (the URI, network), `pg-dump` (its account needs
 `BYPASSRLS`, [deployment.md](deployment.md#before-a-rollout)), ClickHouse (its
-named collection `tropis_backups`), `upload` (the `backup-s3` keys, the
+named collection `tropis_backups`), `avatars` (the key that reads the uploads
+bucket), `upload` (the `backup-s3` keys, the
 bucket policy). Then run one by hand:
 `kubectl -n tropis create job --from=cronjob/db-backup db-backup-manual`.
 
