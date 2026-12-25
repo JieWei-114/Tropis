@@ -29,40 +29,13 @@ services:
     command: mongod --replSet rs0 --bind_ip_all
     volumes:
       - mongo_data:/data/db
-      - ./mongo-rs-init.js:/docker-entrypoint-initdb.d/rs-init.js:ro
-    environment:
-      MONGO_INITDB_DATABASE: tropis
-    healthcheck:
-      test: ['CMD', 'mongosh', '--quiet', '--eval', 'rs.status().ok']
+      - ./mongo-rs.js:/mongo-rs.js:ro
+    healthcheck: # and the replica set's setup, see the script
+      test: ['CMD', 'mongosh', '--quiet', '--file', '/mongo-rs.js']
       interval: 10s
-      timeout: 5s
+      timeout: 10s
       retries: 10
       start_period: 20s
-
-  # ── Replica-set host fix (one-shot) ───────────────────────────────
-  # Moves the single-node replica set from advertising `localhost:27017` to the
-  # compose service name. mongo-rs-init.js has to seed `localhost` (the initdb
-  # mongod is bound to loopback, so anything else fails its isSelf check), but a
-  # set that advertises `localhost` is unusable by any client that performs
-  # topology discovery: it resolves the member to its own container's loopback.
-  # `mongo-express` is exactly that — it drops query options, so it cannot be
-  # told `directConnection=true` — and crash-loops without this.
-  #
-  # Idempotent and safe to re-run: it exits immediately once the host is right.
-  # Clients on the HOST still need `directConnection=true`, because `mongodb`
-  # is a Docker-network name that does not resolve outside it.
-  mongo-rs-reconfig:
-    image: mongo:7
-    container_name: tropis_mongo_rs_reconfig
-    depends_on:
-      mongodb:
-        condition: service_healthy
-    volumes:
-      - ./mongo-rs-reconfig.js:/rs.js:ro
-    command: >
-      mongosh "mongodb://mongodb:27017/?directConnection=true"
-      --quiet --file /rs.js
-    restart: 'no'
 
   # ── Mongo Express (MongoDB web UI) ────────────────────────────────
   mongo-express:
@@ -70,8 +43,8 @@ services:
     image: mongo-express:latest
     container_name: tropis_mongo_express
     depends_on:
-      mongo-rs-reconfig:
-        condition: service_completed_successfully
+      mongodb:
+        condition: service_healthy
     ports:
       - '127.0.0.1:8085:8081' # Web UI → http://localhost:8085
     environment:
@@ -876,8 +849,8 @@ services:
         condition: service_healthy
       cdc-topics:
         condition: service_completed_successfully
-      mongo-rs-reconfig:
-        condition: service_completed_successfully
+      mongodb:
+        condition: service_healthy
     environment:
       BOOTSTRAP_SERVERS: kafka:19092
       GROUP_ID: tropis-cdc

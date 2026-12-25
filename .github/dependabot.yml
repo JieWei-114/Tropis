@@ -160,5 +160,8 @@ updates:
       time: '09:00'
     open-pull-requests-limit: 3
     ignore:
+      # The JDK is in the tag's suffix: a minor version of Maven came with JDK 27.
+      - dependency-name: maven
+        update-types: ['version-update:semver-minor']
       - dependency-name: '*'
         update-types: ['version-update:semver-major']

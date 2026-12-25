@@ -54,17 +54,34 @@ jobs:
             kubectl kustomize "data/k8s/overlays/$name" > "$RUNNER_TEMP/rendered/data-$name.yaml"
           done
 
+      # GitHub refuses downloads from shared runners at times. A schema is
+      # fetched once; its address names the version, so it does not go stale.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/kubeconform
+          key: kubeconform-${{ hashFiles('infra/**', 'data/k8s/**') }}
+          restore-keys: kubeconform-
+
       # Rendering only proves the YAML merges. This reads every object against
       # the API server's own schemas, and the custom resources (Gateway API,
       # Envoy Gateway, External Secrets, Argo CD) against their CRDs', so a
       # misspelt field fails here and not on the cluster.
       - name: Check the manifests against their schemas
         run: |
+          mkdir -p ~/.cache/kubeconform
           crds='https://raw.githubusercontent.com/datreeio/CRDs-catalog/949aa8790a8382b195262b7b0655f7c91989fb62/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
-          docker run --rm -v "$RUNNER_TEMP/rendered:/rendered:ro" -v "$PWD/infra:/infra:ro" \
-            "$KUBECONFORM_IMAGE" -strict -summary -kubernetes-version 1.30.0 \
-            -schema-location default -schema-location "$crds" \
-            /rendered /infra/argocd /infra/k8s/cluster
+          # Again only after a refused download; a wrong manifest fails at once.
+          for pause in 30 60 120 0; do
+            docker run --rm -v "$RUNNER_TEMP/rendered:/rendered:ro" -v "$PWD/infra:/infra:ro" -v "$HOME/.cache/kubeconform:/cache" \
+              "$KUBECONFORM_IMAGE" -cache /cache -strict -summary -kubernetes-version 1.30.0 \
+              -schema-location default -schema-location "$crds" \
+              /rendered /infra/argocd /infra/k8s/cluster > "$RUNNER_TEMP/kubeconform.txt" && ok=0 || ok=$?
+            cat "$RUNNER_TEMP/kubeconform.txt"
+            [ "$ok" = 0 ] && exit 0
+            grep -q 'failed downloading schema' "$RUNNER_TEMP/kubeconform.txt" || exit "$ok"
+            sleep "$pause"
+          done
+          exit 1
 
       - name: Check staging and prod against the workload policy
         run: |

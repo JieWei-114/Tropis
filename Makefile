@@ -29,7 +29,7 @@ BACKEND_PROFILES := --profile relational --profile search --profile olap --profi
 ALL_PROFILES := --profile '*'
 # One-shot init containers exit when done, which `up --wait` reports as a
 # failure, so readiness waits name every other service instead.
-COMPOSE_ONESHOTS := mongo-rs-reconfig|vault-init|polaris-bootstrap|polaris-init|lake-tables|cdc-topics|debezium-init
+COMPOSE_ONESHOTS := vault-init|polaris-bootstrap|polaris-init|lake-tables|cdc-topics|debezium-init
 COMPOSE_WAIT_TIMEOUT ?= 300
 
 .DEFAULT_GOAL := help
