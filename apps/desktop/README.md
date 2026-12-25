@@ -43,8 +43,8 @@ apps/desktop/
    here for free — that's the entire point.
 2. **Native (Rust) commands only for what the web platform cannot do**: file
    system dialogs, tray, global shortcuts, OS notifications beyond web push,
-   auto-update. Pattern: `#[tauri::command]` fn in `lib.rs` (extract them to a
-   `commands` module when there are more than ~2), registered via
+   auto-update. Pattern: `#[tauri::command]` fn in the module of its
+   concern (`secure_store.rs`, `oauth.rs`, …), registered in `lib.rs` via
    `.invoke_handler(...)`, called from the frontend with `@tauri-apps/api`'s
    `invoke()`. Each command is listed in `build.rs` and needs a matching
    capability entry. Native sessions (keyring, OAuth deep link):
@@ -71,4 +71,5 @@ Do not call `pnpm tauri build` directly: it skips `build-config.mjs`, so the
 app may only call localhost and has no updater.
 
 CI: the `desktop` job in `.github/workflows/ci-rust.yml` builds the shell
-(`tauri build --no-bundle`) on every PR so it can't silently rot.
+(`tauri build --no-bundle`) on every PR that touches it, and on every push to
+master, so it can't silently rot.

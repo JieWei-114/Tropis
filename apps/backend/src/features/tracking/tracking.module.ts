@@ -11,7 +11,7 @@ import { TrackingService } from './services/tracking.service';
  * User-behavior tracking (product analytics instrumentation).
  *   Ingest:  REST POST /api/v1/track → broker (direct, no outbox — lossy-tolerant)
  *            (TrackingApiModule, public role)
- *   Sink:    TrackingProcessor → OLAP logs.user_behavior
+ *   Sink:    TrackingProcessor → OLAP logs.user_behavior_v2
  *            (TrackingWorkerModule, worker role)
  *   Reads:   RPC TrackingService.GetInsights (TrackingApiModule)
  */

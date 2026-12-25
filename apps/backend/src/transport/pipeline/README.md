@@ -5,6 +5,7 @@ and the pieces the transports share to run them. One order everywhere:
 
 | Step                          | HTTP                                        | RPC                                                                   | Presence handshake                  |
 | ----------------------------- | ------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------- |
+| Oldest client version         | `ClientVersionMiddleware`                   | `clientVersionInterceptor`                                            | —                                   |
 | Client address                | `req.ips` (trust proxy 1)                   | `clientAddress()`                                                     | `clientAddressOf()`                 |
 | Rate limit by address         | `ThrottlerBehindProxyGuard`                 | `rateLimitInterceptor('ip')`                                          | `RateLimitGate`, `default` throttle |
 | Authentication                | `JwtAuthGuard`                              | authentication interceptor                                            | `TokenVerifier`                     |
@@ -18,6 +19,8 @@ Shared here:
 
 - `client-address.ts`: the right-most X-Forwarded-For hop, the one the
   gateway appended; the RPC and presence transports count by it.
+- `client-version.ts`: an app older than `MIN_CLIENT_VERSIONS` answers
+  `CLIENT_TOO_OLD`, on which it asks its user to update.
 - `rate-limit.ts`: `RateLimitGate`, the counter step with its two rules:
   over the limit answers `RATE_LIMITED` with `retryAfterSeconds`, and an
   unavailable store lets the request through (logged once per outage).

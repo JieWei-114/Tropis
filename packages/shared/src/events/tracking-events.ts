@@ -2,7 +2,7 @@
  * Tracking event dictionary — the single source of truth for
  * user-behavior event names sent through the SDK tracker
  * (packages/sdk/src/tracking) to POST /api/v1/track → Pulsar → ClickHouse
- * `logs.user_behavior`.
+ * `logs.user_behavior_v2`.
  *
  * Naming convention: `<object>.<action>` (dot-separated, lowercase,
  * snake_case within a segment). Optionally `<area>.<object>.<action>` when
@@ -22,7 +22,7 @@
  */
 
 export interface TrackingEventDef {
-  /** Wire name stored in ClickHouse `logs.user_behavior.event_name`. */
+  /** Wire name stored in ClickHouse `logs.user_behavior_v2.event_name`. */
   readonly name: string;
   /** When the event fires and what it means. */
   readonly description: string;
@@ -40,7 +40,7 @@ export const TRACKING_EVENTS = {
   },
 
   /**
-   * Fired when a top-nav link is clicked (App.tsx <NavLink onClick>).
+   * Fired when a top-nav link is clicked (Shell.tsx <NavLink onClick>).
    * Props: `{ to: string; label: string }` — target route + link label.
    */
   NAV_CLICK: {

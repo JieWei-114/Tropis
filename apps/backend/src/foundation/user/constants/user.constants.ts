@@ -8,7 +8,7 @@ export const USER_ERROR_CODES = {
   LAST_ADMIN: ERROR_CODES.USER_LAST_ADMIN,
 } as const;
 
-/** The user events contract lives in @tropis/shared (events/user-events.ts). */
+/** The user events contract lives in @tropis/contracts-events. */
 export const USER_EVENTS = {
   CREATED: EVENT_TYPES.USER_CREATED,
   UPDATED: EVENT_TYPES.USER_UPDATED,

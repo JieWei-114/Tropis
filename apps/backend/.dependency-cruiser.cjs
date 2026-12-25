@@ -236,7 +236,7 @@ module.exports = {
       severity: 'error',
       comment:
         'Features are independent: removing one never touches another. A contract two ' +
-        'features share (an event) lives in @tropis/shared; a capability both need is ' +
+        'features share (an event) lives in @tropis/contracts-events; a capability both need is ' +
         'imported by each.',
       from: { path: '^src/features/([^/]+)/' },
       to: { path: '^src/features/', pathNot: '^src/features/$1/' },

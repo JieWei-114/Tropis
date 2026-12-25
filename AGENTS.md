@@ -9,9 +9,10 @@ A foundation that products are built on (pnpm monorepo). It provides the
 capabilities — authentication, users, tenancy, the transactional outbox and
 event bus, datastores, background jobs and durable workflows, realtime push,
 observability, security fences and CI-enforced layering — and ships product
-features (analytics, tracking, membership graph) as the reference workload
-that exercises them. In the backend the foundation is `src/infrastructure/`,
-`src/common/` and `src/foundation/`; product features are `src/features/`, each
+features (analytics, tracking, points, membership graph, metrics export) as the
+reference workload that exercises them. In the backend the foundation is
+`src/kernel/`, `src/infrastructure/`, `src/transport/`, `src/common/` and
+`src/foundation/`; product features are `src/features/`, each
 removable by deleting its folder and its imports in the role roots
 ([project-structure.md](docs/project-structure.md#foundation-and-features)).
 
@@ -29,8 +30,10 @@ non-Node services under `services/`. How it fits together:
 1. **Import boundaries** — dependency-cruiser (`pnpm lint:arch`, run in the
    backend, helm and harbor CI jobs) blocks:
    - runtime circular dependencies;
-   - the foundation depending on what is built on it: `infrastructure/`,
-     `common/` or `config/` importing `foundation/` or `features/`, a
+   - the foundation depending on what is built on it: `kernel/` importing
+     anything else in `src/`, `infrastructure/` importing `transport/` or
+     `common/`, any of these or `config/` importing `foundation/` or
+     `features/`, a
      foundation module importing a product feature, a feature importing
      another feature, or a feature reaching a foundation module past its
      public surface (`*.module.ts`, `services/`, `constants/`,
@@ -60,8 +63,8 @@ non-Node services under `services/`. How it fits together:
 
 2. **Contracts** — proto changes are add-only; never reuse a field number; a
    breaking change is a new version package, because published clients keep
-   decoding the old wire format. `buf lint` runs on every CI run and
-   `buf breaking` on pull requests. Regenerate the SDK with `make proto`.
+   decoding the old wire format. CI runs `buf lint` and
+   `buf breaking` on pull requests and pushes. Regenerate the SDK with `make proto`.
    Rules: [docs/api-conventions.md](docs/api-conventions.md#versioning-and-compatibility).
 3. **Logging** — backend ESLint rejects `console.*` and Nest's `Logger`;
    module code logs through `createLogger()` from

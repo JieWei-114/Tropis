@@ -157,7 +157,7 @@ describe('TrackingService', () => {
   });
 
   describe('getInsights', () => {
-    // logs.user_behavior carries tenant_id; a query that does not filter on it
+    // logs.user_behavior_v2 carries tenant_id; a query that does not filter on it
     // shows every tenant's traffic on the behaviour dashboard.
     it('runs every query for the given tenant, over 7 days unless a positive window is asked', async () => {
       const insights = await service.getInsights(toTenantId('tenant-b'), 0);

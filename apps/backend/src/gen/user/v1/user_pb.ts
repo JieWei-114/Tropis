@@ -97,7 +97,7 @@ export type CreateUserRequest = Message<"tropis.user.v1.CreateUserRequest"> & {
   age: number;
 
   /**
-   * optional — same key within 24 h returns cached response
+   * optional — the same key from the same caller returns the user it created
    *
    * @generated from field: string idempotency_key = 5;
    */

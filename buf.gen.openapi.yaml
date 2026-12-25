@@ -34,6 +34,7 @@ inputs:
       - proto/metrics/admin
       - proto/ops/admin
       - proto/tenant/admin
+      - proto/membership/admin
       - proto/user/admin
       - proto/user/internal
       - proto/keys

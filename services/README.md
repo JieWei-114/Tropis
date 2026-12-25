@@ -4,10 +4,10 @@ Code outside the pnpm toolchain, one folder per runtime, `services/<runtime>/`.
 A runtime folder owns its toolchain, build, packaging and CI job, and hosts any
 number of services or jobs written for it.
 
-| Runtime            | Holds                                                             | Build                                       |
-| ------------------ | ----------------------------------------------------------------- | ------------------------------------------- |
-| [`rust/`](rust/)   | Rust gRPC services, one crate per service: [`keys/`](rust/keys/)  | Root Cargo workspace (`services/rust/*`)    |
-| [`flink/`](flink/) | Flink jobs, one class per job in `jobs/`: `PulsarToClickHouseJob` | One Maven project, one fat JAR for all jobs |
+| Runtime            | Holds                                                                                                                           | Build                                       |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| [`rust/`](rust/)   | Rust gRPC services, one crate per service: [`keys/`](rust/keys/); `contracts-events/`, the event types generated from the proto | Root Cargo workspace (`services/rust/*`)    |
+| [`flink/`](flink/) | Flink jobs, one class per job in `jobs/`: `PulsarToClickHouseJob`, `TrackingToLakeJob`, `OutboxToLakeJob`                       | One Maven project, one fat JAR for all jobs |
 
 When to add one: **almost never — profile first.** The decision table lives in
 [docs/tech-decisions.md → Rust vs TypeScript](../docs/tech-decisions.md#rust-vs-typescript).
@@ -91,7 +91,8 @@ docker compose -f infra/docker/docker-compose.yml --profile keys up -d
 ## Flink jobs
 
 [`flink/`](flink/) is one Maven project; its fat JAR carries every job and runs
-on the Flink cluster from the `stream` compose profile. A job is selected at
+on the Flink cluster from the `stream` compose profile (the `lakehouse` profile
+starts it too). A job is selected at
 submit time with `JOB=<class in jobs/>` (default `PulsarToClickHouseJob`) and
 `ARGS=<program args>` (default: that job's environment, Pulsar and ClickHouse settings):
 

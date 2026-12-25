@@ -1,7 +1,7 @@
 # features/
 
 One folder per domain feature of the public site (`status/`,
-`changelog/`, `poll/`) — the Next mirror of a backend module and of helm's `features/`.
+`changelog/`, `poll/`, `telemetry/`) — the Next mirror of a backend module and of helm's `features/`.
 
 Rules (enforced by `.dependency-cruiser.cjs`, `pnpm lint:arch`):
 

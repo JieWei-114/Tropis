@@ -69,7 +69,6 @@ export const POINTS_REASONS = [
 ] as const;
 export type PointsReason = (typeof POINTS_REASONS)[number];
 
-/** What somebody has in the points ledger. */
 /** One metric of the tenant per period, as the data platform computes it. */
 export const EXPORT_METRICS = [
   'daily_active_users',
@@ -101,6 +100,7 @@ export interface MetricsExport extends MetricsExportPayload {
   expiresAt: string | null;
 }
 
+/** What somebody has in the points ledger. */
 export interface PointsAccount {
   userId: string;
   balance: number;

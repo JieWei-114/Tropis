@@ -5,7 +5,7 @@ import { createServer } from 'net';
 
 /**
  * Minimal docker-CLI container runner for images the testcontainers modules
- * installed here do not cover (Kafka, Pulsar, Neo4j, Aerospike). Every
+ * installed here do not cover (Kafka, Pulsar, Neo4j, Vault, ...). Every
  * container gets a unique name, is started with --rm, and is force-removed
  * on stop() and again on process exit, so an aborted run leaves nothing
  * behind.

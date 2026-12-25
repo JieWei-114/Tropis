@@ -237,7 +237,8 @@ allows ([deployment.md](deployment.md#capacity-and-cost)).
 
 **Means**: calls to one dependency (Redis, Elasticsearch, ClickHouse, ...)
 fail because it cannot be reached, not because of what was asked.
-**Check**: `/api/health` names the capability and the reason; the dashboard's
+**Check**: the alert's `capability` and `adapter`; the console's System page and
+`/readyz` on the ops port show its status; the dashboard's
 "Capabilities" row shows which operations fail and since when, and whether
 they were slow first. One pod only is its network; every pod is the server.
 **Fix**: restore the server. Jobs, consumers and the outbox wait and catch up
@@ -489,8 +490,6 @@ bucket policy). Then run one by hand:
 **Means**: the last backup failed. The alert ends with the next one that succeeds.
 **Check / Fix**: as BackupMissing, before the next night.
 
-## Secrets
-
 ### RestoreDrillNotPassed
 
 **Means**: the weekly restore of the latest backup failed, or did not run. The
@@ -503,6 +502,8 @@ than two days does not pass), then
 restored: take one by hand (`kubectl -n tropis create job --from=cronjob/db-backup
 backup-now`), and repeat the drill
 (`kubectl -n tropis create job --from=cronjob/restore-drill drill-now`).
+
+## Secrets
 
 ### SecretsTooOld
 

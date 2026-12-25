@@ -57,6 +57,7 @@ Docker: `pnpm install && pnpm --filter @tropis/helm dev:mock`.
 | [docs/api-conventions.md](docs/api-conventions.md)       | API rules, tiers, signing, errors, versioning, API reference       |
 | [docs/development.md](docs/development.md)               | Local setup, commands, ports, env vars, dev tools, troubleshooting |
 | [docs/deployment.md](docs/deployment.md)                 | Images, Kubernetes, GitOps, secrets, native distribution           |
+| [docs/runbooks.md](docs/runbooks.md)                     | What to do for each alert, turning a feature off                   |
 | [docs/testing.md](docs/testing.md)                       | Test pyramid, where tests live, coverage                           |
 | [docs/security-checklist.md](docs/security-checklist.md) | Pre-launch security checklist                                      |
 | [docs/web-quality.md](docs/web-quality.md)               | SEO, performance, accessibility, PWA                               |

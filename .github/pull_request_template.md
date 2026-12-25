@@ -8,7 +8,7 @@ Closes #
 
 ## What & why
 
-<!-- What changed, and why. Link design context (the owning doc under docs/, the feature README, the story) where relevant. -->
+<!-- What changed, and why. Link design context (the owning doc under docs/, the feature's entry in docs/project-structure.md, the story) where relevant. -->
 
 ## Type of change
 

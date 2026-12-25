@@ -10,7 +10,10 @@ name: tropis
 #   secrets     Vault + vault-init    kv-scale  Aerospike
 #   kafka       Kafka (KRaft)         stream    Flink jobmanager/taskmanager
 #   keys        Rust keys service
-#   observability  OTel/Jaeger/Prometheus/Alertmanager/Grafana
+#   lakehouse      Debezium, Kafka, Flink, Polaris, Trino, SeaweedFS, ClickHouse
+#   orchestration  Airflow and Spark, the lake's schedule
+#   lineage        Marquez: what was made from what
+#   observability  OTel/Jaeger/Loki/Prometheus/Alertmanager/Grafana
 #   tools          admin web UIs
 # `make up` selects the profiles the backend currently requires; see the
 # Makefile for the exact set. Admin UIs depend on their datastore with

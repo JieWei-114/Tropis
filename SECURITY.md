@@ -22,6 +22,6 @@ Please include: affected component/file, reproduction steps or PoC, impact asses
 ## Scope notes
 
 - Secrets committed under `infra/` (e.g. `infra/k8s/overlays/dev/secret.yaml`) are **development placeholders**, not live credentials; a production backend refuses to start with them — still, report anything that looks real.
-- Vulnerabilities in third-party dependencies should also be reported upstream; we track them via Dependabot and `pnpm audit`.
+- Vulnerabilities in third-party dependencies should also be reported upstream; we track them via Dependabot, `pnpm audit`, cargo-deny (Rust), osv-scanner (the Flink job) and Trivy (images).
 
 Thank you for helping keep the project and its users safe.

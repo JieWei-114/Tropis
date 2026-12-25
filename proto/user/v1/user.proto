@@ -93,7 +93,7 @@ message CreateUserRequest {
   string email           = 2;
   string password        = 3;
   int32  age             = 4; // 0 means not set
-  string idempotency_key = 5; // optional — same key within 24 h returns cached response
+  string idempotency_key = 5; // optional — the same key from the same caller returns the user it created
 }
 
 // Pagination follows AIP-158: send page_size and the next_page_token of the

@@ -17,7 +17,7 @@ export interface ITrackingEvent {
   receivedAt: number;
 }
 
-/** Row shape of logs.user_behavior. */
+/** Row shape of logs.user_behavior_v2. */
 export interface ITrackingRow {
   event_id: string;
   event_name: string;

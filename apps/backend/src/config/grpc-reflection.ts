@@ -5,11 +5,11 @@
  *
  * Reflection reveals the complete API surface, so it is ON for any
  * non-production NODE_ENV and OFF in production unless explicitly opted in
- * with GRPC_REFLECTION=true. The same gate applies to BOTH listeners (public
- * and internal): the internal tier is network-isolated in production anyway
- * (ClusterIP + NetworkPolicy), but keeping it off by default is the
- * zero-trust-consistent choice, and GRPC_REFLECTION=true flips both when
- * debugging inside the cluster. Each listener only reflects the services it
+ * with GRPC_REFLECTION=true. The same gate applies to all three listeners
+ * (public, admin and internal): the network already keeps outsiders from the
+ * internal one in production (ClusterIP + NetworkPolicy), but nothing inside
+ * should learn the API for free either. GRPC_REFLECTION=true opens all three
+ * when debugging inside the cluster. Each listener only reflects the services it
  * serves (transport/rpc/reflection.ts).
  */
 export function grpcReflectionEnabled(

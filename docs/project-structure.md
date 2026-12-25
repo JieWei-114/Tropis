@@ -20,6 +20,9 @@ see [development.md](development.md).
 │   └── desktop/           Tauri desktop shell (zero business logic)
 ├── packages/              Importable libraries shared across apps
 │   ├── shared/            @tropis/shared — cross-app types, header and event names
+│   ├── contracts-events/  @tropis/contracts-events — the event-bus contracts
+│   ├── contracts-errors/  @tropis/contracts-errors — the error catalog
+│   ├── design-tokens/     @tropis/design-tokens — colours and shadows both frontends use
 │   └── sdk/               @tropis/sdk — typed client (Connect RPC, REST, realtime,
 │                          tracking, request signing; generated types in src/gen/)
 ├── proto/                 The contracts — <domain>/v1/*.proto (+ <domain>/{admin,internal}/v1/),
@@ -31,15 +34,18 @@ see [development.md](development.md).
 ├── e2e/                   Playwright browser E2E suite (@tropis/e2e, black-box, full stack)
 ├── load/                  k6 load scenarios (black-box, performance)
 ├── devtools/              Local CLI tools that poke the running stack
-│                          (@tropis/devtools — realtime-listen, outbox-status, outbox-dead, sdk-repl)
+│                          (@tropis/devtools — seed, realtime-listen, outbox-status, sdk-repl, …)
 ├── infra/                 docker-compose, k8s (base + components + overlays), otel,
 │                          prometheus/grafana, vault, temporal, clickhouse, postgres,
-│                          argocd, backup
+│                          pulsar, argocd, backup, kind (the local cluster), policy
+│                          (rules every workload manifest must meet)
+├── testdata/              Test vectors several languages share (request signing, REST)
 ├── docs/                  Foundation documentation
 ├── .github/               CI workflows, issue/PR templates, release automation
 ├── Makefile               Developer entrypoints — `make help`
 ├── buf.yaml               Proto lint/breaking-change gate
-├── buf.gen.yaml           SDK codegen (public and admin tiers)
+├── buf.gen.yaml           Codegen from proto/: the SDK (public and admin tiers), the backend, the events
+├── buf.gen.openapi.yaml   Codegen of the partner OpenAPI (docs/api)
 └── Cargo.toml             Cargo workspace for the Rust services (Cargo.lock, rustfmt.toml)
 ```
 
@@ -58,7 +64,7 @@ The backend is split into what every product needs and what one product adds:
 | Capabilities       | `apps/backend/src/infrastructure/` | The ways out: one port per capability (cache, messaging, jobs, workflow, …) with its adapters; technology lives only here                   |
 | Transports         | `apps/backend/src/transport/`      | The ways in: the RPC server (`rpc/`), the HTTP guards, filters and access decorators (`http/`), the event stream and presence (`realtime/`) |
 | Cross-cutting      | `apps/backend/src/common/`         | Services that need infrastructure but are no business unit: the audit trail                                                                 |
-| Foundation modules | `apps/backend/src/foundation/`     | `identity`, `auth`, `api-keys`, `user`, `tenant`, `health`, `notification`: every product runs them                                         |
+| Foundation modules | `apps/backend/src/foundation/`     | `identity`, `auth`, `api-keys`, `user`, `user-directory`, `onboarding`, `tenant`, `health`, `notification`, `ops`: every product runs them  |
 | Product features   | `apps/backend/src/features/`       | `analytics`, `tracking`, `points`, `membership-graph`, `metrics-export`: optional, removable, extractable                                   |
 | Composition        | `apps/backend/src/roles/`          | One root module per role (the roles and what each serves: `apps/backend/roles.json`); enabling a feature is importing it here               |
 
@@ -136,19 +142,21 @@ per-minute counts), written through the outbox, projected into OLAP by
   `cache:analytics:stats`, `dedup:analytics:event-seen`; subscriptions `analytics-processor-sub`,
   `analytics-user-erasure-sub`;
   authorization resource `analytics`.
-- **Remove:** delete `apps/backend/src/features/analytics/`; delete
+- **Remove:** delete `apps/backend/src/features/analytics/` and
+  `test/integration/features/analytics/`; delete
   `AnalyticsApiModule` from `roles/public/public.module.ts` and
   `AnalyticsWorkerModule` from `roles/worker/worker.module.ts`; delete
   `proto/analytics/` and run `make proto` (drops `src/gen/analytics` and the
   SDK client) (the records of its migrations
   can stay); remove the analytics calls from `packages/sdk/src/api.ts`, and
-  helm `features/analytics/`, `pages/AnalyticsPage.tsx` and its route; then
+  helm `features/analytics/`, `pages/AnalyticsPage.tsx`, `pages/EventsPage.tsx`
+  and their routes; then
   the data: the Mongo
   collection, the ClickHouse tables (`migrations/clickhouse/`)
   and the Pulsar topic.
-- **Remaining coupling:** `ANALYTICS_EVENT_TYPES` and
-  `EVENT_TYPES.ANALYTICS_EVENT_RECORDED` in `@tropis/shared` (helm and the SDK
-  consume them); the `analytics` resource in `apps/backend/policy/authz.rego` (shared
+- **Remaining coupling:** `ANALYTICS_EVENT_TYPES` in `@tropis/shared` (helm and
+  the SDK consume it) and `EVENT_TYPES.ANALYTICS_EVENT_RECORDED` in
+  `@tropis/contracts-events`; the `analytics` resource in `apps/backend/policy/authz.rego` (shared
   with tracking insights); `STREAM_ENGINE` and the Flink job
   (`services/flink/`), which consume this topic; the `tracking-analytics`
   Grafana dashboard; `devtools/src/seed.ts`; the e2e analytics spec.
@@ -164,13 +172,14 @@ OLAP by `TrackingProcessor`; `TrackingService/GetInsights` reads it.
   `cache:tracking:insights`; subscriptions `tracking-processor-sub`,
   `tracking-user-erasure-sub`;
   metric `tropis_tracking_duplicate_events_dropped_total`.
-- **Remove:** delete `apps/backend/src/features/tracking/`; delete
+- **Remove:** delete `apps/backend/src/features/tracking/` and
+  `test/integration/features/tracking/`; delete
   `TrackingApiModule` from `roles/public/public.module.ts` and
   `TrackingWorkerModule` from `roles/worker/worker.module.ts`; delete
   `proto/tracking/` and run `make proto`; remove the insights call from
   `packages/sdk/src/api.ts`, the tracker (`packages/sdk/src/tracking/`, helm
   `lib/tracking.ts` and its calls) and helm `features/tracking/` with its use
-  in `pages/AnalyticsPage.tsx`; then the ClickHouse table (`apps/backend/src/features/tracking/migrations/clickhouse/0000-tracking-tables.sql`) and the topic.
+  in `pages/AnalyticsPage.tsx`; then the ClickHouse table (`apps/backend/src/features/tracking/migrations/clickhouse/`) and the topic.
 - **Remaining coupling:** `TRACKING_EVENTS` in `@tropis/shared` and
   [tracking-plan.md](tracking-plan.md); it authorizes insights against the
   `analytics` resource; the `tracking-analytics` Grafana dashboard; the
@@ -291,8 +300,11 @@ only its crate via `cargo build --release -p <crate>`).
 - `services/rust/keys/` — Rust gRPC service holding the private keys
   (`tropis.keys.internal.v1`, contract `proto/keys/internal/v1/keys.proto`);
   the reference implementation for the pattern.
+- `services/rust/contracts-events/` — a library, not a service: the event types
+  generated from `proto/events/v1`, for a Rust service that reads the event bus.
 - `services/flink/` — Java (Maven) Flink jobs; `jobs/PulsarToClickHouseJob`
-  streams `analytics-events` from Pulsar into ClickHouse.
+  streams `analytics-events` from Pulsar into ClickHouse;
+  `TrackingToLakeJob` and `OutboxToLakeJob` write the lake's bronze tables.
 
 ## Rust service anatomy
 
@@ -365,7 +377,7 @@ The compiler enforces the **crate boundary**:
   (declared in `lib.rs`), so domain and infra types can never appear in the
   crate's public API; a `pub` signature exposing one fails to compile (E0446).
 - `main.rs` is a separate bin crate consuming the lib: it can only reach the
-  `pub` surface (`config`, `grpc`, `pb`), so it cannot call domain logic
+  `pub` surface (`config`, `grpc`, `observability`, `server`, `pb`), so it cannot call domain logic
   directly. The same applies to `tests/`, which forces integration tests
   through the real transport.
 
@@ -404,7 +416,8 @@ without touching business logic.
 6. Behavior shared across languages (the HMAC test vector, also pinned in the
    backend signature guard and SDK signing tests) carries a sync comment
    naming every copy.
-7. There is no shared library crate: code stays in the one service that uses
+7. The only shared library crate is `contracts-events`, generated from the proto:
+   other code stays in the one service that uses
    it and becomes a shared workspace member only when a second Rust service
    needs it (the [three-tier placement rule](#three-tier-placement-rule-enums--types--utils--constants)).
 8. Verify from the workspace root (the repo root) with `cargo fmt --check`,
@@ -442,6 +455,7 @@ layout:
 ├── constants/               # Queue definitions, topics, event names, key definitions,
 │                            # error-code aliases, the authorization resource. NO magic strings.
 ├── utils/                   # Module-only pure functions. Zero DI, zero IO. Must be unit-tested.
+├── migrations/              # <store>/NNNN-<name>: the indexes and tables the unit owns, run by the `migrate` job.
 └── __tests__/               # Unit tests for the module.
 ```
 
@@ -452,16 +466,18 @@ connect only to the capabilities that transport needs
 
 Foundation modules:
 
-| Module           | Shape                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `user`           | Every layer except `utils/` and `gateways/`, plus CQRS folders `commands/`, `queries/`, `events/`; the closest live example. Identity and the user store; other units read users through `UserService` (`findRecipient`, `findManyByIds`, `findMember`), never its repository. Module files: `user.module.ts` (users, CQRS, storage; exports `UserService`, and `UserRepository` for this unit's own api and worker modules), `user-api.module.ts` (sign-up and one's own account), `user-admin.module.ts` (`UserAdminService`), `user-internal.module.ts`, `user-worker.module.ts` (the user events consumer: directory, cache, welcome email, starting onboarding), `user-jobs.module.ts` (retention and rebuild jobs), `user-projection.module.ts` (what the two share) |
-| `user-directory` | `services/` (`UserSearchService`, `UserSimilarityService`), `constants/` (`USER_SEARCH_INDEX`, `USER_VECTOR_COLLECTION`); `user-directory.module.ts`. Search and similarity over read models of the user store, indexed from the profile fields the user projection passes (`DirectoryEntry`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `onboarding`     | `services/` (`OnboardingService`: start, summary), `workflows/` (the Temporal workflow, its activities and worker definition), `constants/`; `onboarding.module.ts` (start, in the worker, and read, in the admin role through `UserAdminService/ListOnboarding`), `onboarding-worker.module.ts` (worker: runs the workflow; the follow-up email through `NOTIFIER`)                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `auth`           | `controllers/`, `services/` (including the one `TokenVerifier` for REST, RPC and realtime), `dto/`, `interfaces/`, `constants/`, `decorators/` (`@OAuthProvider`), `guards/` (the JWT auth guard, the OAuth-configured guard) and `strategies/` (OAuth providers)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `tenant`         | `tenant-directory.module.ts` (imported by auth and user), `services/` (`TenantDirectoryService`, the `TENANT_DIRECTORY` port from `kernel/tenant/`, cached 60 s), `repositories/`, `schemas/` (the `tenants` collection), `constants/`; `tenant-admin.module.ts` + `controllers/` and `dto/` (`TenantAdminService`, admin role)                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `ops`            | `ops-admin.module.ts` + `controllers/`, `dto/`, `constants/` (`OpsAdminService`, admin role): dead outbox rows, jobs and messages through the `OutboxService`, `JOBS` and `MESSAGING` ports, and the stack report from the health probes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `notification`   | `interfaces/` (`NOTIFIER`, the one thing other modules use: `queueEmail()` and `sendEmailNow()` by template name), `processors/` (the `notification` job handler), `services/` (the email templates, rendered at send time from `UserService.findRecipient()`; delivery through the `MAIL` and `REALTIME` ports), `constants/` (the queue definition, `EMAIL_TEMPLATE`); one `notification.module.ts`, imported by worker modules                                                                                                                                                                                                                                                                                                                                          |
-| `health`         | `health.module.ts` (probes + `ops-server.ts` on `OPS_PORT`, every role), `health-api.module.ts` + `controllers/health.controller.ts` (`GET /api/health`, public role), `health-rpc.module.ts` + `controllers/health.rpc.controller.ts`, `constants/health.probes.ts` (probe keys and per-role readiness sets), `services/`                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Module           | Shape                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `user`           | Every layer except `utils/` and `gateways/`, plus CQRS folders `commands/`, `queries/`, `events/`; the closest live example. Identity and the user store; other units read users through `UserService` (`findRecipient`, `findManyByIds`, `findMember`), never its repository. Module files: `user.module.ts` (users, CQRS, storage; exports `UserService`, and `UserRepository` for this unit's own api and worker modules), `user-api.module.ts` (sign-up and one's own account), `user-admin.module.ts` (`UserAdminService`), `user-internal.module.ts`, `user-worker.module.ts` (the user events consumer: directory, cache, welcome email, starting onboarding), `user-jobs.module.ts` (retention and rebuild jobs), `user-projection.module.ts` (what the two share), `user-rebuild.module.ts` (queueing a rebuild), `user-read-models.module.ts` (where a feature registers a read model to rebuild), `user-retention-schedule.module.ts` (the daily cron) |
+| `user-directory` | `services/` (`UserSearchService`, `UserSimilarityService`), `constants/` (`USER_SEARCH_INDEX`, `USER_VECTOR_COLLECTION`); `user-directory.module.ts`. Search and similarity over read models of the user store, indexed from the profile fields the user projection passes (`DirectoryEntry`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `onboarding`     | `services/` (`OnboardingService`: start, summary), `workflows/` (the Temporal workflow, its activities and worker definition), `constants/`; `onboarding.module.ts` (start, in the worker, and read, in the admin role through `UserAdminService/ListOnboarding`), `onboarding-worker.module.ts` (worker: runs the workflow; the follow-up email through `NOTIFIER`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `identity`       | `services/` (`CredentialsService`, the only code that sees a password or its hash), `repositories/`, `schemas/` (the `credentials` collection), `interfaces/`, `constants/`; one `identity.module.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `api-keys`       | `services/`, `repositories/`, `schemas/`, `interfaces/`, `constants/`; `api-keys.module.ts` (looking a partner's key up, for signed requests), `api-keys-admin.module.ts` + `controllers/` (issuing, rotating and revoking keys, admin role)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `auth`           | `controllers/`, `services/` (including the one `TokenVerifier` for REST, RPC and realtime), `dto/`, `interfaces/`, `constants/`, `decorators/` (`@OAuthProvider`), `cookies/` (the refresh cookie), `guards/` (the JWT auth guard, the OAuth-configured, CSRF, native-client and logout-actor guards) and `strategies/` (OAuth providers)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `tenant`         | `tenant-directory.module.ts` (imported by auth and user), `services/` (`TenantDirectoryService`, the `TENANT_DIRECTORY` port from `kernel/tenant/`, cached 60 s), `repositories/`, `schemas/` (the `tenants` collection), `constants/`; `tenant-admin.module.ts` + `controllers/` (`TenantAdminService`, admin role); `tenant-worker.module.ts` + `processors/` (ends the open connections of a suspended tenant)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `ops`            | `ops-admin.module.ts` + `controllers/`, `constants/` (`OpsAdminService`, admin role): dead outbox rows, jobs and messages through the `OutboxService`, `JOBS` and `MESSAGING` ports, and the stack report from the health probes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `notification`   | `interfaces/` (`NOTIFIER`, the one thing other modules use: `queueEmail()` and `sendEmailNow()` by template name), `processors/` (the `notification` job handler), `services/` (the email templates, rendered at send time from `UserService.findRecipient()`; delivery through the `MAIL` and `REALTIME` ports), `repositories/` and `schemas/` (the ledger of what was sent), `constants/` (the queue definition, `EMAIL_TEMPLATE`); one `notification.module.ts`, imported by worker modules                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `health`         | `health.module.ts` (probes + `ops-server.ts` on `OPS_PORT`, every role), `health-api.module.ts` + `controllers/health.controller.ts` (`GET /api/health`, public role), `health-rpc.module.ts` + `controllers/health.rpc.controller.ts`, `constants/health.probes.ts` (probe keys and per-role readiness sets), `services/`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 Product features are listed in [Feature documentation](#feature-documentation).
 
@@ -539,35 +555,35 @@ rules are `error` severity. It cruises `src/` and `test/`; unit tests under
 `src/` are excluded, and the suites under `test/` are checked only by the two
 test rules.
 
-| Rule                                          | Blocks                                                                                                                                                                                                                                                                                                                              |
-| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `no-circular`                                 | Runtime dependency cycles (type-only cycles are allowed)                                                                                                                                                                                                                                                                            |
-| `kernel-depends-on-nothing`                   | `src/kernel/` importing anything else in `src/`                                                                                                                                                                                                                                                                                     |
-| `infrastructure-outbound-only`                | `src/infrastructure/` importing `src/transport/`, `src/common/`, business code or a role                                                                                                                                                                                                                                            |
-| `foundation-not-into-business`                | `src/kernel/`, `src/infrastructure/`, `src/common/`, `src/transport/` or `src/config/` importing `src/foundation/` or `src/features/`                                                                                                                                                                                               |
-| `foundation-tests-not-into-features`          | A suite under `apps/backend/test/` importing `src/features/`, unless it lives under `test/integration/features/<name>/`, so deleting a feature leaves the foundation suites intact                                                                                                                                                  |
-| `feature-tests-only-into-own-feature`         | A suite under `test/integration/features/<name>/` importing another feature                                                                                                                                                                                                                                                         |
-| `modules-not-into-features`                   | A foundation module (`src/foundation/`) importing a product feature (`src/features/`)                                                                                                                                                                                                                                               |
-| `no-cross-feature-imports`                    | One feature importing another                                                                                                                                                                                                                                                                                                       |
-| `units-use-public-surface`                    | A module or feature importing anything of another unit except its `*.module.ts` files and its `services/`, `constants/`, `interfaces/` and `dto/`                                                                                                                                                                                   |
-| `no-upward-layer-imports`                     | Inside a unit, `services/`, `commands/`, `queries/`, `repositories/` or `schemas/` importing the unit's transports, or storage importing services                                                                                                                                                                                   |
-| `storage-not-into-services`                   | A unit's `repositories/` or `schemas/` importing its `services/`, `commands/` or `queries/`                                                                                                                                                                                                                                         |
-| `services-not-into-schemas`                   | A unit's `services/`, `commands/` or `queries/` importing its `schemas/` other than type-only (they reach storage through repositories)                                                                                                                                                                                             |
-| `transports-not-into-repositories-or-schemas` | `controllers/`, `gateways/` or `processors/` → `repositories/` / `schemas/`                                                                                                                                                                                                                                                         |
-| `no-cross-unit-repositories-or-schemas`       | Module or feature A → B's `repositories/` or `schemas/`                                                                                                                                                                                                                                                                             |
-| `only-adapters-import-drivers`                | Runtime imports of a driver package (the `DRIVER_PACKAGES` list: `ioredis`, `pulsar-client`, `kafkajs`, `pg`, `bullmq`, `nodemailer`, `neo4j-driver`, `socket.io`, `@temporalio/*`, …) outside `src/infrastructure/*/adapters/` and `src/infrastructure/connections/`. Type-only imports are allowed                                |
-| `mongoose-only-in-persistence`                | Runtime `mongoose` / `@nestjs/mongoose` imports outside adapters, connections, each unit's `repositories/`, `schemas/` and `*.module.ts` files (schema registration), and the outbox schema, service and module                                                                                                                     |
-| `workflow-sdk-only-in-workflows`              | `@temporalio/workflow` imported outside adapters and `*.workflow.ts` files                                                                                                                                                                                                                                                          |
-| `ports-have-no-driver-types`                  | Any `*.port.ts` (in `infrastructure/` or `common/`) importing a driver package, even type-only                                                                                                                                                                                                                                      |
-| `business-not-into-capability-adapters`       | `src/foundation/`, `src/features/` or `src/common/` importing an adapter; business code injects the port token, and the capability module picks the adapter from config                                                                                                                                                             |
-| `business-not-into-connections`               | `src/foundation/`, `src/features/` or `src/common/` importing `src/infrastructure/connections/`                                                                                                                                                                                                                                     |
-| `connections-only-from-adapters`              | Infrastructure files other than adapters, connections and capability `*.module.ts` files importing `connections/`                                                                                                                                                                                                                   |
-| `roles-are-composition-roots`                 | Anything outside `src/roles/` importing a role root                                                                                                                                                                                                                                                                                 |
-| `roles-import-no-other-role`                  | One role root importing another; only the `all` root (`roles/all/all.module.ts`) combines them                                                                                                                                                                                                                                      |
-| `role-<name>-limits`                          | One rule per role, derived from `apps/backend/roles.json`: a role without `background` reaching processors, jobs, workflows or the relay; without `crons` any `*.schedule.ts`; without a public inbound API any controller or gateway (an internal-RPC-only role keeps its internal handlers); without `dashboard` the operator UIs |
-| `token-issuer-only-where-people-sign-in`      | A role other than public reaching the module that issues access tokens                                                                                                                                                                                                                                                              |
-| `passwords-only-in-identity`                  | A module or feature other than `foundation/identity/` importing the password hasher; it asks `CredentialsService` instead                                                                                                                                                                                                           |
-| `crons-only-in-schedules`                     | `@nestjs/schedule` imported outside `*.schedule.ts` and the scheduler root (`roles/scheduler/scheduler.module.ts`, which registers `ScheduleModule`)                                                                                                                                                                                |
+| Rule                                          | Blocks                                                                                                                                                                                                                                                                                                                                                                                  |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `no-circular`                                 | Runtime dependency cycles (type-only cycles are allowed)                                                                                                                                                                                                                                                                                                                                |
+| `kernel-depends-on-nothing`                   | `src/kernel/` importing anything else in `src/`                                                                                                                                                                                                                                                                                                                                         |
+| `infrastructure-outbound-only`                | `src/infrastructure/` importing `src/transport/`, `src/common/`, business code or a role                                                                                                                                                                                                                                                                                                |
+| `foundation-not-into-business`                | `src/kernel/`, `src/infrastructure/`, `src/common/`, `src/transport/` or `src/config/` importing `src/foundation/` or `src/features/`                                                                                                                                                                                                                                                   |
+| `foundation-tests-not-into-features`          | A suite under `apps/backend/test/` importing `src/features/`, unless it lives under `test/integration/features/<name>/`, so deleting a feature leaves the foundation suites intact                                                                                                                                                                                                      |
+| `feature-tests-only-into-own-feature`         | A suite under `test/integration/features/<name>/` importing another feature                                                                                                                                                                                                                                                                                                             |
+| `modules-not-into-features`                   | A foundation module (`src/foundation/`) importing a product feature (`src/features/`)                                                                                                                                                                                                                                                                                                   |
+| `no-cross-feature-imports`                    | One feature importing another                                                                                                                                                                                                                                                                                                                                                           |
+| `units-use-public-surface`                    | A module or feature importing anything of another unit except its `*.module.ts` files and its `services/`, `constants/`, `interfaces/` and `dto/`                                                                                                                                                                                                                                       |
+| `no-upward-layer-imports`                     | Inside a unit, `services/`, `commands/`, `queries/`, `repositories/` or `schemas/` importing the unit's transports                                                                                                                                                                                                                                                                      |
+| `storage-not-into-services`                   | A unit's `repositories/` or `schemas/` importing its `services/`, `commands/` or `queries/`                                                                                                                                                                                                                                                                                             |
+| `services-not-into-schemas`                   | A unit's `services/`, `commands/` or `queries/` importing its `schemas/` other than type-only (they reach storage through repositories)                                                                                                                                                                                                                                                 |
+| `transports-not-into-repositories-or-schemas` | `controllers/`, `gateways/` or `processors/` → `repositories/` / `schemas/`                                                                                                                                                                                                                                                                                                             |
+| `no-cross-unit-repositories-or-schemas`       | Module or feature A → B's `repositories/` or `schemas/`                                                                                                                                                                                                                                                                                                                                 |
+| `only-adapters-import-drivers`                | Runtime imports of a driver package (the `DRIVER_PACKAGES` list: `ioredis`, `pulsar-client`, `kafkajs`, `pg`, `bullmq`, `nodemailer`, `neo4j-driver`, `socket.io`, `@temporalio/*`, …) outside `src/infrastructure/*/adapters/` and `src/infrastructure/connections/`. Type-only imports are allowed                                                                                    |
+| `mongoose-only-in-persistence`                | Runtime `mongoose` / `@nestjs/mongoose` imports outside adapters, connections, each unit's `repositories/`, `schemas/` and `*.module.ts` files (schema registration), and the outbox schema, service, leases and modules                                                                                                                                                                |
+| `workflow-sdk-only-in-workflows`              | `@temporalio/workflow` imported outside adapters and `*.workflow.ts` files                                                                                                                                                                                                                                                                                                              |
+| `ports-have-no-driver-types`                  | Any `*.port.ts` (in `infrastructure/` or `common/`) importing a driver package, even type-only                                                                                                                                                                                                                                                                                          |
+| `business-not-into-capability-adapters`       | `src/foundation/`, `src/features/`, `src/common/`, `src/kernel/` or `src/transport/` importing an adapter; business code injects the port token, and the capability module picks the adapter from config                                                                                                                                                                                |
+| `business-not-into-connections`               | `src/foundation/`, `src/features/`, `src/common/`, `src/kernel/` or `src/transport/` importing `src/infrastructure/connections/`                                                                                                                                                                                                                                                        |
+| `connections-only-from-adapters`              | Infrastructure files other than adapters, connections and capability `*.module.ts` files importing `connections/`                                                                                                                                                                                                                                                                       |
+| `roles-are-composition-roots`                 | Anything outside `src/roles/` importing a role root                                                                                                                                                                                                                                                                                                                                     |
+| `roles-import-no-other-role`                  | One role root importing another; only the `all` root (`roles/all/all.module.ts`) combines them                                                                                                                                                                                                                                                                                          |
+| `role-<name>-limits`                          | One rule per role, derived from `apps/backend/roles.json`: a role without `background` reaching processors, jobs, workflows or the relay; without `crons` any `*.schedule.ts`; without a public inbound API any controller or gateway (an admin- or internal-RPC-only role keeps its own tier's handlers); any role another tier's handlers, and the operator UI, which only `all` runs |
+| `token-issuer-only-where-people-sign-in`      | A role other than public reaching the module that issues access tokens                                                                                                                                                                                                                                                                                                                  |
+| `passwords-only-in-identity`                  | A module or feature other than `foundation/identity/` importing the password hasher; it asks `CredentialsService` instead                                                                                                                                                                                                                                                               |
+| `crons-only-in-schedules`                     | `@nestjs/schedule` imported outside `*.schedule.ts` and the scheduler root (`roles/scheduler/scheduler.module.ts`, which registers `ScheduleModule`)                                                                                                                                                                                                                                    |
 
 Carve-outs, and why:
 
@@ -736,12 +752,14 @@ capability at all:
 
 ```
 kernel/
-├── auth/              # TokenVerifier port + request credential extraction (REST, RPC, WS)
+├── auth/              # TokenVerifier port + request credential extraction (REST, RPC, WS); ports for
+│                      #   the member directory, API keys and credential attempts
 ├── errors/            # AppError, normalisation to catalog codes, RFC 9457 problem details,
 │                      #   validation field violations
 ├── keyspace/          # defineKey() builders, branded key and TenantId types
 ├── observability/     # logger port, metrics registry + RED metrics, W3C trace
 │                      #   propagation, request context, PII redaction, service info
+├── pagination/        # page tokens of list calls
 ├── tenant/            # tenant resolution + context, the TenantDirectory port
 │                      #   (implemented in foundation/tenant/)
 └── utils/             # pure helpers (escape-html, object-id)
@@ -759,7 +777,7 @@ consumer, because empty folders invite speculative code.
 
 ## `src/roles/` — entry points and role roots
 
-One codebase, five deployable roles, each its own entry point and root module
+One codebase, six deployable roles and the `migrate` job, each its own entry point and, but for `migrate`, root module
 ([architecture.md](architecture.md#backend-roles)):
 
 ```
@@ -769,14 +787,17 @@ src/roles/
 │   ├── core.module.ts       validated config, observability, tenant context, event emitter, metrics registry, ops listener
 │   ├── validated-config.ts  Vault KV into process.env, then the validated ConfigModule
 │   ├── bootstrap.ts         bootstrapRole(): process guards, surfaces, ops port; shutdownRole() on SIGTERM/SIGINT
+│   ├── http-edge.module.ts  what every HTTP request passes: guards, interceptors, middleware
 │   ├── http.surface.ts      Express app + HTTP config (public, realtime, all)
+│   ├── realtime.surface.ts  ends the open streams and sockets on shutdown (realtime, all)
 │   └── rpc.surface.ts       RPC listeners per tier
 ├── public/                  role.ts, main.ts, public.module.ts     HTTP, public RPC
 ├── admin/      role.ts, main.ts, admin.module.ts      admin RPC
 ├── internal/   role.ts, main.ts, internal.module.ts   internal RPC
 ├── realtime/                role.ts, main.ts, realtime.module.ts   event stream, presence
 ├── worker/                  role.ts, main.ts, worker.module.ts     consumers, relay, job workers, workflow workers; one part of them by WORKER_PROFILE
-└── scheduler/               role.ts, main.ts, scheduler.module.ts  cron triggers that enqueue jobs
+├── scheduler/               role.ts, main.ts, scheduler.module.ts  cron triggers that enqueue jobs
+└── migrate/                 role.ts, main.ts                       no Nest app: runs the migrations and ends
 ```
 
 - `role.ts` is the entry's first import: it sets `SERVICE_ROLE` before tracing
@@ -815,8 +836,8 @@ infrastructure/
 │   └── __tests__/             unit tests; <capability>.conformance.ts (where present) is the suite every adapter passes
 ├── capability/                defineCapability (adapter selection, connection imports, metrics), disabled error, health, TTL helpers
 ├── connections/<tech>/        driver clients shared by several adapters (redis, pulsar, aerospike)
-├── outbox/                    OutboxService, relay (worker), sweep schedule (scheduler)
-└── rpc/                       the RPC server
+├── migrations/                the runner of the `migrate` role; each unit keeps its own in `migrations/`
+└── outbox/                    OutboxService, relay (worker), sweep schedule (scheduler)
 ```
 
 Business code injects a port by its token and never imports an adapter, a
@@ -918,12 +939,14 @@ Role-side modules (job workers, Bull Board, relay, outbox schedule, workflow
 worker) sit next to their capability and are imported only by the role root
 that runs them ([`src/roles/`](#srcroles--entry-points-and-role-roots)).
 
-`rpc/` holds the RPC server plumbing: `RpcModule.forRoot()` with `RpcServer`
+`src/transport/rpc/` holds the RPC server plumbing: `RpcModule.forRoot()` with `RpcServer`
 (Connect, gRPC and gRPC-Web per listener; `rpc-listener.ts` serves HTTP/1.1 +
 h2c on one port, with its transport limits), `@RpcService`, `interceptors/`
-(metrics, correlation, access log, errors, admission, service identity,
-rate limit per address, authentication, rate limit per user, tenant, audit,
-authorization, validation),
+(metrics, correlation, access log, errors, client version, admission,
+service identity, rate limit per address, human check, authentication, rate
+limit per user and tenant, tenant, audit, authorization, validation),
+`rpc-handler-index.ts` (finds the handlers), `rpc-validation.ts` (the rules in
+the proto),
 `rpc-access.ts` (who may call a method), `rpc-authz.service.ts`
 (the verified caller for handlers), `rpc-errors.ts`, `rpc-cors.ts`,
 `reflection.ts`, `standard-health.ts`.
@@ -944,7 +967,8 @@ Two behaviors to rely on:
 
 ## `src/config/`
 
-Joi env validation on startup (`env.validation.ts`), the CORS allow-list
+Joi env validation on startup (`env.validation.ts`, from the keys in
+`env/*.env.ts`; each role validates only the keys it uses), the CORS allow-list
 (`cors.constants.ts`), the HTTP prefix (`http.constants.ts`) and the RPC
 reflection gate (`grpc-reflection.ts`), and who owns each piece of stored
 data (`data-owners.ts`, hard rule 8 above). Every env var the code reads is
@@ -962,6 +986,7 @@ the frontend. Code lives here only when both sides must agree on a contract
 packages/shared/src/
 ├── events/     event-types.ts (ANALYTICS_EVENT_TYPES),
 │               tracking-events.ts (TRACKING_EVENTS — see tracking-plan.md)
+├── errors/     stack-frames.ts (an error as frames, without its message)
 ├── http/       headers.ts, native-clients.ts
 └── index.ts    barrel
 ```
@@ -975,6 +1000,7 @@ packages/contracts-events/src/     @tropis/contracts-events (backend)
 │                   encodeEventData (publish, strict), decodeEventData (consume)
 ├── event-types.ts  EVENT_TYPES, LEGACY_EVENT_TYPES, canonicalEventType
 ├── user-events.ts  USER_EVENTS_TOPIC and the user events' data types
+├── audit-events.ts the audit entry's data type
 └── envelope.ts     CloudEvents envelope, event type rule
 packages/contracts-errors/src/     @tropis/contracts-errors (backend, SDK)
 ├── catalog.json    the error catalog, the one source (Rust tests read it)
@@ -1000,7 +1026,7 @@ because their imports resolve from `dist/`, and runs their tests in the
 ## Frontend — helm (`apps/frontend/helm/src/`)
 
 The frontend is split by audience: **helm** is the logged-in console
-(React + Vite SPA, no SEO — crawlers are kept out by `public/robots.txt` (`Disallow: /`), and the analytics page also sets `<Seo noindex />`); **harbor** is
+(React + Vite SPA, no SEO — crawlers are kept out by `public/robots.txt` (`Disallow: /`), and every page also sets `<Seo noindex />`); **harbor** is
 the public site ([below](#frontend--harbor-appsfrontendharbor)). SEO/rendering
 split: [web-quality.md](web-quality.md).
 
@@ -1013,18 +1039,18 @@ app/               # App shell: App.tsx (providers), routes.tsx (the route table
 │                  #   bar), preload.ts, RouteErrorBoundary, PageTracker,
 │                  #   ThemeProvider (light default / dark / system), native-shell
 │                  #   hooks (useNativeBackButton, useKeyboardAwareInputs)
-features/          # one folder per domain feature: analytics, auth, behavior,
-├── <feature>/     #   errors (ErrorBoundary, QueryPanel), privacy, seo, stack,
-│                  #   users, workflows
+features/          # one folder per domain feature: analytics, auth, errors
+├── <feature>/     #   (ErrorBoundary, QueryPanel), onboarding, ops, points,
+│                  #   privacy, seo, tracking, updates, users
 │   ├── api/         # its server data: keys.ts, queries.ts, mutations.ts
 │   ├── components/  # feature-private components
 │   ├── __tests__/   # feature specs
 │   └── index.ts     # barrel — the feature's public surface (with api/keys.ts)
 pages/             # Route-level views — THIN: compose features, no business logic
-                   #   (AnalyticsPage, EventsPage, UsersPage, StackPage); <name>.route.ts is
+                   #   (AnalyticsPage, EventsPage, UsersPage, PointsPage, StackPage); <name>.route.ts is
                    #   the chunk: the page and `prefetch()`, the reads it opens with
 components/        # Shared *presentational* components used by 2+ features (Page and Section,
-                   #   BarList, VirtualRows, Toasts)
+                   #   BarList, VirtualRows, ConfirmButton, Toasts)
 ├── ui/            # shadcn/ui primitives (badge, button, card, dialog, dropdown-menu,
 │                  #   input, label, select, table) — copied-in, owned code restyled
 │                  #   onto the design tokens (@tropis/design-tokens) (edit freely)
@@ -1074,7 +1100,8 @@ checks every call.
 presence. Sign in as `admin@`, `editor@`, `viewer@` or `member@example.com`,
 password `Password123!`. `?mock-latency=800` slows its answers,
 `?mock-push=0` stops the pushes. `?mock-events=20000&mock-users=2000`
-fills the long lists, `?mock-too-old=1` refuses the console's version. It implements the generated services, so a
+fills the long lists, `?mock-graph=0` switches the membership graph off,
+`?mock-too-old=1` refuses the console's version. It implements the generated services, so a
 contract change that it does not follow fails the build; tests of whole
 screens use it too (`app/__tests__/routes.test.tsx`).
 
@@ -1093,8 +1120,8 @@ A panel of server data renders through `QueryPanel` (or `QueryState` without the
 card), which owns its loading, failed, empty and not-current states. Pages wrap
 the feature's component in it, so the component only ever gets data.
 
-`queryClient.ts` defaults: `staleTime` 30 s, `gcTime` 5 min, `retry` 2,
-`refetchOnWindowFocus: true`; mutations do not retry. Never mirror server data
+`queryClient.ts` defaults: `staleTime` 30 s, `gcTime` 5 min, up to 2
+retries of an error the catalog marks `retryable`, `refetchOnWindowFocus: true`; mutations do not retry. Never mirror server data
 into Zustand — two caches of the same data disagree.
 
 ### `@tropis/sdk` client
@@ -1107,17 +1134,19 @@ approved cases ([api-conventions.md](api-conventions.md)).
 Browser → NestJS :50051 (Connect protocol, binary protobuf over HTTP/1.1 or HTTP/2, no proxy)
 ```
 
-| `packages/sdk/src/`   | Content                                                                                               |
-| --------------------- | ----------------------------------------------------------------------------------------------------- |
-| `gen/`                | buf-generated proto types (`make proto`)                                                              |
-| `client/`             | Connect RPC transport and typed service clients                                                       |
-| `rest/`               | REST helpers                                                                                          |
-| `realtime/`           | Event stream and presence (`@tropis/sdk/realtime`)                                                    |
-| `mock/`               | The backend in the page, for this workspace (`@tropis/sdk/mock`)                                      |
-| `signing/`, `server/` | Request signing for servers (`@tropis/sdk/server`); a browser app may not import it (`no-server-sdk`) |
-| `tracking/`           | Tracking SDK — batches events, flushes via `navigator.sendBeacon`                                     |
-| `auth/`, `errors/`    | Token handling, typed errors                                                                          |
-| `api.ts`, `index.ts`  | `createApi` facade and exports                                                                        |
+| `packages/sdk/src/`              | Content                                                                                               |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `gen/`                           | buf-generated proto types (`make proto`)                                                              |
+| `client/`                        | Connect RPC transport and typed service clients                                                       |
+| `rest/`                          | REST helpers                                                                                          |
+| `realtime/`                      | Event stream and presence (`@tropis/sdk/realtime`)                                                    |
+| `mock/`                          | The backend in the page, for this workspace (`@tropis/sdk/mock`)                                      |
+| `signing/`, `server/`            | Request signing for servers (`@tropis/sdk/server`); a browser app may not import it (`no-server-sdk`) |
+| `tracking/`                      | Tracking SDK — batches events, flushes via `navigator.sendBeacon`                                     |
+| `auth/`, `errors/`               | Token handling, typed errors                                                                          |
+| `trace/`                         | The `traceparent` each call sends                                                                     |
+| `client-version.ts`              | The app version each call names (`MIN_CLIENT_VERSIONS`)                                               |
+| `api.ts`, `admin.ts`, `index.ts` | `createApi` facade, `createAdminApi` for the admin tier, and exports                                  |
 
 ### Forms convention (react-hook-form + zod)
 
@@ -1176,7 +1205,7 @@ features/      # one folder per domain feature, public surface via index.ts
     server/    #   (in the first three) what runs on the server only
 components/    # shared presentational components (props only); primitives go in
                #   components/ui/
-lib/           # leaf: site.ts (environment), pages.ts (every page), locale.ts,
+lib/           # leaf: site.ts (environment), pages.ts (every page), page.ts, locale.ts,
                #   messages/ (the texts), csp.mjs, tracing.ts and
                #   trace-headers.ts (the server's spans)
 instrumentation.ts  # what runs once when the server starts
@@ -1214,11 +1243,13 @@ shells only package that build and expose native capabilities. Build steps:
 ```
 apps/desktop/                 # Tauri v2 (full rules in apps/desktop/README.md)
 ├── package.json              # only the Tauri CLI
+├── scripts/                  # this build's CSP and updater, the list of updates of a release
 └── src-tauri/
     ├── tauri.conf.json       # window/bundle config, identifier; frontendDist =
     │                         #   apps/frontend/helm/dist; beforeBuildCommand builds helm
     ├── capabilities/         # deny-by-default permission grants — review like the authorization policy
-    ├── src/lib.rs            # builder wiring; native #[tauri::command]s go here
+    ├── src/lib.rs            # builder wiring, registers the #[tauri::command]s
+    ├── src/<concern>.rs      # the native commands: secure_store, oauth, crash, update
     ├── src/main.rs
     └── icons/                # generated set (apps/desktop/README.md)
 

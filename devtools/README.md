@@ -3,13 +3,25 @@
 Local-only developer tools that connect to the **running** system. Like `e2e/`
 and `load/`, this is a top-level workspace package, not part of any app, so no
 app ships dev-only code. Web UIs (grpcui, mongo-express, RedisInsight, …) live
-in the compose `tools` profile instead. Every tool and how to run it is listed
-in [docs/development.md](../docs/development.md#dev-tools).
+in the compose `tools` profile instead. How to run each tool:
+[docs/development.md](../docs/development.md#dev-tools).
+
+| Tools (`src/`)                                              | What for                                             |
+| ----------------------------------------------------------- | ---------------------------------------------------- |
+| `seed`, `promote`, `tenant-create`, `api-key-create`        | demo data, roles, tenants, partner keys              |
+| `auth-keys`                                                 | a new set of private keys                            |
+| `outbox-status`, `outbox-dead`, `jobs-dlq`, `messaging-dlq` | the outbox and dead work                             |
+| `projection-rebuild`                                        | write a read model again                             |
+| `realtime-listen`, `sdk-repl`, `symbolicate`                | watch the pushes, try the SDK, read a minified stack |
+| `create-demo-user`                                          | signs up the user `make wf-demo` follows             |
+
+`start.sh` is `make start`.
 
 `src/lib/rpc.ts` is the shared helper (health check, login through the
 `@tropis/sdk` Connect clients, tenant from `TENANT_ID`, `dev` when unset).
-What changes the stored data's shape (migrations, contract steps) is part of
-the backend's releases and stays in `apps/backend/scripts/`.
+What changes the stored data's shape is part of the backend's releases and stays
+there: migrations beside the code that owns the data, contract steps in
+`apps/backend/scripts/`.
 
 ## Adding a new tool
 

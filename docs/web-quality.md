@@ -110,7 +110,9 @@ Rule of thumb: **needs SEO or must render without JS → harbor. Behind login �
 
 - **Real-user metrics** (helm): `reportWebVitals()`
   (`apps/frontend/helm/src/lib/webVitals.ts`, called from `src/main.tsx`) measures
-  LCP / INP / CLS / FCP / TTFB and sends them through the tracking pipeline as
+  LCP / INP / CLS / FCP / TTFB. Every page load reports them to telemetry, which
+  the objectives below count; where the person agreed to tracking they also go
+  through the tracking pipeline as
   the `perf.web_vitals` event (see [tracking-plan.md](tracking-plan.md)) — so
   field data lands in ClickHouse, not just lab Lighthouse runs.
 - **Real-user metrics** (harbor): `features/telemetry/` sends LCP, INP and CLS and
@@ -171,7 +173,7 @@ Chrome and Edge 111, Firefox 128, Safari 16.4 (`build.target` in helm's
 
 ## Lighthouse CI
 
-The `ci.yml` `lighthouse` job builds helm and runs `@lhci/cli` against the static
+The `ci-helm.yml` `lighthouse` job builds helm and runs `@lhci/cli` against the static
 `dist/` using `apps/frontend/helm/.lighthouserc.json`. It asserts Performance
 (≥ 0.8), Accessibility, Best Practices and SEO (≥ 0.9 each) at `warn` level, so
 low scores show in the run but do not fail CI; switch an assertion to `error`

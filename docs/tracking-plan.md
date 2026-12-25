@@ -10,6 +10,7 @@ SDK tracker (`packages/sdk/src/tracking`) → `POST /api/v1/track` → event bus
 topic `tracking-events` (messaging port) →
 `features/tracking/processors/tracking.processor.ts` (worker role) →
 ClickHouse `logs.user_behavior_v2` (schema: `apps/backend/src/features/tracking/migrations/clickhouse/0000-tracking-tables.sql`).
+Where the lake runs, a Flink job reads the same topic into it ([tech-decisions.md](tech-decisions.md#data-platform-the-lake)).
 Analysis: `infra/clickhouse/queries/` (see its `README.md`),
 CH-UI (:8124) or Superset (:3200), both in the `tools` Docker Compose profile.
 
@@ -87,7 +88,7 @@ Every event carries these — never duplicate them in `props`:
 | `sessionId`                       | `sessionStorage` (`trk_session`), 30-min sliding window                                                                                                                                                                                                                                                   |
 | `page`                            | `location.pathname` at emit time                                                                                                                                                                                                                                                                          |
 | `referrer`, `userAgent`, `screen` | Browser context (`screen` is `<width>x<height>`)                                                                                                                                                                                                                                                          |
-| `timestamp`                       | Epoch ms, client clock (stored as-is in ClickHouse)                                                                                                                                                                                                                                                       |
+| `timestamp`                       | Epoch ms, client clock; stored as sent, unless it is more than 24 h ahead of the server, which then uses the time it arrived                                                                                                                                                                              |
 
 `tenant_id` is added server-side at ingest (`TrackingService.ingest`) from
 the request's tenant: `X-Tenant-ID`, or `?tenant=` for `navigator.sendBeacon`
@@ -126,8 +127,8 @@ millisecond metrics are unaffected.
 
 ## Experiments (A/B tests)
 
-The product decides _what a user sees_ (the backend has no feature-flag
-service); tracking measures _what happened_. Convention when an experiment
+The product decides _what a user sees_ (the backend's feature flags are
+switches that turn a feature off, they do not split users); tracking measures _what happened_. Convention when an experiment
 splits users:
 
 1. **Emit an exposure event** the moment the user actually experiences the

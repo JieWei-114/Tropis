@@ -89,7 +89,7 @@ data-tour: ## Follow one visitor from a click to a chart, through every part of 
 up-keys: ## Build and start core + the Rust keys service (keys profile, :50052)
 	$(COMPOSE) --profile keys up -d --build
 
-up-obs: ## Start core + observability profile (otel-collector, jaeger, prometheus, alertmanager, grafana)
+up-obs: ## Start core + observability profile (otel-collector, jaeger, loki, prometheus, alertmanager, grafana)
 	$(COMPOSE) --profile observability up -d
 
 up-tools: ## Start the `make up` stack + tools profile (mongo-express, kibana, pgadmin, redisinsight, temporal-ui, …)

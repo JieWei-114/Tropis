@@ -4,7 +4,7 @@ The modules every product needs: what accounts sign in with (`identity/`),
 signing in and sessions (`auth/`), partner API keys (`api-keys/`), users
 (`user/`, with its read models in `user-directory/`), onboarding, tenants,
 notifications, health, and the platform's own operation (`ops/`: dead work and
-the stack report). Formerly `modules/`.
+the stack report).
 
 Each unit follows the module anatomy in docs/project-structure.md:
 transports (`controllers/`, `gateways/`, `processors/`) → `services/` →
