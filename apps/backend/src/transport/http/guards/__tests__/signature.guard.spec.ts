@@ -330,6 +330,51 @@ describe('SignatureGuard', () => {
     expect(directory.recordUse).not.toHaveBeenCalled();
   });
 
+  // Reproduces the gap: a body no parser took was checked as an empty one, so
+  // a signature over nothing passed for whatever was sent.
+  it('refuses a body it has no raw bytes of', async () => {
+    const context = (sent: Record<string, string>) => {
+      const timestamp = String(Math.floor(Date.now() / 1000));
+      const request: MockRequest = {};
+      const made = mockContext(
+        {
+          headers: {
+            ...sent,
+            'x-api-key': VECTOR.keyId,
+            'x-timestamp': timestamp,
+            'x-nonce': VECTOR.nonce,
+            'x-signature': computeSignature(
+              partnerSecret,
+              buildCanonicalString(
+                VECTOR.method,
+                VECTOR.path,
+                timestamp,
+                VECTOR.nonce,
+                '',
+              ),
+            ),
+          },
+        },
+        request,
+      );
+      Object.assign(request, { rawBody: undefined });
+      return made;
+    };
+    for (const [name, value] of [
+      ['content-length', '12'],
+      ['transfer-encoding', 'chunked'],
+    ]) {
+      await expect(
+        guard.canActivate(context({ [name]: value })),
+      ).rejects.toMatchObject({
+        code: ERROR_CODES.SIGNATURE_INVALID,
+      });
+    }
+    await expect(
+      guard.canActivate(context({ 'content-length': '0' })),
+    ).resolves.toBe(true);
+  });
+
   it("refuses a key without the route's scope, and any key on a route that names none", async () => {
     const headers = signedHeaders();
     await expect(

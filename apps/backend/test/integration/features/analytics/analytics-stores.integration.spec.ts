@@ -19,7 +19,11 @@ import {
 } from '../../../../src/infrastructure/documents/indexes';
 import { runMongoMigrations } from '../../../../src/infrastructure/migrations/adapters/mongo-migrations';
 import { AnalyticsRepository } from '../../../../src/features/analytics/repositories/analytics.repository';
-import { EventLogRepository } from '../../../../src/features/analytics/repositories/event-log.repository';
+import {
+  ERASE_STEP,
+  EventLogRepository,
+} from '../../../../src/features/analytics/repositories/event-log.repository';
+import { WorkInProgressError } from '../../../../src/infrastructure/capability';
 import { EVENT_LOG_REQUIRED_INDEXES } from '../../../../src/features/analytics/constants/analytics.indexes';
 import {
   EventLog,
@@ -211,6 +215,36 @@ describeWithDocker('Analytics stores')('Analytics stores', () => {
 
       const left = await events.find().sort({ eventId: 1 }).toArray();
       expect(left.map((e) => e.eventId)).toEqual(['b', 'c']);
+    });
+
+    // One delete over a big tenant's log outlived the socket at every retry.
+    it('erases from a long log in steps that go on where the last call stopped', async () => {
+      const events = conn.db!.collection('eventlogs');
+      await events.deleteMany({});
+      const count = 2 * ERASE_STEP + 10;
+      await events.insertMany(
+        Array.from({ length: count }, (_, i) => ({
+          tenantId: 'acme',
+          eventType: 'page_view',
+          eventId: String(i),
+          userId: i % 1000 === 0 ? 'u1' : 'u2',
+          timestamp: i,
+        })),
+      );
+      const repo = new EventLogRepository(
+        conn.model(EventLog.name, EventLogSchema),
+      );
+      const erase = () => repo.eraseUser(toTenantId('acme'), 'u1', 0);
+      const left = () => events.countDocuments({ userId: 'u1' });
+
+      await expect(erase()).rejects.toBeInstanceOf(WorkInProgressError);
+      expect(await left()).toBe(6);
+      await expect(erase()).rejects.toBeInstanceOf(WorkInProgressError);
+      expect(await left()).toBe(1);
+      await erase();
+
+      expect(await left()).toBe(0);
+      expect(await events.countDocuments()).toBe(count - 11);
     });
   });
 });

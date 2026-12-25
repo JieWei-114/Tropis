@@ -44,6 +44,7 @@ const adapterAnswering = (
   new NativeKeysAdapter(
     'http://unused',
     tokens,
+    undefined,
     createRouterTransport(({ service }) => service(KeysService, impl)),
   );
 
@@ -115,19 +116,24 @@ describe('NativeKeysAdapter', () => {
     );
   });
 
-  it('maps the ErrorInfo reason of a service error to its catalog code', async () => {
-    const keys = adapterAnswering({
-      signAccessToken: () => {
-        throw new ConnectError('no', Code.PermissionDenied, undefined, [
-          {
-            desc: ErrorInfoSchema,
-            value: { reason: 'FORBIDDEN', domain: 'tropis' },
-          },
-        ]);
-      },
-    });
-    expect(await codeOf(keys.tokens.sign(CLAIMS, 900))).toBe('FORBIDDEN');
-  });
+  // The second reproduces the gap: a wrong KEYS_SERVICE_TOKEN told the person
+  // signing in that they lacked a permission.
+  it.each([
+    [Code.InvalidArgument, 'VALIDATION_FAILED', 'VALIDATION_FAILED'],
+    [Code.PermissionDenied, 'FORBIDDEN', 'BAD_GATEWAY'],
+  ])(
+    'answers a service error (%s, %s) with %s',
+    async (code, reason, expected) => {
+      const keys = adapterAnswering({
+        signAccessToken: () => {
+          throw new ConnectError('no', code, undefined, [
+            { desc: ErrorInfoSchema, value: { reason, domain: 'tropis' } },
+          ]);
+        },
+      });
+      expect(await codeOf(keys.tokens.sign(CLAIMS, 900))).toBe(expected);
+    },
+  );
 
   it.each([
     [Code.Unavailable, 'SERVICE_UNAVAILABLE'],

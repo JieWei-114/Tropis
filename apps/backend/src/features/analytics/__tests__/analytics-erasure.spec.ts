@@ -16,7 +16,13 @@ import { AnalyticsSinkService } from '../services/analytics-sink.service';
 function setup() {
   const olap = { deleteRows: jest.fn().mockResolvedValue(undefined) };
   const exec = jest.fn().mockResolvedValue({ deletedCount: 1 });
-  const model = { deleteMany: jest.fn(() => ({ exec })) };
+  // The log is shorter than one step.
+  const page = { exec: jest.fn().mockResolvedValue([]) };
+  const find = {};
+  for (const step of ['sort', 'skip', 'limit', 'select', 'lean']) {
+    Object.assign(find, { [step]: () => ({ ...find, ...page }) });
+  }
+  const model = { deleteMany: jest.fn(() => ({ exec })), find: () => find };
   const h = consumerHarness();
   const processor = new AnalyticsErasureProcessor(
     new AnalyticsSinkService(
@@ -48,10 +54,12 @@ describe('Analytics erasure', () => {
       ANALYTICS_EVENTS_TABLE,
       'user_id = {user:String}',
       { user: 'u1' },
+      'u1',
     );
   });
 
-  // An event acked after one store of two would leave the other's rows.
+  // An event acked after one store of two would leave the other's rows, and a
+  // store that keeps failing must not keep the other from being erased.
   it.each(['log', 'olap'])(
     'fails the event while the %s store fails, so both are tried again',
     async (store) => {
@@ -60,6 +68,8 @@ describe('Analytics erasure', () => {
         new Error('down'),
       );
       await expect(erased()).rejects.toThrow('down');
+      expect(exec).toHaveBeenCalled();
+      expect(olap.deleteRows).toHaveBeenCalled();
     },
   );
 });

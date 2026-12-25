@@ -142,7 +142,7 @@ export interface Api {
    * what connects on its own: @tropis/sdk/realtime, @tropis/sdk/tracking.
    */
   session: Session;
-  /** Stops listening for sign-outs in other tabs; the client is done with. */
+  /** Stops listening to other tabs; the client is done with. */
   close: () => void;
 
   // Auth
@@ -151,8 +151,10 @@ export interface Api {
    * Restores the session on app start from the refresh cookie (native: the
    * secure store); resolves to whether a session exists. Rejects with a
    * NetworkError when the server cannot be reached, since that says nothing
-   * about the session: the caller should retry, not sign the user out. Also
-   * removes tokens older SDK versions left in localStorage.
+   * about the session: the caller should retry, not sign the user out. With a
+   * SecureStoreError when the secure store cannot be read: retry too, but
+   * offer a sign-in in the end, for a store may stay unreadable. Also removes
+   * tokens older SDK versions left in localStorage.
    */
   restoreSession: () => Promise<boolean>;
   /**
@@ -171,6 +173,7 @@ export interface Api {
    * Ends the session here and in other tabs at once, then revokes it on the
    * server. Rejects when the server could not be told: the refresh cookie is
    * then still valid, so call it again before anyone restores the session.
+   * Called while somebody signs in, it leaves their new session alone.
    */
   logout: () => Promise<void>;
 
@@ -237,10 +240,16 @@ export interface Api {
 }
 
 /**
- * Tabs of one app tell each other about a logout. Named after the server,
- * because the session they share is that server's cookie.
+ * Tabs of one app tell each other about a logout ('logout') and a sign-in
+ * (SignedIn). Named after the server, because the session they share is that
+ * server's cookie.
  */
 const AUTH_CHANNEL = 'tropis-auth';
+
+/** Who signed in; never the token. */
+interface SignedIn {
+  signedIn: string | null;
+}
 
 function authChannel(restBaseUrl: string): BroadcastChannel | undefined {
   try {
@@ -261,7 +270,7 @@ export function createApi(
 export function createApi(options: ApiOptions): Api;
 export function createApi(options: ApiOptions): Api | ApiWithAdmin {
   const tokens = createTokenStore();
-  const { getToken, setToken, clearToken } = tokens;
+  const { getToken, getUserId, setToken, clearToken } = tokens;
   const store = options.secureTokenStore;
   const nativeSession = store !== undefined;
   // From a logout until the next sign-in: a refresh that was under way when
@@ -279,7 +288,12 @@ export function createApi(options: ApiOptions): Api | ApiWithAdmin {
       },
       clearToken,
     },
-    { traceparent: options.traceparent, store, client: options.client },
+    {
+      traceparent: options.traceparent,
+      store,
+      client: options.client,
+      hasLeft: () => left,
+    },
   );
   const leave = () => {
     left = true;
@@ -290,12 +304,32 @@ export function createApi(options: ApiOptions): Api | ApiWithAdmin {
    * cookie, which would by then be the new session's.
    */
   let leaving: Promise<void> = Promise.resolve();
+  /** The sign-in under way; it rejects when it fails. */
+  let entering: Promise<void> | undefined;
   const channel = authChannel(options.restBaseUrl);
-  channel?.addEventListener('message', (e: MessageEvent) => {
-    if (e.data === 'logout') leave();
-  });
+  /**
+   * Somebody signed in in another tab, so the cookie is theirs: this tab gets
+   * its token by a refresh, which tells no other tab. The same person again
+   * changes nothing here.
+   */
+  const follow = async (userId: string | null) => {
+    if (getUserId() === userId) return;
+    await leaving.catch(() => undefined);
+    left = false;
+    await refresh.outcome();
+    // That may have been one already under way, with the cookie from before.
+    if (getUserId() !== userId) await refresh.outcome();
+  };
+  channel?.addEventListener(
+    'message',
+    ({ data }: MessageEvent<'logout' | SignedIn>) => {
+      if (data === 'logout') leave();
+      else void follow(data.signedIn).catch(() => undefined);
+    },
+  );
   const rpc = {
     getToken,
+    getUserId,
     timeoutMs: options.timeoutMs,
     tenantId: options.tenantId,
     traceparent: options.traceparent,
@@ -306,6 +340,7 @@ export function createApi(options: ApiOptions): Api | ApiWithAdmin {
   const rest = createRestClient({
     baseUrl: options.restBaseUrl,
     getToken,
+    getUserId,
     tenantId: options.tenantId,
     traceparent: options.traceparent,
     refresh,
@@ -327,6 +362,18 @@ export function createApi(options: ApiOptions): Api | ApiWithAdmin {
       await store.set(refreshToken);
     }
     setToken(accessToken);
+    channel?.postMessage({ signedIn: getUserId() } satisfies SignedIn);
+  };
+
+  /** Signs in with `run`, once a logout under way is over. */
+  const enter = async (run: () => Promise<void>): Promise<void> => {
+    const attempt = leaving.catch(() => undefined).then(run);
+    entering = attempt;
+    try {
+      await attempt;
+    } finally {
+      if (entering === attempt) entering = undefined;
+    }
   };
 
   const fetchRecent = async (
@@ -346,22 +393,23 @@ export function createApi(options: ApiOptions): Api | ApiWithAdmin {
     session: { ...tokens, refresh },
     close: () => channel?.close(),
 
-    async login(email, password) {
-      // Login over REST (not RPC): the REST endpoint runs the full
-      // AuthService (lockout) and sets the refresh cookie that keeps the
-      // session alive; RPC Login only returns an access token.
-      await leaving.catch(() => undefined);
-      await startSession(
-        await rest.login(email, password),
-        'Login failed: no token in response',
-      );
-    },
+    login: (email, password) =>
+      enter(async () => {
+        // Login over REST (not RPC): the REST endpoint runs the full
+        // AuthService (lockout) and sets the refresh cookie that keeps the
+        // session alive; RPC Login only returns an access token.
+        await startSession(
+          await rest.login(email, password),
+          'Login failed: no token in response',
+        );
+      }),
 
     async restoreSession() {
       clearLegacyTokens();
       if (getToken()) return true;
       const result = await refresh.outcome();
       if (result.status === 'unreachable') {
+        if (result.storeError) throw result.storeError;
         throw new NetworkError(
           'Cannot reach the server to restore the session',
         );
@@ -379,21 +427,24 @@ export function createApi(options: ApiOptions): Api | ApiWithAdmin {
       );
     },
 
-    async completeOAuthSignIn(code) {
-      await leaving.catch(() => undefined);
-      const verifier = await takePkceVerifier(options.pkceStore);
-      if (!verifier) {
-        throw new Error(
-          'This sign-in was not started in this browser tab; start it again',
+    completeOAuthSignIn: (code) =>
+      enter(async () => {
+        const verifier = await takePkceVerifier(options.pkceStore);
+        if (!verifier) {
+          throw new Error(
+            'This sign-in was not started in this browser tab; start it again',
+          );
+        }
+        await startSession(
+          await rest.exchangeOAuthCode(code, verifier),
+          'Sign-in failed: no token in response',
         );
-      }
-      await startSession(
-        await rest.exchangeOAuthCode(code, verifier),
-        'Sign-in failed: no token in response',
-      );
-    },
+      }),
 
     logout() {
+      // A logout tried again while somebody signs in: the new session takes
+      // the place of the old one, and must not be ended in its stead.
+      if (entering) return entering.catch(() => api.logout());
       const held = getToken();
       // Gone here before the answer, however long that takes.
       leave();
@@ -572,6 +623,7 @@ export function createApi(options: ApiOptions): Api | ApiWithAdmin {
   const admin = createAdminApi(
     createAdminSdk({ ...rpc, baseUrl: options.adminRpcBaseUrl }),
     refresh,
+    getUserId,
   );
   return { ...api, admin };
 }

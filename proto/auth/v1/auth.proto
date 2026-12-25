@@ -6,7 +6,8 @@ import "buf/validate/validate.proto";
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
 service AuthService {
-  // Deprecated: sessions are REST (POST /api/auth/login, /api/auth/native/login).
+  // Deprecated: sessions are REST (POST /api/auth/login, where a native shell
+  // gets both tokens in the body).
   // This answers an access token only, with nothing to renew it.
   rpc Login          (LoginRequest)  returns (LoginResponse) {
     option deprecated = true;

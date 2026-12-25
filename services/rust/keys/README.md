@@ -50,26 +50,27 @@ Secret External Secrets Operator syncs from Vault; compose: the dev defaults).
 The service never reads Vault itself, and no secret has a default: a missing or
 malformed one stops startup with an error naming the key and its shape.
 
-| Env var                        | Default                 | Meaning                                                                                                                                                            |
-| ------------------------------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `JWT_PRIVATE_KEY`              | (required)              | Signs access tokens: 32 random bytes in base64url (`make auth-keys` prints a set). Verifiers list its public half in `JWT_PUBLIC_KEYS`                             |
-| `AUTH_HMAC_KEY`                | (required)              | Master key of the HMAC tags, at least 32 characters                                                                                                                |
-| `AUTH_HMAC_KEY_PREVIOUS`       | unset                   | The one before the last rotation, while its refresh tokens live                                                                                                    |
-| `API_KEY_SEAL_KEY`             | (required)              | Seals partner API key secrets: 32 random bytes in base64url (`make auth-keys`)                                                                                     |
-| `API_KEY_SEAL_KEY_PREVIOUS`    | unset                   | The one before the last rotation: opens what it sealed                                                                                                             |
-| `USER_DATA_KEY`                | (required)              | Wraps the key each user record is encrypted with: 32 random bytes in base64url (`make auth-keys`)                                                                  |
-| `USER_DATA_KEY_PREVIOUS`       | unset                   | The one before the last rotation: opens what it wrapped                                                                                                            |
-| `KEYS_SERVICE_TOKEN`           | (required)              | At least 32 characters; the `x-service-token` of the public role                                                                                                   |
-| `KEYS_ADMIN_TOKEN`             | (required)              | The same for the admin role                                                                                                                                        |
-| `KEYS_DATA_TOKEN`              | (required)              | The same for the roles that read user records; the three must differ                                                                                               |
-| `GRPC_PORT`                    | `50052`                 | gRPC listen port                                                                                                                                                   |
-| `OPS_PORT`                     | `9464`                  | `GET /metrics` (Prometheus); never routed by an ingress                                                                                                            |
-| `SHUTDOWN_DELAY_MS`            | `10000`                 | After SIGTERM, how long health reports NOT_SERVING while calls are still answered, so load balancers stop routing here first                                       |
-| `DRAIN_TIMEOUT_MS`             | `10000`                 | Then, the longest in-flight calls may take once accepting stopped; at least the 5 s request timeout                                                                |
-| `OTEL_EXPORTER_OTLP_ENDPOINT`  | unset                   | OTLP/HTTP base URL (`/v1/traces` is appended), plain HTTP to the collector; unset exports nothing. `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` takes the full URL instead |
-| `OTEL_SERVICE_NAME`            | `tropis-keys`           | Service name on exported spans                                                                                                                                     |
-| `OTEL_TRACES_SAMPLER` / `_ARG` | parent-based, always on | Standard OpenTelemetry sampler variables                                                                                                                           |
-| `RUST_LOG`                     | `info`                  | Log filter (JSON logs to stdout)                                                                                                                                   |
+| Env var                        | Default                 | Meaning                                                                                                                                                                     |
+| ------------------------------ | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `JWT_PRIVATE_KEY`              | (required)              | Signs access tokens: 32 random bytes in base64url (`make auth-keys` prints a set). Verifiers list its public half in `JWT_PUBLIC_KEYS`                                      |
+| `AUTH_HMAC_KEY`                | (required)              | Master key of the HMAC tags, at least 32 characters                                                                                                                         |
+| `AUTH_HMAC_KEY_PREVIOUS`       | unset                   | The one before the last rotation, while its refresh tokens live                                                                                                             |
+| `API_KEY_SEAL_KEY`             | (required)              | Seals partner API key secrets: 32 random bytes in base64url (`make auth-keys`)                                                                                              |
+| `API_KEY_SEAL_KEY_PREVIOUS`    | unset                   | The one before the last rotation: opens what it sealed                                                                                                                      |
+| `USER_DATA_KEY`                | (required)              | Wraps the key each user record is encrypted with: 32 random bytes in base64url (`make auth-keys`)                                                                           |
+| `USER_DATA_KEY_PREVIOUS`       | unset                   | The one before the last rotation: opens what it wrapped                                                                                                                     |
+| `KEYS_SERVICE_TOKEN`           | (required)              | At least 32 characters; the `x-service-token` of the public role                                                                                                            |
+| `KEYS_ADMIN_TOKEN`             | (required)              | The same for the admin role                                                                                                                                                 |
+| `KEYS_DATA_TOKEN`              | (required)              | The same for the roles that read user records; the three must differ                                                                                                        |
+| `GRPC_PORT`                    | `50052`                 | gRPC listen port                                                                                                                                                            |
+| `OPS_PORT`                     | `9464`                  | `GET /metrics` (Prometheus) and `GET /ready` (the readiness probe); never routed by an ingress                                                                              |
+| `MTLS_DIR`                     | unset                   | A directory with `tls.crt`, `tls.key` and `ca.crt`: the gRPC port then speaks TLS only, to callers with a certificate of that CA. Unset is plaintext, for local development |
+| `SHUTDOWN_DELAY_MS`            | `10000`                 | After SIGTERM, how long health reports NOT_SERVING while calls are still answered, so load balancers stop routing here first                                                |
+| `DRAIN_TIMEOUT_MS`             | `10000`                 | Then, the longest in-flight calls may take once accepting stopped; at least the 5 s request timeout                                                                         |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`  | unset                   | OTLP/HTTP base URL (`/v1/traces` is appended), plain HTTP to the collector; unset exports nothing. `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` takes the full URL instead          |
+| `OTEL_SERVICE_NAME`            | `tropis-keys`           | Service name on exported spans                                                                                                                                              |
+| `OTEL_TRACES_SAMPLER` / `_ARG` | parent-based, always on | Standard OpenTelemetry sampler variables                                                                                                                                    |
+| `RUST_LOG`                     | `info`                  | Log filter (JSON logs to stdout)                                                                                                                                            |
 
 ## Runtime behaviour
 
@@ -129,7 +130,8 @@ grpcurl -plaintext -import-path proto -proto keys/internal/v1/keys.proto \
   -d '{"purpose":"HMAC_PURPOSE_OAUTH_STATE","data":"hello"}' \
   localhost:50052 tropis.keys.internal.v1.KeysService/TagHmac
 
-# Health (standard grpc.health.v1, probed by compose/k8s). The server does
+# Health (standard grpc.health.v1; Kubernetes asks GET /ready on OPS_PORT, since
+# its gRPC probe speaks no TLS). The server does
 # not expose reflection, so use grpc-health-probe (or grpcurl with the
 # upstream grpc-proto health.proto):
 grpc-health-probe -addr localhost:50052

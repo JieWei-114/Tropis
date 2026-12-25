@@ -2,6 +2,7 @@ import type { MessageInitShape } from '@bufbuild/protobuf';
 import { Inject } from '@nestjs/common';
 import type { HandlerContext, ServiceImpl } from '@connectrpc/connect';
 import { Throttle } from '@nestjs/throttler';
+import { describeAudit } from '../../../common/audit/audit-details';
 import { Audited } from '../../../common/audit/audited.decorator';
 import { Authorize } from '../../../transport/http/authz/authorize.decorator';
 import { Public } from '../../../transport/http/decorators/public.decorator';
@@ -11,6 +12,7 @@ import {
   type FlagsPort,
 } from '../../../infrastructure/flags/flags.port';
 import { ACCOUNT_RESOURCE } from '../../user/constants/user.constants';
+import { hashEmail } from '../../../kernel/observability/redaction';
 import { TenantContext } from '../../../kernel/tenant/tenant.context';
 import { AuthService as AuthDomainService } from '../services/auth.service';
 import { AppError } from '../../../kernel/errors';
@@ -57,6 +59,7 @@ export class AuthRpcController implements ServiceImpl<typeof AuthService> {
     if (!req.email || !req.password) {
       throw new AppError('AUTH_INVALID_CREDENTIALS');
     }
+    describeAudit({ target: hashEmail(req.email) });
     await this.lockout.assertRpcLoginAllowed(tenantId, req.email);
     const accessToken = await this.auth.loginAccessOnly(
       tenantId,

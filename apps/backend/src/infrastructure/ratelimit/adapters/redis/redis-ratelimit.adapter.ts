@@ -25,15 +25,27 @@ end
 return {count, ttl}
 `;
 
-/** HIT as a command defined on the client, so it is sent by EVALSHA. */
+/** Never below zero, and never a key anew once the window ended. */
+const GIVE_BACK = `
+if tonumber(redis.call("get", KEYS[1]) or "0") > 0 then
+  redis.call("decr", KEYS[1])
+end
+`;
+
+/** The scripts as commands defined on the client, so they are sent by EVALSHA. */
 interface RateLimitCommands {
   rateLimitHit(key: string, windowSeconds: string): Promise<[number, number]>;
+  rateLimitGiveBack(key: string): Promise<void>;
 }
 
 export class RedisRateLimitAdapter implements RateLimitPort {
   constructor(private readonly redis: Redis) {
     if (!('rateLimitHit' in redis)) {
       redis.defineCommand('rateLimitHit', { numberOfKeys: 1, lua: HIT });
+      redis.defineCommand('rateLimitGiveBack', {
+        numberOfKeys: 1,
+        lua: GIVE_BACK,
+      });
     }
   }
 
@@ -46,6 +58,10 @@ export class RedisRateLimitAdapter implements RateLimitPort {
       this.redis as unknown as RateLimitCommands
     ).rateLimitHit(key, String(policy.windowSeconds));
     return toRateLimitResult(policy, count, ttl);
+  }
+
+  async giveBack(key: RateLimitKey): Promise<void> {
+    await (this.redis as unknown as RateLimitCommands).rateLimitGiveBack(key);
   }
 
   async reset(key: RateLimitKey): Promise<void> {

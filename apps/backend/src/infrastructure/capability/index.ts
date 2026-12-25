@@ -15,6 +15,7 @@ export { adapter, defineCapability } from './define-capability';
 export { selectAdapter } from './adapter-selection';
 export { assertPositiveInteger } from './ttl';
 export { PermanentFailureError } from './permanent-failure';
+export { WorkInProgressError } from './work-in-progress';
 export {
   CapabilityUnavailableError,
   classifyFailure,

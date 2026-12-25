@@ -52,12 +52,18 @@ export class PointsKeysRepository
     ).exec();
   }
 
-  /** Destroys the person's key; true when there was one. */
+  /**
+   * Destroys the person's key; true when there was one. The record stays, and is
+   * made for a person without a key: a first note written at the same moment
+   * then finds it (keep) instead of making a key nobody would destroy.
+   */
   async destroy(tenantId: TenantId, userId: string): Promise<boolean> {
     const { modifiedCount } = await this.updateOne(
       tenantId,
-      { userId, wrapped: { $exists: true } },
-      { $unset: { wrapped: 1 }, $set: { erasedAt: new Date() } },
+      { userId },
+      // $min: a redelivery keeps the first date.
+      { $unset: { wrapped: 1 }, $min: { erasedAt: new Date() } },
+      { upsert: true },
     ).exec();
     return modifiedCount === 1;
   }

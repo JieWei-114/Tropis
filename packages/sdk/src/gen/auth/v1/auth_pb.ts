@@ -141,7 +141,8 @@ export const CurrentUserResponseSchema: GenMessage<CurrentUserResponse> = /*@__P
  */
 export const AuthService: GenService<{
   /**
-   * Deprecated: sessions are REST (POST /api/auth/login, /api/auth/native/login).
+   * Deprecated: sessions are REST (POST /api/auth/login, where a native shell
+   * gets both tokens in the body).
    * This answers an access token only, with nothing to renew it.
    *
    * @generated from rpc tropis.auth.v1.AuthService.Login

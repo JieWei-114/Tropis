@@ -148,6 +148,7 @@ async fn start(
         service_token: TOKEN.into(),
         admin_token: ADMIN_TOKEN.into(),
         data_token: DATA_TOKEN.into(),
+        tls: None,
         hardening: Hardening {
             request_timeout: Duration::from_secs(30),
             ..Hardening::DEFAULT
@@ -302,6 +303,9 @@ async fn the_binary_drains_on_sigterm_and_exits_zero() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
 
+    // What the kubelet asks, whose gRPC probe speaks no TLS.
+    assert!(http_get(ops, "/ready").await.starts_with("HTTP/1.1 200"));
+
     let started = Instant::now();
     let pid = child.0.id().to_string();
     assert!(Command::new("kill")
@@ -312,6 +316,7 @@ async fn the_binary_drains_on_sigterm_and_exits_zero() {
 
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(health(&addr).await.unwrap(), ServingStatus::NotServing);
+    assert!(http_get(ops, "/ready").await.starts_with("HTTP/1.1 503"));
     let mut client = KeysServiceClient::new(channel(&addr).await);
     let token = client
         .sign_access_token(authed(SignAccessTokenRequest {
@@ -324,7 +329,7 @@ async fn the_binary_drains_on_sigterm_and_exits_zero() {
         .await
         .expect("served during the shutdown delay");
     assert_eq!(token.into_inner().token.split('.').count(), 3);
-    let metrics = http_get_metrics(ops).await;
+    let metrics = http_get(ops, "/metrics").await;
     assert!(
         metrics.contains("tropis_rpc_server_requests_total"),
         "{metrics}"
@@ -347,14 +352,17 @@ async fn the_binary_drains_on_sigterm_and_exits_zero() {
     );
 }
 
-/// `GET /metrics` over a raw socket (no HTTP client dependency for one call).
-async fn http_get_metrics(port: u16) -> String {
+/// `GET path` over a raw socket (no HTTP client dependency for one call).
+async fn http_get(port: u16, path: &str) -> String {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port))
         .await
         .unwrap();
     stream
-        .write_all(b"GET /metrics HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+        .write_all(
+            format!("GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+                .as_bytes(),
+        )
         .await
         .unwrap();
     let mut body = String::new();

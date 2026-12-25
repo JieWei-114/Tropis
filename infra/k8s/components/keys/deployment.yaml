@@ -8,7 +8,7 @@ metadata:
   annotations:
     # Before the backend, which calls it (rollout order: base/kustomization.yaml).
     argocd.argoproj.io/sync-wave: '0'
-    # Restarts on a rotated key (components/external-secrets).
+    # Restarts on a rotated key or a renewed certificate (components/external-secrets).
     reloader.stakater.com/auto: 'true'
 spec:
   replicas: 2
@@ -44,7 +44,7 @@ spec:
           ports:
             - name: grpc
               containerPort: 50052
-            # /metrics only; no Service or ingress routes it.
+            # /metrics and /ready; no Service or ingress routes it.
             - name: ops
               containerPort: 9464
           env:
@@ -52,6 +52,8 @@ spec:
               value: '50052'
             - name: OPS_PORT
               value: '9464'
+            - name: MTLS_DIR
+              value: /etc/tropis/tls
             - name: OTEL_SERVICE_NAME
               value: tropis-keys
             - name: JWT_PRIVATE_KEY
@@ -112,14 +114,13 @@ spec:
             preStop:
               sleep:
                 seconds: 10
-          # Readiness: the gRPC health service, which turns NOT_SERVING as
-          # shutdown begins. Liveness: the process only (its ops port
+          # Readiness: 503 as shutdown begins, as the gRPC health service turns
+          # NOT_SERVING (the kubelet's gRPC probe speaks no TLS). Liveness: the process only (its ops port
           # answers), so it never restarts a pod that is draining.
           readinessProbe:
-            # Names the service: its status is the one the drain flips first.
-            grpc:
-              port: 50052
-              service: tropis.keys.internal.v1.KeysService
+            httpGet:
+              path: /ready
+              port: ops
             periodSeconds: 5
             failureThreshold: 2
           livenessProbe:
@@ -132,3 +133,11 @@ spec:
               memory: 32Mi
             limits:
               memory: 128Mi
+          volumeMounts:
+            - name: mtls
+              mountPath: /etc/tropis/tls
+              readOnly: true
+      volumes:
+        - name: mtls
+          secret:
+            secretName: keys-mtls

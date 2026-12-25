@@ -73,6 +73,7 @@ export class TrackingRepository {
       `user_id = {user:String}
          OR (user_id = '' AND has({browsers:Array(String)}, anonymous_id))`,
       { user: userId, browsers: browsers.map((b) => b.id) },
+      userId,
     );
   }
 

@@ -183,6 +183,15 @@ describe('AuthController (REST)', () => {
     expect(cookieOf(res)).toMatch(/Max-Age=0/);
   });
 
+  // Reproduces the gap: the RPC login has a limit, this one hashed anything.
+  it('login refuses a password longer than any account can have', async () => {
+    const res = await http()
+      .post('/api/auth/login')
+      .send({ email: 'alice@example.com', password: 'p'.repeat(129) });
+    expect(res.status).toBe(400);
+    expect(auth.login).not.toHaveBeenCalled();
+  });
+
   // Cross-site request forgery against the cookie endpoints.
   it.each([
     ['without X-Tropis-Client', (r: request.Test) => r.set('Origin', ORIGIN)],
@@ -222,20 +231,22 @@ describe('AuthController (REST)', () => {
         .set('Authorization', 'Bearer access'),
     );
     expect(res.status).toBe(204);
-    expect(auth.logout).toHaveBeenCalledWith('jti-1', principal.exp, 'rt-1');
+    expect(auth.logout).toHaveBeenCalledWith('access', 'rt-1');
     expect(cookieOf(res)).toMatch(/Max-Age=0/);
   });
 
-  it('logout still ends the cookie session when the access token is gone', async () => {
-    verifier.verify.mockRejectedValue(new AppError('AUTH_TOKEN_INVALID'));
+  // Reproduces the gap: with MongoDB down the member could not be read, and
+  // logout answered 204 with the access token still working.
+  it('logout hands on the access token even when its user cannot be read', async () => {
+    verifier.verify.mockRejectedValue(new AppError('SERVICE_UNAVAILABLE'));
     const res = await browser(
       http()
         .post('/api/auth/logout')
         .set('Cookie', `${REFRESH_COOKIE}=rt-1`)
-        .set('Authorization', 'Bearer expired'),
+        .set('Authorization', 'Bearer access'),
     );
     expect(res.status).toBe(204);
-    expect(auth.logout).toHaveBeenCalledWith(undefined, undefined, 'rt-1');
+    expect(auth.logout).toHaveBeenCalledWith('access', 'rt-1');
   });
 
   it('logout is CSRF-protected', async () => {
@@ -395,7 +406,7 @@ describe('AuthController (REST)', () => {
           .send({ refreshToken: 'rt-1' }),
       );
       expect(res.status).toBe(204);
-      expect(auth.logout).toHaveBeenCalledWith('jti-1', principal.exp, 'rt-1');
+      expect(auth.logout).toHaveBeenCalledWith('access', 'rt-1');
       expect(cookieOf(res)).toBeUndefined();
     });
 

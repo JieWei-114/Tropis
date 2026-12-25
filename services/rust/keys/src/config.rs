@@ -9,6 +9,7 @@
 //! the dev values) — the service itself never talks to Vault.
 
 use std::fmt;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use crate::domain::token::seed_from;
@@ -54,6 +55,10 @@ pub struct Config {
     /// `/metrics` port from `OPS_PORT` (default 9464), never routed by an
     /// ingress.
     pub ops_port: u16,
+    /// `MTLS_DIR`: `tls.crt`, `tls.key` and `ca.crt`, as cert-manager writes
+    /// them. Set, the gRPC port speaks TLS only, to callers whose certificate
+    /// that CA signed. Unset, plaintext: for local development.
+    pub mtls_dir: Option<PathBuf>,
     /// `SHUTDOWN_DELAY_MS` (default 10 000): how long the service keeps
     /// serving after it reports NOT_SERVING, so load balancers stop routing
     /// to it before it stops accepting.
@@ -79,6 +84,7 @@ impl fmt::Debug for Config {
             .field("data_token", &"<redacted>")
             .field("grpc_port", &self.grpc_port)
             .field("ops_port", &self.ops_port)
+            .field("mtls_dir", &self.mtls_dir)
             .field("shutdown_delay", &self.shutdown_delay)
             .field("drain_timeout", &self.drain_timeout)
             .finish()
@@ -100,6 +106,7 @@ pub struct RawEnv<'a> {
     pub data_token: Option<&'a str>,
     pub grpc_port: Option<&'a str>,
     pub ops_port: Option<&'a str>,
+    pub mtls_dir: Option<&'a str>,
     pub shutdown_delay_ms: Option<&'a str>,
     pub drain_timeout_ms: Option<&'a str>,
 }
@@ -121,6 +128,7 @@ impl Config {
             data_token: var("KEYS_DATA_TOKEN").as_deref(),
             grpc_port: var("GRPC_PORT").as_deref(),
             ops_port: var("OPS_PORT").as_deref(),
+            mtls_dir: var("MTLS_DIR").as_deref(),
             shutdown_delay_ms: var("SHUTDOWN_DELAY_MS").as_deref(),
             drain_timeout_ms: var("DRAIN_TIMEOUT_MS").as_deref(),
         })
@@ -175,6 +183,7 @@ impl Config {
             data_token,
             grpc_port: port("GRPC_PORT", env.grpc_port, 50052)?,
             ops_port: port("OPS_PORT", env.ops_port, 9464)?,
+            mtls_dir: env.mtls_dir.filter(|v| !v.is_empty()).map(PathBuf::from),
             shutdown_delay: millis("SHUTDOWN_DELAY_MS", env.shutdown_delay_ms, 10_000)?,
             drain_timeout,
         })

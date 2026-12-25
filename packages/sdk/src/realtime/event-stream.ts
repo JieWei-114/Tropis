@@ -73,7 +73,8 @@ export function createEventStream(options: EventStreamOptions): EventStream {
   let isOpen = false;
   /** The last thing heard, here or by the tab that has the stream. */
   let position = '';
-  let openedBefore = false;
+  /** Whether a connection was tried before: it broke, or never opened. */
+  let tried = false;
   let close: (() => void) | undefined;
 
   const setOpen = (open: boolean) => {
@@ -105,6 +106,8 @@ export function createEventStream(options: EventStreamOptions): EventStream {
     };
 
     const read = async (token: string, signal: AbortSignal): Promise<Ended> => {
+      const again = tried;
+      tried = true;
       const request = new AbortController();
       const abort = () => request.abort();
       signal.addEventListener('abort', abort, { once: true });
@@ -128,13 +131,12 @@ export function createEventStream(options: EventStreamOptions): EventStream {
           };
         }
         report(true);
-        // It was open and got no position before it broke: what happened in
-        // between cannot be asked for.
-        if (openedBefore && !position) {
+        // An earlier one failed or broke before it had a position: what
+        // happened since cannot be asked for.
+        if (again && !position) {
           resync();
           tell({ resync: true });
         }
-        openedBefore = true;
         const parse = createSseParser((id, data) => {
           if (stopped) return;
           take(id, data);
@@ -172,7 +174,7 @@ export function createEventStream(options: EventStreamOptions): EventStream {
           // This tab slept through something, or came between two frames.
           const missed = position && told.position !== position;
           position = told.position;
-          openedBefore ||= told.open;
+          tried = true;
           setOpen(told.open);
           if (missed) resync();
         } else if ('resync' in told) resync();
@@ -181,7 +183,7 @@ export function createEventStream(options: EventStreamOptions): EventStream {
       // The position is the previous user's: the next one starts at now.
       forget() {
         position = '';
-        openedBefore = false;
+        tried = false;
         setOpen(false);
       },
     });

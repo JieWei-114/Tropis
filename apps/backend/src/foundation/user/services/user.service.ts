@@ -285,11 +285,12 @@ export class UserService implements MemberDirectory {
     ip: string,
   ): Promise<void> {
     const tenant = this.tenantCtx.tenant;
-    await this.attempts?.assertAllowed(tenant, email, ip);
-    const matches =
+    const check = async () =>
       !!given && (await this.credentials.verifyPassword(tenant, id, given));
+    const matches = this.attempts
+      ? await this.attempts.attempt(tenant, email, ip, check)
+      : await check();
     if (!matches) {
-      await this.attempts?.recordFailure(tenant, email, ip);
       throw new AppError('AUTH_CURRENT_PASSWORD_REQUIRED');
     }
   }

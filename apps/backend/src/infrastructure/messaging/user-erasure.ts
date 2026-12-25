@@ -29,8 +29,10 @@ export const OnUserErased = (module: string, subscription: string) =>
 
 /**
  * Runs `erase` when the event is an erasure, and for no other user event.
- * `erase` must be safe to repeat, since a failure is redelivered until it
- * succeeds; a store that is switched off holds nothing to delete.
+ * `erase` must be safe to repeat: it is called again while its store is down or
+ * throws WorkInProgressError, for as long as that takes, and a bounded number
+ * of times after any other failure, before the event is dead-lettered. A store
+ * that is switched off holds nothing to delete.
  */
 export async function eraseUserOf(
   { data, envelope, tenantId }: UserErasedEvent,

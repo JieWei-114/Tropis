@@ -73,6 +73,7 @@ public class OutboxRows extends RichFlatMapFunction<GenericRecord, RowData> impl
             "audit.entry.recorded", Map.of(
                     "actorUserId", Rule.SUBJECT, "action", Rule.KEEP, "caller", Rule.KEEP,
                     "resource", Rule.NEVER, // the whole URL, query included
+                    "target", Rule.NEVER, // a user's id, or the hash of an email
                     "transport", Rule.KEEP, "outcome", Rule.KEEP, "error", Rule.NEVER,
                     "traceId", Rule.KEEP, "timestamp", Rule.KEEP));
 

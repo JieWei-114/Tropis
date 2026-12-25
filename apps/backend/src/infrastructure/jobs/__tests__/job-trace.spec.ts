@@ -123,6 +123,7 @@ describe('job trace context', () => {
       id: 'j1',
       name: 'send-notification',
       attemptsMade: 0,
+      opts: {},
       data: {
         userId: 'u1',
         tenantId: 'acme',

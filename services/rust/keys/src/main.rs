@@ -13,7 +13,7 @@ use keys::config::Config;
 use keys::grpc::hardening::Hardening;
 use keys::grpc::keys::KeysServiceImpl;
 use keys::observability::{ops_router, Metrics, Telemetry};
-use keys::server::{serve, ServeOptions};
+use keys::server::{mutual_tls, serve, ServeOptions};
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 
@@ -61,11 +61,13 @@ fn run(config: Config) -> ExitCode {
 async fn serve_until_signal(config: Config) -> Result<(), Box<dyn std::error::Error>> {
     let metrics = Metrics::new();
     let service = KeysServiceImpl::new(&config, metrics.clone());
+    let tls = config.mtls_dir.as_deref().map(mutual_tls).transpose()?;
     let grpc = TcpListener::bind(("0.0.0.0", config.grpc_port)).await?;
     let ops = TcpListener::bind(("0.0.0.0", config.ops_port)).await?;
     tracing::info!(
         grpc_port = config.grpc_port,
         ops_port = config.ops_port,
+        mutual_tls = tls.is_some(),
         kid = service.kid(),
         "keys service listening"
     );
@@ -76,7 +78,7 @@ async fn serve_until_signal(config: Config) -> Result<(), Box<dyn std::error::Er
     // The ops listener outlives the drain, so the last scrape sees it.
     let ops_stop = CancellationToken::new();
     let ops_server = tokio::spawn(
-        axum::serve(ops, ops_router(metrics.clone()))
+        axum::serve(ops, ops_router(metrics.clone(), shutdown.clone()))
             .with_graceful_shutdown(ops_stop.clone().cancelled_owned())
             .into_future(),
     );
@@ -85,6 +87,7 @@ async fn serve_until_signal(config: Config) -> Result<(), Box<dyn std::error::Er
         service_token: config.service_token.clone(),
         admin_token: config.admin_token.clone(),
         data_token: config.data_token.clone(),
+        tls,
         hardening: Hardening::DEFAULT,
         shutdown_delay: config.shutdown_delay,
         drain_timeout: config.drain_timeout,

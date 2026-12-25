@@ -130,7 +130,7 @@ done
 ch --multiquery <<'SQL'
 CREATE TABLE logs.schema_migrations (id String, applied_at DateTime DEFAULT now()) ENGINE = MergeTree ORDER BY id;
 INSERT INTO logs.schema_migrations (id) VALUES ('0000');
-INSERT INTO logs.audit_log (timestamp, action, tenant_id) VALUES (now(), 'user.update', 'acme');
+INSERT INTO logs.audit_log_v2 (event_id, timestamp, action, tenant_id) VALUES ('e1', now(), 'user.update', 'acme');
 CREATE USER tropis_backup IDENTIFIED BY 'ch';
 GRANT BACKUP ON logs.* TO tropis_backup;
 GRANT S3 ON *.* TO tropis_backup;
@@ -209,7 +209,7 @@ until_ok docker exec "$P-pg" psql -U postgres -d tropis \
 until_ok ch -q 'SELECT 1'
 ch --multiquery <<'SQL'
 CREATE DATABASE logs;
-CREATE TABLE logs.audit_log (id String) ENGINE = MergeTree ORDER BY id;
+CREATE TABLE logs.audit_log_v2 (id String) ENGINE = MergeTree ORDER BY id;
 CREATE USER tropis_backup IDENTIFIED BY 'ch';
 GRANT BACKUP ON logs.* TO tropis_backup;
 GRANT S3 ON *.* TO tropis_backup;

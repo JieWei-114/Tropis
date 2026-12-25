@@ -1,6 +1,7 @@
 import * as Joi from 'joi';
 import {
   connection,
+  inProduction,
   KEY_32_BYTES,
   KEYS_ADAPTER,
   keysToken,
@@ -13,8 +14,20 @@ import {
  */
 export const userDataEnv = {
   KEYS_ADAPTER,
+  // Tokens, partner secrets and data keys cross it in the clear, so production
+  // speaks TLS (with the certificate in MTLS_DIR).
   KEYS_SERVICE_URL: connection(
-    Joi.string().uri(),
+    Joi.when('KEYS_ADAPTER', {
+      is: 'native',
+      then: inProduction(
+        Joi.string().uri(),
+        Joi.string().uri({ scheme: 'https' }).messages({
+          'string.uriCustomScheme':
+            '{{#label}} must be https:// in production: the keys service is sent secrets',
+        }),
+      ),
+      otherwise: Joi.string().uri(),
+    }),
     'http://localhost:50052',
     'the keys service URL',
     { key: 'KEYS_ADAPTER', is: 'native' },

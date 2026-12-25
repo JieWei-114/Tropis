@@ -36,7 +36,7 @@ import { CREDENTIAL_ATTEMPTS } from '../../../kernel/auth/credential-attempts.po
 
 describe('UserService', () => {
   let service: UserService;
-  let attempts: { assertAllowed: jest.Mock; recordFailure: jest.Mock };
+  let attempts: { attempt: jest.Mock };
   let commandBus: MethodMocks<CommandBus>;
   let queryBus: MethodMocks<QueryBus>;
   let repo: MethodMocks<UserRepository>;
@@ -70,8 +70,10 @@ describe('UserService', () => {
     };
     signupPolicy = { assertAllowed: jest.fn().mockResolvedValue(undefined) };
     attempts = {
-      assertAllowed: jest.fn().mockResolvedValue(undefined),
-      recordFailure: jest.fn().mockResolvedValue(undefined),
+      attempt: jest.fn(
+        (_t: string, _e: string, _ip: string, check: () => Promise<boolean>) =>
+          check(),
+      ),
     };
     eventEmitter = { emit: jest.fn() };
 
@@ -252,17 +254,17 @@ describe('UserService', () => {
           },
         ),
       ).rejects.toMatchObject({ code: 'AUTH_CURRENT_PASSWORD_REQUIRED' });
-      expect(attempts.recordFailure).toHaveBeenCalledWith(
+      expect(attempts.attempt).toHaveBeenCalledWith(
         TENANT,
         expect.any(String),
         '10.0.0.9',
+        expect.any(Function),
       );
+      await expect(attempts.attempt.mock.results[0].value).resolves.toBe(false);
     });
 
     it('refuses the check while the account is locked out', async () => {
-      attempts.assertAllowed.mockRejectedValue(
-        new AppError('AUTH_LOGIN_LOCKED'),
-      );
+      attempts.attempt.mockRejectedValue(new AppError('AUTH_LOGIN_LOCKED'));
       await expect(
         service.update(
           USER_ID,

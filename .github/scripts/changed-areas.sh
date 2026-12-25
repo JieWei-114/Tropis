@@ -23,6 +23,7 @@ while IFS= read -r path; do
     # Backend tests read the manifests and the monitoring rules.
     infra/*) add="infra backend deploy" ;;
     docs/runbooks.md) add="infra" ;; # check-runbooks.mjs
+    docs/api/*) add="contracts" ;; # generated from the protos
     # Only read by people; the checks that always run cover them.
     docs/* | load/* | .claude/* | LICENSE) add="" ;;
     */*) add="$areas" ;;

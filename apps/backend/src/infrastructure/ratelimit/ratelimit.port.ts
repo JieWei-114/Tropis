@@ -26,6 +26,11 @@ export interface RateLimitResult {
 
 export interface RateLimitPort extends HealthCheckable {
   hit(key: RateLimitKey, policy: RateLimitPolicy): Promise<RateLimitResult>;
+  /**
+   * Takes one hit of the current window back, for an event counted before it
+   * was known whether it counts. The window ends when it did.
+   */
+  giveBack(key: RateLimitKey): Promise<void>;
   /** Forgets the hits of the current window. */
   reset(key: RateLimitKey): Promise<void>;
 }

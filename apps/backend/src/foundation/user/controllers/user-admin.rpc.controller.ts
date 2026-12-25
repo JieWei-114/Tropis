@@ -5,6 +5,7 @@ import {
   decodePageToken,
   encodeKeysetPageToken,
 } from '../../../kernel/pagination';
+import { describeAudit } from '../../../common/audit/audit-details';
 import { Audited } from '../../../common/audit/audited.decorator';
 import {
   UserAdminService,
@@ -166,11 +167,12 @@ export class UserAdminRpcController implements ServiceImpl<
       `user:${sub}`,
       sub,
     );
+    describeAudit({ target: user.id });
     return toMessage(user);
   }
 
   @Authorize(USER_RESOURCE, 'update')
-  @Audited('user.update')
+  @Audited('user.update', { target: 'id' })
   async updateUser(req: UpdateUserRequest, ctx: HandlerContext): Promise<User> {
     if (!req.updateMask?.paths.length) {
       throw AppError.validation([
@@ -189,7 +191,7 @@ export class UserAdminRpcController implements ServiceImpl<
   }
 
   @Authorize(USER_RESOURCE, 'delete')
-  @Audited('user.delete')
+  @Audited('user.delete', { target: 'id' })
   async deleteUser(
     req: DeleteUserRequest,
     ctx: HandlerContext,
@@ -200,14 +202,14 @@ export class UserAdminRpcController implements ServiceImpl<
   }
 
   @Authorize(USER_RESOURCE, 'purge')
-  @Audited('user.purge')
+  @Audited('user.purge', { target: 'id' })
   async purgeUser(req: PurgeUserRequest): Promise<Record<string, never>> {
     await this.users.erase(req.id);
     return {};
   }
 
   @Authorize(USER_RESOURCE, 'manage_roles')
-  @Audited('user.manage_roles')
+  @Audited('user.manage_roles', { target: 'id' })
   async setUserRoles(
     req: SetUserRolesRequest,
     ctx: HandlerContext,

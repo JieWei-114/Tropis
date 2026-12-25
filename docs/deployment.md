@@ -247,7 +247,9 @@ The keys service runs under the Compose `keys` profile locally. In a cluster
 it is the optional `infra/k8s/components/keys` component (two replicas,
 `keys-svc:50052`, a PDB and a NetworkPolicy admitting only the four roles that
 use it and Prometheus); an overlay that lists it in `components:` also sets
-`KEYS_ADAPTER=native` and `KEYS_SERVICE_URL` for the backend. `JWT_PUBLIC_KEYS`
+`KEYS_ADAPTER=native` and `KEYS_SERVICE_URL` for the backend. It needs
+`components/mtls` in the same list: the two speak [mutual TLS](#mutual-tls), and
+in production the backend refuses an `http://` address. `JWT_PUBLIC_KEYS`
 must list the public half of its `JWT_PRIVATE_KEY`. CI
 builds, scans and publishes its image with the others, and the deploys pin it by
 digest.
@@ -315,9 +317,11 @@ values (`JWT_PRIVATE_KEY`, the Compose Postgres password), public like
 the dev overlay's, so it sets `ALLOW_DEV_SECRETS=true`
 ([Secrets in production](#secrets-in-production)).
 
-To rehearse GitOps locally, install Argo CD into the kind cluster
-([GitOps with Argo CD](#gitops-with-argo-cd)), replace the placeholder repo URL
-and apply `infra/argocd/project.yaml` and `infra/argocd/app-dev.yaml`.
+To rehearse GitOps locally, after `make kind` install Argo CD into the kind
+cluster ([GitOps with Argo CD](#gitops-with-argo-cd)), replace the placeholder
+repo URL and apply `infra/argocd/project.yaml` and `infra/argocd/app-dev.yaml`.
+It syncs the same overlay from `master` of that repo, with the images
+`make kind` loaded.
 
 Cluster views: `make k8s` opens k9s on the `kind-tropis` context and the
 `tropis` namespace. `make k8s-ui` opens the Headlamp app (macOS only, it uses
@@ -933,13 +937,16 @@ The rest is the operator's, against the target environment.
    CREATE USER tropis_migrate IDENTIFIED BY '…';
    GRANT ALL ON logs.* TO tropis_migrate WITH GRANT OPTION;
    GRANT CREATE ROLE ON *.* TO tropis_migrate;
+   GRANT SELECT(database, table, command, is_done, latest_fail_reason)
+     ON system.mutations TO tropis_migrate WITH GRANT OPTION;
    CREATE ROLE IF NOT EXISTS tropis_backend;
    CREATE USER tropis_app IDENTIFIED BY '…' DEFAULT ROLE tropis_backend;      -- CLICKHOUSE_USER
    ```
 
-   What `tropis_backend` may do is a migration (`0007-backend-role`): read and
-   insert, delete a person's events, and never change or delete an entry of
-   `logs.audit_log`. The migrations' and the backup's accounts are the
+   What `tropis_backend` may do is a migration (`0007-backend-role`,
+   `0008-audit-event-id`, `0009-backend-mutations`): read and insert, delete a person's events and see
+   how far that deletion is, and never change or delete an entry of
+   `logs.audit_log_v2`. The migrations' and the backup's accounts are the
    only others: give `default` a password nobody uses, or close it to the network.
 
 2. **Steps by hand.** `backend-migrate`'s log names a migration it left to an
@@ -950,6 +957,10 @@ The rest is the operator's, against the target environment.
    node dist/role/main.js status                       # applied, pending, by hand
    node dist/role/main.js up 0004-tracking-retention
    ```
+
+   After the release that brings `0008-audit-event-id`, run the `INSERT` at the
+   end of that file once more, as ClickHouse's administrator: it copies the audit
+   entries the old pods wrote during the rollout.
 
 3. **Pulsar namespace.** Topics live in `PULSAR_NAMESPACE`, one per
    environment (`tropis/staging`, `tropis/prod`), so environments that share a
@@ -1095,6 +1106,34 @@ The rest is the operator's, against the target environment.
     until `make projection-rebuild PROJECTION=user-search` replaces it
     ([Search index versions](#search-index-versions)).
 
+13. **The audit trail has a new table, and erasures follow ClickHouse's work.**
+    Before the rollout, as ClickHouse's administrator, let the migrations'
+    account pass on a look at `system.mutations`, or `0009-backend-mutations`
+    fails:
+
+    ```sql
+    GRANT SELECT(database, table, command, is_done, latest_fail_reason)
+      ON system.mutations TO tropis_migrate WITH GRANT OPTION;
+    ```
+
+    After it, run the `INSERT` at the end of `0008-audit-event-id.sql` once more
+    (it copies what the old pods wrote), move queries of `logs.audit_log` to
+    `logs.audit_log_v2 FINAL`, and send again the `identity.user.erased` messages
+    that wait in the `-DLQ` of `tracking-user-erasure-sub` and
+    `analytics-user-erasure-sub`.
+
+14. **The keys service speaks mutual TLS.** An overlay that lists
+    `components/keys` lists `components/mtls` too, with cert-manager and the
+    internal CA in place. Both sides change in one rollout: calls between an old
+    and a new pod fail until it is over, so sign-in is down for that time.
+
+15. **`USER_DATA_KEY` was rotated before?** Run `users:reseal --confirm` again
+    before you empty `USER_DATA_KEY_PREVIOUS`: earlier releases left the tenants'
+    lookup keys wrapped with the old one.
+
+16. **The outbox connector leaves out one field more** (`target`, of an audit
+    entry). Where the lake runs, apply `data/debezium` before the rollout.
+
 ### Post-deploy verification
 
 ```bash
@@ -1224,7 +1263,7 @@ Manifests are in `infra/argocd/`; install and UI access are in
 | `project.yaml`       | AppProject `tropis`: this repo only, the namespaces `tropis` and `tropis-staging` only, cluster-scoped kind `Namespace` allowed, and the role `ci`                               |
 | `app-prod.yaml`      | Application `tropis-prod`: `infra/k8s/overlays/prod` on the branch `deploy/prod`, automated sync with `prune` and `selfHeal`, `CreateNamespace=true`, `revisionHistoryLimit: 10` |
 | `app-staging.yaml`   | Application `tropis-staging`: the same with `overlays/staging` on `deploy/staging`                                                                                               |
-| `app-dev.yaml`       | Optional Application `tropis-dev` for a dev cluster, tracks the base (`infra/k8s`)                                                                                               |
+| `app-dev.yaml`       | Optional Application `tropis-dev` for the local kind cluster: `overlays/local-kind` on `master`                                                                                  |
 | `data-platform.yaml` | The [data platform](#data-platform): projects `tropis-data` and `cluster-addons`, Applications `tropis-data` and `flink-operator`                                                |
 
 Replace the placeholder repo URL in every file first; a private repo also
@@ -1579,11 +1618,12 @@ notes not read since are lost (the balances are not: they are not encrypted).
 Rotating one partner's key needs no rollout
 ([api-conventions.md](api-conventions.md#api-keys)).
 
-**`USER_DATA_KEY`** wraps the key of each user record. Move the current value to
-`USER_DATA_KEY_PREVIOUS` and set a new one in the same rollout. A record is
-wrapped anew when it is next read; this reaches all the others, after which the
+**`USER_DATA_KEY`** wraps the key of each user record, and one key per tenant
+that users are found by their email with. Move the current value to
+`USER_DATA_KEY_PREVIOUS` and set a new one in the same rollout. A key is
+wrapped anew when it is next used; this reaches all the others, after which the
 previous key can be emptied (without `--confirm` it only counts the users still
-unencrypted):
+unencrypted and the tenants' keys still to be wrapped anew):
 
 ```bash
 MONGODB_URI='<uri>' USER_DATA_KEY=<new> USER_DATA_KEY_PREVIOUS=<old> \
@@ -1605,9 +1645,9 @@ records count as read: rotating protects only what is written from then on.
 
 Optional, off until an overlay lists `components/mtls`. The backend then shows a
 certificate of its own to every store that speaks TLS, and its internal RPC
-listener takes calls over TLS only, from callers with a certificate of the same
-CA. The passwords and the service tokens stay: a stolen one is no use without
-the certificate.
+listener, like the keys service, takes calls over TLS only, from callers with a
+certificate of the same CA. The passwords and the service tokens stay: a stolen
+one is no use without the certificate.
 
 `MTLS_DIR` switches it on in the backend: a directory with `tls.crt`, `tls.key` and
 `ca.crt`, as cert-manager writes them. Without it nothing changes.
@@ -1633,8 +1673,7 @@ With `MTLS_DIR`, a store's certificate must come from that CA; Redis, PostgreSQL
 Temporal can name another in `REDIS_TLS_CA`, `POSTGRES_SSL_CA`, `TEMPORAL_TLS_CA`, for a
 managed one. Certificates last 90 days and are renewed after 60; Reloader restarts
 the pods on the new ones. Not covered: S3 and Neo4j, which know a client by its
-keys and password, and the keys service, which is behind a network policy and
-a token. The clients that are not the backend's show no certificate either: the
+keys and password. The clients that are not the backend's show no certificate either: the
 exporters of the monitoring, and of the data platform Trino, Spark, Superset, Flink
 and Debezium. Where those run, ask the store for a certificate without
 insisting (MongoDB `allowConnectionsWithoutCertificates`, ClickHouse
@@ -1768,8 +1807,9 @@ on purpose.
 | KEDA                              | the same                                                                                                              | v2.21.2                                                                              |
 | Argo Rollouts                     | the same                                                                                                              | v1.11.0                                                                              |
 | Kyverno                           | the same                                                                                                              | v1.20.0                                                                              |
+| Argo CD                           | `infra/argocd/README.md`                                                                                              | v3.6.7                                                                               |
 | Flink Kubernetes Operator         | `infra/argocd/data-platform.yaml` and `infra/kind/kind.sh`                                                            | 1.16.1                                                                               |
-| Observability stack               | `infra/k8s/monitoring/install.sh`                                                                                     | see the script                                                                       |
+| Observability stack               | `infra/k8s/monitoring/Chart.yaml` (Dependabot opens a pull request for a newer chart)                                 | see the file                                                                         |
 | Datastore operators / managed DBs | the provider                                                                                                          | per store                                                                            |
 
 cert-manager, with its CRDs:
@@ -1823,7 +1863,7 @@ Policy:
 The repository ships no observability backend as manifests; it pins one as
 Helm releases (self-hosted LGTM) in `infra/k8s/monitoring/`:
 `install.sh` installs or upgrades them in the `monitoring` namespace at the
-versions it lists, with `values/<release>.yaml`. CI renders every release
+versions of `Chart.yaml`, with `values/<release>.yaml`. CI renders every release
 (`TEMPLATE=<dir> install.sh`), so a values change that a chart rejects fails
 there.
 
@@ -2062,7 +2102,7 @@ a change here and in the setting named, nothing else.
 | Kafka `cdc.tropis.outbox`              | outbox rows, without names and emails               | up to 8 days: 7, and Kafka deletes a day at a time                                                                                                                                                                     | topic retention (`cdc-topics`)                                                        |
 | Lake, behaviour events                 | bronze and silver                                   | 13 months, and 7 days of earlier versions of a table                                                                                                                                                                   | `lake_maintain`, nightly (`data/spark/lake.py`)                                       |
 | Lake, domain events                    | bronze and silver                                   | 2 years, and 7 days of earlier versions                                                                                                                                                                                | `lake_maintain`                                                                       |
-| Lake, gold, and its copy in ClickHouse | counts, about nobody                                | no limit                                                                                                                                                                                                               | built anew each hour                                                                  |
+| Lake, gold, and its copy in ClickHouse | counts, about nobody                                | as far back as silver: behaviour 13 months, domain events 2 years; the signup funnel 12 months, because it has to see who was there before                                                                             | built anew each hour (`data/dbt/macros/kept_since.sql`)                               |
 | Pulsar                                 | domain events                                       | acknowledged 3 days; unacknowledged up to the 20 GB backlog quota; `-DLQ` topics until an operator drains them                                                                                                         | namespace retention and backlog quota ([Before a rollout](#before-a-rollout), step 3) |
 | Redis state                            | revocations, sessions, locks, dedup, counters, jobs | each key's TTL (a revocation lives as long as its token); finished jobs by count                                                                                                                                       | key TTLs; BullMQ `removeOnComplete` / `removeOnFail`                                  |
 | BullMQ `dead-letter`                   | jobs that exhausted their retries                   | 14 days                                                                                                                                                                                                                | `DEAD_LETTER_RETENTION` (`infrastructure/jobs/jobs.registry.ts`)                      |
@@ -2090,8 +2130,10 @@ What each store holds about a person, and how it goes. Deleting a user
 runs `DELETED_USER_RETENTION_DAYS` after the deletion, or at once when an admin
 calls `UserAdminService.PurgeUser` on a deleted user (the answer to a person
 who asks). MongoDB is cleaned in one transaction with the event
-`identity.user.erased`; every other store has a consumer of that event, which
-is redelivered until it succeeds.
+`identity.user.erased`; every other store has a consumer of that event. It is
+tried again for as long as its store is down or still deleting; any other
+failure is tried ten times and then waits in the subscription's dead letters
+until an operator sends it again.
 
 | Store                                   | About a person                            | On deletion        | On erasure                                                                                           | By                           |
 | --------------------------------------- | ----------------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------- | ---------------------------- |
@@ -2106,7 +2148,7 @@ is redelivered until it succeeds.
 | Neo4j                                   | user id, who invited whom                 | membership deleted | ids kept, so invitation chains stay whole                                                            | `membership-graph-sub`       |
 | Lake, `tracking_events`                 | what they did, under a pseudonym          | kept               | deleted, with the signed-out events of the same browsers, and every older snapshot with them         | `lake_maintain`              |
 | Lake, `domain_events`, `users`          | roles, status, actions, under a pseudonym | kept               | deleted but for the event that says so; "invited by them" becomes `erased`                           | `lake_maintain`              |
-| ClickHouse `audit_log`                  | who did what, by id                       | kept               | kept for its 2 years: the record that access, and this erasure, happened                             | table `TTL`                  |
+| ClickHouse `audit_log_v2`               | who did what, by id                       | kept               | kept for its 2 years: the record that access, and this erasure, happened                             | table `TTL`                  |
 | Outbox, Pulsar, Kafka, BullMQ, Temporal | ids; the events of 3 days                 | kept               | gone by their retention above                                                                        | retention                    |
 | Backups                                 | all of the above                          | kept               | gone after 14 days                                                                                   | the backup job               |
 | Logs, traces                            | ids; emails as a keyed hash               | kept               | gone by their retention                                                                              | the LGTM stack               |
@@ -2116,7 +2158,9 @@ erasure (longer only while a store is down), from the lake and what it put back
 into ClickHouse after the next night's `lake_maintain` (03:00 UTC), from the
 queues when their retention is over (Kafka the last, up to 8 days), and from the
 backups 14 days later.
-An erasure that keeps failing shows as lag on its subscription. A feature that
+An erasure that waits shows as lag on its subscription, one that failed as a
+message in its `-DLQ`. ClickHouse deletes by rewriting the parts that hold the
+rows, by itself once asked: `system.mutations` shows how far it is. A feature that
 starts to store something about a person adds a row here and a consumer
 (`@OnUserErased`, `infrastructure/messaging/user-erasure.ts`).
 
@@ -2275,9 +2319,9 @@ the on-call log (the time taken is the real RTO):
      The backup has no row policies, which are the tenant fence, and not the
      backend's role, but does have the record that they were made. Remove that and
      run the migrations, before anything queries it:
-     `DELETE FROM logs.schema_migrations WHERE id IN ('0006-tenant-row-policies', '0007-backend-role')`,
+     `DELETE FROM logs.schema_migrations WHERE id IN ('0006-tenant-row-policies', '0007-backend-role', '0008-audit-event-id', '0009-backend-mutations')`,
      then the backend-migrate image. `SELECT count() FROM system.row_policies`
-     answers 4.
+     answers 5.
 2. Point a backend at it and check: `/readyz` green, an admin signs in, the
    user count matches the source at the chosen time, a tracking query
    returns data.
@@ -2294,7 +2338,7 @@ the on-call log (the time taken is the real RTO):
 - [ ] An operator account promoted, and an admin in each tenant that needs one ([Before a rollout](#before-a-rollout))
 - [ ] `admin-rpc.` open only to the office or VPN: `clientCIDRs` of the `admin-rpc` SecurityPolicy set, and a call from outside them refused ([Gateway](#gateway))
 - [ ] The `MIGRATE_*` accounts are in Vault ([Before a rollout](#before-a-rollout))
-- [ ] The ClickHouse accounts exist, and the backend's cannot delete from `logs.audit_log`
+- [ ] The ClickHouse accounts exist, and the backend's cannot delete from `logs.audit_log_v2`
 - [ ] The environment's Pulsar namespace and rights created (`infra/pulsar/setup.sh`), and the broker asks for tokens
 - [ ] The environment's Temporal namespace created
 - [ ] `SERVICE_CALLER_TOKENS` set, each caller with its tenants and methods: in production backend-internal does not start on the shared `SERVICE_TOKEN` alone
@@ -2543,8 +2587,10 @@ flow (contract and rules:
   page and tied to the installed app.
 - **Desktop permissions**: `capabilities/default.json` grants `core:default`
   and the shell's own commands only (an app manifest in `build.rs` makes them
-  deny-by-default); the deep-link and opener plugins are used from Rust and
-  expose nothing to the page.
+  deny-by-default). The deep-link plugin is used from Rust and exposes nothing
+  to the page. The opener plugin takes over links to a new window, so
+  `scripts/build-config.mjs` lets the page open the addresses of this build's
+  `VITE_TOOL_URLS` with it (the "Open" links of the System page), and no other.
 
 To try a device build: point the `VITE_*` endpoints at a reachable backend
 ([Build-time endpoints](#build-time-endpoints)), build helm, sync or bundle the
@@ -2563,8 +2609,9 @@ inline styles), `object-src 'none'`, `frame-ancestors 'none'` and a
 `pnpm run build` / `bundle` in `apps/desktop` first run
 `scripts/build-config.mjs`, which writes `src-tauri/gen/build.conf.json` with a
 `connect-src` naming the endpoints of this build (the `VITE_*` values from
-helm's `.env` files and the environment, as Vite reads them), and pass it to
-`tauri build --config`. A build without it (`cargo` alone, CI's
+helm's `.env` files and the environment, as Vite reads them) and, when
+`VITE_TURNSTILE_SITE_KEY` is set, `https://challenges.cloudflare.com` in
+`script-src` and `frame-src`, and pass it to `tauri build --config`. A build without it (`cargo` alone, CI's
 `tauri build --no-bundle`) can reach only the local default endpoints.
 
 ### Verification status

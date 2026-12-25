@@ -9,8 +9,9 @@
  *     with `x-tropis-client: native`; the rotated token replaces it.
  *
  * Single-flight: concurrent 401s in one tab share one refresh, and the Web
- * Locks API serialises refreshes across tabs, so two tabs never present the
- * same rotating cookie at once.
+ * Locks API serialises refreshes across tabs, so two tabs do not present the
+ * same rotating cookie at once. The one exception is a tab the browser froze in
+ * the middle of a refresh: the next one takes the lock from it (withLock).
  */
 
 import {
@@ -19,6 +20,7 @@ import {
   NATIVE_CLIENT_HEADER_VALUE,
 } from '@tropis/shared';
 import { clientFetch, type ClientIdentity } from '../client-version';
+import { SecureStoreError } from '../errors/index';
 import type { TokenStore } from './token';
 import type { SecureTokenStore } from './session-store';
 import { resolveTraceparent, type TraceparentProvider } from '../trace/index';
@@ -28,13 +30,14 @@ export type Refresher = () => Promise<string | null>;
 
 /**
  * Why a refresh ended as it did. `unreachable` (no answer, a timeout or a
- * 5xx) says nothing about the session, which may well still be valid; only
- * `ended` means the server refused it.
+ * 5xx, or a secure store that could not be read) says nothing about the
+ * session, which may well still be valid; only `ended` means that there is
+ * none, or that the server refused it.
  */
 export type RefreshOutcome =
   | { status: 'refreshed'; token: string }
   | { status: 'ended' }
-  | { status: 'unreachable' };
+  | { status: 'unreachable'; storeError?: SecureStoreError };
 
 /** The single-flight refresher, which can also say why it has no token. */
 export interface SessionRefresher extends Refresher {
@@ -62,9 +65,16 @@ export interface RefresherOptions {
   store?: SecureTokenStore;
   /** Which app is calling. */
   client?: ClientIdentity;
+  /**
+   * Whether the person here signed out: nobody is given a token then, and no
+   * refresh starts. What was open asks for one as soon as theirs is gone.
+   */
+  hasLeft?: () => boolean;
 }
 
 const REFRESH_TIMEOUT_MS = 10_000;
+/** Longer than a refresh or a sign-out may take: who has the lock is frozen. */
+const FROZEN_MS = REFRESH_TIMEOUT_MS + 5_000;
 
 /** Per server: the cookie two tabs would race for is that server's. */
 const LOCK_NAME = 'tropis-auth-refresh';
@@ -87,15 +97,43 @@ async function quietly<T>(run: () => Promise<T>): Promise<T | undefined> {
   }
 }
 
-interface LockManagerLike {
-  request<T>(name: string, callback: () => Promise<T>): Promise<T>;
-}
+/**
+ * Runs `run` while no other tab has the lock. A phone may freeze a tab that has
+ * it, which would block every other one: when the same tab still has it after
+ * FROZEN_MS, it is taken away. The time counts per holder, so a queue of slow
+ * tabs is waited for. What the frozen tab had begun goes on when it wakes.
+ */
+async function withLock<T>(name: string, run: () => Promise<T>): Promise<T> {
+  const locks = globalThis.navigator?.locks as LockManager | undefined;
+  if (!locks) return run();
+  let running: Promise<T> | undefined;
+  const request = async (options: LockOptions): Promise<T> => {
+    try {
+      return await locks.request(name, options, () => (running = run()));
+    } catch (err) {
+      if (running) return running; // it was taken from this tab
+      throw err;
+    }
+  };
 
-function withLock<T>(name: string, run: () => Promise<T>): Promise<T> {
-  const locks = (
-    globalThis.navigator as { locks?: LockManagerLike } | undefined
-  )?.locks;
-  return locks ? locks.request(name, run) : run();
+  const waiting = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const watch = async (before?: string) => {
+    const { held } = await locks.query();
+    const holder = held?.find((lock) => lock.name === name)?.clientId;
+    if (running) return;
+    if (holder && holder === before) waiting.abort();
+    else timer = setTimeout(() => void quietly(() => watch(holder)), FROZEN_MS);
+  };
+  void quietly(watch);
+  try {
+    return await request({ signal: waiting.signal });
+  } catch (err) {
+    if (running || !waiting.signal.aborted) throw err;
+    return await request({ steal: true });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export function createRefresher(
@@ -109,6 +147,7 @@ export function createRefresher(
     timeoutMs = REFRESH_TIMEOUT_MS,
     store,
     client,
+    hasLeft = () => false,
   } = options;
   const send = clientFetch(client, fetchImpl);
   let inFlight: Promise<RefreshOutcome> | null = null;
@@ -142,7 +181,16 @@ export function createRefresher(
     let res: Awaited<ReturnType<typeof post>>;
     const trace = { [HEADERS.TRACEPARENT]: resolveTraceparent(traceparent) };
     if (store) {
-      const refreshToken = await quietly(() => store.get());
+      let refreshToken: string | null;
+      try {
+        refreshToken = await store.get();
+      } catch (err) {
+        // A locked keychain: the token may well be in it, so it stays there.
+        return {
+          status: 'unreachable',
+          storeError: new SecureStoreError(err),
+        };
+      }
       if (!refreshToken) return endSession();
       res = await post(`${base}/native/refresh`, {
         credentials: 'omit',
@@ -198,8 +246,13 @@ export function createRefresher(
     return next;
   };
   const lock = `${LOCK_NAME}:${base}`;
-  const outcome = (): Promise<RefreshOutcome> =>
-    inFlight ?? track(withLock(lock, run));
+  const outcome = async (): Promise<RefreshOutcome> => {
+    if (!hasLeft()) {
+      const result = await (inFlight ?? track(withLock(lock, run)));
+      if (!hasLeft()) return result;
+    }
+    return { status: 'ended' };
+  };
   const signOut: OwnRefresher['signOut'] = async (revoke) => {
     const before = inFlight;
     let revoked: Promise<void> | undefined;

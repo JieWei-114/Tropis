@@ -160,6 +160,41 @@ tests:
           - labels: 'ALERTS{alertname="ElasticsearchUnreachable", alertstate="firing", severity="warning", job="elasticsearch", instance="es:9108"}'
             value: 1
 
+  # Both environments dead-letter on one Pulsar. Each alert carries its
+  # environment's namespace, by which staging's is kept from paging anybody.
+  - interval: 1m
+    input_series:
+      - series: 'pulsar_in_messages_total{job="pulsar", namespace="tropis/prod", topic="persistent://tropis/prod/user-events-DLQ"}'
+        values: '0+60x40'
+      - series: 'pulsar_in_messages_total{job="pulsar", namespace="tropis/staging", topic="persistent://tropis/staging/user-events-DLQ"}'
+        values: '0+60x40'
+    promql_expr_test:
+      - expr: ALERTS{alertname="PulsarDeadLetterRateHigh", alertstate="firing"}
+        eval_time: 30m
+        exp_samples:
+          - labels: 'ALERTS{alertname="PulsarDeadLetterRateHigh", alertstate="firing", severity="critical", namespace="tropis", topic="persistent://tropis/prod/user-events-DLQ"}'
+            value: 1
+          - labels: 'ALERTS{alertname="PulsarDeadLetterRateHigh", alertstate="firing", severity="critical", namespace="tropis-staging", topic="persistent://tropis/staging/user-events-DLQ"}'
+            value: 1
+
+  # Only what serves users wakes somebody.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="nestjs", namespace="tropis", role="public", instance="a:9464"}'
+        values: '0x10'
+      - series: 'up{job="opencost", instance="b:9003"}'
+        values: '0x10'
+      - series: 'up{job="lake", instance="c:9465"}'
+        values: '0x10'
+    promql_expr_test:
+      - expr: ALERTS{alertname="InstanceDown", alertstate="firing"}
+        eval_time: 5m
+        exp_samples:
+          - labels: 'ALERTS{alertname="InstanceDown", alertstate="firing", severity="critical", job="nestjs", namespace="tropis", role="public", instance="a:9464"}'
+            value: 1
+          - labels: 'ALERTS{alertname="InstanceDown", alertstate="firing", severity="warning", job="opencost", instance="b:9003"}'
+            value: 1
+
   # Two pods of one component on two nodes of different price, and a volume.
   - interval: 1m
     input_series:

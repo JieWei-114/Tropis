@@ -34,6 +34,11 @@ export const signInEnv = {
       'any.invalid':
         'JWT_EXPIRES_IN must be a duration such as 15m, at most 7d',
     }),
+  // How long a session may be renewed after sign-in before the person signs in
+  // again; a week without a refresh ends it before that.
+  SESSION_MAX_AGE: Joi.string()
+    .default('30d')
+    .pattern(DURATION_PATTERN, 'duration such as 30d'),
   AUTH_HMAC_KEY: whereHeld(Joi.string().min(32), 'AUTH_HMAC_KEY'),
   // The key before the last rotation; set it for REFRESH_TOKEN_TTL_SECONDS.
   AUTH_HMAC_KEY_PREVIOUS: Joi.string().min(32).allow('').optional(),

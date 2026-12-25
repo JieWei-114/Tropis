@@ -113,7 +113,7 @@ if [ -d "$SRC/clickhouse" ]; then
   # creates them again.
   if [ -e "$SRC/clickhouse/schema_migrations.schema.sql" ]; then
     docker exec "$CH_CONTAINER" clickhouse-client --query \
-      "DELETE FROM ${CH_DB}.schema_migrations WHERE id IN ('0006-tenant-row-policies', '0007-backend-role')"
+      "DELETE FROM ${CH_DB}.schema_migrations WHERE id IN ('0006-tenant-row-policies', '0007-backend-role', '0008-audit-event-id', '0009-backend-mutations')"
   fi
 else
   echo "==> Skipping ClickHouse (no clickhouse/ dir in backup)"

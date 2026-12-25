@@ -11,11 +11,13 @@ import {
   type RateLimitResult,
 } from '../../../infrastructure/ratelimit/ratelimit.port';
 import {
+  KNOWN_ADDRESS_TTL_SECONDS,
   LOCKOUT_EMAIL_MAX,
   LOCKOUT_MAX_ATTEMPTS,
   LOCKOUT_WINDOW_S,
   LOGIN_EMAIL_RATE_LIMIT,
   LOGIN_IP_RATE_LIMIT,
+  LOGIN_KNOWN_ADDRESS_KEY,
   LOGIN_LOCKOUT_KEY,
   RPC_LOGIN_RATE_LIMIT,
   RPC_LOGIN_RATE_LIMIT_POLICY,
@@ -32,19 +34,33 @@ const EMAIL_POLICY: RateLimitPolicy = {
   windowSeconds: LOCKOUT_WINDOW_S,
 };
 
+/** An email, or an email with an address, as the lockout counts it. */
+interface Counted {
+  counter: RateLimitKey;
+  marker: KvKey;
+  policy: RateLimitPolicy;
+}
+
 /**
  * Login lockout, per tenant (an email is unique within its tenant only).
- * Two failure counters in the ratelimit capability, each a 15-minute window:
+ * Two counters of wrong passwords in the ratelimit capability, each a
+ * 15-minute window:
  *   - email+IP  → LOCKOUT_MAX_ATTEMPTS (5)  — stops targeted brute force.
  *   - email     → LOCKOUT_EMAIL_MAX (30)     — stops an attacker rotating IPs,
  *     which on its own resets the per-IP counter.
- * When a failure brings a counter to its threshold, a lockout marker is set
- * in kv for the rest of that window; either marker ⇒ 429 before the password
- * is checked. A successful login starts the email+IP counter over.
+ * An attempt counts before its password is checked and is taken off when the
+ * password was right. When a wrong one brings a counter to its threshold, a
+ * lockout marker is set in kv for the rest of that window; either marker ⇒
+ * 429 before the password is checked. A right password starts the email+IP
+ * counter over.
+ *
+ * Anyone can fill the per-email counter of somebody else, so an address the
+ * account was signed in from in the last KNOWN_ADDRESS_TTL_SECONDS is not held
+ * to it: the owner gets in where they usually do while the attack goes on.
+ * Their own counter, email+IP, still holds there.
  *
  * Every store failure fails OPEN — an unavailable store must not lock
- * everyone out. The per-email counter's DoS risk (an attacker locking a
- * victim) is bounded by the higher threshold.
+ * everyone out.
  */
 @Injectable()
 export class LoginLockoutService implements CredentialAttempts {
@@ -55,65 +71,70 @@ export class LoginLockoutService implements CredentialAttempts {
     @Inject(KV) private readonly kv: KvPort,
   ) {}
 
-  /** Throws AUTH_LOGIN_LOCKED when the email+IP or the email counter reached its limit. */
-  async assertNotLocked(
+  async attempt(
     tenantId: TenantId,
     email: string,
     ip: string,
-  ): Promise<void> {
+    check: () => Promise<boolean>,
+  ): Promise<boolean> {
     const normalized = email.toLowerCase();
-    const left = Math.max(
-      ...(await Promise.all([
-        this.secondsLeft(
-          LOGIN_LOCKOUT_KEY.forTenant(tenantId, 'ip', normalized, ip),
-        ),
-        this.secondsLeft(
-          LOGIN_LOCKOUT_KEY.forTenant(tenantId, 'email', normalized),
-        ),
-      ])),
-    );
-    if (left > 0) {
-      throw new AppError('AUTH_LOGIN_LOCKED', {
-        metadata: { retryAfterSeconds: String(left) },
-      });
-    }
-  }
+    const byAddress: Counted = {
+      counter: LOGIN_IP_RATE_LIMIT.forTenant(tenantId, normalized, ip),
+      marker: LOGIN_LOCKOUT_KEY.forTenant(tenantId, 'ip', normalized, ip),
+      policy: IP_POLICY,
+    };
+    const byEmail: Counted = {
+      counter: LOGIN_EMAIL_RATE_LIMIT.forTenant(tenantId, normalized),
+      marker: LOGIN_LOCKOUT_KEY.forTenant(tenantId, 'email', normalized),
+      policy: EMAIL_POLICY,
+    };
+    const known = LOGIN_KNOWN_ADDRESS_KEY.forTenant(tenantId, normalized, ip);
+    const refuseEmail = async (secondsLeft: number): Promise<void> => {
+      if (secondsLeft > 0 && !(await this.isKnown(known))) locked(secondsLeft);
+    };
 
-  /** CredentialAttempts: the same check as login. */
-  assertAllowed(tenantId: TenantId, email: string, ip: string): Promise<void> {
-    return this.assertNotLocked(tenantId, email, ip);
-  }
-
-  /** Counts one failure on both counters, locking whichever reached its limit. */
-  async recordFailure(
-    tenantId: TenantId,
-    email: string,
-    ip: string,
-  ): Promise<void> {
-    const normalized = email.toLowerCase();
-    await Promise.all([
-      this.countFailure(
-        LOGIN_IP_RATE_LIMIT.forTenant(tenantId, normalized, ip),
-        IP_POLICY,
-        LOGIN_LOCKOUT_KEY.forTenant(tenantId, 'ip', normalized, ip),
-      ),
-      this.countFailure(
-        LOGIN_EMAIL_RATE_LIMIT.forTenant(tenantId, normalized),
-        EMAIL_POLICY,
-        LOGIN_LOCKOUT_KEY.forTenant(tenantId, 'email', normalized),
-      ),
+    const [addressLeft, emailLeft] = await Promise.all([
+      this.secondsLeft(byAddress.marker),
+      this.secondsLeft(byEmail.marker),
     ]);
-  }
+    if (addressLeft > 0) locked(addressLeft);
+    await refuseEmail(emailLeft);
 
-  /**
-   * After a successful login: the typos before it no longer count. Only for
-   * this email and IP; the counter across all IPs may hold someone else's
-   * attack on the account, which its owner signing in does not end.
-   */
-  async reset(tenantId: TenantId, email: string, ip: string): Promise<void> {
-    await this.rateLimit
-      .reset(LOGIN_IP_RATE_LIMIT.forTenant(tenantId, email.toLowerCase(), ip))
-      .catch(() => undefined); // it expires with its window
+    // One after the other: a guess its own address may not make must not
+    // count against the account everywhere.
+    const address = await this.count(byAddress);
+    if (address?.allowed === false) locked(address.resetSeconds);
+    const everywhere = await this.count(byEmail);
+    if (everywhere?.allowed === false) {
+      await refuseEmail(everywhere.resetSeconds);
+    }
+
+    let right: boolean;
+    try {
+      right = await check();
+    } catch (err) {
+      await this.quietly(this.rateLimit.giveBack(byAddress.counter));
+      await this.quietly(this.rateLimit.giveBack(byEmail.counter));
+      throw err;
+    }
+    if (right) {
+      await Promise.all([
+        // The typos before it no longer count. Only for this address: the
+        // counter across all may hold someone else's attack on the account,
+        // which its owner signing in does not end.
+        this.quietly(this.rateLimit.reset(byAddress.counter)),
+        this.quietly(this.rateLimit.giveBack(byEmail.counter)),
+        this.quietly(
+          this.kv.set(known, true, { ttlSeconds: KNOWN_ADDRESS_TTL_SECONDS }),
+        ),
+      ]);
+    } else {
+      await Promise.all([
+        this.lockWhenSpent(byAddress, address),
+        this.lockWhenSpent(byEmail, everywhere),
+      ]);
+    }
+    return right;
   }
 
   /**
@@ -159,21 +180,44 @@ export class LoginLockoutService implements CredentialAttempts {
     }
   }
 
-  private async countFailure(
-    counter: RateLimitKey,
-    policy: RateLimitPolicy,
-    marker: KvKey,
-  ): Promise<void> {
+  private async isKnown(address: KvKey): Promise<boolean> {
     try {
-      const result = await this.rateLimit.hit(counter, policy);
-      if (result.remaining === 0) {
-        const ttlSeconds = Math.max(1, result.resetSeconds);
-        await this.kv.set(marker, Date.now() + ttlSeconds * 1000, {
-          ttlSeconds,
-        });
-      }
+      return await this.kv.exists(address);
     } catch {
-      // fail open — see class doc
+      return true; // fail open — see class doc
     }
   }
+
+  private async count({
+    counter,
+    policy,
+  }: Counted): Promise<RateLimitResult | undefined> {
+    try {
+      return await this.rateLimit.hit(counter, policy);
+    } catch {
+      return undefined; // fail open — see class doc
+    }
+  }
+
+  private async lockWhenSpent(
+    { marker }: Counted,
+    counted: RateLimitResult | undefined,
+  ): Promise<void> {
+    if (counted?.remaining !== 0) return;
+    const ttlSeconds = Math.max(1, counted.resetSeconds);
+    await this.quietly(
+      this.kv.set(marker, Date.now() + ttlSeconds * 1000, { ttlSeconds }),
+    );
+  }
+
+  /** Fails open: what could not be written ends with its window. */
+  private async quietly(write: Promise<unknown>): Promise<void> {
+    await write.catch(() => undefined);
+  }
+}
+
+function locked(secondsLeft: number): never {
+  throw new AppError('AUTH_LOGIN_LOCKED', {
+    metadata: { retryAfterSeconds: String(Math.max(1, secondsLeft)) },
+  });
 }

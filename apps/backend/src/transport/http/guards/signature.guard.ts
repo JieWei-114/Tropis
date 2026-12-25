@@ -147,6 +147,14 @@ export class SignatureGuard implements CanActivate {
     if (!key) {
       throw this.unauthorized(ERROR_CODES.API_KEY_UNKNOWN, 'Unknown API key');
     }
+    // Only a body somebody parsed has its raw bytes. Any other would be checked
+    // as an empty one, and reach the handler with nobody having signed it.
+    if (!request.rawBody && hasBody(request)) {
+      throw this.unauthorized(
+        ERROR_CODES.SIGNATURE_INVALID,
+        'The body cannot be checked: send it as application/json',
+      );
+    }
     await this.signatures.verify(
       {
         method: request.method,
@@ -264,4 +272,12 @@ export class SignatureGuard implements CanActivate {
   private unauthorized(code: ErrorCode, detail: string): AppError {
     return new AppError(code, { detail });
   }
+}
+
+/** Whether the request came with a body, as HTTP/1.1 announces one. */
+function hasBody({ headers }: Request): boolean {
+  return (
+    headers['transfer-encoding'] !== undefined ||
+    Number(headers['content-length'] ?? 0) > 0
+  );
 }

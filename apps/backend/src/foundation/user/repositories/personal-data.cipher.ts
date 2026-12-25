@@ -60,6 +60,19 @@ export class PersonalDataCipher {
   }
 
   /**
+   * The tenant's lookup key as the current master key wraps it, when the
+   * previous one had wrapped `wrapped`.
+   */
+  async rewrappedLookupKey(
+    tenantId: TenantId,
+    wrapped: string,
+  ): Promise<string | undefined> {
+    const opened = await this.keys.open(lookupOwnerOf(tenantId), wrapped);
+    if (!opened) throw this.unreadable(tenantId);
+    return opened.rewrapped;
+  }
+
+  /**
    * Seals `data` with the key wrapped in `key`, or with a new one. Only the
    * fields given come back, so a change of one never writes the others.
    */
@@ -114,7 +127,7 @@ export class PersonalDataCipher {
   }
 
   private async lookupCipher(tenantId: TenantId): Promise<DataCipher> {
-    const owner = { tenantId, subject: 'users/lookup' };
+    const owner = lookupOwnerOf(tenantId);
     // Remembered by tenant: the wrapping itself has to be read to be known.
     const cipher = await this.remembered(`lookup\0${tenantId}`, async () => {
       let wrapped = await this.lookupKeys.wrappedKey(tenantId);
@@ -195,4 +208,9 @@ export class PersonalDataCipher {
 const ownerOf = (tenantId: TenantId, userId: string): DataKeyOwner => ({
   tenantId,
   subject: `user/${userId}`,
+});
+
+const lookupOwnerOf = (tenantId: TenantId): DataKeyOwner => ({
+  tenantId,
+  subject: 'users/lookup',
 });

@@ -132,6 +132,20 @@ export class NetworkError extends Error {
   }
 }
 
+/**
+ * The OS secure store of a native shell could not be read, e.g. a locked
+ * keychain. Whether there is a session in it is not known.
+ */
+export class SecureStoreError extends Error {
+  override readonly name = 'SecureStoreError';
+  constructor(
+    /** What the store threw. */
+    readonly cause?: unknown,
+  ) {
+    super('The secure store of this device could not be read');
+  }
+}
+
 function definitionOf(code: string): ErrorDefinition | undefined {
   return isErrorCode(code) ? ERROR_CATALOG[code] : undefined;
 }

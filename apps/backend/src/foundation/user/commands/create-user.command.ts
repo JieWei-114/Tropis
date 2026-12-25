@@ -60,7 +60,8 @@ export class CreateUserHandler implements ICommandHandler<
   /**
    * Idempotency lives with the data: the key and its requester are stored on
    * the user in the create's transaction, under a unique index. A repeat of
-   * a request that succeeded gets that user back (as it is now); a request
+   * a request that succeeded gets that user back (as it is now), and the key
+   * with another email gets CONFLICT; a request
    * and its retry racing each other both end with the one user, the loser
    * through its E11000. Nothing depends on a cache write after the commit.
    */
@@ -95,6 +96,13 @@ export class CreateUserHandler implements ICommandHandler<
       cmd.idempotencyKey,
     );
     if (!user) return undefined;
+    // Anonymous callers share an address, so a key alone does not say that the
+    // account is theirs to be shown.
+    if (user.email.toLowerCase() !== cmd.email.toLowerCase()) {
+      throw new AppError('CONFLICT', {
+        detail: 'This idempotency key was used for another account',
+      });
+    }
     this.logger.info(
       'create-repeated',
       'Repeated create request answered with the user it created',

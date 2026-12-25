@@ -12,7 +12,8 @@ from pyspark.sql import SparkSession
 
 # Every table the jobs keep, and how long a row stays: as long as the same data
 # stays in ClickHouse (docs/deployment.md, data retention). Gold holds counts
-# only and is built anew each hour.
+# only and is built anew each hour, from the days these periods leave whole
+# (data/dbt/macros/kept_since.sql: change both).
 RETENTION = {
     "lake.bronze.tracking_events": ("received_at", "13 MONTHS"),
     "lake.silver.tracking_events": ("received_at", "13 MONTHS"),

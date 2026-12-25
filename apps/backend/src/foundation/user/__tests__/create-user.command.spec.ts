@@ -24,10 +24,14 @@ describe('CreateUserHandler idempotency', () => {
   let credentials: ReturnType<typeof testCredentials>;
   let handler: CreateUserHandler;
 
-  const command = (key?: string, requester = 'ip:203.0.113.9') =>
+  const command = (
+    key?: string,
+    requester = 'ip:203.0.113.9',
+    email = 'ada@example.com',
+  ) =>
     new CreateUserCommand(
       'Ada',
-      'ada@example.com',
+      email,
       'correct-horse-1',
       36,
       key,
@@ -169,6 +173,15 @@ describe('CreateUserHandler idempotency', () => {
     tenant = 'globex';
     await handler.execute(command('key-1', 'user:admin-1'));
     expect(repo.create).toHaveBeenCalledTimes(3);
+  });
+
+  // Reproduces the gap: people behind one address share the requester, so the
+  // second got the first one's id, name and email.
+  it("never answers a key with somebody else's account", async () => {
+    await handler.execute(command('key-1'));
+    await expect(
+      handler.execute(command('key-1', undefined, 'bob@example.com')),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
   });
 
   it('resolves a request racing its own retry to the one user', async () => {

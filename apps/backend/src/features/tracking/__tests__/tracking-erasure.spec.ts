@@ -45,6 +45,7 @@ describe('Tracking erasure', () => {
       TRACKING_TABLE,
       expect.stringContaining("user_id = ''"),
       { user: 'u1', browsers: ['browser-1'] },
+      'u1',
     );
   });
 

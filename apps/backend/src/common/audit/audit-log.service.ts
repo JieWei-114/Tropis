@@ -8,7 +8,7 @@ import {
 import { OutboxService } from '../../infrastructure/outbox/outbox.service';
 import { createLogger } from '../../kernel/observability/logger';
 import { counter } from '../../kernel/observability/metrics';
-import { AUDIT_NOT_STORED_METRIC } from './audit.constants';
+import { AUDIT_NOT_STORED_METRIC, AUDIT_TARGET_MAX } from './audit.constants';
 import { IAuditEntry } from './audit.interface';
 
 export const AUDIT_TOPIC = topicOf(EVENT_TYPES.AUDIT_ENTRY_RECORDED);
@@ -51,6 +51,7 @@ export class AuditLogService implements OnModuleDestroy {
       actorUserId: entry.actorUserId,
       caller: entry.caller ?? '',
       resource: entry.resource,
+      target: (entry.target ?? '').slice(0, AUDIT_TARGET_MAX),
       transport: entry.transport,
       outcome: entry.outcome,
       error: entry.error ?? '',
@@ -81,6 +82,7 @@ export class AuditLogService implements OnModuleDestroy {
           'audit.actor_user_id': data.actorUserId,
           'audit.caller': data.caller,
           'audit.resource': data.resource,
+          'audit.target': data.target,
           'audit.transport': data.transport,
           'audit.outcome': data.outcome,
           'audit.error': data.error,

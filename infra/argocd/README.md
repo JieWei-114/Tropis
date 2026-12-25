@@ -6,18 +6,21 @@ Application tracks, the token CI asks with and rollback are in
 
 ## Install
 
-Official install manifest into the `argocd` namespace:
+Official install manifest into the `argocd` namespace. `--server-side`, because
+its ApplicationSet CRD is too large for the annotation a client-side apply
+writes; `--force-conflicts` takes over the fields of an earlier install:
 
 ```bash
 kubectl create namespace argocd
-kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+kubectl apply -n argocd --server-side --force-conflicts \
+  -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/install.yaml
 ```
 
 Or via Helm:
 
 ```bash
 helm repo add argo https://argoproj.github.io/argo-helm
-helm install argocd argo/argo-cd -n argocd --create-namespace
+helm install argocd argo/argo-cd --version 10.20.14 -n argocd --create-namespace   # v3.6.7
 ```
 
 ## Access the UI

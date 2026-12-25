@@ -1,4 +1,5 @@
 import { AppError } from '../../../kernel/errors';
+import { WorkInProgressError } from '../../capability';
 import {
   deliver,
   SubscriptionProgress,
@@ -61,6 +62,31 @@ describe('deliver: deferring on an unavailable dependency', () => {
     closing.abort();
     await expect(outcome).resolves.toEqual({ kind: 'closed' });
     expect(attempts).toBeGreaterThan(3); // well past the redelivery budget
+  });
+
+  // An erasure whose deletion takes ClickHouse an hour ended dead-lettered.
+  it('waits for work in progress however long, while others are handled', async () => {
+    const progress = new SubscriptionProgress();
+    const others = setInterval(() => progress.handled(), 2);
+    const doneAt = Date.now() + 200;
+    let attempts = 0;
+    try {
+      const outcome = await deliver(
+        delivery(
+          () => {
+            attempts += 1;
+            return Date.now() < doneAt
+              ? Promise.reject(new WorkInProgressError('not done yet'))
+              : Promise.resolve();
+          },
+          { progress },
+        ),
+      );
+      expect(outcome).toEqual({ kind: 'handled' });
+      expect(attempts).toBeGreaterThan(20);
+    } finally {
+      clearInterval(others);
+    }
   });
 
   it('records a handled message as progress', async () => {

@@ -42,7 +42,7 @@ vi.mock('../../lib/api', () => ({
 vi.mock('../../lib/caches', () => ({ clearRuntimeCaches: vi.fn() }));
 vi.mock('../../lib/tracking', () => ({ tracker, trackingConsent: consent }));
 
-import { NetworkError } from '@tropis/sdk';
+import { ApiRequestError, NetworkError, SecureStoreError } from '@tropis/sdk';
 import * as api from '../../lib/api';
 import * as caches from '../../lib/caches';
 import { queryClient } from '../tanstack/queryClient';
@@ -190,6 +190,58 @@ describe('authStore', () => {
     useAuthStore.setState({ restoring: true });
     await restore();
     expect(api.restoreSession).toHaveBeenCalledTimes(1);
+  });
+
+  // Reproduces the gap: after a 5xx it was tried again only when the browser
+  // came back online, which it had never left.
+  it('tells the server of a logout again until it answers, or somebody signs in', async () => {
+    vi.useFakeTimers();
+    try {
+      const told = vi.mocked(api.logout);
+      const { login, logout } = useAuthStore.getState();
+      const down = new ApiRequestError(503);
+      told.mockClear();
+      told.mockRejectedValueOnce(down).mockRejectedValueOnce(down);
+      await logout();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(told).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(told).toHaveBeenCalledTimes(3);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(told).toHaveBeenCalledTimes(3);
+
+      told.mockRejectedValueOnce(down);
+      await logout();
+      login('u2:token');
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(told).toHaveBeenCalledTimes(4);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // A keychain that stays unreadable must not keep somebody from signing in.
+  it('offers the login form when the secure store stays unreadable', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(api.restoreSession).mockReset();
+      vi.mocked(api.restoreSession).mockRejectedValue(new SecureStoreError());
+      useAuthStore.setState({ restoring: true });
+      const restoring = useAuthStore.getState().restore();
+      await vi.advanceTimersByTimeAsync(6_900);
+      expect(useAuthStore.getState()).toMatchObject({
+        restoring: true,
+        unreachable: false, // that would say it is the server
+      });
+      await vi.advanceTimersByTimeAsync(200);
+      await restoring;
+      expect(useAuthStore.getState()).toMatchObject({
+        restoring: false,
+        authed: false,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does not show one person’s messages to the next', () => {

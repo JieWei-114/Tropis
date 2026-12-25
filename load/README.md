@@ -31,7 +31,7 @@ Desktop. One scenario the same way:
 
 ```bash
 docker run --rm -i --add-host=host.docker.internal:host-gateway \
-  -e OPS_URL=http://host.docker.internal:9464 grafana/k6 run - < load/scenarios/health.js
+  -e OPS_URL=http://host.docker.internal:9464 grafana/k6:2.4.0 run - < load/scenarios/health.js
 ```
 
 Or with a local k6 binary (`brew install k6`), which reaches `localhost`

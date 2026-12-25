@@ -26,4 +26,7 @@ message AuditEntryRecorded {
   string trace_id = 8;
   // Epoch milliseconds as a double, for the reason in analytics.proto.
   double timestamp = 9;
+  // Whom or what the action touched: an id, or for a refused sign-in the keyed
+  // hash of the email that was tried. Never an email or a name.
+  string target = 10;
 }

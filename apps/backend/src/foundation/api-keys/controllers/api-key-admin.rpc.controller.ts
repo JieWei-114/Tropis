@@ -1,6 +1,7 @@
 import type { MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import type { HandlerContext, ServiceImpl } from '@connectrpc/connect';
+import { describeAudit } from '../../../common/audit/audit-details';
 import { Audited } from '../../../common/audit/audited.decorator';
 import {
   ApiKeyAdminService,
@@ -81,11 +82,13 @@ export class ApiKeyAdminRpcController implements ServiceImpl<
       expiresInDays: req.expiresInDays || undefined,
       requestsPerMinute: req.requestsPerMinute || undefined,
     };
-    return toIssued(await this.keys.create(tenantId, input, sub));
+    const issued = await this.keys.create(tenantId, input, sub);
+    describeAudit({ target: issued.key.id });
+    return toIssued(issued);
   }
 
   @Authorize(API_KEY_RESOURCE, 'rotate')
-  @Audited('api_key.rotate')
+  @Audited('api_key.rotate', { target: 'id' })
   async rotateApiKey(
     req: RotateApiKeyRequest,
     ctx: HandlerContext,
@@ -97,7 +100,7 @@ export class ApiKeyAdminRpcController implements ServiceImpl<
   }
 
   @Authorize(API_KEY_RESOURCE, 'revoke')
-  @Audited('api_key.revoke')
+  @Audited('api_key.revoke', { target: 'id' })
   async revokeApiKey(
     req: RevokeApiKeyRequest,
     ctx: HandlerContext,

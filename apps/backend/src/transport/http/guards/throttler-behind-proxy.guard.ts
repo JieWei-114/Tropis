@@ -6,6 +6,7 @@ import {
 import { Injectable, ExecutionContext } from '@nestjs/common';
 import type { Response } from 'express';
 import { AppError } from '../../../kernel/errors/app-error';
+import { addressBucket } from '../../pipeline/client-address';
 import { DEFAULT_THROTTLER, selectsThrottler } from './throttle-limits';
 
 /**
@@ -58,6 +59,7 @@ export class ThrottlerBehindProxyGuard extends ThrottlerGuard {
   }
 
   protected getTracker(req: { ips?: string[]; ip?: string }): Promise<string> {
-    return Promise.resolve((req.ips?.length ? req.ips[0] : req.ip) as string);
+    const address = req.ips?.length ? req.ips[0] : req.ip;
+    return Promise.resolve(addressBucket(address ?? 'unknown'));
   }
 }

@@ -338,6 +338,7 @@ const toMetricsExport = (e: RpcMetricsExport): MetricsExport => ({
 export function createAdminApi(
   clients: AdminSdk,
   refresh?: Refresher,
+  getUserId?: () => string | null,
 ): AdminApi {
   const { users, ops, points, membership, metrics } = clients;
   return {
@@ -434,6 +435,7 @@ export function createAdminApi(
     async *watchOnboarding(userId, request) {
       let last: OnboardingWorkflow | undefined;
       let refreshed = false;
+      const caller = getUserId?.();
       // The server ends every stream after a while (15 min); a run that is
       // not over by then is watched on.
       while (!last?.closeTime) {
@@ -461,6 +463,7 @@ export function createAdminApi(
             !refreshed &&
             !!refresh;
           if (!expired || !(await refresh())) throw err;
+          if (caller && getUserId?.() !== caller) throw err; // somebody else
           refreshed = true;
           continue;
         }

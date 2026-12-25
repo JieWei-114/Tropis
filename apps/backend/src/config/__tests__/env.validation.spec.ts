@@ -104,6 +104,29 @@ describe('env validation', () => {
       expect(envKeysOf('public')).not.toContain('KEYS_ADMIN_TOKEN');
     });
 
+    // Reproduces the gap: the service token and the data keys crossed the
+    // cluster in the clear.
+    it('native: production speaks TLS to the keys service', () => {
+      const url = (env: Record<string, string>) =>
+        envSchemaFor('worker').validate(
+          { NODE_ENV: 'development', KEYS_ADAPTER: 'native', ...DATA, ...env },
+          { abortEarly: false },
+        ).error?.message ?? '';
+      const http = { KEYS_SERVICE_URL: 'http://keys-svc:50052' };
+      const refusal = /"KEYS_SERVICE_URL" must be https/;
+      expect(url({ ...http, NODE_ENV: 'production' })).toMatch(refusal);
+      expect(
+        url({
+          NODE_ENV: 'production',
+          KEYS_SERVICE_URL: 'https://keys-svc:50052',
+        }),
+      ).not.toMatch(/KEYS_SERVICE_URL/);
+      expect(url(http)).toBe('');
+      expect(
+        url({ ...http, NODE_ENV: 'production', KEYS_ADAPTER: 'local' }),
+      ).not.toMatch(/KEYS_SERVICE_URL/);
+    });
+
     it('native: asks the other roles that read users for the token of that alone', () => {
       expect(check({ ...PUBLIC, SERVICE_ROLE: 'internal' })).toBeUndefined();
       expect(check({ ...DATA, SERVICE_ROLE: 'worker' })).toBeUndefined();

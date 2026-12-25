@@ -15,8 +15,10 @@ import {
 } from './audit.constants';
 
 /**
- * Worker role: writes the recorded entries to logs.audit_log, once per event.
- * A failed insert is thrown, so the broker delivers the entry again. An entry
+ * Worker role: writes the recorded entries to AUDIT_LOG_TABLE, once per event.
+ * A failed insert is thrown, so the broker delivers the entry again; if
+ * ClickHouse had stored it after all, the row's event id makes the table keep
+ * one of the two. An entry
  * of no tenant (a refused request that named none) is a platform row, with an
  * empty tenant_id.
  */
@@ -41,11 +43,13 @@ export class AuditProcessor {
     tenantId,
   }: ConsumedEvent<AuditEntryRecordedData, TenantId | null>): Promise<void> {
     const row = {
+      event_id: envelope.id,
       timestamp: entry.timestamp,
       action: entry.action,
       actor_user_id: entry.actorUserId ?? '',
       caller: entry.caller ?? '',
       resource: entry.resource ?? '',
+      target: entry.target ?? '',
       transport: entry.transport ?? '',
       outcome: entry.outcome ?? '',
       error: entry.error ?? '',

@@ -66,6 +66,7 @@ describeWithBinary('Keys service', () => {
 
   describeKeyHolder('native', () => adapter);
 
+  // BAD_GATEWAY: refused as FORBIDDEN, which is our fault and not the person's.
   it('gives each role its own operations and no other', async () => {
     const claims = {
       sub: 'u1',
@@ -79,27 +80,27 @@ describeWithBinary('Keys service', () => {
     const signIn = new NativeKeysAdapter(url, { signIn: SERVICE_TOKEN });
 
     await expect(admin.tokens.sign(claims, 900)).rejects.toMatchObject({
-      code: 'FORBIDDEN',
+      code: 'BAD_GATEWAY',
     });
     await expect(
       signIn.signatures.issueSecret(tenant, 'ak'),
-    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    ).rejects.toMatchObject({ code: 'BAD_GATEWAY' });
 
     const data = new NativeKeysAdapter(url, { data: DATA_TOKEN });
     await expect(data.tokens.sign(claims, 900)).rejects.toMatchObject({
-      code: 'FORBIDDEN',
+      code: 'BAD_GATEWAY',
     });
     await expect(
       data.signatures.issueSecret(tenant, 'ak'),
-    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    ).rejects.toMatchObject({ code: 'BAD_GATEWAY' });
 
     const owner = { tenantId: tenant, subject: 'points/u1' };
     await expect(signIn.dataKeys.create(owner)).rejects.toMatchObject({
-      code: 'FORBIDDEN',
+      code: 'BAD_GATEWAY',
     });
     const { wrapped } = await admin.dataKeys.create(owner);
     await expect(signIn.dataKeys.open(owner, wrapped)).rejects.toMatchObject({
-      code: 'FORBIDDEN',
+      code: 'BAD_GATEWAY',
     });
 
     await expect(signIn.tokens.sign(claims, 900)).resolves.toBeTruthy();

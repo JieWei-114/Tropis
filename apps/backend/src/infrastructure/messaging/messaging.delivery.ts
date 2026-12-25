@@ -1,5 +1,5 @@
 import { createLogger } from '../../kernel/observability/logger';
-import { classifyFailure } from '../capability';
+import { classifyFailure, WorkInProgressError } from '../capability';
 import { consumerMetrics } from './messaging.metrics';
 import {
   MESSAGING_HANDLER_TIMEOUT_MS,
@@ -23,6 +23,7 @@ export type DeliveryDecision = 'dead-letter' | 'defer' | 'retry';
 export function deliveryDecision(err: unknown): DeliveryDecision {
   if (err instanceof PoisonMessageError) return 'dead-letter';
   if (err instanceof RetryLaterError) return 'defer';
+  if (err instanceof WorkInProgressError) return 'defer';
   switch (classifyFailure(err)) {
     case 'infra':
       return 'defer';
@@ -46,7 +47,8 @@ export const DEFER_ISOLATION_MS = 120_000;
  * this one still defers, the dependency is up for them: the failure belongs
  * to this message (say, one record a downstream keeps refusing with a 503),
  * and waiting on it forever would hold its key, and the slots of the
- * messages queued behind it, for good.
+ * messages queued behind it, for good. A WorkInProgressError never counts:
+ * nothing failed, and the work it waits for goes on.
  */
 export class SubscriptionProgress {
   private lastHandledAt = 0;
@@ -118,6 +120,7 @@ export async function deliver(delivery: Delivery): Promise<DeliveryOutcome> {
       if (decision === 'defer') {
         deferringSince ??= Date.now();
         if (
+          !(err instanceof WorkInProgressError) &&
           Date.now() - deferringSince >= isolateAfter &&
           delivery.progress?.handledSince(deferringSince)
         ) {
@@ -143,7 +146,7 @@ export async function deliver(delivery: Delivery): Promise<DeliveryOutcome> {
         consumerMetrics().deferred.inc(delivery.labels);
         logger.warn(
           'handler-deferred',
-          'Message handling deferred: a dependency is unavailable; retrying without spending a redelivery',
+          'Message handling deferred: a dependency is unavailable or not done yet; retrying without spending a redelivery',
           {
             ...delivery.fields,
             'messaging.retry.deferrals': deferrals,

@@ -6,7 +6,7 @@ models:
     data_tests:
       - each_once: { arguments: { columns: [tenant_id, day] } }
   - name: signup_funnel
-    description: Of the devices first seen on a day, how many registered, then signed in.
+    description: Of the devices first seen on a day, how many registered, then signed in. The last 12 months.
     data_tests:
       - each_once: { arguments: { columns: [tenant_id, day] } }
       - never_true:
@@ -32,6 +32,8 @@ models:
 unit_tests:
   - name: a_poll_answer_is_no_device
     model: daily_active_users
+    # What silver keeps, and gold shows, is counted back from here.
+    overrides: { vars: { today: "date '2026-02-01'" } }
     given:
       - input: ref('tracking_events')
         rows:
@@ -62,6 +64,8 @@ unit_tests:
 
   - name: a_step_counts_only_after_the_step_before_it
     model: signup_funnel
+    # What silver keeps, and gold shows, is counted back from here.
+    overrides: { vars: { today: "date '2026-02-01'" } }
     given:
       - input: ref('tracking_events')
         rows:
@@ -111,6 +115,13 @@ unit_tests:
               event_name: user.register,
               received_at: 2026-01-05 12:00:00 UTC,
             }
+          # Its first events, the registration too, are past their 13 months.
+          - {
+              tenant_id: acme,
+              anonymous_id: d4,
+              event_name: user.login,
+              received_at: 2025-01-20 12:00:00 UTC,
+            }
     expect:
       rows:
         - {
@@ -123,11 +134,14 @@ unit_tests:
 
   - name: retention_follows_people_not_events
     model: retention_cohorts
+    # What silver keeps, and gold shows, is counted back from here.
+    overrides: { vars: { today: "date '2026-02-01'" } }
     given:
       - input: ref('users')
         rows:
           - { tenant_id: acme, person: p1, created_at: 2026-01-05 10:00:00 UTC }
           - { tenant_id: acme, person: p2, created_at: 2026-01-07 10:00:00 UTC }
+          - { tenant_id: acme, person: p3, created_at: 2024-12-31 10:00:00 UTC }
       - input: ref('tracking_events')
         rows:
           - {
@@ -144,6 +158,12 @@ unit_tests:
               tenant_id: acme,
               person: p1,
               received_at: 2026-01-14 10:00:00 UTC,
+            }
+          # In a week whose first days are past their 13 months.
+          - {
+              tenant_id: acme,
+              person: p3,
+              received_at: 2025-01-02 10:00:00 UTC,
             }
           - {
               tenant_id: beta,

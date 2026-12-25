@@ -5,7 +5,7 @@ import { AuditInterceptor } from './audit.interceptor';
 
 /**
  * The security audit trail: AuditLogService records through the outbox,
- * AuditWorkerModule writes logs.audit_log. The RPC server records every @Audited call; a role
+ * AuditWorkerModule writes AUDIT_LOG_TABLE. The RPC server records every @Audited call; a role
  * with an HTTP surface registers AuditInterceptor as an APP_INTERCEPTOR.
  */
 @Module({

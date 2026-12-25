@@ -8,6 +8,7 @@ import {
   vi,
 } from 'vitest';
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -97,6 +98,35 @@ describe('routes', () => {
     expect(
       await screen.findByRole('button', { name: 'Add user' }),
     ).toBeInTheDocument();
+  });
+
+  // Reproduces the gap: after somebody else signed in in another tab, the
+  // open form and the data on screen stayed those of the one before.
+  it('starts anew when the session becomes somebody else’s', async () => {
+    const { ui } = open('/users');
+    await signIn(ui, 'admin@example.com');
+    await ui.click(
+      await screen.findByRole(
+        'button',
+        { name: 'Add user' },
+        { timeout: 5_000 },
+      ),
+    );
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+
+    const { accessToken } = await api.rest.login(
+      'viewer@example.com',
+      MOCK_PASSWORD,
+    );
+    act(() => api.session.setToken(accessToken));
+
+    await vi.waitFor(() =>
+      expect(queryClient.getQueryData(['me'])).toMatchObject({
+        roles: ['viewer'],
+      }),
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add user' })).toBeNull();
   });
 
   it('shows a control only to someone whose roles grant it', async () => {

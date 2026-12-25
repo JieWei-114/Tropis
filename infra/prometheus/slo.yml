@@ -41,12 +41,14 @@ groups:
 
       # Messages that reached their consumer more than 30 s after they were
       # published: what a user sees as a dashboard or a search that is behind.
+      # Prometheus 3 (the cluster's) stores a whole-numbered `le` as "30.0", 2 as
+      # it is exposed: "30".
       - record: slo:events_bad:rate5m
         labels: { slo: event-freshness }
         expr: |
           sum by (namespace) (rate(tropis_messaging_consume_lag_seconds_count{job="nestjs"}[5m]))
             -
-          sum by (namespace) (rate(tropis_messaging_consume_lag_seconds_bucket{job="nestjs", le="30"}[5m]))
+          sum by (namespace) (rate(tropis_messaging_consume_lag_seconds_bucket{job="nestjs", le=~"30([.]0)?"}[5m]))
       - record: slo:events_total:rate5m
         labels: { slo: event-freshness }
         expr: sum by (namespace) (rate(tropis_messaging_consume_lag_seconds_count{job="nestjs"}[5m]))

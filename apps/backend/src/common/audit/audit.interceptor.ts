@@ -7,7 +7,8 @@ import {
 import { Reflector } from '@nestjs/core';
 import { Observable, throwError } from 'rxjs';
 import { tap, catchError } from 'rxjs/operators';
-import { AUDITED_KEY } from './audited.decorator';
+import { collectAuditDetails, type AuditDetails } from './audit-details';
+import { AUDITED_KEY, AUDIT_TARGET_KEY } from './audited.decorator';
 import { getRequestId } from '../../transport/http/middleware/correlation-id.middleware';
 import { AuditLogService } from './audit-log.service';
 import { AUDIT_OUTCOME } from './audit.constants';
@@ -18,15 +19,17 @@ interface HttpAuditRequest {
   method?: string;
   originalUrl?: string;
   url?: string;
+  params?: Record<string, string>;
   user?: { userId?: string; tenantId?: TenantId };
   tenantId?: TenantId;
 }
 
 /**
  * Writes an audit entry for every HTTP handler marked with @Audited('action').
- * Captures actor (the authenticated req.user), tenant, resource, outcome and
- * trace id and hands them to AuditLogService, which queues the entry through
- * the outbox; a failure there is logged and never affects the request.
+ * Captures actor (the authenticated req.user), tenant, resource, target,
+ * outcome and trace id, with what the handler adds (describeAudit), and hands
+ * them to AuditLogService, which queues the entry through the outbox; a
+ * failure there is logged and never affects the request.
  *
  * RPC handlers are audited by the RpcServer's audit interceptor
  * (transport/rpc/interceptors/audit.interceptor.ts), which writes the
@@ -49,11 +52,16 @@ export class AuditInterceptor implements NestInterceptor {
     if (!action) return next.handle();
 
     const base = this.buildBaseEntry(action, context);
+    const details: AuditDetails = {};
 
-    return next.handle().pipe(
+    // The handler runs on subscription, so that is what needs the scope.
+    return new Observable((subscriber) =>
+      collectAuditDetails(details, () => next.handle().subscribe(subscriber)),
+    ).pipe(
       tap(() => {
         this.auditLog.record({
           ...base,
+          ...details,
           outcome: AUDIT_OUTCOME.SUCCESS,
           timestamp: new Date(),
         });
@@ -61,6 +69,7 @@ export class AuditInterceptor implements NestInterceptor {
       catchError((err: unknown) => {
         this.auditLog.record({
           ...base,
+          ...details,
           outcome: AUDIT_OUTCOME.ERROR,
           error: err instanceof Error ? err.message : String(err),
           timestamp: new Date(),
@@ -76,12 +85,18 @@ export class AuditInterceptor implements NestInterceptor {
   ): Omit<IAuditEntry, 'outcome' | 'timestamp' | 'error'> {
     const req = context.switchToHttp().getRequest<HttpAuditRequest>();
     const user = req?.user;
+    const target = this.reflector.getAllAndOverride<string | undefined>(
+      AUDIT_TARGET_KEY,
+      [context.getHandler(), context.getClass()],
+    );
+    // Without the query: an OAuth callback carries the provider's code there.
+    const [path] = (req?.originalUrl ?? req?.url ?? '').split('?');
     return {
       action,
       actorUserId: user?.userId ?? '',
       tenantId: user?.tenantId ?? req?.tenantId,
-      resource:
-        `${req?.method ?? ''} ${req?.originalUrl ?? req?.url ?? ''}`.trim(),
+      resource: `${req?.method ?? ''} ${path}`.trim(),
+      target: target && req?.params?.[target],
       transport: 'http',
       traceId: getRequestId(),
     };

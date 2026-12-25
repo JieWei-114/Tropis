@@ -105,6 +105,17 @@ describe('createEventStream', () => {
     await vi.waitFor(() => expect(messages()).toEqual(['resync']));
   });
 
+  // Reproduces the gap: only a stream that had been open counted, so what
+  // changed until the first one opened never showed.
+  it('asks for a refetch when the first attempt failed', async () => {
+    refuseWith = 503;
+    subscribe();
+    await nth(1);
+    refuseWith = undefined;
+    await nth(2);
+    await vi.waitFor(() => expect(messages()).toEqual(['resync']));
+  });
+
   it('refreshes a refused token and connects again', async () => {
     refuseWith = 401;
     double.outcome.mockImplementation(() => {

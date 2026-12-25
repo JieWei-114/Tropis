@@ -1,4 +1,4 @@
-import { clientAddressOf } from '../pipeline/client-address';
+import { addressBucket, clientAddressOf } from '../pipeline/client-address';
 import { Inject, Injectable } from '@nestjs/common';
 import {
   createContextKey,
@@ -57,6 +57,14 @@ export const RPC_PEER_ADDRESS = createContextKey<string | undefined>(
  * `trust proxy 1`).
  */
 export function clientAddress(headers: Headers, values: ContextValues): string {
+  return addressBucket(exactClientAddress(headers, values));
+}
+
+/** The address itself, for whoever has to be told it rather than count it. */
+export function exactClientAddress(
+  headers: Headers,
+  values: ContextValues,
+): string {
   return clientAddressOf(
     headers.get('x-forwarded-for'),
     values.get(RPC_PEER_ADDRESS),

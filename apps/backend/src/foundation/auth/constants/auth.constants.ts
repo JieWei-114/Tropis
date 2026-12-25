@@ -24,6 +24,25 @@ export const REFRESH_TOKEN_KEY = defineKey({
   version: 'v1',
 });
 
+/**
+ * Refresh tokens already traded for a new one, keyed as REFRESH_TOKEN_KEY,
+ * for as long as they could have lived: presented again, they were copied.
+ */
+export const REFRESH_SPENT_KEY = defineKey({
+  capability: 'kv',
+  module: 'auth',
+  name: 'refresh-token-spent',
+  version: 'v1',
+});
+
+/** Sessions that ended for every refresh token: forTenant(tenantId, familyId). */
+export const REFRESH_FAMILY_ENDED_KEY = defineKey({
+  capability: 'kv',
+  module: 'auth',
+  name: 'refresh-family-ended',
+  version: 'v1',
+});
+
 /** Failed logins per email across all IPs: forTenant(tenantId, email). */
 export const LOGIN_EMAIL_RATE_LIMIT = defineKey({
   capability: 'ratelimit',
@@ -52,6 +71,18 @@ export const LOGIN_LOCKOUT_KEY = defineKey({
   version: 'v1',
 });
 
+/**
+ * Addresses an account was signed in from with its password:
+ * forTenant(tenantId, email, ip). The lockout across all addresses lets them
+ * through.
+ */
+export const LOGIN_KNOWN_ADDRESS_KEY = defineKey({
+  capability: 'kv',
+  module: 'auth',
+  name: 'login-known-address',
+  version: 'v1',
+});
+
 /** RPC Login attempts per email: forTenant(tenantId, email). */
 export const RPC_LOGIN_RATE_LIMIT = defineKey({
   capability: 'ratelimit',
@@ -61,6 +92,14 @@ export const RPC_LOGIN_RATE_LIMIT = defineKey({
 });
 
 export const REFRESH_TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
+
+/**
+ * How long a spent refresh token is still answered: two tabs that refresh at
+ * once, or a client whose answer was lost, present it again in good faith.
+ */
+export const REFRESH_REUSE_GRACE_SECONDS = 60;
+
+export const KNOWN_ADDRESS_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
 
 export const LOCKOUT_MAX_ATTEMPTS = 5; // per email+IP (targeted brute force)
 export const LOCKOUT_EMAIL_MAX = 30; // per email across ALL IPs (blunts IP rotation)

@@ -13,6 +13,7 @@ K6_OPS_URL ?= http://host.docker.internal:9464
 K6_RPC_URL ?= http://host.docker.internal:50051
 K6_TENANT_ID ?= dev
 K6_DOCKER_ARGS ?= --add-host=host.docker.internal:host-gateway
+K6_IMAGE ?= grafana/k6:2.4.0
 
 # The browser suite performs many real sign-ins from one IP (more still with
 # E2E_ALL_BROWSERS=1), which trips the production-strength auth rate limit.
@@ -146,12 +147,12 @@ load-test: ## Run k6 load scenarios via docker (stack must be UP: make up + back
 	@curl -sf http://localhost:3100/api/health >/dev/null 2>&1 || { echo "Backend not healthy at http://localhost:3100/api/health — start the stack first (make up + backend), see load/README.md"; exit 1; }
 	@set -e; for s in health track-ingest login; do \
 	  echo "── k6: $$s ──"; \
-	  docker run --rm -i $(K6_DOCKER_ARGS) -e BASE_URL=$(K6_BASE_URL) -e OPS_URL=$(K6_OPS_URL) -e TENANT_ID=$(K6_TENANT_ID) grafana/k6 run - < load/scenarios/$$s.js; \
+	  docker run --rm -i $(K6_DOCKER_ARGS) -e BASE_URL=$(K6_BASE_URL) -e OPS_URL=$(K6_OPS_URL) -e TENANT_ID=$(K6_TENANT_ID) $(K6_IMAGE) run - < load/scenarios/$$s.js; \
 	done
 
 load-steps: ## Measure how far one instance goes: CALL=event|read, RATES=100,200, STEP_S=15 (the rate limits must be raised; see load/README.md)
 	docker run --rm -i $(K6_DOCKER_ARGS) -e BASE_URL=$(K6_BASE_URL) -e RPC_URL=$(K6_RPC_URL) -e OPS_URL=$(K6_OPS_URL) -e TENANT_ID=$(K6_TENANT_ID) \
-	  $(foreach v,CALL RATES STEP_S RELAY_OPS_URL,$(if $($(v)),-e $(v)=$($(v)))) grafana/k6 run --quiet - < load/scenarios/steps.js
+	  $(foreach v,CALL RATES STEP_S RELAY_OPS_URL,$(if $($(v)),-e $(v)=$($(v)))) $(K6_IMAGE) run --quiet - < load/scenarios/steps.js
 
 lint: ## Lint all packages
 	pnpm -r lint

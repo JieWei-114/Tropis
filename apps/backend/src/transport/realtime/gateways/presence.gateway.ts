@@ -54,7 +54,7 @@ import {
   DEFAULT_THROTTLER,
   namedThrottles,
 } from '../../http/guards/throttle-limits';
-import { clientAddressOf } from '../../pipeline/client-address';
+import { addressBucket, clientAddressOf } from '../../pipeline/client-address';
 import { RateLimitGate } from '../../pipeline/rate-limit';
 import {
   RealtimeConnections,
@@ -221,9 +221,11 @@ export class PresenceGateway
     const traceId =
       parseTraceparent(first(headers?.traceparent))?.traceId ?? newTraceId();
     const forwarded = headers?.['x-forwarded-for'];
-    const address = clientAddressOf(
-      Array.isArray(forwarded) ? forwarded.join(',') : forwarded,
-      peer,
+    const address = addressBucket(
+      clientAddressOf(
+        Array.isArray(forwarded) ? forwarded.join(',') : forwarded,
+        peer,
+      ),
     );
     let principal: Principal | undefined;
     try {

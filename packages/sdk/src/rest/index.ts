@@ -56,6 +56,11 @@ export interface RestOptions {
   getToken?: () => string | null;
   /** Refresh-on-401 hook (shared single-flight with the RPC client). */
   refresh?: Refresher;
+  /**
+   * Whose token it is. A call is not repeated when the refreshed token is
+   * somebody else's, who signed in in another tab: they did not ask for it.
+   */
+  getUserId?: () => string | null;
   /** Per-request timeout. Defaults to REST_TIMEOUT_MS. */
   timeoutMs?: number;
   /**
@@ -146,6 +151,7 @@ export function createRestClient(options: RestOptions): RestClient {
     baseUrl,
     getToken,
     refresh,
+    getUserId,
     timeoutMs = REST_TIMEOUT_MS,
     tenantId,
     traceparent,
@@ -205,7 +211,10 @@ export function createRestClient(options: RestOptions): RestClient {
     return token ? { Authorization: `Bearer ${token}` } : {};
   };
 
-  /** Authenticated fetch: on 401, refresh once and retry with the new token. */
+  /**
+   * Authenticated fetch: on 401, refresh once and retry with the new token,
+   * when it is still the same person's.
+   */
   async function authedFetch(
     input: string,
     init: RequestInit = {},
@@ -220,11 +229,13 @@ export function createRestClient(options: RestOptions): RestClient {
         ...bearer(),
       },
     });
+    const caller = getUserId?.();
     let res = await timedFetch(input, withAuth());
     if (res.status === 401 && refresh) {
       const token = await refresh();
       // The retry gets its own fresh deadline.
-      if (token) res = await timedFetch(input, withAuth());
+      if (token && (!caller || getUserId?.() === caller))
+        res = await timedFetch(input, withAuth());
     }
     return res;
   }

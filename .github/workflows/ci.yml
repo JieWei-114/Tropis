@@ -17,6 +17,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# With pipefail, which the default shell lacks: a script that fails in front of
+# `| tee` fails the step.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   # ── What to run ────────────────────────────────────────────────────
   # A pull request runs what its files need (.github/scripts/changed-areas.sh);

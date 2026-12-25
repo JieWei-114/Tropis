@@ -1,8 +1,15 @@
 import type { ConfigService } from '@nestjs/config';
 import type { DiscoveryService, Reflector } from '@nestjs/core';
-import type { DescMethod, DescService } from '@bufbuild/protobuf';
+import {
+  ScalarType,
+  type DescMethod,
+  type DescService,
+} from '@bufbuild/protobuf';
 import type { ServiceImpl } from '@connectrpc/connect';
-import { AUDITED_KEY } from '../../common/audit/audited.decorator';
+import {
+  AUDITED_KEY,
+  AUDIT_TARGET_KEY,
+} from '../../common/audit/audited.decorator';
 import { permissionOf } from '../http/authz/authorize.decorator';
 import { IS_PUBLIC_KEY } from '../http/decorators/public.decorator';
 import {
@@ -39,7 +46,8 @@ type MethodTable = Record<string, (...args: unknown[]) => unknown>;
  *
  * Building it is where the startup checks run: a served contract method with
  * no handler (unless deprecated), a public handler declaring neither @Authorize nor @Public (or
- * both), a request field with no rule in the contract, a service implemented
+ * both), a request field with no rule in the contract, an audit target the
+ * request does not have, a service implemented
  * twice or an unknown tier stop the boot.
  */
 export class RpcHandlerIndex {
@@ -137,7 +145,17 @@ export class RpcHandlerIndex {
           `${where}: ${method.input.typeName} has no buf.validate rule for ${unruled.join(', ')}`,
         );
       }
+      const targetField = this.reflector.get<string | undefined>(
+        AUDIT_TARGET_KEY,
+        fn,
+      );
+      if (targetField && !hasTextField(method, targetField)) {
+        throw new Error(
+          `${where}: @Audited names the target "${targetField}", which is no text field of ${method.input.typeName}`,
+        );
+      }
       this.auditTargets.set(method, {
+        targetField,
         action: this.reflector.getAllAndOverride<string | undefined>(
           AUDITED_KEY,
           [fn, owner],
@@ -174,6 +192,15 @@ export class RpcHandlerIndex {
       `${where}: declares neither @Authorize nor @Public; every public and admin RPC states who may call it`,
     );
   }
+}
+
+function hasTextField(method: DescMethod, localName: string): boolean {
+  return method.input.fields.some(
+    (field) =>
+      field.localName === localName &&
+      field.fieldKind === 'scalar' &&
+      field.scalar === ScalarType.STRING,
+  );
 }
 
 /** The names of the configured throttlers (transport/http/guards/throttle-limits.ts). */

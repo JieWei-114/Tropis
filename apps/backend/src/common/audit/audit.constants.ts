@@ -3,7 +3,14 @@ import { defineKey } from '../../kernel/keyspace';
 /** Entries that only the log still has; alerts.yml reads it. */
 export const AUDIT_NOT_STORED_METRIC = 'tropis_audit_entries_not_stored_total';
 
-export const AUDIT_LOG_TABLE = 'logs.audit_log';
+/**
+ * A ReplacingMergeTree by event id: an entry whose insert was answered late or
+ * not at all is written again, so read it with FINAL to count it once.
+ */
+export const AUDIT_LOG_TABLE = 'logs.audit_log_v2';
+
+/** Longest target kept; a call that failed validation may hold anything. */
+export const AUDIT_TARGET_MAX = 256;
 
 export const AUDIT_OUTCOME = {
   SUCCESS: 'success',

@@ -7,12 +7,12 @@
  * store keeps whether someone is signed in, not the token, so the credential
  * never shows up in devtools or a state dump. A reload restores the session
  * through the httpOnly refresh cookie (`restore`), a failed refresh anywhere
- * clears the SDK token and so signs the console out here, and a logout in
- * another tab reaches this one over the SDK's BroadcastChannel.
+ * clears the SDK token and so signs the console out here, and a logout or a
+ * sign-in in another tab reaches this one over the SDK's BroadcastChannel.
  */
 
 import { create } from 'zustand';
-import { NetworkError } from '@tropis/sdk';
+import { NetworkError, SecureStoreError } from '@tropis/sdk';
 import { devtools } from 'zustand/middleware';
 import {
   getToken,
@@ -92,8 +92,13 @@ export const useAuthStore = create<AuthState>()(
               await restoreSession();
               break;
             } catch (err) {
-              if (!(err instanceof NetworkError)) throw err;
-              set({ unreachable: true }, false, 'auth/unreachable');
+              if (err instanceof SecureStoreError) {
+                // Locked for a moment, or for good. The login form comes then:
+                // a new sign-in overwrites what cannot be read.
+                if (attempt >= STORE_RETRIES) break;
+              } else if (err instanceof NetworkError) {
+                set({ unreachable: true }, false, 'auth/unreachable');
+              } else throw err;
               await untilRetry(attempt);
             }
           }
@@ -112,24 +117,27 @@ export const useAuthStore = create<AuthState>()(
   ),
 );
 
+/** How often a device's secure store is asked again: for about 7 s. */
+const STORE_RETRIES = 3;
+
 /**
  * Has the server end the session of someone who signed out here, and tries
- * again when the connection is back. Until it has, their refresh cookie is
+ * again until it has or somebody signs in. Until then their refresh cookie is
  * valid, and a reload does not use it (lib/signedOut.ts).
  */
-async function tellServer(): Promise<void> {
+async function tellServer(attempt = 0): Promise<void> {
   // Somebody signed in since, here or in another tab: theirs is the session.
   if (!signedOut.pending()) return;
   try {
     await apiLogout();
     signedOut.set(false);
   } catch {
-    window.addEventListener('online', () => void tellServer(), { once: true });
+    void untilRetry(attempt).then(() => tellServer(attempt + 1));
   }
 }
 
 /**
- * Resolves when the restore should try again: as soon as the browser is back
+ * Resolves when it is time to try again: as soon as the browser is back
  * online, or after a backoff (1 s, 2 s, 4 s … capped at 30 s) in case it
  * never says so.
  */
@@ -154,7 +162,8 @@ let signedInAs: string | null = null;
  * effects live, once:
  * - a different user (or nobody) now: drop the previous user's cached data
  *   and messages, so the next person on this tab never sees them, and reset
- *   tracking, so their events are not tied to the previous user;
+ *   tracking, so their events are not tied to the previous user. What is on
+ *   screen starts anew too: the Shell is keyed by the user (app/Root.tsx);
  * - someone signed in: tie tracking to their user id (never the email), and
  *   have their answer to the tracking question kept.
  * A refresh for the same user changes neither.

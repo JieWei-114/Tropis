@@ -27,6 +27,18 @@ export function useUserView() {
     timer.current = null;
   };
   useEffect(() => stop, []);
+  /**
+   * Sets the view, with the search still waiting for a pause in the typing.
+   * Left to its timer, it would put back the URL it was typed on.
+   */
+  const show = (...[patch, options]: Parameters<typeof setView>) => {
+    const waiting = timer.current !== null && patch.q === undefined;
+    stop();
+    if (!waiting) return setView(patch, options);
+    const typed = box.text.trim();
+    box.sent(typed);
+    setView({ q: typed, similar: '', ...patch }, options);
+  };
 
   return {
     q,
@@ -38,27 +50,26 @@ export function useUserView() {
       box.type(text);
       stop();
       if (composing) return;
-      const show = () => {
+      const send = () => {
         timer.current = null;
         box.sent(text.trim());
         setView({ q: text.trim(), similar: '' }, { replace: true });
       };
-      if (text.trim()) timer.current = setTimeout(show, SEARCH_DELAY_MS);
-      else show();
+      if (text.trim()) timer.current = setTimeout(send, SEARCH_DELAY_MS);
+      else send();
     },
     /** `below`: chosen in the map, which stays in sight above the list. */
     showSimilarTo(userId: string, below = false) {
-      stop();
       box.type('');
-      setView({ similar: userId, q: '' }, { scrollToTop: !below });
+      show({ similar: userId, q: '' }, { scrollToTop: !below });
     },
     mapOpen: map === 'open',
-    toggleMap: () => setView({ map: map ? '' : 'open' }, { replace: true }),
+    toggleMap: () => show({ map: map ? '' : 'open' }, { replace: true }),
     /** Whose invitations are shown above the table; null: nobody's. */
     invitationsOf: invitations || null,
     showInvitationsOf: (userId: string) =>
-      setView({ invitations: userId }, { scrollToTop: true }),
-    hideInvitations: () => setView({ invitations: '' }, { replace: true }),
-    showDirectory: () => setView({ similar: '' }, { scrollToTop: true }),
+      show({ invitations: userId }, { scrollToTop: true }),
+    hideInvitations: () => show({ invitations: '' }, { replace: true }),
+    showDirectory: () => show({ similar: '' }, { scrollToTop: true }),
   };
 }

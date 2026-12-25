@@ -26,6 +26,7 @@ const entry: IAuditEntry = {
   actorUserId: 'user-1',
   tenantId: toTenantId('acme'),
   resource: 'UserAdminRpcController.updateUser',
+  target: 'user-2',
   transport: 'rpc',
   outcome: AUDIT_OUTCOME.SUCCESS,
   traceId: 'trace-1',
@@ -74,11 +75,14 @@ describe('the audit trail', () => {
     expect(olap.insert).toHaveBeenCalledTimes(1);
     expect(olap.insert).toHaveBeenCalledWith('acme', AUDIT_LOG_TABLE, [
       {
+        // The same on every delivery: what makes a repeat one entry.
+        event_id: rows[0].id,
         timestamp: entry.timestamp.getTime(),
         action: 'user.update',
         actor_user_id: 'user-1',
         caller: '',
         resource: 'UserAdminRpcController.updateUser',
+        target: 'user-2',
         transport: 'rpc',
         outcome: 'error',
         error: 'boom',
@@ -151,7 +155,12 @@ describe('the audit trail', () => {
       { tenantid: 'acme' },
     );
     expect(olap.insert).toHaveBeenCalledWith('acme', AUDIT_LOG_TABLE, [
-      expect.objectContaining({ caller: '', error: '', trace_id: '' }),
+      expect.objectContaining({
+        caller: '',
+        target: '',
+        error: '',
+        trace_id: '',
+      }),
     ]);
   });
 });
