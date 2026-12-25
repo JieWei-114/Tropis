@@ -14,6 +14,8 @@ const m = vi.hoisted(() => ({
   getLaunchUrl: vi.fn(),
   browserOpen: vi.fn(),
   browserClose: vi.fn(),
+  pluginListeners: new Map<string, (e: unknown) => void>(),
+  reportCrash: vi.fn(),
 }));
 
 vi.mock('@capacitor/app', () => ({
@@ -34,6 +36,15 @@ vi.mock('@aparajita/capacitor-secure-storage', () => ({
   KeychainAccess: { afterFirstUnlockThisDeviceOnly: 3 },
   SecureStorage: m.secure,
 }));
+vi.mock('@capacitor/core', () => ({
+  registerPlugin: (name: string) => ({
+    addListener: (event: string, onEvent: (e: unknown) => void) => {
+      m.pluginListeners.set(`${name} ${event}`, onEvent);
+      return Promise.resolve({ remove: vi.fn() });
+    },
+  }),
+}));
+vi.mock('../telemetry', () => ({ reportCrash: m.reportCrash }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: m.invoke }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: m.listen }));
 
@@ -44,6 +55,7 @@ import {
   onOAuthCallback,
   openInSystemBrowser,
   pkceStore,
+  reportNativeCrash,
   secureTokenStore,
 } from '../native';
 
@@ -274,5 +286,27 @@ describe('onBackButton', () => {
     off();
     m.onBack?.({ canGoBack: true });
     expect(heard).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('reportNativeCrash', () => {
+  const crash = { type: 'signal 11', stack: 'App +0x1f', at: 1 };
+
+  it('reports what the mobile shell hands over, whenever it does', async () => {
+    await reportNativeCrash('capacitor');
+    expect(m.reportCrash).not.toHaveBeenCalled();
+
+    m.pluginListeners.get('CrashReports crash')!(crash);
+
+    expect(m.reportCrash).toHaveBeenCalledWith(crash);
+  });
+
+  it('reports what the desktop shell kept, and minds no older one', async () => {
+    m.invoke.mockResolvedValueOnce(crash);
+    await reportNativeCrash('tauri');
+    m.invoke.mockRejectedValueOnce(new Error('no such command'));
+    await reportNativeCrash('tauri');
+
+    expect(m.reportCrash).toHaveBeenCalledExactlyOnceWith(crash);
   });
 });

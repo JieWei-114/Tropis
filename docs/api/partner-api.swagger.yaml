@@ -96,6 +96,14 @@ definitions:
         description: |-
           What those roles grant, as `resource:action` (policy/authz.rego), so a
           client shows a control by its permission and never by a role's name.
+      featuresOff:
+        type: array
+        items:
+          type: string
+        description: |-
+          Features that are switched off now, of those a client shows something of
+          (feature flags, FLAG_CATALOG `shown`), so it hides what would only be
+          refused. Empty when all is on.
   v1DailyUnique:
     type: object
     properties:

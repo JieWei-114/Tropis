@@ -106,6 +106,9 @@ configMapGenerator:
     literals:
       - SITE_URL=https://site.staging.yourdomain.com # ← replace
       - CONSOLE_URL=https://staging.yourdomain.com # ← replace
+      # https://site.staging.yourdomain.com/otlp once the collector's browser route runs
+      # (docs/deployment.md#browser-telemetry).
+      - OTLP_BROWSER_URL=
 
 patches:
   # Routes last (the rollout order: base/kustomization.yaml).

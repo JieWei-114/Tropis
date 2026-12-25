@@ -5,6 +5,9 @@ import './lib/i18n';
 
 // What jsdom does not have: it lays nothing out and draws nothing.
 globalThis.ResizeObserver ??= class {
+  constructor(changed: ResizeObserverCallback) {
+    void changed;
+  }
   observe() {}
   unobserve() {}
   disconnect() {}

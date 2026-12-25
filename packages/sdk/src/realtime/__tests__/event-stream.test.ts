@@ -4,6 +4,8 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEventStream, type EventStream } from '../event-stream';
 import type { RealtimeEvent } from '../index';
+import { jwt } from '../../auth/__tests__/storage';
+import { lockManager } from './lock-manager';
 import { sessionDouble } from './session-double';
 
 const note = (id: string, message: string) =>
@@ -139,6 +141,48 @@ describe('createEventStream', () => {
     double.session.setToken(sessionDouble().session.getToken()!);
     const second = await nth(2);
     expect(second.req.headers['last-event-id']).toBeUndefined();
+  });
+
+  it('is one stream over two tabs, and loses nothing when the first closes', async () => {
+    vi.stubGlobal('navigator', { locks: lockManager() });
+    double = sessionDouble(jwt(600, { sub: 'ann' }));
+    const tab = () => {
+      const heard: string[] = [];
+      const off = createEventStream({
+        baseUrl,
+        session: double.session,
+      }).subscribe(
+        ({ payload }) =>
+          heard.push(
+            payload.case === 'notification'
+              ? payload.value.message
+              : String(payload.case),
+          ),
+        (open) => heard.push(open ? 'open' : 'closed'),
+      );
+      offs.push(off);
+      return { heard, off };
+    };
+    try {
+      const first = tab();
+      const { res } = await nth(1);
+      const second = tab();
+      await vi.waitFor(() => expect(second.heard).toEqual(['closed', 'open']));
+      res.write(note('7', 'a'));
+      await vi.waitFor(() => expect(second.heard.at(-1)).toBe('a'));
+      expect(requests).toHaveLength(1);
+
+      first.off();
+      const taken = await nth(2);
+      expect(taken.req.headers['last-event-id']).toBe('7');
+      taken.res.write(note('8', 'b'));
+      await vi.waitFor(() =>
+        expect(second.heard).toEqual(['closed', 'open', 'a', 'b']),
+      );
+      expect(first.heard).toEqual(['closed', 'open', 'a']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('opens a stream again that went silent', async () => {

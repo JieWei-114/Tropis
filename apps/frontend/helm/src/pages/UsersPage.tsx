@@ -25,11 +25,11 @@ import {
   useUserView,
   type Role,
 } from '../features/users';
-import { useOnboardingWorkflows } from '../features/workflows';
+import { useOnboarding } from '../features/onboarding';
 import { Can } from '../state/Can';
 import { useToastStore } from '../state/zustand/toastStore';
 import { typing } from '../lib/useDraft';
-import { useCan } from '../state/tanstack/usePermissions';
+import { useCan, useSwitchedOff } from '../state/tanstack/usePermissions';
 import { useAuthStore } from '../state/zustand/authStore';
 import type { User, CreateUserPayload, ReplaceUserPayload } from '../lib/api';
 
@@ -106,10 +106,12 @@ export function UsersPage() {
   const view = useUserView();
   const { q, similarTo } = view;
   const [avatarUser, setAvatarUser] = useState<User | null>(null);
-  const onboarding = useOnboardingWorkflows();
+  const onboarding = useOnboarding();
   const canManageRoles = useCan('user:manage_roles');
   const canSeeInvitations = useCan('membership:read');
   const me = useAuthStore((s) => s.userId);
+  const similarOff = useSwitchedOff('similar-users');
+  const mapOpen = view.mapOpen && !similarOff;
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // ── Server state — TanStack Query ────────────────────────────────
@@ -118,7 +120,7 @@ export function UsersPage() {
   const totalUsers = directory.data?.pages[0]?.totalSize ?? 0;
   const search = useUserSearch(q);
   const similar = useSimilarUsers(similarTo);
-  const points = useUserPoints(view.mapOpen);
+  const points = useUserPoints(mapOpen);
 
   const createMutation = useCreateUser();
   const replaceMutation = useReplaceUser();
@@ -204,13 +206,15 @@ export function UsersPage() {
             maxLength={200}
             {...typing((text, composing) => view.search(text, composing))}
           />
-          <Button
-            variant="outline"
-            aria-expanded={view.mapOpen}
-            onClick={view.toggleMap}
-          >
-            {view.mapOpen ? t('users.map.close') : t('users.map.open')}
-          </Button>
+          {!similarOff && (
+            <Button
+              variant="outline"
+              aria-expanded={mapOpen}
+              onClick={view.toggleMap}
+            >
+              {mapOpen ? t('users.map.close') : t('users.map.open')}
+            </Button>
+          )}
           {/* Starts with one's own; the table and the names in it lead on. */}
           {canSeeInvitations && me && (
             <Button
@@ -265,7 +269,7 @@ export function UsersPage() {
           />
         )}
 
-        {view.mapOpen && (
+        {mapOpen && (
           <QueryPanel
             name="chart.similarity"
             title={t('users.map.title')}
@@ -324,7 +328,7 @@ export function UsersPage() {
                     ? deleteMutation.variables
                     : undefined
                 }
-                onFindSimilar={handleFindSimilar}
+                onFindSimilar={similarOff ? undefined : handleFindSimilar}
                 onShowInvitations={
                   canSeeInvitations
                     ? (u) => view.showInvitationsOf(u.id)

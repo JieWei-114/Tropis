@@ -346,7 +346,7 @@
     },
     "undoFailed": "Not undone"
   },
-  "stack": {
+  "ops": {
     "title": "System status",
     "lastChecked": "last checked {{time}}",
     "categories": {
@@ -427,7 +427,7 @@
       "platform": "Platform"
     }
   },
-  "behavior": {
+  "tracking": {
     "funnelTitle": "From a visit to signing in",
     "funnelEmpty": "No funnel data yet.",
     "topPages": "Most opened pages, last 7 days",

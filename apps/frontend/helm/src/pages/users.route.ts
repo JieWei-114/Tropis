@@ -1,5 +1,5 @@
 import { directoryQuery } from '../features/users';
-import { onboardingQuery } from '../features/workflows';
+import { onboardingQuery } from '../features/onboarding';
 import { queryClient } from '../state/tanstack/queryClient';
 
 export { UsersPage as Page } from './UsersPage';

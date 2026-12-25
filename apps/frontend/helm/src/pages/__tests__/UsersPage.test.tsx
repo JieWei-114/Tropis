@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router';
 import { UsersPage } from '../UsersPage';
@@ -31,6 +31,7 @@ const similar = vi.fn<(id: string | null) => ReturnType<typeof answer>>(() =>
 const chain = vi.fn<(id: string) => ReturnType<typeof answer>>();
 const invited = vi.fn<(id: string) => object>();
 const can = vi.fn<(permission: string) => boolean>(() => false);
+const similarOff = vi.fn(() => false);
 const idle = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false };
 
 vi.mock('../../features/users/api/queries', () => ({
@@ -55,11 +56,12 @@ vi.mock('../../features/users/api/mutations', () => ({
   useSetUserRoles: () => idle,
   isPendingUser: () => false,
 }));
-vi.mock('../../features/workflows', () => ({
-  useOnboardingWorkflows: () => ({ byUser: new Map() }),
+vi.mock('../../features/onboarding', () => ({
+  useOnboarding: () => ({ byUser: new Map() }),
 }));
 vi.mock('../../state/tanstack/usePermissions', () => ({
   useCan: (permission: string) => can(permission),
+  useSwitchedOff: () => similarOff(),
 }));
 
 function Url() {
@@ -95,6 +97,19 @@ describe('UsersPage', () => {
 
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     expect(screen.getByText(/email already taken/i)).toBeInTheDocument();
+  });
+
+  it('offers similar people and their map only while that is switched on', () => {
+    open('/users?map=open');
+    expect(screen.getByRole('button', { name: /similar/i })).toBeVisible();
+    cleanup();
+
+    similarOff.mockReturnValue(true);
+    open('/users?map=open');
+    similarOff.mockReturnValue(false);
+
+    expect(screen.getByRole('button', { name: /^edit$/i })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /similar|map/i })).toBeNull();
   });
 
   // Reproduces the gap: a reload, or a link sent to someone, lost the search.

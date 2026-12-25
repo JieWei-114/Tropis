@@ -565,6 +565,11 @@ incident.
   on: a broken switch must not break what it guards.
 - **The check is in the service, not at one entry point.** `sign-up` covers the
   form and the first OAuth sign-in because both pass `SignupPolicyService`.
+- **Flags are evaluated on the server only.** A browser with a flag client would
+  need the file, with every tenant's rules in it, and a second evaluator that can
+  disagree with the first. The console is told the few it shows something of and
+  that are off for its tenant (`shown` in the catalog, `features_off` of
+  `GetCurrentUser`), and hides what would only be refused.
 - Every flag has an owner, and one for a rollout a last day, after which a test
   fails (`infrastructure/flags/flags.catalog.ts`). The decision is an event on
   the trace.
@@ -712,6 +717,35 @@ Two contracts:
 | Virtualization    | `@tanstack/react-virtual`: the event explorer (`components/VirtualRows.tsx`) and the users table from 60 rows on                                                                   | -                                                                                                                     |
 | 2D/3D graphics    | WebGL without a library, for the similarity map of up to 2,000 users (`features/users/webglPoints.ts`); a table where there is no WebGL                                            | A second scene, or 3D: pixi.js or three.js as an isolated feature                                                     |
 | Client shells     | The PWA is the default channel. Capacitor (`capacitor.config.ts`, `android/`, `ios/`) wraps the web build for the app stores; Tauri v2 (`apps/desktop/`) builds desktop installers | Build, signing and distribution: [deployment.md](deployment.md#native-distribution)                                   |
+
+### React Compiler
+
+Both web apps are compiled with it. It caches what a component computed, so a
+change at the top does not work through the whole tree, and the code needs no
+`useMemo` or `useCallback` for that. helm, one large client tree, gains from it.
+harbor gains little: most of its pages are server components, which run once. It
+is on there so that both are written by the same rules, for about 1 kB on the
+pages with client components.
+
+### Telemetry of the public site: by hand
+
+helm uses the OpenTelemetry browser SDK, in a chunk that loads after the first
+render: it traces calls, and its reader is signed in and stays. A visitor of
+harbor makes no calls of their own and leaves after a page, so the SDK would weigh
+more than what it sends: a page load, three vitals and the odd error. They are
+posted as OTLP/JSON with `fetch`, which the same collector takes
+(`features/telemetry/report.ts`). Its server uses the SDK for Node. Revisit when the
+site traces calls of the browser too.
+
+### Crashes of the native shells: no vendor
+
+A crash is kept on the device and reported by the web app at the next start, as any
+other error, over OTLP. A crash SDK (Sentry, Crashlytics) would add symbolicated
+native stacks, grouping and release health, for a second place to look, an account
+and an SDK in the app that sends data of its own. The shells hold next to no native
+code of ours, so there is little to group. Android gives an uncaught exception
+whole and a native crash only as its signal; iOS gives both as addresses. Revisit
+when a shell gets native code of its own, or signals nobody can explain.
 
 ### Channel choice
 

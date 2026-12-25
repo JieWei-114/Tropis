@@ -97,6 +97,13 @@ tests:
         values: '0+0.14x4600'
       - series: 'otel_console_pages_total{namespace="tropis"}'
         values: '0+0.7x4600'
+      # The site, whose errors are too many instead: 2 % where 1 % may fail.
+      - series: 'otel_site_web_vitals_total{metric="LCP", rating="good", namespace="tropis"}'
+        values: '0+0.7x4600'
+      - series: 'otel_site_pages_total{namespace="tropis"}'
+        values: '0+0.7x4600'
+      - series: 'otel_site_pages_failed_total{namespace="tropis"}'
+        values: '0+0.014x4600'
     promql_expr_test:
       - expr: slo:burn_rate:1h{slo="console-errors"}
         eval_time: 1d
@@ -115,3 +122,11 @@ tests:
               runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#errorbudgetburnslow'
               summary: 'console-loading will miss its objective (tropis)'
               description: 'At 1.2 times the rate the objective allows, the budget runs out before the 30 days do. Not urgent tonight; it needs an owner this week.'
+          - exp_labels:
+              severity: warning
+              slo: site-errors
+              namespace: tropis
+            exp_annotations:
+              runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#errorbudgetburnslow'
+              summary: 'site-errors will miss its objective (tropis)'
+              description: 'At 2 times the rate the objective allows, the budget runs out before the 30 days do. Not urgent tonight; it needs an owner this week.'

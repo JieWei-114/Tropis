@@ -370,7 +370,7 @@ services:
     ports:
       - '127.0.0.1:4317:4317' # OTLP gRPC receiver
       - '127.0.0.1:4318:4318' # OTLP HTTP receiver (NestJS sends here)
-      - '127.0.0.1:4319:4319' # OTLP HTTP receiver for browsers (the console sends here)
+      - '127.0.0.1:4319:4319' # OTLP HTTP receiver for browsers (the console and the site send here)
       - '127.0.0.1:8888:8888' # Prometheus metrics (self) — scraped by Prometheus
       - '127.0.0.1:8889:8889' # Prometheus exporter — NestJS metrics forwarded here
     volumes:

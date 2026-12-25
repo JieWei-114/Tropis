@@ -139,20 +139,26 @@ export function pkceStore(shell: NativeShell): SecureTokenStore | undefined {
 }
 
 /**
- * Reports the crash that ended the desktop shell's last run, if one did: a
- * process that is going down cannot send anything itself, so it leaves a file
- * for the next start (apps/desktop/src-tauri/src/crash.rs). The mobile shells
- * keep none; errors of the web app inside them are reported as in a browser.
+ * Reports the crash that ended an earlier run of the native shell, if one did:
+ * a process that is going down cannot send anything itself, so it is kept on
+ * the device until the next start (apps/desktop/src-tauri/src/crash.rs, and
+ * CrashReportsPlugin in android/ and ios/).
  */
 export async function reportNativeCrash(
   shell: NativeShell | null = nativeShell(),
 ): Promise<void> {
-  if (shell !== 'tauri') return;
+  if (!shell) return;
   try {
+    if (shell === 'capacitor') {
+      const { CrashReports } = await capacitor();
+      // An event, since iOS may hand it over only after the start.
+      await CrashReports.addListener('crash', reportCrash);
+      return;
+    }
     const crash = await invoke<CrashReport | null>('take_crash_report');
     if (crash) reportCrash(crash);
   } catch {
-    // An older shell without the command.
+    // An older shell, which keeps none.
   }
 }
 

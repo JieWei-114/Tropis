@@ -101,6 +101,9 @@ configMapGenerator:
     literals:
       - SITE_URL=https://yourdomain.com # ← replace
       - CONSOLE_URL=https://app.yourdomain.com # ← replace
+      # https://yourdomain.com/otlp once the collector's browser route runs
+      # (docs/deployment.md#browser-telemetry).
+      - OTLP_BROWSER_URL=
 
 # Fixed replica counts for the roles without an HPA.
 patches:

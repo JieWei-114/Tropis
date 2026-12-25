@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
-import { useStackHealth, SystemMap, TechStack } from '../features/stack';
+import { useStackHealth, SystemMap, TechStack } from '../features/ops';
 import { Page } from '../components/Page';
-import { useOnboardingWorkflows } from '../features/workflows';
+import { useOnboarding } from '../features/onboarding';
 import { useFormat } from '../lib/format';
 import { Seo } from '../features/seo';
 
@@ -14,24 +14,24 @@ export function StackPage() {
   // Only the check someone asked for: the one every ten seconds would make
   // the button blink.
   const [checking, setChecking] = useState(false);
-  const { data: onboarding } = useOnboardingWorkflows();
+  const { data: onboarding } = useOnboarding();
 
   // Prove Temporal is actually doing work, right on its Stack row.
   const notes: Record<string, string> = {};
   if (onboarding.available) {
     const { running, completed } = onboarding.summary;
-    notes.Temporal = t('stack.temporalNote', { running, completed });
+    notes.Temporal = t('ops.temporalNote', { running, completed });
   }
 
   return (
     <Page
-      title={t('stack.title')}
-      intro={t('stack.intro')}
+      title={t('ops.title')}
+      intro={t('ops.intro')}
       actions={
         <>
           {lastChecked && (
             <span className="text-xs text-muted tabular-nums">
-              {t('stack.lastChecked', { time: format.time(lastChecked) })}
+              {t('ops.lastChecked', { time: format.time(lastChecked) })}
             </span>
           )}
           <Button
@@ -48,10 +48,10 @@ export function StackPage() {
         </>
       }
     >
-      <Seo title={t('stack.title')} noindex />
+      <Seo title={t('ops.title')} noindex />
       {forbidden && (
         <p className="rounded-md border border-border bg-card px-3 py-2 text-xs text-muted">
-          {t('stack.adminOnly')}
+          {t('ops.adminOnly')}
         </p>
       )}
       <SystemMap services={services} forbidden={forbidden} notes={notes} />

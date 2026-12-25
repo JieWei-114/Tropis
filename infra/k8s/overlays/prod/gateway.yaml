@@ -165,8 +165,9 @@ spec:
           port: 3100
 ---
 # Browser telemetry → the collector's browser receiver (infra/k8s/monitoring).
-# On the API's own host, so the console needs no further origin, and a path no
-# browser blocklist knows. Nobody signs in to it, hence the rate below.
+# On hosts the pages call anyway, the API's for the console and the site's own
+# for the site, and a path no browser blocklist knows. Nobody signs in to it,
+# hence the rate below.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -176,6 +177,10 @@ spec:
   parentRefs:
     - name: public
       sectionName: api
+    - name: public
+      sectionName: site
+    - name: public
+      sectionName: site-www
   rules:
     - matches:
         - path:

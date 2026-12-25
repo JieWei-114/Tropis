@@ -82,6 +82,26 @@ groups:
         labels: { slo: console-live }
         expr: sum by (namespace) (rate(otel_console_live_minutes_total[5m]))
 
+      # The public site, the same way.
+      - record: slo:events_bad:rate5m
+        labels: { slo: site-loading }
+        expr: sum by (namespace) (rate(otel_site_web_vitals_total{metric="LCP"}[5m])) - (sum by (namespace) (rate(otel_site_web_vitals_total{metric="LCP", rating="good"}[5m])) or 0 * sum by (namespace) (rate(otel_site_web_vitals_total{metric="LCP"}[5m])))
+      - record: slo:events_total:rate5m
+        labels: { slo: site-loading }
+        expr: sum by (namespace) (rate(otel_site_web_vitals_total{metric="LCP"}[5m]))
+      - record: slo:events_bad:rate5m
+        labels: { slo: site-response }
+        expr: sum by (namespace) (rate(otel_site_web_vitals_total{metric="INP"}[5m])) - (sum by (namespace) (rate(otel_site_web_vitals_total{metric="INP", rating="good"}[5m])) or 0 * sum by (namespace) (rate(otel_site_web_vitals_total{metric="INP"}[5m])))
+      - record: slo:events_total:rate5m
+        labels: { slo: site-response }
+        expr: sum by (namespace) (rate(otel_site_web_vitals_total{metric="INP"}[5m]))
+      - record: slo:events_bad:rate5m
+        labels: { slo: site-errors }
+        expr: sum by (namespace) (rate(otel_site_pages_failed_total[5m])) or 0 * sum by (namespace) (rate(otel_site_pages_total[5m]))
+      - record: slo:events_total:rate5m
+        labels: { slo: site-errors }
+        expr: sum by (namespace) (rate(otel_site_pages_total[5m]))
+
       # Minutes the lake was more than 5 minutes behind its sources, and minutes
       # a gold table was older than 75 (alerts-data.yml). One event a minute.
       - record: slo:events_bad:rate5m
@@ -107,14 +127,23 @@ groups:
       - record: slo:error_budget:ratio
         labels: { slo: event-freshness }
         expr: vector(0.01) # 99 %
-      # A quarter burns at most 4 times as fast as allowed, so these two only
-      # ever raise the slow alert: a slow page is no reason to wake anybody.
+      # A quarter burns at most 4 times as fast as allowed, so the four of them
+      # only ever raise the slow alert: a slow page is no reason to wake anybody.
       - record: slo:error_budget:ratio
         labels: { slo: console-loading }
         expr: vector(0.25) # 75 %
       - record: slo:error_budget:ratio
         labels: { slo: console-response }
         expr: vector(0.25) # 75 %
+      - record: slo:error_budget:ratio
+        labels: { slo: site-loading }
+        expr: vector(0.25) # 75 %
+      - record: slo:error_budget:ratio
+        labels: { slo: site-response }
+        expr: vector(0.25) # 75 %
+      - record: slo:error_budget:ratio
+        labels: { slo: site-errors }
+        expr: vector(0.01) # 99 %
       - record: slo:error_budget:ratio
         labels: { slo: console-errors }
         expr: vector(0.01) # 99 %
@@ -169,7 +198,7 @@ groups:
           summary: '{{ $labels.slo }} burns its error budget fast {{ with $labels.namespace }}({{ . }}){{ end }}'
           description: 'At {{ $value | humanize }} times the rate the objective allows, the budget of 30 days is gone within days. Users notice this now.'
 
-      # 10 % of the budget in a day, or 10 % in three. The console has far
+      # 10 % of the budget in a day, or 10 % in three. The frontends have far
       # fewer events than the API: from 0.005 a second (430 a day) they count,
       # and so do the lake's, one a minute. Neither ever wakes anybody.
       - alert: ErrorBudgetBurnSlow
@@ -182,7 +211,7 @@ groups:
           and (
             avg_over_time(slo:events_total:rate5m[1d]) > 0.05
               or
-            avg_over_time(slo:events_total:rate5m{slo=~"(console|lake)-.+"}[1d]) > 0.005
+            avg_over_time(slo:events_total:rate5m{slo=~"(console|site|lake)-.+"}[1d]) > 0.005
           )
         for: 15m
         labels:

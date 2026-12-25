@@ -3,6 +3,10 @@ import { test, expect } from '@playwright/test';
 
 const PAGES = ['/', '/pricing', '/changelog', '/status'];
 
+test.beforeEach(({ context }) =>
+  context.route('**/otlp/**', (route) => route.fulfill({ json: {} })),
+);
+
 for (const prefix of ['', '/zh']) {
   test(`every page fits, reads and has no errors (${prefix || 'English'})`, async ({
     page,
@@ -58,6 +62,46 @@ test('a poll answer that could not be sent keeps the choice', async ({
   await page.getByRole('button', { name: 'Send my answer' }).click();
   await expect(page.getByText('That did not work')).toBeVisible();
   await expect(choice).toBeChecked();
+});
+
+test('a page reports its speed and its errors, and nothing of the visitor', async ({
+  page,
+}) => {
+  for (const [path, reported] of [
+    ['/?email=alice@example.com', '/'],
+    ['/zh/changelog', '/changelog'],
+  ] as const) {
+    const sent: string[] = [];
+    await page.route('**/otlp/v1/logs', (route) => {
+      sent.push(route.request().postData() ?? '');
+      return route.fulfill({ json: {} });
+    });
+    await page.goto(path, { waitUntil: 'networkidle' });
+    await page.evaluate(() => {
+      setTimeout(() => {
+        throw new Error('no user alice@example.com');
+      });
+    });
+    await page.getByRole('heading', { level: 1 }).click();
+
+    // Leaving the page, which is when the rest is sent; a test sees no request
+    // of a page that is really gone.
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+    });
+
+    await expect
+      .poll(() => sent.join())
+      .toContain('"key":"metric","value":{"stringValue":"LCP"}');
+    const all = sent.join();
+    expect(all).toContain('"tropis-harbor"');
+    expect(all).toContain('"site.page"');
+    expect(all).toContain('"Error (uncaught)"');
+    expect(all).toContain('"page.first_error"');
+    expect(all).toContain(`"url.path","value":{"stringValue":"${reported}"}`);
+    expect(all).not.toContain('alice');
+  }
 });
 
 test.describe('without JavaScript', () => {

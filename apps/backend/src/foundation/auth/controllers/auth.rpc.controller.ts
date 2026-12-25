@@ -1,9 +1,15 @@
 import type { MessageInitShape } from '@bufbuild/protobuf';
+import { Inject } from '@nestjs/common';
 import type { HandlerContext, ServiceImpl } from '@connectrpc/connect';
 import { Throttle } from '@nestjs/throttler';
 import { Audited } from '../../../common/audit/audited.decorator';
 import { Authorize } from '../../../transport/http/authz/authorize.decorator';
 import { Public } from '../../../transport/http/decorators/public.decorator';
+import {
+  FLAGS,
+  shownFeaturesOff,
+  type FlagsPort,
+} from '../../../infrastructure/flags/flags.port';
 import { ACCOUNT_RESOURCE } from '../../user/constants/user.constants';
 import { TenantContext } from '../../../kernel/tenant/tenant.context';
 import { AuthService as AuthDomainService } from '../services/auth.service';
@@ -37,6 +43,7 @@ export class AuthRpcController implements ServiceImpl<typeof AuthService> {
     private readonly lockout: LoginLockoutService,
     private readonly authz: RpcAuthzService,
     private readonly tenantCtx: TenantContext,
+    @Inject(FLAGS) private readonly flags: FlagsPort,
   ) {}
 
   @Public()
@@ -70,6 +77,7 @@ export class AuthRpcController implements ServiceImpl<typeof AuthService> {
       email: caller.email,
       roles: [...caller.roles],
       permissions: await this.authz.permissions(caller),
+      featuresOff: await shownFeaturesOff(this.flags, this.tenantCtx.tenant),
     };
   }
 }

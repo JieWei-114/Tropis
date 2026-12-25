@@ -19,6 +19,8 @@ const securityHeaders = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Remembers what did not change, so components need no useMemo or useCallback.
+  experimental: { reactCompiler: true },
   // A self-contained Node server for a small image: some pages are rendered
   // per request, so there is a server (docs/web-quality.md).
   output: 'standalone',

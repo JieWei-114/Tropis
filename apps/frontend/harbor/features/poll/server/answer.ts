@@ -3,6 +3,7 @@
 import { TRACKING_EVENTS } from '@tropis/shared';
 import { createSignedFetch } from '@tropis/sdk/server';
 import { backendUrl, trackKey } from '@/lib/site';
+import { traceHeaders } from '@/lib/trace-headers';
 import { POLL_OPTIONS, type PollResult } from '../options';
 
 /**
@@ -25,7 +26,11 @@ export async function answerPoll(
   if (!base || !key) return 'closed';
 
   try {
-    const answer = await createSignedFetch(key)(`${base}/api/v1/track/secure`, {
+    const signedFetch = createSignedFetch({
+      ...key,
+      traceparent: () => traceHeaders().traceparent,
+    });
+    const answer = await signedFetch(`${base}/api/v1/track/secure`, {
       method: 'POST',
       cache: 'no-store',
       signal: AbortSignal.timeout(5_000),

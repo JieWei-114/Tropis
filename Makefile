@@ -10,6 +10,7 @@ COMPOSE := docker compose -f infra/docker/docker-compose.yml
 # it to the gateway on Linux, so one target works everywhere.
 K6_BASE_URL ?= http://host.docker.internal:3100
 K6_OPS_URL ?= http://host.docker.internal:9464
+K6_RPC_URL ?= http://host.docker.internal:50051
 K6_TENANT_ID ?= dev
 K6_DOCKER_ARGS ?= --add-host=host.docker.internal:host-gateway
 
@@ -32,7 +33,7 @@ COMPOSE_ONESHOTS := mongo-rs-reconfig|vault-init|polaris-bootstrap|polaris-init|
 COMPOSE_WAIT_TIMEOUT ?= 300
 
 .DEFAULT_GOAL := help
-.PHONY: help start install dev up up-wait up-core up-all up-graph up-kafka up-stream up-lakehouse up-orchestration up-lineage data-tour up-keys up-obs up-tools down logs test test-int test-e2e test-visual test-site load-test lint build seed promote-admin promote-operator policy tenant-create api-key-create migrate proto backup restore rust-build rust-test android desktop pulsar-tail pulsar-send auth-keys realtime-listen outbox-status outbox-dead outbox-redrive outbox-skip jobs-dlq jobs-dlq-replay messaging-dlq messaging-dlq-redrive projection-rebuild sdk-repl symbolicate wf-demo kind kind-data kind-open kind-down k8s k8s-ui
+.PHONY: help start install dev up up-wait up-core up-all up-graph up-kafka up-stream up-lakehouse up-orchestration up-lineage data-tour up-keys up-obs up-tools down logs test test-int test-e2e test-visual test-site load-test load-steps lint build seed promote-admin promote-operator policy tenant-create api-key-create migrate proto backup restore rust-build rust-test android desktop pulsar-tail pulsar-send auth-keys realtime-listen outbox-status outbox-dead outbox-redrive outbox-skip jobs-dlq jobs-dlq-replay messaging-dlq messaging-dlq-redrive projection-rebuild sdk-repl symbolicate wf-demo kind kind-data kind-open kind-down k8s k8s-ui
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -147,6 +148,10 @@ load-test: ## Run k6 load scenarios via docker (stack must be UP: make up + back
 	  echo "── k6: $$s ──"; \
 	  docker run --rm -i $(K6_DOCKER_ARGS) -e BASE_URL=$(K6_BASE_URL) -e OPS_URL=$(K6_OPS_URL) -e TENANT_ID=$(K6_TENANT_ID) grafana/k6 run - < load/scenarios/$$s.js; \
 	done
+
+load-steps: ## Measure how far one instance goes: CALL=event|read, RATES=100,200, STEP_S=15 (the rate limits must be raised; see load/README.md)
+	docker run --rm -i $(K6_DOCKER_ARGS) -e BASE_URL=$(K6_BASE_URL) -e RPC_URL=$(K6_RPC_URL) -e OPS_URL=$(K6_OPS_URL) -e TENANT_ID=$(K6_TENANT_ID) \
+	  $(foreach v,CALL RATES STEP_S RELAY_OPS_URL,$(if $($(v)),-e $(v)=$($(v)))) grafana/k6 run --quiet - < load/scenarios/steps.js
 
 lint: ## Lint all packages
 	pnpm -r lint
