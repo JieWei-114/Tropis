@@ -230,11 +230,13 @@ function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 }
 
 /**
- * The client's own deadline or cancellation arrives as a ConnectError
- * (DeadlineExceeded / Canceled) and is kept; anything else is our deadline.
+ * Every deadline, the client's and ours, and an HTTP/2 reset arrive as a
+ * ConnectError and are kept. Without one the caller hung up: over HTTP/1.1 a
+ * closed connection gives no reason. That is Canceled, not a timeout, which
+ * the canary counts as a failure of ours.
  */
 function abortError(reason: unknown): ConnectError {
   return reason instanceof ConnectError
     ? reason
-    : new ConnectError('the operation timed out', Code.DeadlineExceeded);
+    : new ConnectError('the caller hung up', Code.Canceled);
 }

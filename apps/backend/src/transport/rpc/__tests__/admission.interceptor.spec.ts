@@ -41,6 +41,7 @@ describe('admissionInterceptor', () => {
   let port: number;
   let release: (() => void) | undefined;
   const aborted: boolean[] = [];
+  const failures: Code[] = [];
 
   const impl = {
     async check(_req: unknown, ctx: HandlerContext) {
@@ -64,6 +65,12 @@ describe('admissionInterceptor', () => {
     const handler = connectNodeAdapter({
       routes: (router: ConnectRouter) => router.service(HealthService, impl),
       interceptors: [
+        // What the log, the metrics and the trace see of a failed call.
+        (next) => (req) =>
+          next(req).catch((err: unknown) => {
+            failures.push(ConnectError.from(err).code);
+            throw err;
+          }),
         errorsInterceptor,
         admissionInterceptor({
           tier: 'public',
@@ -84,7 +91,10 @@ describe('admissionInterceptor', () => {
     (await register.getSingleMetric(RPC_IN_FLIGHT_METRIC)!.get()).values[0]
       ?.value ?? 0;
 
-  beforeEach(() => (aborted.length = 0));
+  beforeEach(() => {
+    aborted.length = 0;
+    failures.length = 0;
+  });
 
   // A handler that ignored its deadline still holds its slot until it
   // settles, so the cap bounds real work; wait for it between tests.
@@ -133,6 +143,34 @@ describe('admissionInterceptor', () => {
     expect(res.body.code).toBe('deadline_exceeded');
     expect(res.elapsed).toBeGreaterThanOrEqual(DEADLINE_CAP_MS - 20);
     expect(res.elapsed).toBeLessThan(SLOW_MS);
+    expect(aborted).toEqual([true]);
+  });
+
+  it('records a caller that hangs up as canceled, not as a server timeout', async () => {
+    // Arrange: a browser that leaves the page while its call runs.
+    const page = new AbortController();
+    const call = fetch(
+      `http://127.0.0.1:${port}/${HealthService.typeName}/Check`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-case': 'slow' },
+        body: '{}',
+        signal: page.signal,
+      },
+    );
+    while ((await inFlight()) === 0) {
+      await new Promise((r) => setTimeout(r, 5));
+    }
+
+    // Act
+    page.abort();
+    await expect(call).rejects.toThrow();
+    while (failures.length === 0) {
+      await new Promise((r) => setTimeout(r, 5));
+    }
+
+    // Assert
+    expect(failures).toEqual([Code.Canceled]);
     expect(aborted).toEqual([true]);
   });
 
