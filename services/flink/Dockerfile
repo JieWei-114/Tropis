@@ -4,7 +4,7 @@
 # What the build downloads, in a layer of its own: a change to the jobs does not
 # download it again, and CI keeps it between runs (Maven Central limits shared
 # runners, 429). A build without the jobs fetches exactly what the real one uses.
-FROM maven:3.9-eclipse-temurin-17 AS dependencies
+FROM maven:3.9-eclipse-temurin-26 AS dependencies
 WORKDIR /src
 COPY proto proto
 COPY services/flink/.mvn services/flink/.mvn
