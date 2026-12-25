@@ -61,10 +61,7 @@ import {
 } from '../../src/foundation/identity/schemas/credentials.schema';
 import { UserRepository } from '../../src/foundation/user/repositories/user.repository';
 import { UserTransformer } from '../../src/foundation/user/transformers/user.transformer';
-import {
-  User,
-  type UserDocument,
-} from '../../src/foundation/user/schemas/user.schema';
+import { type UserDocument } from '../../src/foundation/user/schemas/user.schema';
 import { describeWithDocker } from '../support/docker';
 
 const ACME = toTenantId('acme');

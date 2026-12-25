@@ -163,6 +163,25 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
+  name: superset
+spec:
+  podSelector:
+    matchLabels:
+      app: superset
+  policyTypes: [Ingress]
+  ingress:
+    # It has a login of its own.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: envoy-gateway-system
+      ports:
+        - protocol: TCP
+          port: 8088
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
   name: lake-metrics
 spec:
   podSelector:

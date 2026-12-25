@@ -1,5 +1,5 @@
 /**
- * Drops `user_event_store` (D-22), once nothing writes it: run it after the
+ * Drops `user_event_store`, once nothing writes it: run it after the
  * release that stopped writing the store is the only one running
  * (docs/deployment.md#dropping-the-user-event-store).
  *

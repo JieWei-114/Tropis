@@ -96,7 +96,7 @@ export const internalEnv = {
   // The internal tier's single accepted caller (`shared`) while
   // SERVICE_CALLER_TOKENS is empty (docs/api-conventions.md). A role that
   // opens the internal listener refuses to start with neither set.
-  // Production = mTLS/SPIFFE.
+  // Mutual TLS besides the token: MTLS_DIR.
   SERVICE_TOKEN: notCommitted(
     Joi.string().allow('').default(''),
     'SERVICE_TOKEN',

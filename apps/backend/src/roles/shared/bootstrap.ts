@@ -42,7 +42,7 @@ export const DRAIN_TIMEOUT_MS = 10_000;
 
 /**
  * Longest a whole shutdown may take before the process exits regardless:
- * within the pod's termination grace period (30 s, the worker's 60 s), so a
+ * within the pod's termination grace period (30 or 35 s, the worker's 60 s), so a
  * close that never settles (a broker client, a stuck job) ends in a clean
  * exit code instead of a SIGKILL. SHUTDOWN_TIMEOUT_MS overrides it.
  */

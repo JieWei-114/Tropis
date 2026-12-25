@@ -1,0 +1,82 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+# Mutual TLS for the internal RPC tier and the datastores: the backend shows a
+# certificate to every store that speaks TLS, and its internal listener takes
+# calls only from a certificate of the same CA. Off until an overlay lists it in
+# `components:`; what the stores need first is in docs/deployment.md#mutual-tls.
+resources:
+  - certificates.yaml
+
+configMapGenerator:
+  - name: backend-config
+    namespace: tropis
+    behavior: merge
+    literals:
+      - MTLS_DIR=/etc/tropis/tls
+
+patches:
+  - target:
+      kind: Deployment
+      labelSelector: component=backend
+    patch: |-
+      - op: add
+        path: /spec/template/spec/volumes/-
+        value:
+          name: mtls
+          secret:
+            secretName: backend-mtls
+      - op: add
+        path: /spec/template/spec/containers/0/volumeMounts/-
+        value:
+          name: mtls
+          mountPath: /etc/tropis/tls
+          readOnly: true
+  - target:
+      kind: Job
+      name: backend-migrate
+    patch: |-
+      apiVersion: batch/v1
+      kind: Job
+      metadata:
+        name: backend-migrate
+      spec:
+        template:
+          spec:
+            containers:
+              - name: backend
+                volumeMounts:
+                  - name: mtls
+                    mountPath: /etc/tropis/tls
+                    readOnly: true
+            volumes:
+              - name: mtls
+                secret:
+                  secretName: backend-migrate-mtls
+  - target:
+      kind: CronJob
+      name: db-backup
+    patch: |-
+      apiVersion: batch/v1
+      kind: CronJob
+      metadata:
+        name: db-backup
+      spec:
+        jobTemplate:
+          spec:
+            template:
+              spec:
+                initContainers:
+                  - name: mongodump
+                    volumeMounts: &mtls
+                      - name: mtls
+                        mountPath: /etc/tropis/tls
+                        readOnly: true
+                  - name: pg-dump
+                    volumeMounts: *mtls
+                  - name: clickhouse-backup
+                    volumeMounts: *mtls
+                volumes:
+                  - name: mtls
+                    secret:
+                      secretName: backup-mtls

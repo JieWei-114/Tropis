@@ -1,3 +1,5 @@
+# backend-internal's covers no pod while that role has none.
+#
 # The scheduler runs one replica and has no budget: a drain restarts it, and
 # a missed tick is re-enqueued on the next one.
 #

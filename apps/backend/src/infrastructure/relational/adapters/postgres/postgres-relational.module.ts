@@ -48,7 +48,10 @@ export function postgresPoolConfig(
     application_name: 'tropis',
     ssl:
       config.getOrThrow<string>('POSTGRES_SSL') === 'true' &&
-      verifiedTls(config.get<string>('POSTGRES_SSL_CA')),
+      verifiedTls(
+        config.get<string>('POSTGRES_SSL_CA'),
+        config.get<string>('MTLS_DIR'),
+      ),
     max: config.getOrThrow<number>('POSTGRES_POOL_MAX'),
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: config.getOrThrow<number>(

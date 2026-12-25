@@ -1,5 +1,8 @@
 import { createClient, type ClickHouseClient } from '@clickhouse/client';
 import { clickhouseMigrations } from '../../src/infrastructure/migrations/adapters/clickhouse-migrations';
+import { ClickHouseOlapDriver } from '../../src/infrastructure/olap/adapters/clickhouse/clickhouse-olap.driver';
+import { OlapClient } from '../../src/infrastructure/olap/olap.client';
+import { toTenantId } from '../../src/kernel/keyspace';
 import type { MigrationStore } from '../../src/infrastructure/migrations/migrations';
 import { describeWithDocker } from '../support/docker';
 import {
@@ -85,8 +88,8 @@ describeWithDocker('ClickHouse migrations')('ClickHouse migrations', () => {
     await ch.command({ query: 'DROP DATABASE IF EXISTS logs SYNC' });
   });
 
-  async function open(): Promise<void> {
-    store = await clickhouseMigrations({
+  function open(): void {
+    store = clickhouseMigrations({
       url: `http://${container.host}:${container.port(8123)}`,
       username: 'default',
       password: PASSWORD,
@@ -105,7 +108,7 @@ describeWithDocker('ClickHouse migrations')('ClickHouse migrations', () => {
 
   // Reproduces the gap: asking for the status made the database and the table.
   it('tells the status of an empty server without changing it', async () => {
-    await open();
+    open();
     const { applied, pending } = await store.status();
     expect(applied).toEqual([]);
     expect(pending.length).toBeGreaterThan(0);
@@ -116,7 +119,7 @@ describeWithDocker('ClickHouse migrations')('ClickHouse migrations', () => {
 
   it('sets up an empty server, with every tenant table fenced', async () => {
     // Arrange
-    await open();
+    open();
 
     // Act
     await up();
@@ -176,7 +179,7 @@ describeWithDocker('ClickHouse migrations')('ClickHouse migrations', () => {
       format: 'JSONEachRow',
       clickhouse_settings: { input_format_skip_unknown_fields: 1 },
     });
-    await open();
+    open();
 
     // Act
     await up();
@@ -193,9 +196,53 @@ describeWithDocker('ClickHouse migrations')('ClickHouse migrations', () => {
     expect(await store.status()).toMatchObject({ pending: [], byHand: [] });
   });
 
+  // The backend's own statements: the specs of tracking and analytics sign in
+  // with the same role.
+  it('lets the backend add to the audit trail and read it, not change it', async () => {
+    // Arrange
+    open();
+    await up();
+    await ch.command({
+      query: `CREATE USER OR REPLACE backend IDENTIFIED BY '${PASSWORD}' DEFAULT ROLE tropis_backend`,
+    });
+    const backend = createClient({
+      url: `http://${container.host}:${container.port(8123)}`,
+      username: 'backend',
+      password: PASSWORD,
+    });
+    const olap = new OlapClient(new ClickHouseOlapDriver({} as never, backend));
+
+    // Act
+    await olap.insert(toTenantId('acme'), 'logs.audit_log', [
+      { timestamp: Date.now(), action: 'user.update', outcome: 'success' },
+    ]);
+
+    // Assert
+    for (const statement of [
+      `ALTER TABLE logs.audit_log DELETE WHERE 1`,
+      `ALTER TABLE logs.audit_log UPDATE outcome = 'error' WHERE 1`,
+      `DELETE FROM logs.audit_log WHERE 1`,
+      `TRUNCATE TABLE logs.audit_log`,
+      `ALTER TABLE logs.audit_log MODIFY TTL toDateTime(timestamp) + INTERVAL 1 DAY`,
+      `DROP ROW POLICY tenant_fence ON logs.audit_log`,
+      `DROP TABLE logs.analytics_events_v2`,
+    ]) {
+      await expect(backend.command({ query: statement })).rejects.toMatchObject(
+        { type: 'ACCESS_DENIED' },
+      );
+    }
+    expect(
+      await olap.query(
+        toTenantId('acme'),
+        `SELECT action, outcome FROM logs.audit_log WHERE tenant_id = {tenant_id:String}`,
+      ),
+    ).toEqual([{ action: 'user.update', outcome: 'success' }]);
+    await backend.close();
+  });
+
   it('changes nothing when it runs again without its record', async () => {
     // Arrange
-    await open();
+    open();
     await up();
     await ch.insert({
       table: 'logs.analytics_events_v2',

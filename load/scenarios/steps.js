@@ -164,7 +164,8 @@ export function teardown({ token, minute, recordedBefore, arrivedBefore }) {
 }
 
 export function readRelay({ before }) {
-  behind.add(relayBehind() - before, { rate: __ENV.RATE });
+  // Below zero when it caught up, or published something else's events.
+  behind.add(Math.max(relayBehind() - before, 0), { rate: __ENV.RATE });
 }
 
 export function handleSummary({ metrics }) {

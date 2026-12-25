@@ -103,7 +103,11 @@ export async function dropUserCredentialFields(
     $unset: { passwordHash: '', provider: '', providerId: '' },
   });
   const indexes = await collection.listIndexes().toArray();
-  if (indexes.some((index) => index.name === USER_PROVIDER_INDEX.name)) {
+  if (
+    indexes.some(
+      (index: { name?: string }) => index.name === USER_PROVIDER_INDEX.name,
+    )
+  ) {
     await collection.dropIndex(USER_PROVIDER_INDEX.name);
   }
   return { kind: 'dropped', users, uncopied };

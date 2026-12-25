@@ -1,6 +1,7 @@
 import { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { Client } from '@elastic/elasticsearch';
 import { createLogger } from '../../../../kernel/observability/logger';
+import type { MutualTls } from '../../../connections/tls';
 import { probeCapability, type CapabilityHealth } from '../../../capability';
 import type {
   SearchDocument,
@@ -39,6 +40,7 @@ export interface ElasticsearchOptions {
   node: string;
   username?: string;
   password?: string;
+  tls?: MutualTls;
 }
 
 export class ElasticsearchSearchDriver
@@ -56,6 +58,7 @@ export class ElasticsearchSearchDriver
         auth: options.username
           ? { username: options.username, password: options.password ?? '' }
           : undefined,
+        tls: options.tls,
         maxRetries: 3,
         requestTimeout: 10_000,
       });

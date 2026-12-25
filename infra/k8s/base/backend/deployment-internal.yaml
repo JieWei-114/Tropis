@@ -1,6 +1,10 @@
 # backend-internal: Internal-tier RPC listener only. Reached through backend-internal-svc
 # (ClusterIP), NetworkPolicy-restricted to pods labelled
 # tropis.io/internal-rpc-client: "true"; never via ingress.
+#
+# No pods: nothing calls the internal tier yet, and what runs idle costs all
+# the same. The release that brings the first caller sets `replicas: 2` here.
+# The Service, the policies, the budget and the alert are in place for it.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -12,7 +16,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: '3'
 spec:
-  replicas: 2
+  replicas: 0
   selector:
     matchLabels:
       app: backend-internal

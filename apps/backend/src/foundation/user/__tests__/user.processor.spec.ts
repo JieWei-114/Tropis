@@ -265,7 +265,7 @@ describe('UserProcessor', () => {
     );
   });
 
-  // Reproduces A-061: one subscription ran them all, so while Elasticsearch
+  // Reproduces the gap: one subscription ran them all, so while Elasticsearch
   // was down no later user got a welcome email or an onboarding.
   it('holds back only the effect whose store is down', async () => {
     search.index.mockRejectedValue(
@@ -325,7 +325,7 @@ describe('UserProcessor', () => {
     expect(vector.remove).toHaveBeenCalled();
   });
 
-  // Reproduces A-165: the uploaded pictures were never deleted.
+  // Reproduces the gap: the uploaded pictures were never deleted.
   it("deletes an erased user's pictures, and only then", async () => {
     await handle(created('user-1', 'acme'), { type: USER_EVENTS.DELETED });
     expect(objects.deletePrefix).not.toHaveBeenCalled();

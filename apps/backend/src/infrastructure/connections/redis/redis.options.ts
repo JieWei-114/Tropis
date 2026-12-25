@@ -21,7 +21,10 @@ export function redisEndpoint(
     username: config.get<string>(`${p}USERNAME`) || undefined,
     password: config.get<string>(`${p}PASSWORD`) || undefined,
     ...(config.get<string>(`${p}TLS`) === 'true' && {
-      tls: verifiedTls(config.get<string>('REDIS_TLS_CA')),
+      tls: verifiedTls(
+        config.get<string>('REDIS_TLS_CA'),
+        config.get<string>('MTLS_DIR'),
+      ),
     }),
   };
 }

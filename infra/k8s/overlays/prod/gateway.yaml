@@ -1,4 +1,4 @@
-# The way in from the internet (D-06): Gateway API on Envoy Gateway. It
+# The way in from the internet: Gateway API on Envoy Gateway. It
 # replaces the ingress-nginx Ingress, which upstream retired in March 2026
 # and no longer patches. Envoy Gateway and the `envoy` GatewayClass are
 # installed once per cluster (docs/deployment.md#gateway).

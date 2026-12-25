@@ -1,0 +1,17 @@
+# Signed by the cluster's own CA (infra/k8s/cluster/internal-ca.yaml): the
+# gateway in front checks it and shows the world its own.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: trino
+spec:
+  secretName: trino-tls
+  dnsNames: [trino, trino.tropis-data.svc.cluster.local]
+  # Key and certificate in one file, as Trino wants them.
+  additionalOutputFormats:
+    - type: CombinedPEM
+  privateKey:
+    rotationPolicy: Always
+  issuerRef:
+    kind: ClusterIssuer
+    name: tropis-internal

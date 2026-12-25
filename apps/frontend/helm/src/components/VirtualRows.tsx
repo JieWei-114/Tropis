@@ -46,6 +46,7 @@ export function VirtualRows<T>({
   // would not see: the rows would stay where they were first drawn.
   'use no memo';
   const box = useRef<HTMLDivElement>(null);
+  // eslint-disable-next-line react-hooks/incompatible-library -- 'use no memo'
   const virtual = useVirtualizer({
     count: rows.length,
     getScrollElement: () => box.current,

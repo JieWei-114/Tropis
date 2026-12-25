@@ -718,7 +718,7 @@ Checklist:
 - [ ] `@Authorize` on every protected handler, resource in `authz.rego`, `make policy` run and the module committed
 - [ ] transformer on every outbound shape
 - [ ] constants file, no magic strings
-- [ ] event type in `packages/shared`, published via outbox
+- [ ] event type in `packages/contracts-events`, published via outbox
 - [ ] unit + integration tests
 - [ ] modules split by transport and imported in the role roots that run them
 - [ ] entry in [Feature documentation](#feature-documentation) with the removal steps
@@ -870,7 +870,7 @@ technology the code belongs to. Since modules may not import `adapters/` or
 `connections/`, a technology-named import in business code is itself the
 violation, visible at a glance. The same holds for names in business code:
 topics are logical (`user-events`; the Pulsar adapter maps them to
-`persistent://public/default/<topic>`), subscriptions and constants carry no
+`persistent://<PULSAR_NAMESPACE>/<topic>`), subscriptions and constants carry no
 technology.
 
 The kind suffix says what the file implements:
@@ -966,7 +966,7 @@ packages/shared/src/
 └── index.ts    barrel
 ```
 
-Two contract packages hold what other languages read too (D-09):
+Two contract packages hold what other languages read too:
 
 ```
 packages/contracts-events/src/     @tropis/contracts-events (backend)
@@ -983,7 +983,7 @@ packages/contracts-errors/src/     @tropis/contracts-errors (backend, SDK)
 └── error-codes.ts  ERROR_CODES
 ```
 
-And one the frontends share (D-18):
+And one the frontends share:
 
 ```
 packages/design-tokens/src/        @tropis/design-tokens (helm, harbor)

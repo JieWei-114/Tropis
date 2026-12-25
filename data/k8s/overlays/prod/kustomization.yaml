@@ -6,6 +6,10 @@ namespace: tropis-data
 resources:
   - ../../base
   - external-secret.yaml
+  - spark-idle.yaml
+
+components:
+  - ../../../trino/login
 
 configMapGenerator:
   - name: data-config
@@ -19,6 +23,11 @@ labels:
       environment: production
       cost-center: tropis # ← replace
     includeTemplates: true
+    # The pods of a Flink job, which `includeTemplates` does not know.
+    fields:
+      - path: spec/podTemplate/metadata/labels
+        kind: FlinkDeployment
+        create: true
 
 # `set-by-deploy` is no tag a registry has: nothing runs until somebody names a
 # build (docs/deployment.md#data-platform).
@@ -49,7 +58,7 @@ patches:
         annotations:
           argocd.argoproj.io/sync-wave: '-3'
   - target:
-      kind: ConfigMap|ExternalSecret|NetworkPolicy
+      kind: ConfigMap|ExternalSecret|NetworkPolicy|Certificate
     patch: |
       apiVersion: any
       kind: any
@@ -66,6 +75,24 @@ patches:
       kind: Deployment
       metadata:
         name: airflow
+        annotations:
+          argocd.argoproj.io/sync-wave: '3'
+  # KEDA says how many (spark-idle.yaml): a number here would make Argo CD start
+  # it again.
+  - target:
+      kind: Deployment
+      name: spark
+    patch: |
+      - op: remove
+        path: /spec/replicas
+  # With Airflow, whose database it asks.
+  - target:
+      kind: ScaledObject|TriggerAuthentication
+    patch: |
+      apiVersion: any
+      kind: any
+      metadata:
+        name: any
         annotations:
           argocd.argoproj.io/sync-wave: '3'
   # On the first install the operator may not have brought its CRD yet.

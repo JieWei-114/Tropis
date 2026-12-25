@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { byMinute } from '../components/MinutelyChart';
+import { byMinute } from '../minutes';
 
 // Reproduces the gap: only minutes with events had a bar, side by side, so
 // two busy minutes half an hour apart looked like one after the other.

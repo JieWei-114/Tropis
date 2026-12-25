@@ -272,8 +272,9 @@ k8s-ui: ## Headlamp — browser/desktop UI for the kind cluster (auto-installs v
 	@echo "Opening Headlamp — pick the '$(K8S_CTX)' context in the app (namespace: $(K8S_NS))."
 	@open -a Headlamp
 
-proto: ## Regenerate the protobuf + Connect types (buf generate → packages/sdk/src/gen and apps/backend/src/gen)
+proto: ## Regenerate the protobuf + Connect types (buf generate → packages/sdk/src/gen and apps/backend/src/gen) and the partner OpenAPI (docs/api)
 	packages/sdk/node_modules/.bin/buf generate
+	packages/sdk/node_modules/.bin/buf generate --template buf.gen.openapi.yaml
 
 policy: ## Test the authorization rules (apps/backend/policy) and compile them to the Wasm the backend embeds (needs Docker)
 	apps/backend/policy/build.sh

@@ -1,5 +1,5 @@
 /**
- * The two Redis connections (D-23). Business code never injects them: it
+ * The two Redis connections. Business code never injects them: it
  * depends on the capability ports instead.
  *
  * - REDIS_CLIENT, the state connection (REDIS_STATE_*): kv (token

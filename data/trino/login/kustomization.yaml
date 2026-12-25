@@ -1,0 +1,70 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+# A login for people, over TLS on 8443, for an overlay whose Secret
+# `trino-people` says who they are: password.db (`<name>:<bcrypt>` lines, from
+# `htpasswd -nBC 10 <name>`) and groups.txt (`staff:ann,ben`, `tenant-acme:cat`).
+# Trino reads both again every minute.
+resources:
+  - certificate.yaml
+  - networkpolicy.yaml
+
+configMapGenerator:
+  - name: trino-login
+    files:
+      - config.properties
+      - password-authenticator.properties
+
+patches:
+  - target:
+      kind: Deployment
+      name: trino
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: trino
+      spec:
+        template:
+          spec:
+            containers:
+              - name: trino
+                ports:
+                  - name: https
+                    containerPort: 8443
+                volumeMounts:
+                  - name: login
+                    mountPath: /etc/trino/config.properties
+                    subPath: config.properties
+                  - name: login
+                    mountPath: /etc/trino/password-authenticator.properties
+                    subPath: password-authenticator.properties
+                  - name: people
+                    mountPath: /etc/trino/people
+                  - name: tls
+                    mountPath: /etc/trino/tls
+            volumes:
+              - name: login
+                configMap:
+                  name: trino-login
+              - name: people
+                secret:
+                  secretName: trino-people
+              - name: tls
+                secret:
+                  secretName: trino-tls
+              # The groups come with the people, not from Git.
+              - name: groups
+                configMap: null
+                secret:
+                  secretName: trino-people
+  - target:
+      kind: Service
+      name: trino
+    patch: |-
+      - op: add
+        path: /spec/ports/-
+        value:
+          name: https
+          port: 8443
+          targetPort: https

@@ -3,9 +3,10 @@
 # configuration and before the first new pod: when it fails, the release stops
 # there and the old one keeps running, on a schema that only gained things.
 #
-# A hook, since a Job cannot be changed once it exists: Argo CD, like
-# .github/scripts/rollout.sh, removes the last one and starts the new. Not a
-# PreSync hook: that runs before the ConfigMap and the Secret it reads.
+# A hook, since a Job cannot be changed once it exists: Argo CD (and
+# .github/scripts/rollout.sh on a local cluster) removes the last one and starts
+# the new. Not a PreSync hook: that runs before the ConfigMap and the Secret it
+# reads.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -21,7 +22,7 @@ metadata:
 spec:
   # Every step can run again, so a lost connection is worth a retry.
   backoffLimit: 3
-  # Within the deploy job's own limit, with the rollout still to come.
+  # Within what the deploy waits for Argo CD, with the rollout still to come.
   activeDeadlineSeconds: 1800
   template:
     metadata:

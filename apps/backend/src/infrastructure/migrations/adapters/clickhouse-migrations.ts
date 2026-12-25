@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createClient, type ClickHouseClient } from '@clickhouse/client';
+import type { MutualTls } from '../../connections/tls';
+import { clickhouseTls } from '../../olap/adapters/clickhouse/clickhouse-olap.driver';
 import { migrationFiles } from '../migration-files';
 import type { MigrationStatus, MigrationStore } from '../migrations';
 
@@ -38,13 +40,15 @@ export function loadClickHouseMigrations(): ClickHouseMigration[] {
   );
 }
 
-export async function clickhouseMigrations(options: {
+export function clickhouseMigrations(options: {
   url: string;
   username: string;
   password: string;
-}): Promise<MigrationStore> {
+  tls?: MutualTls;
+}): MigrationStore {
   const ch: ClickHouseClient = createClient({
     ...options,
+    tls: clickhouseTls(options.tls),
     // One session, so that a `SET` holds for the statements after it.
     session_id: randomUUID(),
     max_open_connections: 1,

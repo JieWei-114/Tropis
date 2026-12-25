@@ -1,6 +1,7 @@
 import * as http from 'http';
 import * as http2 from 'http2';
 import * as net from 'net';
+import * as tls from 'tls';
 import type { AddressInfo } from 'net';
 import type { RpcRequestHandler } from './rpc-cors';
 
@@ -33,7 +34,8 @@ const MAX_CONCURRENT_STREAMS = 100;
 const MAX_SESSION_MEMORY_MB = 10;
 
 /**
- * One TCP port that speaks both cleartext HTTP/2 and HTTP/1.1.
+ * One TCP port that speaks both HTTP/2 and HTTP/1.1, in cleartext or, on the
+ * internal tier with MTLS_DIR, over mutual TLS.
  *
  * gRPC needs HTTP/2 (trailers, bidi streaming for reflection), while browsers
  * and curl use the Connect and gRPC-Web protocols over HTTP/1.1. Node's
@@ -44,7 +46,7 @@ const MAX_SESSION_MEMORY_MB = 10;
 export class RpcListener {
   private readonly h1: http.Server;
   private readonly h2: http2.Http2Server;
-  private readonly tcp: net.Server;
+  private readonly tcp: net.Server | tls.Server;
   private readonly sessions = new Set<http2.ServerHttp2Session>();
   /** HTTP/1.1 connections and how many requests each has in flight. */
   private readonly h1Sockets = new Map<net.Socket, number>();
@@ -52,7 +54,15 @@ export class RpcListener {
   private readonly unrouted = new Set<net.Socket>();
   private closing = false;
 
-  constructor(handler: RpcRequestHandler, timeouts = HTTP1_TIMEOUTS) {
+  /**
+   * With `mutual`, the port speaks TLS only, and a caller without a certificate
+   * of that CA does not get as far as its first byte.
+   */
+  constructor(
+    handler: RpcRequestHandler,
+    mutual?: { ca: string; cert: string; key: string },
+    timeouts = HTTP1_TIMEOUTS,
+  ) {
     this.h1 = http.createServer(
       { ...timeouts, maxHeaderSize: MAX_HEADER_BYTES },
       (req, res) => {
@@ -87,7 +97,20 @@ export class RpcListener {
       this.sessions.add(session);
       session.once('close', () => this.sessions.delete(session));
     });
-    this.tcp = net.createServer((socket) => this.route(socket));
+    const route = (socket: net.Socket) => this.route(socket);
+    this.tcp = mutual
+      ? tls.createServer(
+          {
+            ...mutual,
+            requestCert: true,
+            rejectUnauthorized: true,
+            minVersion: 'TLSv1.2',
+            handshakeTimeout: SNIFF_TIMEOUT_MS,
+            ALPNProtocols: ['h2', 'http/1.1'],
+          },
+          route,
+        )
+      : net.createServer(route);
   }
 
   listen(port: number, host = '0.0.0.0'): Promise<number> {

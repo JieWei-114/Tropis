@@ -177,7 +177,7 @@ describe('UserRpcController', () => {
       });
     });
 
-    // Reproduces A-019: any signed-in user could read everyone's profile.
+    // Reproduces the gap: any signed-in user could read everyone's profile.
     it("refuses another user's account, an admin's request included", async () => {
       expect(await rpcCode(controller.findById(own, ctx()))).toBe(
         Code.Unauthenticated,

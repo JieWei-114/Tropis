@@ -67,7 +67,7 @@ spec:
     - type: prometheus
       metadata:
         serverAddress: http://prometheus-server.monitoring.svc.cluster.local
-        query: sum(pulsar_subscription_back_log{job="pulsar", topic=~"persistent://tropis/staging/.*", topic!~".*-DLQ"})
+        query: sum(pulsar_subscription_back_log{job="pulsar", topic=~"persistent://tropis/staging/.*", topic!~".*-DLQ", subscription!~"flink-.*"})
         threshold: '200'
     - type: cpu
       metricType: Utilization

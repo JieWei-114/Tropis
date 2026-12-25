@@ -2,6 +2,7 @@ import { Inject, Module, OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Pulsar from 'pulsar-client';
 import { createLogger } from '../../../kernel/observability/logger';
+import { mtlsFiles } from '../tls';
 import { PULSAR_CLIENT } from './pulsar.constants';
 
 export { PULSAR_CLIENT };
@@ -47,8 +48,18 @@ export function pulsarLog(
       inject: [ConfigService],
       useFactory: (config: ConfigService) => {
         const token = config.get<string>('PULSAR_TOKEN');
+        const serviceUrl = config.getOrThrow<string>('PULSAR_SERVICE_URL');
+        const mtlsDir = config.get<string>('MTLS_DIR');
+        const files =
+          mtlsDir && serviceUrl.startsWith('pulsar+ssl:') && mtlsFiles(mtlsDir);
         return new Pulsar.Client({
-          serviceUrl: config.getOrThrow<string>('PULSAR_SERVICE_URL'),
+          serviceUrl,
+          ...(files && {
+            tlsTrustCertsFilePath: files.ca,
+            tlsCertificateFilePath: files.cert,
+            tlsPrivateKeyFilePath: files.key,
+            tlsValidateHostname: true,
+          }),
           ...(token
             ? { authentication: new Pulsar.AuthenticationToken({ token }) }
             : {}),

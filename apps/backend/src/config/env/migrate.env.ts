@@ -12,6 +12,7 @@ import { processEnv } from './process.env';
 export const migrateEnvSchema = Joi.object({
   NODE_ENV: processEnv.NODE_ENV,
   ALLOW_DEV_SECRETS: processEnv.ALLOW_DEV_SECRETS,
+  MTLS_DIR: processEnv.MTLS_DIR,
   MONGODB_URI: domainEnv.MONGODB_URI,
   OLAP_ADAPTER: olapEnv.OLAP_ADAPTER,
   CLICKHOUSE_HOST: olapEnv.CLICKHOUSE_HOST,

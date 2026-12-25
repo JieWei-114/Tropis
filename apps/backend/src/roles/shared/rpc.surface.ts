@@ -1,6 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 import { corsOriginList } from '../../config/cors.constants';
 import { grpcReflectionEnabled } from '../../config/grpc-reflection';
+import { mutualTls } from '../../infrastructure/connections/tls';
 import { RpcServer } from '../../transport/rpc/rpc-server.service';
 import type { Surface } from './bootstrap';
 
@@ -19,6 +20,8 @@ export function rpcSurface(tiers: {
 }): Surface {
   return async (app, listening) => {
     const config = app.get(ConfigService);
+    // Only the internal tier has callers who can hold a certificate.
+    const mtlsDir = tiers.internal && config.get<string>('MTLS_DIR');
     const reflection = grpcReflectionEnabled(
       config.getOrThrow<string>('NODE_ENV'),
       config.getOrThrow<boolean>('GRPC_REFLECTION'),
@@ -34,6 +37,7 @@ export function rpcSurface(tiers: {
       internalPort: tiers.internal
         ? config.getOrThrow<number>('RPC_INTERNAL_PORT')
         : undefined,
+      internalTls: mtlsDir ? mutualTls(mtlsDir) : undefined,
       reflection,
       // Browsers call the first two; the internal role has no origins to name.
       corsOrigins:

@@ -36,6 +36,12 @@ spec:
           ports:
             - name: http
               containerPort: 8088
+          env:
+            - name: SUPERSET_TENANTS
+              valueFrom:
+                configMapKeyRef:
+                  name: data-config
+                  key: SUPERSET_TENANTS
           envFrom:
             - secretRef:
                 name: superset-secret

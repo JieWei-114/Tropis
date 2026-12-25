@@ -1,5 +1,8 @@
 import { defineKey } from '../../kernel/keyspace';
 
+/** Entries that only the log still has; alerts.yml reads it. */
+export const AUDIT_NOT_STORED_METRIC = 'tropis_audit_entries_not_stored_total';
+
 export const AUDIT_LOG_TABLE = 'logs.audit_log';
 
 export const AUDIT_OUTCOME = {

@@ -17,12 +17,12 @@ const wave = (o) =>
 // Argo CD waits for a wave before it applies the next, so a pod whose settings
 // come with its own wave or a later one may wait for ever. A local cluster does
 // not show it: `kubectl apply` knows no waves.
-const made = new Map(
-  platform.map((o) => [
-    `${o.kind.replace('ExternalSecret', 'Secret')}/${o.metadata.name}`,
-    wave(o),
-  ]),
-);
+const nameOf = (o) =>
+  ({
+    ExternalSecret: `Secret/${o.spec?.target?.name}`,
+    Certificate: `Secret/${o.spec?.secretName}`,
+  })[o.kind] ?? `${o.kind}/${o.metadata.name}`;
+const made = new Map(platform.map((o) => [nameOf(o), wave(o)]));
 const podOf = (o) => o.spec?.podTemplate?.spec ?? o.spec?.template?.spec;
 function needsOf(o) {
   const pod = podOf(o);
@@ -42,9 +42,10 @@ function needsOf(o) {
       ...(config ? [`ConfigMap/${config.name}`] : []),
       ...(secret ? [`Secret/${secret.name}`] : []),
     ]),
-    ...(pod.volumes ?? [])
-      .filter((v) => v.configMap)
-      .map((v) => `ConfigMap/${v.configMap.name}`),
+    ...(pod.volumes ?? []).flatMap((v) => [
+      ...(v.configMap ? [`ConfigMap/${v.configMap.name}`] : []),
+      ...(v.secret ? [`Secret/${v.secret.secretName}`] : []),
+    ]),
   ]);
 }
 const workloads = platform.filter(podOf);

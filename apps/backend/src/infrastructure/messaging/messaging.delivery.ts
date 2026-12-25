@@ -95,8 +95,9 @@ export interface Delivery {
 /**
  * Runs one received message through the delivery contract (messaging.port.ts)
  * until it is handled, must be dead-lettered, or the subscription closes.
- * Retries happen in place, so the caller's receive loop handles nothing
- * else meanwhile and a key's later messages cannot overtake this one.
+ * Retries happen in place, and the caller runs one message of a key at a
+ * time (KeyedLimiter), so a key's later messages cannot overtake this one
+ * while those of other keys go on.
  * The caller acks on `handled`, dead-letters then acks on `dead-letter`, and
  * leaves the message unacked on `closed` (the broker redelivers it).
  */

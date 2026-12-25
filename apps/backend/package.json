@@ -30,7 +30,7 @@
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "NODE_OPTIONS=--experimental-vm-modules jest --config ./test/jest-e2e.json",
     "test:int": "NODE_OPTIONS=--experimental-vm-modules jest --config ./test/jest-integration.json --runInBand",
-    "migrate": "ts-node --transpile-only src/roles/migrate/main.ts",
+    "migrate": "CLICKHOUSE_USER=${CLICKHOUSE_USER:-default} ts-node --transpile-only src/roles/migrate/main.ts",
     "migrate:pg": "node-pg-migrate",
     "lint:arch": "depcruise src test --config .dependency-cruiser.cjs",
     "log:hash-email": "ts-node --transpile-only scripts/log-hash-email.ts",

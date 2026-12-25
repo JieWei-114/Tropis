@@ -33,7 +33,7 @@ path "secret/metadata/tropis" {
   capabilities = ["read"]
 }
 
-# Dynamic DB credentials, used by
+# Dynamic DB credentials (POSTGRES_CREDENTIALS=vault), asked for in
 # apps/backend/src/infrastructure/secrets/adapters/vault/vault-secrets.adapter.ts.
 path "database/creds/tropis-app" {
   capabilities = ["read"]

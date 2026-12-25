@@ -1,18 +1,15 @@
 /**
  * The analytics feature against real stores: its stats and per-minute SQL
- * against ClickHouse built from features/analytics/migrations/clickhouse
- * (duplicates from at-least-once writers count once), and the event log
+ * against ClickHouse built from the migrations, as the account the backend signs in
+ * with (duplicates from at-least-once writers count once), and the event log
  * index that keeps CreateEvent idempotent, built by the Mongo migrations.
  */
-import { execFileSync } from 'child_process';
-import { readFileSync } from 'fs';
-import { join } from 'path';
 import mongoose, { type Connection } from 'mongoose';
 import {
   MongoDBContainer,
   type StartedMongoDBContainer,
 } from '@testcontainers/mongodb';
-import { createClient, type ClickHouseClient } from '@clickhouse/client';
+import type { ClickHouseClient } from '@clickhouse/client';
 import { toTenantId } from '../../../../src/kernel/keyspace';
 import { ClickHouseOlapDriver } from '../../../../src/infrastructure/olap/adapters/clickhouse/clickhouse-olap.driver';
 import { OlapClient } from '../../../../src/infrastructure/olap/olap.client';
@@ -29,20 +26,10 @@ import {
   EventLogSchema,
 } from '../../../../src/features/analytics/schemas/event-log.schema';
 import { describeWithDocker } from '../../../support/docker';
-import {
-  readyOrStop,
-  startContainer,
-  waitUntil,
-  type StartedContainer,
-} from '../../../support/containers';
+import { startMigratedClickHouse } from '../../../support/clickhouse';
+import type { StartedContainer } from '../../../support/containers';
 
 jest.setTimeout(240_000);
-
-const PASSWORD = 'analytics';
-const INIT = join(
-  __dirname,
-  '../../../../src/features/analytics/migrations/clickhouse/0000-analytics-tables.sql',
-);
 
 describeWithDocker('Analytics stores')('Analytics stores', () => {
   describe('ClickHouse reads', () => {
@@ -53,41 +40,9 @@ describeWithDocker('Analytics stores')('Analytics stores', () => {
     const globex = toTenantId('globex');
 
     beforeAll(async () => {
-      container = startContainer({
-        image: 'clickhouse/clickhouse-server:24',
-        label: 'clickhouse-analytics',
-        ports: [8123],
-        env: { CLICKHOUSE_PASSWORD: PASSWORD },
-      });
-      ch = createClient({
-        url: `http://${container.host}:${container.port(8123)}`,
-        username: 'default',
-        password: PASSWORD,
-      });
-      await readyOrStop(container, () =>
-        waitUntil(
-          'clickhouse',
-          async () => {
-            await ch.command({ query: 'SELECT 1' });
-            return true;
-          },
-          120_000,
-          container,
-        ),
-      );
-      execFileSync(
-        'docker',
-        [
-          'exec',
-          '-i',
-          container.name,
-          'clickhouse-client',
-          '--password',
-          PASSWORD,
-          '--multiquery',
-        ],
-        { input: readFileSync(INIT) },
-      );
+      ({ container, ch } = await startMigratedClickHouse(
+        'clickhouse-analytics',
+      ));
       repo = new AnalyticsRepository(
         new OlapClient(new ClickHouseOlapDriver({} as never, ch)),
       );
@@ -164,7 +119,7 @@ describeWithDocker('Analytics stores')('Analytics stores', () => {
       expect(nobody).toEqual([]);
     });
 
-    // Reproduces A-165: nothing ever deleted these rows.
+    // Reproduces the gap: nothing ever deleted these rows.
     it("erases a user's events and leaves the counts", async () => {
       const T = toTenantId('erasure');
       const now = Date.now();

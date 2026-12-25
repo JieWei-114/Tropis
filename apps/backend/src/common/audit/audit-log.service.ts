@@ -7,6 +7,8 @@ import {
 } from '@tropis/contracts-events';
 import { OutboxService } from '../../infrastructure/outbox/outbox.service';
 import { createLogger } from '../../kernel/observability/logger';
+import { counter } from '../../kernel/observability/metrics';
+import { AUDIT_NOT_STORED_METRIC } from './audit.constants';
 import { IAuditEntry } from './audit.interface';
 
 export const AUDIT_TOPIC = topicOf(EVENT_TYPES.AUDIT_ENTRY_RECORDED);
@@ -25,6 +27,12 @@ export const AUDIT_TOPIC = topicOf(EVENT_TYPES.AUDIT_ENTRY_RECORDED);
 export class AuditLogService implements OnModuleDestroy {
   private readonly logger = createLogger('audit');
   private readonly pending = new Set<Promise<void>>();
+  // Made at start, so that it is there at 0 and the first loss is an increase.
+  private readonly notStored = counter(
+    AUDIT_NOT_STORED_METRIC,
+    'Audit entries that could not be stored and are only in the log',
+    [],
+  );
 
   constructor(private readonly outbox: OutboxService) {}
 
@@ -62,6 +70,7 @@ export class AuditLogService implements OnModuleDestroy {
         data: { ...data },
       });
     } catch (err) {
+      this.notStored.inc();
       this.logger.error(
         'entry-not-stored',
         'Audit entry not stored; this record is its only copy',
