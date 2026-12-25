@@ -80,7 +80,7 @@ Commit messages are not linted in CI, and nothing lints PR titles. What reaches 
 
 ### Releases
 
-`.github/workflows/release-please.yml` runs on every push to `master` (two versions, `release-please-config.json`: the repository's, and that of `packages/sdk`, which a consumer outside pins):
+`.github/workflows/release-please.yml` keeps two versions (`release-please-config.json`): the repository's, and that of `packages/sdk`, which a consumer outside pins. Until the project [goes live](docs/deployment.md#going-live) it runs only by hand (Actions → Release Please → Run workflow: once to open the release PR, once after its merge to create the tag); from then on it runs on every push to `master`:
 
 - It maintains a **release PR** that accumulates every conventional commit since the last release, bumps the versions (the root `package.json`, and `packages/sdk` when it changed; `fix` → patch, `feat` → minor, `BREAKING CHANGE` → major) and updates the changelogs.
 - Nothing ships until a maintainer **merges the release PR**. The merge creates the tag `vX.Y.Z` (`sdk-vX.Y.Z` for the SDK) and a GitHub release.

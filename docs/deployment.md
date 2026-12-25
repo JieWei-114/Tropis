@@ -42,7 +42,8 @@ scanned, the manifests rendered, the policies and alerts tested), and one
 switch keeps it from acting: the repository variable `DEPLOY_ENABLED`
 (Settings → Variables → Actions). While it is unset, a push or a release tag
 publishes no image and both deploy workflows are skipped, so no domain,
-cluster or secret is needed.
+cluster or secret is needed. Release Please is skipped on a push too, and can
+be run by hand.
 
 To go live:
 
@@ -50,7 +51,10 @@ To go live:
    place of `yourdomain.com`, the cluster, Vault and its secrets.
 2. Set up the `staging` and `production` GitHub environments
    ([Placeholders](#placeholders-to-replace-before-the-first-deploy)).
-3. Set `DEPLOY_ENABLED` to `true`. The next push to `master` goes to staging.
+3. Let Release Please open its release PR: Settings → Actions → General →
+   "Allow GitHub Actions to create and approve pull requests" (a run by hand
+   before going live needs it too).
+4. Set `DEPLOY_ENABLED` to `true`. The next push to `master` goes to staging.
 
 To go back, delete the variable: what runs keeps running, nothing new ships.
 
