@@ -31,7 +31,10 @@ type Callback = Parameters<Pool['connect']>[0];
 
 /** node-postgres does not, and `query` takes its connection by `connect` too. */
 export function measurePostgresPool(pool: Pool): void {
-  const connect = pool.connect.bind(pool);
+  const connect = pool.connect.bind(pool) as {
+    (): Promise<PoolClient>;
+    (callback: Callback): void;
+  };
   const timed = (callback?: Callback): Promise<PoolClient> | void => {
     const started = performance.now();
     const done = (err: unknown) =>

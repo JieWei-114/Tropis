@@ -1,5 +1,5 @@
 /**
- * The D-22 contract step against a real MongoDB: it drops the retired user
+ * The contract step against a real MongoDB: it drops the retired user
  * event store only once nothing has written it for the quiet period, and
  * only when confirmed.
  */

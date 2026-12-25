@@ -1,0 +1,51 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+# The way back to an earlier release (docs/deployment.md#rollback): the rollout
+# order of base/kustomization.yaml turned round, so no new publisher outlives
+# the consumers that know its events. Config still goes first and routes last.
+# .github/scripts/promote.sh adds it to the overlay it commits; no overlay in
+# this branch lists it.
+patches:
+  # A migration only adds, so the old release runs on the new schema.
+  - target:
+      kind: Job
+      name: backend-migrate
+    patch: |-
+      apiVersion: batch/v1
+      kind: Job
+      metadata:
+        name: any
+      $patch: delete
+  - target:
+      kind: Deployment
+      name: helm|harbor
+    patch: |-
+      - op: replace
+        path: /metadata/annotations/argocd.argoproj.io~1sync-wave
+        value: '1'
+  - target:
+      kind: Deployment
+      name: backend-public
+    patch: &wave2 |-
+      - op: replace
+        path: /metadata/annotations/argocd.argoproj.io~1sync-wave
+        value: '2'
+  - target:
+      kind: Rollout
+      name: backend-public
+    patch: *wave2
+  - target:
+      kind: Deployment
+      name: backend-(scheduler|internal|admin|realtime)
+    patch: |-
+      - op: replace
+        path: /metadata/annotations/argocd.argoproj.io~1sync-wave
+        value: '3'
+  - target:
+      kind: Deployment
+      name: backend-worker.*
+    patch: |-
+      - op: replace
+        path: /metadata/annotations/argocd.argoproj.io~1sync-wave
+        value: '4'

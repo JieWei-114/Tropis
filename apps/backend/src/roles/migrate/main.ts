@@ -2,7 +2,10 @@ import './role';
 import '../../env-bootstrap';
 import type * as Joi from 'joi';
 import { migrateEnvSchema } from '../../config/env/migrate.env';
-import { verifiedTls } from '../../infrastructure/connections/tls';
+import {
+  mutualTlsFor,
+  verifiedTls,
+} from '../../infrastructure/connections/tls';
 import { clickhouseMigrations } from '../../infrastructure/migrations/adapters/clickhouse-migrations';
 import { mongoMigrations } from '../../infrastructure/migrations/adapters/mongo-migrations';
 import { neo4jMigrations } from '../../infrastructure/migrations/adapters/neo4j-migrations';
@@ -28,7 +31,11 @@ const OPEN: Record<
     env: Record<string, string>,
   ) => Promise<MigrationStore> | MigrationStore | undefined
 > = {
-  mongo: (env) => mongoMigrations(env.MONGODB_URI),
+  mongo: (env) =>
+    mongoMigrations(
+      env.MONGODB_URI,
+      mutualTlsFor(env.MONGODB_URI, env.MTLS_DIR),
+    ),
   postgres: (env) =>
     env.VECTOR_ADAPTER === 'pgvector'
       ? postgresMigrations({
@@ -37,13 +44,16 @@ const OPEN: Record<
           database: env.POSTGRES_DB,
           user: env.POSTGRES_USER,
           password: env.POSTGRES_PASSWORD,
-          ssl: env.POSTGRES_SSL === 'true' && verifiedTls(env.POSTGRES_SSL_CA),
+          ssl:
+            env.POSTGRES_SSL === 'true' &&
+            verifiedTls(env.POSTGRES_SSL_CA, env.MTLS_DIR),
         })
       : undefined,
   clickhouse: (env) =>
     env.OLAP_ADAPTER === 'clickhouse'
       ? clickhouseMigrations({
           url: env.CLICKHOUSE_HOST,
+          tls: mutualTlsFor(env.CLICKHOUSE_HOST, env.MTLS_DIR),
           username: env.CLICKHOUSE_USER,
           password: env.CLICKHOUSE_PASSWORD ?? '',
         })
@@ -61,7 +71,9 @@ const OPEN: Record<
 async function main([command = 'up', ...confirmed]: string[]): Promise<void> {
   const { value, error } = migrateEnvSchema.validate(process.env, {
     abortEarly: false,
-  }) as Joi.ValidationResult<Record<string, string>>;
+  }) as
+    | { value: Record<string, string>; error?: undefined }
+    | { value: undefined; error: Joi.ValidationError };
   if (error) throw error;
   if (command !== 'up' && command !== 'status') {
     throw new Error(`Unknown command ${command}: use up or status`);

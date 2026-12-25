@@ -98,7 +98,9 @@ const ROLE_ENV: Record<Role, Joi.SchemaMap> = {
   scheduler: { ...processEnv, ...redisEnv },
 };
 
-const ALL_ENV: Joi.SchemaMap = Object.assign({}, ...Object.values(ROLE_ENV));
+const ALL_ENV: Joi.SchemaMap = Object.fromEntries(
+  Object.values(ROLE_ENV).flatMap((env) => Object.entries(env)),
+);
 
 /** Every declared key, as one process running every role (`all`) needs it. */
 export const envValidationSchema = Joi.object(ALL_ENV);

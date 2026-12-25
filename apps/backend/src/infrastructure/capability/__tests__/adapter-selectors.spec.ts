@@ -31,7 +31,7 @@ describe('adapter selectors in env validation', () => {
     ['WAREHOUSE_ADAPTER', WAREHOUSE_ADAPTERS, 'disabled'],
     ['OBJECTS_ADAPTER', OBJECTS_ADAPTERS, 's3'],
     ['WORKFLOW_ADAPTER', WORKFLOW_ADAPTERS, 'temporal'],
-    // env: production's static secrets come from ESO (A-013).
+    // env: production's static secrets come from ESO.
     ['SECRETS_ADAPTER', SECRETS_ADAPTERS, 'env'],
     ['MAIL_ADAPTER', MAIL_ADAPTERS, 'smtp'],
     ['KEYS_ADAPTER', KEYS_ADAPTERS, 'local'],

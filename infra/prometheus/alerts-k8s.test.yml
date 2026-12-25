@@ -17,8 +17,9 @@ tests:
         values: '1x60'
       - series: 'up{job="nestjs", namespace="tropis", role="admin"}'
         values: '1x60'
-      - series: 'up{job="nestjs", namespace="tropis", role="internal"}'
-        values: '1x60'
+      # It has no pods, and that is what is asked of it.
+      - series: 'kube_deployment_spec_replicas{namespace="tropis", deployment="backend-internal"}'
+        values: '0x60'
       - series: 'up{job="nestjs", namespace="tropis", role="realtime"}'
         values: '1x60'
       - series: 'up{job="nestjs", namespace="tropis", role="scheduler"}'
@@ -37,8 +38,11 @@ tests:
         values: '1x60'
       - series: 'up{job="nestjs", namespace="tropis-staging", role="admin"}'
         values: '1x60'
-      - series: 'up{job="nestjs", namespace="tropis-staging", role="internal"}'
+      # Here it has been given pods, which are gone after a while.
+      - series: 'kube_deployment_spec_replicas{namespace="tropis-staging", deployment="backend-internal"}'
         values: '1x60'
+      - series: 'up{job="nestjs", namespace="tropis-staging", role="internal"}'
+        values: '1x20 stale'
       - series: 'up{job="nestjs", namespace="tropis-staging", role="realtime"}'
         values: '1x60'
       - series: 'up{job="nestjs", namespace="tropis-staging", role="scheduler"}'
@@ -61,6 +65,8 @@ tests:
         eval_time: 40m
         exp_samples:
           - labels: 'ALERTS{alertname="BackendRoleNotScraped", alertstate="firing", severity="critical", namespace="tropis", role="worker-relay"}'
+            value: 1
+          - labels: 'ALERTS{alertname="BackendRoleNotScraped", alertstate="firing", severity="critical", namespace="tropis-staging", role="internal"}'
             value: 1
           - labels: 'ALERTS{alertname="OutboxRelayStalled", alertstate="firing", severity="critical", namespace="tropis"}'
             value: 1
@@ -131,3 +137,72 @@ tests:
       - expr: ALERTS{alertname=~"BackupMissing|BackupFailed", namespace="tropis-staging"}
         eval_time: 55h
         exp_samples: []
+
+  # The stores an environment may have: an exporter that answers while its store
+  # does not. The Elasticsearch one leaves the cluster's metrics out then.
+  - interval: 1m
+    input_series:
+      - series: 'pg_up{job="postgres", instance="pg:9187"}'
+        values: '1x10 0x20'
+      - series: 'up{job="elasticsearch", instance="es:9108"}'
+        values: '1x30'
+      - series: 'elasticsearch_cluster_health_number_of_nodes{job="elasticsearch", instance="es:9108", cluster="c"}'
+        values: '3x10 stale'
+    promql_expr_test:
+      - expr: ALERTS{alertname=~"PostgresUnreachable|ElasticsearchUnreachable"}
+        eval_time: 9m
+        exp_samples: []
+      - expr: ALERTS{alertname=~"PostgresUnreachable|ElasticsearchUnreachable", alertstate="firing"}
+        eval_time: 20m
+        exp_samples:
+          - labels: 'ALERTS{alertname="PostgresUnreachable", alertstate="firing", severity="critical", job="postgres", instance="pg:9187"}'
+            value: 1
+          - labels: 'ALERTS{alertname="ElasticsearchUnreachable", alertstate="firing", severity="warning", job="elasticsearch", instance="es:9108"}'
+            value: 1
+
+  # Two pods of one component on two nodes of different price, and a volume.
+  - interval: 1m
+    input_series:
+      - series: 'node_cpu_hourly_cost{job="opencost", node="a"}'
+        values: '0.02x5'
+      - series: 'node_cpu_hourly_cost{job="opencost", node="b"}'
+        values: '0.04x5'
+      - series: 'container_cpu_allocation{job="opencost", namespace="tropis", pod="shop-1", container="api", node="a"}'
+        values: '0.5x5'
+      - series: 'container_cpu_allocation{job="opencost", namespace="tropis", pod="shop-2", container="api", node="b"}'
+        values: '0.5x5'
+      - series: 'pv_hourly_cost{job="opencost", persistentvolume="v"}'
+        values: '0.001x5'
+      - series: 'pod_pvc_allocation{job="opencost", namespace="tropis", pod="shop-1", persistentvolume="v"}'
+        values: '10737418240x5'
+      - series: 'kube_pod_labels{job="opencost", namespace="tropis", pod="shop-1", label_app="api", label_cost_center="shop"}'
+        values: '1x5'
+      - series: 'kube_pod_labels{job="opencost", namespace="tropis", pod="shop-2", label_app="api", label_cost_center="shop"}'
+        values: '1x5'
+    promql_expr_test:
+      - expr: round(namespace_component:cost_usd_per_hour:sum, 0.0001)
+        eval_time: 5m
+        exp_samples:
+          - labels: '{namespace="tropis", component="api", cost_center="shop", resource="cpu"}'
+            value: 0.03
+          - labels: '{namespace="tropis", component="api", cost_center="shop", resource="storage"}'
+            value: 0.01
+
+  # The weekly restore: staging's passes every seven days, production's fails.
+  - interval: 4m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="tropis", cronjob="restore-drill"}'
+        values: '0x4000'
+      - series: 'kube_cronjob_created{namespace="tropis-staging", cronjob="restore-drill"}'
+        values: '0x4000'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="tropis-staging", cronjob="restore-drill"}'
+        values: '_x1499 360000x2519 964800x100'
+    promql_expr_test:
+      - expr: ALERTS{alertname="RestoreDrillNotPassed"}
+        eval_time: 190h
+        exp_samples: []
+      - expr: ALERTS{alertname="RestoreDrillNotPassed", alertstate="firing"}
+        eval_time: 265h
+        exp_samples:
+          - labels: 'ALERTS{alertname="RestoreDrillNotPassed", alertstate="firing", severity="warning", namespace="tropis", cronjob="restore-drill"}'
+            value: 1

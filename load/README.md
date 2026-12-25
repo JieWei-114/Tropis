@@ -1,7 +1,7 @@
 # Load tests (k6)
 
-Load/performance scenarios for the backend REST surface, written for
-[k6](https://k6.io). Scripts live in `scenarios/`. Where load tests sit in the
+Load/performance scenarios for the backend (REST, and with `steps.js` its RPCs),
+written for [k6](https://k6.io). Scripts live in `scenarios/`. Where load tests sit in the
 test pyramid: [docs/testing.md](../docs/testing.md#load-tests).
 
 > **Never run these against production.** They deliberately hammer the
@@ -23,7 +23,7 @@ make seed                     # login.js needs the seeded admin@example.com user
 ## Running
 
 The three checks, in Docker: `make load-test` (the measurement below has a
-target of its own, `make load-steps`). It checks `/api/health` first, then
+target of its own, `make load-steps`). It looks at `/api/health` first, then
 runs each scenario in a `grafana/k6` container against
 `http://host.docker.internal:3100` (`--add-host=host.docker.internal:host-gateway`),
 because inside a container `localhost` is the container itself on Docker
@@ -46,12 +46,14 @@ k6 run load/scenarios/health.js
 | Var                              | Default                                                  | Used by                             |
 | -------------------------------- | -------------------------------------------------------- | ----------------------------------- |
 | `BASE_URL`                       | `http://localhost:3100`                                  | login.js, track-ingest.js, steps.js |
-| `RPC_URL`                        | `http://localhost:50051`                                 | steps.js                            |
 | `OPS_URL`                        | `http://localhost:9464`                                  | health.js, steps.js                 |
-| `RELAY_OPS_URL`                  | `OPS_URL`                                                | steps.js                            |
 | `LOGIN_EMAIL` / `LOGIN_PASSWORD` | `admin@example.com` / `Password123!` (seed defaults)     | login.js, steps.js                  |
 | `BATCH_SIZE`                     | `20` (API max 100)                                       | track-ingest.js                     |
 | `TENANT_ID`                      | `dev` (the seeded tenant; must be registered and active) | login.js, track-ingest.js, steps.js |
+| `RPC_URL`                        | `http://localhost:50051`                                 | steps.js                            |
+| `CALL`                           | `event` (or `read`)                                      | steps.js                            |
+| `RATES` / `STEP_S`               | `50,100,200,400` calls a second / `15` seconds each      | steps.js                            |
+| `RELAY_OPS_URL`                  | `OPS_URL`                                                | steps.js                            |
 
 ## Scenarios
 
@@ -60,6 +62,7 @@ k6 run load/scenarios/health.js
 | `health.js`       | `GET :9464/readyz`                          | 0→5→0 VUs over 60s                          | p95 < 200ms, errors < 1%                              |
 | `track-ingest.js` | `POST /api/v1/track` (public batch ingest)  | 0→50→0 VUs over ~105s                       | p95 < 200ms, > 99% of non-throttled requests accepted |
 | `login.js`        | `POST /api/auth/login` + `GET /api/auth/me` | 0→3→0 VUs (endpoint is throttled 10/min/IP) | p95 < 500ms, errors < 1%                              |
+| `steps.js`        | an RPC, by `CALL`                           | the rates of `RATES`, one after the other   | none: it [measures](#how-far-one-instance-goes)       |
 
 ## How far one instance goes
 
@@ -130,8 +133,8 @@ What was decided from them:
 ## What the thresholds mean
 
 - `http_req_duration: p(95)<200` — 95% of requests must complete in under
-  200ms. Health and track are fast paths (track answers 202 once the batch is on
-  the broker; what happens to it after that is the worker's time); login is allowed 500ms because password verification is intentionally
+  200ms. Health and track are fast paths (track answers 202 once the broker has
+  the batch, and stores nothing itself); login is allowed 500ms because password verification is intentionally
   slow.
 - `http_req_failed: rate<0.01` (`health.js`, `login.js`) — fewer than 1% of
   requests may fail (network errors or unexpected HTTP statuses). In

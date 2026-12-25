@@ -257,7 +257,10 @@ export class OutboxService {
       ])
       .allowDiskUse(true)
       .cursor({ batchSize: REPAIR_BATCH });
-    for await (const batch of batches(open, REPAIR_BATCH)) {
+    for await (const batch of batches<{ _id: string; seq: number | null }>(
+      open,
+      REPAIR_BATCH,
+    )) {
       const res = await this.headModel.bulkWrite(
         batch.map(({ _id, seq }) => ({
           updateOne: {

@@ -55,7 +55,7 @@ describe('RpcListener', () => {
     ['body', 'POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 9\r\n\r\nab'],
   ])('drops an HTTP/1.1 client that never finishes its %s', async (_, sent) => {
     // Arrange
-    const strict = new RpcListener(() => undefined, {
+    const strict = new RpcListener(() => undefined, undefined, {
       headersTimeout: 100,
       requestTimeout: 100,
       connectionsCheckingInterval: 20,

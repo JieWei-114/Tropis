@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The whole of Tropis in a local Kubernetes cluster, from images: the roles as
-# they ship, deployed by the script that deploys production, on the datastores
+# they ship, in the rollout order Argo CD follows in production, on the datastores
 # `make up` runs. CI does the same to every change, with the images it scanned.
 #
 #   kind.sh up              cluster, images, rollout

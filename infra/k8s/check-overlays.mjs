@@ -272,7 +272,7 @@ for (const [name, rules] of Object.entries(routes.local)) {
   }
 }
 
-// Production's data plane is its own (D-12). A name without a dot is a
+// Production's data plane is its own. A name without a dot is a
 // Service in the pod's own namespace, so it cannot be the other one's.
 for (const [key, value] of Object.entries(configs.prod)) {
   const isEndpoint = /_(HOST|URL|ADDRESS|ENDPOINT)$/.test(key);
@@ -287,7 +287,12 @@ for (const [key, value] of Object.entries(configs.prod)) {
     problems.push(`prod and staging both use ${key}=${value}`);
   }
 }
-for (const key of ['KEYSPACE_ENV', 'PULSAR_NAMESPACE', 'CORS_ORIGIN']) {
+for (const key of [
+  'KEYSPACE_ENV',
+  'PULSAR_NAMESPACE',
+  'TEMPORAL_NAMESPACE',
+  'CORS_ORIGIN',
+]) {
   if (configs.prod[key] === configs.staging[key]) {
     problems.push(`prod and staging have the same ${key}`);
   }

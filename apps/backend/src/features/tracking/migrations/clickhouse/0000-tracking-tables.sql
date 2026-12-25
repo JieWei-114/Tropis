@@ -1,6 +1,6 @@
 -- User-behavior tracking (product analytics instrumentation) events.
 -- Fed by: SDK tracker → POST /api/v1/track → Pulsar "tracking-events"
---         → TrackingProcessor (apps/backend/.../modules/tracking/processors/)
+--         → TrackingProcessor (features/tracking/processors/)
 
 CREATE DATABASE IF NOT EXISTS logs;
 

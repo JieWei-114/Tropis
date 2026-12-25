@@ -5,7 +5,11 @@ import rego.v1
 good := {
 	"kind": "Deployment",
 	"metadata": {"name": "app"},
-	"spec": {"template": {"spec": {
+	"spec": {"template": {"metadata": {"labels": {
+		"cost-center": "tropis",
+		"environment": "production",
+		"app.kubernetes.io/part-of": "tropis",
+	}}, "spec": {
 		"automountServiceAccountToken": false,
 		"securityContext": {"runAsNonRoot": true},
 		"containers": [{
@@ -36,6 +40,12 @@ test_each_gap_is_named if {
 	every message, object in cases {
 		deny == {message} with input as object
 	}
+}
+
+test_pods_nobody_pays_for_are_named if {
+	object := json.remove(good, ["/spec/template/metadata/labels/cost-center"])
+	deny == {"Deployment/app: its pods have no label cost-center, so nobody is billed for them"} with input as object
+	count(deny) == 3 with input as {"kind": "FlinkDeployment", "metadata": {"name": "job"}, "spec": {"podTemplate": {}}}
 }
 
 test_a_missing_probe_is_named if {

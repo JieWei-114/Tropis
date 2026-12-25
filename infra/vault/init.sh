@@ -26,7 +26,7 @@ vault kv put secret/tropis \
   AUTH_HMAC_KEY="dev-only-auth-hmac-key-change-me-32chars" AUTH_HMAC_KEY_PREVIOUS="" JWT_EXPIRES_IN="15m" \
   MONGODB_URI="mongodb://mongodb:27017/tropis" \
   REDIS_HOST="redis" REDIS_PORT="6379" REDIS_PASSWORD="" REDIS_STATE_PASSWORD="" REDIS_CACHE_PASSWORD="" \
-  CLICKHOUSE_HOST="http://clickhouse:8123" CLICKHOUSE_USER="default" \
+  CLICKHOUSE_HOST="http://clickhouse:8123" CLICKHOUSE_USER="tropis_app" \
   CLICKHOUSE_PASSWORD="" CLICKHOUSE_DATABASE="logs" \
   AEROSPIKE_HOSTS="aerospike:3000" \
   PULSAR_SERVICE_URL="pulsar://pulsar:6650" PULSAR_TOKEN="" \
@@ -51,7 +51,7 @@ vault kv put secret/tropis/db \
   MONGODB_URI="mongodb://mongodb:27017/tropis" \
   POSTGRES_HOST="postgres" POSTGRES_PORT="5432" \
   POSTGRES_USER="tropis" POSTGRES_PASSWORD="tropis_dev_password" POSTGRES_DB="tropis" \
-  CLICKHOUSE_HOST="http://clickhouse:8123" CLICKHOUSE_USER="default" \
+  CLICKHOUSE_HOST="http://clickhouse:8123" CLICKHOUSE_USER="tropis_app" \
   REDIS_HOST="redis" REDIS_PORT="6379" \
   ELASTICSEARCH_NODE="http://elasticsearch:9200"
 

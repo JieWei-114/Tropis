@@ -20,7 +20,7 @@ describe('GithubStrategy', () => {
     jest
       .spyOn(global, 'fetch')
       .mockImplementation((url) =>
-        Promise.resolve(String(url).endsWith('/emails') ? emails : user),
+        Promise.resolve((url as string).endsWith('/emails') ? emails : user),
       );
     const done = jest.fn();
     await strategy.validate('token', '', {}, done);

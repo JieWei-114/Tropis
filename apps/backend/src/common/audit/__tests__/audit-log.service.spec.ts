@@ -1,10 +1,15 @@
+import { register } from 'prom-client';
 import type { OutboxService } from '../../../infrastructure/outbox/outbox.service';
 import { consumerHarness } from '../../../infrastructure/messaging/__tests__/consumer-harness';
 import type { OlapPort } from '../../../infrastructure/olap/olap.port';
 import { PoisonMessageError } from '../../../infrastructure/messaging/messaging.port';
 import { toTenantId } from '../../../kernel/keyspace';
 import { AuditLogService } from '../audit-log.service';
-import { AUDIT_LOG_TABLE, AUDIT_OUTCOME } from '../audit.constants';
+import {
+  AUDIT_LOG_TABLE,
+  AUDIT_NOT_STORED_METRIC,
+  AUDIT_OUTCOME,
+} from '../audit.constants';
 import type { IAuditEntry } from '../audit.interface';
 import { AuditProcessor } from '../audit.processor';
 
@@ -82,7 +87,7 @@ describe('the audit trail', () => {
     ]);
   });
 
-  // Reproduces A-024: the insert was fire-and-forget, so an entry made while
+  // Reproduces the gap: the insert was fire-and-forget, so an entry made while
   // ClickHouse was down was gone.
   it('writes the entry on the next delivery when ClickHouse was down', async () => {
     const { service, rows, olap, deliver } = setup();
@@ -134,6 +139,9 @@ describe('the audit trail', () => {
 
     fail(new Error('mongo down'));
     await stop;
+    // What the alert fires on.
+    const lost = await register.getSingleMetric(AUDIT_NOT_STORED_METRIC)!.get();
+    expect(lost.values).toEqual([expect.objectContaining({ value: 1 })]);
   });
 
   it('fills what an older publisher left out', async () => {

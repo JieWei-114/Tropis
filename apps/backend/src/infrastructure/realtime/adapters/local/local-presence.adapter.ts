@@ -60,7 +60,8 @@ export class LocalPresenceAdapter implements PresenceAdapter {
     userId: string,
     apply: (connections: Map<string, OnlineState>) => void,
   ): void {
-    const users = this.tenants.get(tenantId) ?? new Map();
+    const users =
+      this.tenants.get(tenantId) ?? new Map<string, Map<string, OnlineState>>();
     const connections: Map<string, OnlineState> =
       users.get(userId) ?? new Map<string, OnlineState>();
     const before = stateOf(connections);

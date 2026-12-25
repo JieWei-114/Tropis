@@ -42,7 +42,7 @@ non-Node services under `services/`. How it fits together:
    - a backend role root (`src/roles/<role>/`) reaching what that role does
      not run: controllers, gateways or the RPC server from the worker or
      scheduler, processors, jobs, workflows, crons or the relay from public,
-     anything but internal RPC from private; `@nestjs/schedule` outside
+     anything but internal RPC from internal; `@nestjs/schedule` outside
      `*.schedule.ts` and the scheduler root;
    - runtime imports of driver packages (`ioredis`, `pulsar-client`, `pg`,
      `bullmq`, `socket.io`, `@temporalio/*`, …) outside

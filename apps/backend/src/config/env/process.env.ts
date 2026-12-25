@@ -101,6 +101,12 @@ export const processEnv = {
   VAULT_SECRET_ID: Joi.string().optional().allow(''),
   VAULT_SECRET_PATH: Joi.string().default('secret/data/tropis'),
 
+  // Mutual TLS (connections/tls.ts): a directory with tls.crt, tls.key and
+  // ca.crt, as cert-manager writes them. Set, every datastore connection that
+  // speaks TLS shows this certificate, and the internal RPC listener takes
+  // calls over TLS only, from callers whose certificate that CA signed.
+  MTLS_DIR: Joi.string().optional().allow(''),
+
   // OpenTelemetry
   OTEL_SERVICE_NAME: Joi.string().default('tropis-backend'),
   // Read by the SDK itself (tracing.ts), before this validation runs. The

@@ -1,6 +1,7 @@
 # SQL over the lake. It keeps nothing: one node here, and more workers are a
-# matter of size, not of data. No login: only the namespace's own pods reach it
-# (networkpolicy.yaml), people through `kubectl port-forward`.
+# matter of size, not of data. Only the namespace's own pods reach it
+# (networkpolicy.yaml). They say who they are and are believed; people get a
+# login where the overlay has the component login/.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -83,6 +84,18 @@ spec:
               mountPath: /data/trino
             - name: catalog
               mountPath: /etc/trino/catalog
+            # Two files Trino wants beside its own; the rest are directories,
+            # so a change of the groups is read without a restart.
+            - name: access
+              mountPath: /etc/trino/access-control.properties
+              subPath: access-control.properties
+            - name: access
+              mountPath: /etc/trino/group-provider.properties
+              subPath: group-provider.properties
+            - name: access
+              mountPath: /etc/trino/access
+            - name: groups
+              mountPath: /etc/trino/groups
       volumes:
         - name: tmp
           emptyDir: {}
@@ -91,6 +104,12 @@ spec:
         - name: catalog
           configMap:
             name: trino-catalog
+        - name: access
+          configMap:
+            name: trino-access
+        - name: groups
+          configMap:
+            name: trino-groups
 ---
 apiVersion: v1
 kind: Service

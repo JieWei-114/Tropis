@@ -37,7 +37,7 @@ class GlobalTokenVerifierModule {}
 class NoAuditModule {}
 
 describe('RealtimeTransportModule', () => {
-  // A transport never imports a business module (D-08): the gateway's token
+  // A transport never imports a business module: the gateway's token
   // verifier comes from the global module the role loads, so the module
   // resolves with nothing but that global provider beside it. Its other
   // collaborators (rate limit, authorization, audit) are its own imports.

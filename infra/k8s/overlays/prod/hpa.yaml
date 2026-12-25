@@ -79,12 +79,13 @@ spec:
     replicas: 2
     behavior: currentReplicasIfHigher
   triggers:
-    # Unread messages of the live subscriptions, 200 to a pod: five pods at the
-    # 1,000 where PulsarConsumerBacklogGrowing would alert.
+    # Unread messages of these pods' subscriptions (Flink's are its own to
+    # read), 200 to a pod: five pods at the 1,000 where
+    # PulsarConsumerBacklogGrowing would alert.
     - type: prometheus
       metadata:
         serverAddress: http://prometheus-server.monitoring.svc.cluster.local
-        query: sum(pulsar_subscription_back_log{job="pulsar", topic=~"persistent://tropis/prod/.*", topic!~".*-DLQ"})
+        query: sum(pulsar_subscription_back_log{job="pulsar", topic=~"persistent://tropis/prod/.*", topic!~".*-DLQ", subscription!~"flink-.*"})
         threshold: '200'
     - type: cpu
       metricType: Utilization

@@ -1,0 +1,17 @@
+# prometheus-community/prometheus-elasticsearch-exporter (job `elasticsearch` in
+# prometheus-k8s.yml), for an environment that runs Elasticsearch. A user with
+# the cluster privilege `monitor` is in the Secret `elasticsearch-exporter`
+# (keys username, password), never in git.
+fullnameOverride: elasticsearch-exporter
+es:
+  uri: https://elasticsearch-svc.tropis.svc:9200 # ← replace with ELASTICSEARCH_NODE
+extraEnvSecrets:
+  ES_USERNAME:
+    secret: elasticsearch-exporter
+    key: username
+  ES_PASSWORD:
+    secret: elasticsearch-exporter
+    key: password
+resources:
+  requests: { cpu: 10m, memory: 32Mi }
+  limits: { memory: 128Mi }

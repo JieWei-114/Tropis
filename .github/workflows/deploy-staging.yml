@@ -4,6 +4,9 @@ name: Deploy — Staging
 # pushed go to staging by digest, the end-to-end suite runs against them there,
 # and only then they are tagged `staging-<commit>`. deploy-prod.yml ships no
 # others, so production gets the exact images that were tested on a cluster.
+#
+# This workflow never touches the cluster: it commits to the branch
+# `deploy/staging`, and Argo CD (infra/argocd/app-staging.yaml) rolls it out.
 on:
   workflow_run:
     workflows: [CI]
@@ -36,11 +39,11 @@ jobs:
       cancel-in-progress: false
     # The suite signs in as an admin, and admin-rpc.<domain> admits only the
     # office or VPN: a self-hosted runner there (docs/deployment.md#staging).
-    runs-on: ${{ vars.STAGING_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 90
+    runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 100
     environment: staging
     permissions:
-      contents: read
+      contents: write # commit to deploy/staging
       actions: read # did CI pass on this commit
       packages: write # resolve the digests, and tag them once they passed
       attestations: read # verify the provenance CI attached
@@ -58,60 +61,32 @@ jobs:
           [[ "$passed" -gt 0 ]] || { echo "::error::CI has not passed on $COMMIT on master"; exit 1; }
 
       # The pipeline's scripts from master, the release's tree next to them.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.COMMIT }}
           path: release
 
       - name: Log in to GHCR
-        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Install kubectl
-        uses: azure/setup-kubectl@776406bce94f63e41d621b960d78ee25c8b76ede # v4.0.1
-
-      - name: Set up kubeconfig
-        env:
-          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
-        run: |
-          [ -n "$KUBE_CONFIG" ] || { echo "KUBE_CONFIG is not set on the staging environment"; exit 1; }
-          mkdir -p ~/.kube
-          printf '%s' "$KUBE_CONFIG" | base64 -d > ~/.kube/config
-          chmod 600 ~/.kube/config
-
       # Read once: what is deployed, tested and tagged is this list.
       - name: Resolve the images CI pushed
         run: .github/scripts/resolve-images.sh release "sha-$COMMIT" > images.txt && cat images.txt
 
-      # ── GitOps alternative (Argo CD) ───────────────────────────────────
-      # As in deploy-prod.yml: Argo CD (infra/argocd/app-staging.yaml) syncs the
-      # branch `deploy/staging`, which only this workflow writes. To switch:
-      # create the branch once, put this step in place of the next one and
-      # change `contents: read` to `contents: write` in the job permissions.
-      # The kubeconfig stays, to wait for Argo CD before the tests: it needs to
-      # read Applications in the namespace `argocd`.
-      # - name: Put the commit on deploy/staging and wait until Argo CD synced it
-      #   working-directory: release
-      #   run: |
-      #     .github/scripts/pin-images.sh infra/k8s/overlays/staging ../images.txt
-      #     (cd infra/k8s/overlays/staging && kustomize edit set configmap backend-config \
-      #       --namespace tropis --from-literal="SERVICE_VERSION=sha-$COMMIT")
-      #     git config user.name  "github-actions[bot]"
-      #     git config user.email "github-actions[bot]@users.noreply.github.com"
-      #     git add infra/k8s/overlays/staging/kustomization.yaml
-      #     git fetch origin deploy/staging
-      #     commit=$(git commit-tree "$(git write-tree)" -p FETCH_HEAD -m "deploy: sha-$COMMIT")
-      #     git push origin "$commit:refs/heads/deploy/staging"
-      #     app="kubectl -n argocd wait application/tropis-staging --timeout=30m"
-      #     $app --for=jsonpath='{.status.operationState.syncResult.revision}'="$commit"
-      #     $app --for=jsonpath='{.status.operationState.phase}'=Succeeded
-      #     $app --for=jsonpath='{.status.health.status}'=Healthy
-      - name: Roll out, role by role
-        run: .github/scripts/deploy-release.sh release staging images.txt "sha-$COMMIT"
+      - name: Commit it to deploy/staging, and wait until Argo CD has rolled it out
+        env:
+          ARGOCD_SERVER: ${{ vars.ARGOCD_SERVER }}
+          ARGOCD_AUTH_TOKEN: ${{ secrets.ARGOCD_AUTH_TOKEN }}
+        run: |
+          [[ -n "$ARGOCD_SERVER" && -n "$ARGOCD_AUTH_TOKEN" ]] ||
+            { echo "::error::ARGOCD_SERVER and ARGOCD_AUTH_TOKEN are not set on the staging environment"; exit 1; }
+          commit=$(.github/scripts/promote.sh release release staging images.txt "sha-$COMMIT")
+          .github/scripts/wait-for-argocd.sh tropis-staging "$commit"
 
       - name: Ask it from outside
         run: .github/scripts/smoke.sh release/infra/k8s/overlays/staging
@@ -138,7 +113,7 @@ jobs:
           pnpm --filter @tropis/e2e exec playwright test
 
       - name: Upload Playwright report
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: playwright-staging

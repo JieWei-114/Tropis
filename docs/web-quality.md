@@ -46,7 +46,7 @@ Adding a page: [the checklist](#adding-a-public-page--checklist-harbor).
 
 helm is CSR and lives behind auth, so it must not be indexed. Per-page
 metadata is set with the `<Seo>` component
-(`apps/frontend/helm/src/features/seo/Seo.tsx`, via `react-helmet-async`) — mainly to
+(`apps/frontend/helm/src/features/seo/Seo.tsx`, which writes the tags itself) — mainly to
 mark routes `noindex` and to give correct titles/social previews when an admin
 shares a link. Every helm page renders `<Seo … noindex />`, so a page stays
 out of the index even where `public/robots.txt` is not honoured:
@@ -145,7 +145,7 @@ Chrome and Edge 111, Firefox 128, Safari 16.4 (`build.target` in helm's
   every ground, in both themes. Chart colours are not text colours: beside a
   label they are a dot (`EventBadge`).
 - `prefers-reduced-motion` turns animations and transitions off (`index.css`).
-- The helm app shell (`src/app/App.tsx`) ships a skip-to-content link. The
+- The helm app shell (`src/app/Shell.tsx`) ships a skip-to-content link. The
   loading fallback (`PageFallback`) and toasts (`components/Toasts.tsx`) are
   announced with `role="status"`; form errors (`LoginForm`, `UserModal`) and
   error toasts with `role="alert"`. Keep new UI keyboard-navigable and labelled.
@@ -207,5 +207,5 @@ discoverable it must be served from harbor with links that resolve there.
 4. `cached: true` there unless it must be rendered for each visit.
 
 For an admin (helm) route instead: add the page under `apps/frontend/helm/src/pages/`,
-register its `<Route>` in `src/app/App.tsx`, mark it `<Seo … noindex />`, and keep it
+register it in `src/app/routes.tsx` and `src/app/preload.ts`, mark it `<Seo … noindex />`, and keep it
 out of any sitemap.

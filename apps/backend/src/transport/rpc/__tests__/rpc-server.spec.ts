@@ -511,7 +511,7 @@ describe('RpcServer (live listeners)', () => {
       expect(userService.findPage).not.toHaveBeenCalled();
     });
 
-    // Reproduces A-001: any signed-in user could list, search and delete the
+    // Reproduces the gap: any signed-in user could list, search and delete the
     // users of a tenant through the public API.
     it('answers UNIMPLEMENTED for the methods retired from the public API', async () => {
       const client = createClient(UserServiceDesc, connect(ports.publicPort));

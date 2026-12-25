@@ -16,7 +16,7 @@ jobs:
   infra:
     name: Infra — kustomize, promtool, compose
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     env:
       # Same Prometheus version as the compose stack (prom/prometheus:v2.51.2),
       # pinned by digest.
@@ -27,7 +27,7 @@ jobs:
       CONFTEST_IMAGE: openpolicyagent/conftest@sha256:76c8968828cd7752d7c0b2a9347917791e2eced8dcdd0ca7309ff423e23d4836
 
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # check-overlays.mjs uses Set.difference, which Node has from 22 on.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -35,7 +35,7 @@ jobs:
           node-version: 22
 
       - name: Install kubectl
-        uses: azure/setup-kubectl@776406bce94f63e41d621b960d78ee25c8b76ede # v4.0.1
+        uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e # v5.2.0
 
       - name: Render every Kustomize entry point
         run: |
@@ -44,11 +44,12 @@ jobs:
             kubectl kustomize "infra/k8s/overlays/$name" > "$RUNNER_TEMP/rendered/$name.yaml"
           done
           kubectl kustomize infra/k8s > /dev/null
-          # Production with the optional store too, held to all of its checks.
-          mkdir infra/k8s/overlays/with-neo4j
-          printf '%s\n' 'resources: [../prod]' 'components: [../../components/neo4j]' > infra/k8s/overlays/with-neo4j/kustomization.yaml
-          kubectl kustomize infra/k8s/overlays/with-neo4j > "$RUNNER_TEMP/rendered/with-neo4j.yaml"
-          rm -r infra/k8s/overlays/with-neo4j
+          # prod with the parts an environment may switch on.
+          cp -R infra/k8s/overlays/prod infra/k8s/overlays/with-options
+          yq '.components += ["../../components/mtls", "../../components/keys", "../../components/neo4j"]' < infra/k8s/overlays/prod/kustomization.yaml \
+            > infra/k8s/overlays/with-options/kustomization.yaml
+          kubectl kustomize infra/k8s/overlays/with-options > "$RUNNER_TEMP/rendered/prod-with-options.yaml"
+          rm -r infra/k8s/overlays/with-options
           for name in local-kind prod; do
             kubectl kustomize "data/k8s/overlays/$name" > "$RUNNER_TEMP/rendered/data-$name.yaml"
           done
@@ -69,14 +70,14 @@ jobs:
         run: |
           conftest() { docker run --rm -v "$PWD/infra/policy:/policy:ro" -v "$RUNNER_TEMP/rendered:/rendered:ro" "$CONFTEST_IMAGE" "$@"; }
           conftest verify --policy /policy
-          conftest test --policy /policy /rendered/staging.yaml /rendered/prod.yaml /rendered/with-neo4j.yaml /rendered/data-prod.yaml
+          conftest test --policy /policy /rendered/staging.yaml /rendered/prod.yaml /rendered/prod-with-options.yaml /rendered/data-prod.yaml
 
       - name: Everything fits at full scale, staging shares nothing with prod, local routes are theirs
         run: |
           cd "$RUNNER_TEMP/rendered"
-          for name in staging prod with-neo4j local-kind; do yq ea -o=json '[.]' < "$name.yaml" > "$name.json"; done
+          for name in staging prod prod-with-options local-kind; do yq ea -o=json '[.]' < "$name.yaml" > "$name.json"; done
           node "$GITHUB_WORKSPACE/infra/k8s/check-overlays.mjs" prod.json staging.json local-kind.json
-          node "$GITHUB_WORKSPACE/infra/k8s/check-overlays.mjs" with-neo4j.json staging.json local-kind.json
+          node "$GITHUB_WORKSPACE/infra/k8s/check-overlays.mjs" prod-with-options.json staging.json local-kind.json
 
       - name: The data platform can start from nothing, and reads where the backend publishes
         run: |
@@ -84,11 +85,17 @@ jobs:
           yq ea -o=json '[.]' < data-prod.yaml > data-prod.json
           node "$GITHUB_WORKSPACE/data/k8s/check-prod.mjs" data-prod.json prod.json
 
-      - name: Test the rollout order and what a deploy sets
-        run: .github/scripts/rollout.test.sh
+      - name: Test the rollout order, what a deploy commits, and the way back
+        run: |
+          .github/scripts/rollout.test.sh
+          .github/scripts/promote.test.sh
 
       - name: The age check of the secrets
         run: infra/k8s/components/external-secrets/secret-age.test.sh
+
+      # The nightly backup and the weekly restore, as their CronJobs run them.
+      - name: Back up and restore throwaway databases
+        run: infra/k8s/components/backup/restore-drill.test.sh
 
       - name: Check the alert rules
         run: |

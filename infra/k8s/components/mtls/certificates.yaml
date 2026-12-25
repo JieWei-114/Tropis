@@ -1,0 +1,64 @@
+# One certificate each for the backend's roles, the migrations and the nightly
+# backup, as they have one account each: a store that signs users in by certificate takes the
+# common name for the user. The backend's is also what its internal listener
+# shows, under the name callers use. A calling service gets its own, from the
+# same issuer (infra/k8s/cluster/internal-ca.yaml).
+#
+# In the configuration's wave, so Argo CD waits for them before the first pod.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: backend-mtls
+  namespace: tropis
+spec:
+  secretName: backend-mtls
+  commonName: tropis_app
+  dnsNames: [backend-internal-svc]
+  usages: [client auth, server auth]
+  duration: 2160h # 90 days
+  renewBefore: 720h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    kind: ClusterIssuer
+    name: tropis-internal
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: backend-migrate-mtls
+  namespace: tropis
+spec:
+  secretName: backend-migrate-mtls
+  commonName: tropis_migrate
+  usages: [client auth]
+  duration: 2160h
+  renewBefore: 720h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    kind: ClusterIssuer
+    name: tropis-internal
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: backup-mtls
+  namespace: tropis
+spec:
+  secretName: backup-mtls
+  commonName: tropis_backup
+  usages: [client auth]
+  duration: 2160h
+  renewBefore: 720h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    kind: ClusterIssuer
+    name: tropis-internal

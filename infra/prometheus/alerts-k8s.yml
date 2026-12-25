@@ -9,19 +9,20 @@ groups:
   - name: kubernetes-availability
     rules:
       # Per environment and role: alerts.yml's BackendNotScraped fires only when
-      # no backend pod at all is scraped; this one names what is missing.
+      # no backend pod at all is scraped; this one names what is missing. The
+      # internal role counts once it is given replicas (it has none without a caller).
       - alert: BackendRoleNotScraped
         expr: |
           (
             label_replace(kube_namespace_created{namespace=~"tropis|tropis-staging"}, "role", "public", "", "")
               or label_replace(kube_namespace_created{namespace=~"tropis|tropis-staging"}, "role", "admin", "", "")
-              or label_replace(kube_namespace_created{namespace=~"tropis|tropis-staging"}, "role", "internal", "", "")
               or label_replace(kube_namespace_created{namespace=~"tropis|tropis-staging"}, "role", "realtime", "", "")
               or label_replace(kube_namespace_created{namespace=~"tropis|tropis-staging"}, "role", "worker-relay", "", "")
               or label_replace(kube_namespace_created{namespace=~"tropis|tropis-staging"}, "role", "worker-events", "", "")
               or label_replace(kube_namespace_created{namespace=~"tropis|tropis-staging"}, "role", "worker-jobs", "", "")
               or label_replace(kube_namespace_created{namespace=~"tropis|tropis-staging"}, "role", "worker-workflows", "", "")
               or label_replace(kube_namespace_created{namespace=~"tropis|tropis-staging"}, "role", "scheduler", "", "")
+              or label_replace(sum by (namespace) (kube_deployment_spec_replicas{namespace=~"tropis|tropis-staging", deployment="backend-internal"}) > 0, "role", "internal", "", "")
           )
             unless on (namespace, role) up{job="nestjs"}
         for: 5m
@@ -118,6 +119,50 @@ groups:
 
   # The nightly off-site backup (infra/k8s/components/backup). kube-state-metrics
   # reports the CronJob and its Jobs, so no exporter of its own is needed.
+  # What each pod costs, for the dashboard "Cost": what OpenCost says it was
+  # given (its request, or its use where that is more) times the price of its
+  # node. `component` is its label `app`, or the chart's name.
+  - name: cost
+    interval: 1m
+    rules:
+      - record: namespace_pod:cost_usd_per_hour:sum
+        labels:
+          resource: cpu
+        expr: |
+          sum by (namespace, pod) (
+            max by (namespace, pod, container, node) (container_cpu_allocation{job="opencost"})
+              * on (node) group_left () max by (node) (node_cpu_hourly_cost{job="opencost"})
+          )
+      - record: namespace_pod:cost_usd_per_hour:sum
+        labels:
+          resource: memory
+        expr: |
+          sum by (namespace, pod) (
+            max by (namespace, pod, container, node) (container_memory_allocation_bytes{job="opencost"}) / 2^30
+              * on (node) group_left () max by (node) (node_ram_hourly_cost{job="opencost"})
+          )
+      - record: namespace_pod:cost_usd_per_hour:sum
+        labels:
+          resource: storage
+        expr: |
+          sum by (namespace, pod) (
+            max by (namespace, pod, persistentvolume) (pod_pvc_allocation{job="opencost"}) / 2^30
+              * on (persistentvolume) group_left () max by (persistentvolume) (pv_hourly_cost{job="opencost"})
+          )
+      - record: namespace_component:cost_usd_per_hour:sum
+        expr: |
+          sum by (namespace, component, cost_center, resource) (
+            namespace_pod:cost_usd_per_hour:sum
+              * on (namespace, pod) group_left (component, cost_center)
+            max by (namespace, pod, component, cost_center) (
+              label_replace(label_replace(label_replace(
+                kube_pod_labels{job="opencost"},
+                "component", "$1", "label_app_kubernetes_io_name", "(.+)"),
+                "component", "$1", "label_app", "(.+)"),
+                "cost_center", "$1", "label_cost_center", "(.+)")
+            )
+          )
+
   - name: backups
     rules:
       # No successful run for more than a day and a bit: the job fails, does
@@ -157,6 +202,23 @@ groups:
           summary: '{{ $labels.namespace }}: backup job {{ $labels.job_name }} failed'
           description: "One night's backup failed. `kubectl -n {{ $labels.namespace }} logs job/{{ $labels.job_name }} --all-containers` names the store; fix it before the next night or BackupMissing follows."
 
+      # The weekly restore. By the last run that passed: a failed one is told
+      # within a day, one that did not run too.
+      - alert: RestoreDrillNotPassed
+        expr: |
+          time() - (
+            kube_cronjob_status_last_successful_time{namespace=~"tropis|tropis-staging", cronjob="restore-drill"}
+              or on (namespace) kube_cronjob_created{namespace=~"tropis|tropis-staging", cronjob="restore-drill"}
+              or on (namespace) kube_namespace_created{namespace=~"tropis|tropis-staging"}
+          ) > 8 * 86400
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#restoredrillnotpassed'
+          summary: '{{ $labels.namespace }}: no backup has been restored for more than a week'
+          description: 'The weekly drill did not pass, so nobody knows whether the backups can be restored. `tropis_restore_drill_store_success` names the store, `kubectl -n {{ $labels.namespace }} logs job/<restore-drill-…> --all-containers` the reason.'
+
   # The daily look at the age of every secret
   # (infra/k8s/components/external-secrets/secret-age.yaml). By the last run
   # that passed, so it ends with the first run after the rotation.
@@ -177,9 +239,10 @@ groups:
           summary: '{{ $labels.namespace }}: a secret is due for rotation'
           description: 'The daily check did not pass for more than a day. `kubectl -n {{ $labels.namespace }} logs -l app=secret-age` names the keys that are too old and who replaces them.'
 
-  # Datastores and platform (A-125), from the jobs of prometheus-k8s.yml. Each
+  # Datastores and platform, from the jobs of prometheus-k8s.yml. Each
   # store also has an absent() rule: a job with no target means it is not
-  # watched at all, which must not look like "healthy".
+  # watched at all, which must not look like "healthy". Not PostgreSQL and
+  # Elasticsearch: an environment may run without them, and has no exporter then.
   - name: datastores
     rules:
       - alert: DatastoreNotScraped
@@ -196,7 +259,7 @@ groups:
           description: 'Prometheus finds nothing to scrape for this job, so its alerts cannot fire. Check the exporter in the monitoring namespace (infra/k8s/monitoring) or the target in prometheus-k8s.yml.'
 
       - alert: DatastoreDown
-        expr: up{job=~"pulsar|mongodb|redis|clickhouse|temporal"} == 0
+        expr: up{job=~"pulsar|mongodb|redis|clickhouse|temporal|postgres|elasticsearch"} == 0
         for: 2m
         labels:
           severity: critical
@@ -214,6 +277,27 @@ groups:
           runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#mongodbunreachable'
           summary: 'The MongoDB exporter cannot reach MongoDB'
           description: 'MongoDB is the system of record; every write path fails while it is unreachable.'
+
+      - alert: PostgresUnreachable
+        expr: pg_up{job="postgres"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#postgresunreachable'
+          summary: 'The PostgreSQL exporter cannot reach PostgreSQL'
+          description: 'Similar users are not found and their vectors not written; the events that write them wait and are delivered again. Sign-in and users are in MongoDB and go on.'
+
+      # The exporter answers 200 without its cluster metrics when it gets none.
+      - alert: ElasticsearchUnreachable
+        expr: up{job="elasticsearch"} == 1 unless on (instance) elasticsearch_cluster_health_number_of_nodes
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#elasticsearchunreachable'
+          summary: 'The Elasticsearch exporter gets no answer from the cluster'
+          description: 'User search fails; the events that keep the index wait and are delivered again. The index can be built anew from MongoDB.'
 
       - alert: RedisUnreachable
         expr: redis_up == 0

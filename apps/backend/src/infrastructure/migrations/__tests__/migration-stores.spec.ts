@@ -109,7 +109,7 @@ describe('ClickHouse migrations', () => {
   const RECORD = 'logs.schema_migrations';
 
   /** A server with these tables, and with every migration but `pending` applied. */
-  async function storeWith(pending: string[], tables: string[] = []) {
+  function storeWith(pending: string[], tables: string[] = []) {
     const applied = new Set(
       migrationFiles('clickhouse')
         .map(({ id }) => id)
@@ -136,7 +136,7 @@ describe('ClickHouse migrations', () => {
         Promise.resolve(values.forEach(({ id }) => applied.add(id))),
       close: () => Promise.resolve(),
     } as never);
-    const store = await clickhouseMigrations({
+    const store = clickhouseMigrations({
       url: 'http://clickhouse',
       username: 'migrate',
       password: '',
@@ -148,7 +148,7 @@ describe('ClickHouse migrations', () => {
   const ITS_TABLE = 'logs.analytics_events';
 
   it('leaves one that deletes to an operator, who names it', async () => {
-    const { store, ran, applied } = await storeWith([BY_HAND], [ITS_TABLE]);
+    const { store, ran, applied } = storeWith([BY_HAND], [ITS_TABLE]);
 
     await migrate([store]);
     expect(ran).toEqual([]);
@@ -160,7 +160,7 @@ describe('ClickHouse migrations', () => {
   });
 
   it('only records one for a table this install never had', async () => {
-    const { store, ran, applied } = await storeWith([BY_HAND]);
+    const { store, ran, applied } = storeWith([BY_HAND]);
 
     await migrate([store]);
     expect(ran).toEqual([]);
@@ -168,7 +168,7 @@ describe('ClickHouse migrations', () => {
   });
 
   it('refuses a name that nothing pending has', async () => {
-    const { store } = await storeWith([]);
+    const { store } = storeWith([]);
 
     await expect(migrate([store], ['0004-typo'])).rejects.toThrow('0004-typo');
   });

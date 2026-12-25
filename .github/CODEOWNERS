@@ -14,12 +14,14 @@
 /packages/shared/               @JieWei-114
 /services/rust/                 @JieWei-114
 /services/flink/                @JieWei-114
+/data/                          @JieWei-114
 /infra/                         @JieWei-114
 /docs/                          @JieWei-114
 
 # Contracts: a change here breaks every client that compiled the old shape.
 /proto/                         @JieWei-114
-/packages/shared/src/events/    @JieWei-114
+/packages/contracts-events/     @JieWei-114
+/packages/contracts-errors/     @JieWei-114
 
 # Security-sensitive: who may do what, secrets, and what reaches production.
 /apps/backend/policy/           @JieWei-114

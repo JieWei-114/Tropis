@@ -3,8 +3,6 @@ import { AppError } from '../../../kernel/errors/app-error';
 import {
   currentTenant,
   isGlobalScope,
-  runGlobal,
-  runInTenant,
 } from '../../../kernel/tenant/tenant.context';
 import {
   TENANT_A,
@@ -109,8 +107,6 @@ class Router implements JobProcessor {
     await (this.behaviours.get(job.name) ?? (() => Promise.resolve()))(job);
   }
 }
-
-const inTenant = <T>(fn: () => Promise<T>) => runInTenant(TENANT_A, fn);
 
 /** Behaviour every JobsPort adapter must share. */
 export function describeJobsPort(
@@ -234,7 +230,7 @@ export function describeJobsPort(
       expect(attempts.every((a) => a.tenant === TENANT_A)).toBe(true);
     });
 
-    // Reproduces A-180: a dependency's restart spent the attempts of every job
+    // Reproduces the gap: a dependency's restart spent the attempts of every job
     // that met it, and dead-lettered them.
     it('waits out an unreachable dependency without spending an attempt', async () => {
       const name = `outage-${uniqueId()}`;

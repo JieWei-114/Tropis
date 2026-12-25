@@ -1,5 +1,6 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { adapter, defineCapability } from '../capability';
+import { mutualTlsFor } from '../connections/tls';
 import { DisabledSearchAdapter } from './adapters/disabled/disabled-search.adapter';
 import { ElasticsearchSearchDriver } from './adapters/elasticsearch/elasticsearch-search.driver';
 import { SearchClient } from './search.client';
@@ -23,15 +24,18 @@ export class SearchModule {
       fallback: 'elasticsearch',
       adapters: {
         elasticsearch: adapter({
-          create: (config) =>
-            new SearchClient(
+          create: (config) => {
+            const node = config.getOrThrow<string>('ELASTICSEARCH_NODE');
+            return new SearchClient(
               new ElasticsearchSearchDriver({
-                node: config.getOrThrow('ELASTICSEARCH_NODE'),
+                node,
                 username:
                   config.get<string>('ELASTICSEARCH_USERNAME') || undefined,
                 password: config.get<string>('ELASTICSEARCH_PASSWORD', ''),
+                tls: mutualTlsFor(node, config.get<string>('MTLS_DIR')),
               }),
-            ),
+            );
+          },
         }),
         disabled: adapter({ create: () => new DisabledSearchAdapter() }),
       },

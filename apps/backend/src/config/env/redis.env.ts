@@ -3,7 +3,7 @@ import { connection } from './rules';
 
 /** The Redis connections. */
 export const redisEnv = {
-  // Redis: two connections (D-23, connections/redis/redis.constants.ts).
+  // Redis: two connections (connections/redis/redis.constants.ts).
   // State (kv, lock, ratelimit, dedup, job queues) must not evict and, in
   // production, persists on its own instance; cache (read cache, realtime
   // pub/sub) may evict. Each REDIS_STATE_* / REDIS_CACHE_* key left unset

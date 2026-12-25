@@ -1,0 +1,70 @@
+{
+  "catalogs": [
+    { "user": "trino|dbt|watch|quality", "allow": "all" },
+    { "group": "staff", "allow": "all" },
+    { "user": "tropis", "catalog": "lake", "allow": "read-only" },
+    { "group": "tenant-.*", "catalog": "lake", "allow": "read-only" }
+  ],
+  "queries": [
+    { "user": "trino|dbt|watch|quality", "allow": ["execute", "view", "kill"] },
+    { "group": "staff", "allow": ["execute", "view", "kill"] },
+    { "user": "tropis", "allow": ["execute"] },
+    { "group": "tenant-.*", "allow": ["execute"] }
+  ],
+  "schemas": [
+    { "user": "trino|dbt|watch|quality", "owner": true },
+    { "group": "staff", "owner": true }
+  ],
+  "tables": [
+    {
+      "user": "trino|dbt|watch|quality",
+      "privileges": ["SELECT", "INSERT", "DELETE", "UPDATE", "OWNERSHIP"]
+    },
+    {
+      "group": "staff",
+      "privileges": ["SELECT", "INSERT", "DELETE", "UPDATE", "OWNERSHIP"]
+    },
+    {
+      "user": "tropis",
+      "catalog": "lake",
+      "schema": "gold",
+      "privileges": ["SELECT"]
+    },
+    {
+      "group": "tenant-.*",
+      "catalog": "lake",
+      "schema": "gold",
+      "table": "[a-z0-9_]+",
+      "privileges": ["SELECT"],
+      "filter": "contains(current_groups(), 'tenant-' || tenant_id)"
+    }
+  ],
+  "functions": [
+    {
+      "user": "trino|dbt|watch|quality",
+      "privileges": ["EXECUTE", "GRANT_EXECUTE", "OWNERSHIP"]
+    },
+    {
+      "group": "staff",
+      "privileges": ["EXECUTE", "GRANT_EXECUTE", "OWNERSHIP"]
+    }
+  ],
+  "procedures": [
+    {
+      "user": "trino|dbt|watch|quality",
+      "privileges": ["EXECUTE", "GRANT_EXECUTE"]
+    },
+    { "group": "staff", "privileges": ["EXECUTE", "GRANT_EXECUTE"] }
+  ],
+  "system_session_properties": [
+    { "user": "tropis", "property": "query_max_run_time", "allow": true },
+    { "user": "trino|dbt|watch|quality", "allow": true },
+    { "group": "staff", "allow": true },
+    { "allow": false }
+  ],
+  "catalog_session_properties": [
+    { "user": "trino|dbt|watch|quality", "allow": true },
+    { "group": "staff", "allow": true },
+    { "allow": false }
+  ]
+}

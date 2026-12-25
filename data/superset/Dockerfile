@@ -11,7 +11,7 @@ RUN uv pip install --python /app/.venv/bin/python --no-cache clickhouse-connect=
 USER superset
 
 COPY superset/superset_config.py /app/pythonpath/superset_config.py
-COPY superset/start.sh /opt/tropis/start.sh
+COPY superset/start.sh superset/tenants.py /opt/tropis/
 COPY superset/dashboards /opt/tropis/dashboards
 
 ENTRYPOINT ["bash", "/opt/tropis/start.sh"]

@@ -32,8 +32,11 @@ MIGRATE_MONGODB_URI            180   data
 MIGRATE_POSTGRES_PASSWORD      180   data
 MIGRATE_CLICKHOUSE_PASSWORD    180   data
 BACKUP_POSTGRES_PASSWORD       180   data
+BACKUP_CLICKHOUSE_PASSWORD     180   data
 BACKUP_S3_ACCESS_KEY_ID        90    data
 BACKUP_S3_SECRET_ACCESS_KEY    90    data
+DRILL_S3_ACCESS_KEY_ID         90    data
+DRILL_S3_SECRET_ACCESS_KEY     90    data
 
 # Issued by somebody else.
 GOOGLE_CLIENT_SECRET           365   identity
@@ -55,6 +58,7 @@ SMTP_USER                      -     not secret
 MIGRATE_POSTGRES_USER          -     not secret
 MIGRATE_CLICKHOUSE_USER        -     not secret
 BACKUP_POSTGRES_USER           -     not secret
+BACKUP_CLICKHOUSE_USER         -     not secret
 BACKUP_S3_BUCKET               -     not secret
 BACKUP_S3_ENDPOINT             -     not secret
 BACKUP_S3_REGION               -     not secret

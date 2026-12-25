@@ -10,6 +10,7 @@ import type {
   JobsPort,
   RedrivenJob,
 } from '../../jobs.port';
+import { failReason } from '../../fail-reason';
 import { enqueueWithTrace } from '../../job-trace';
 import { QUEUE_DLQ, type JobQueueRegistry } from '../../jobs.registry';
 import { toJobsOptions } from './bullmq-options';
@@ -103,7 +104,7 @@ export class BullmqJobsAdapter implements JobsPort, OnApplicationShutdown {
       id: String(job.id),
       queue: job.data.__sourceQueue ?? '',
       name: job.name,
-      failReason: String(job.data.__failReason ?? 'unknown').split('\n')[0],
+      failReason: failReason(job.data.__failReason).split('\n')[0],
       failedAt: new Date(job.timestamp),
     }));
   }

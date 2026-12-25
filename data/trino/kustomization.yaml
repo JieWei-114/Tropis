@@ -9,3 +9,12 @@ configMapGenerator:
     files:
       - catalog/lake.properties
       - catalog/clickhouse.properties
+  # Who may read what (rules.json).
+  - name: trino-access
+    files:
+      - access-control.properties
+      - group-provider.properties
+      - rules.json
+  - name: trino-groups
+    files:
+      - groups.txt

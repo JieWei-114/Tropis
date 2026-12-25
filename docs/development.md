@@ -215,7 +215,7 @@ reachable from the network.
 | MongoDB                       | 27018            |                 | container port 27017 (`27018:27017`)                                                                                                                               |
 | PostgreSQL (pgvector)         | 5432             | `relational`    | user `tropis`, password `tropis_dev_password`, db `tropis`                                                                                                         |
 | Redis                         | 6379             |                 | also backs BullMQ                                                                                                                                                  |
-| ClickHouse HTTP / native      | 8123 / 9000      | `olap`          | user `default`, database `logs`                                                                                                                                    |
+| ClickHouse HTTP / native      | 8123 / 9000      | `olap`          | user `tropis_app` as the backend does, `default` for the rest; database `logs`                                                                                     |
 | Aerospike                     | 3000, 3001, 3003 | `kv-scale`      | client / fabric / info                                                                                                                                             |
 | Pulsar binary / HTTP admin    | 6650 / 8080      |                 | admin port also serves broker metrics                                                                                                                              |
 | Elasticsearch                 | 9200             | `search`        | security disabled                                                                                                                                                  |
@@ -232,7 +232,7 @@ reachable from the network.
 | OTel Collector gRPC / HTTP    | 4317 / 4318      | `observability` | the backend sends traces to `:4318/v1/traces`                                                                                                                      |
 | OTel Collector, browsers      | 4319             | `observability` | the console and the site send their telemetry here (`VITE_OTLP_URL`, `OTLP_BROWSER_URL`)                                                                           |
 | OTel Collector metrics        | 8888 / 8889      | `observability` | self-metrics / exported app metrics (Prometheus scrapes both in-network)                                                                                           |
-| Jaeger UI / collector gRPC    | 16686 / 14250    | `observability` | http://localhost:16686                                                                                                                                             |
+| Jaeger UI                     | 16686            | `observability` | http://localhost:16686                                                                                                                                             |
 | Prometheus                    | 9090             | `observability` | http://localhost:9090                                                                                                                                              |
 | Alertmanager                  | 9093             | `observability` | http://localhost:9093                                                                                                                                              |
 | Grafana                       | 3101             | `observability` | http://localhost:3101 — `admin` / `admin` (container 3000; host 3000 is Aerospike)                                                                                 |
@@ -477,7 +477,15 @@ docker exec -it tropis_clickhouse clickhouse-client \
   --query "SELECT * FROM logs.analytics_events_v2 FINAL LIMIT 10"
 ```
 
-Tables come from the [migrations](#migrations).
+Tables come from the [migrations](#migrations), which run as `default`. The
+backend signs in as `tropis_app`, with only the rights it has in production:
+`infra/clickhouse/init.sql` makes that account on an empty volume. On a volume
+from before it, run the file once:
+
+```bash
+docker exec -i tropis_clickhouse clickhouse-client --multiquery < infra/clickhouse/init.sql
+```
+
 **CH-UI** (http://localhost:8124) connects from the browser, so use
 `http://localhost:8123` with user `default`. **Superset** (http://localhost:3200,
 admin / tropis*dev_password) opens with the \_Product overview* dashboard. It reads
@@ -507,14 +515,15 @@ All three are in the `observability` profile (`make up-obs`).
   Check them at http://localhost:9090/alerts. The outbox rules read
   `tropis_outbox_*` from the backend; `OutboxRelayStalled` fires when
   `tropis_outbox_relay_last_poll_timestamp_seconds` is older than 60s, which
-  each relay instance updates after every completed poll, or when no relay
-  reports that gauge at all.
+  each relay instance updates after every completed poll (also while the
+  broker is down: that shows in `OutboxPendingBacklogGrowing`), or when no
+  relay reports that gauge at all.
 - **Alertmanager** (http://localhost:9093) routes firing alerts per
   `infra/prometheus/alertmanager.yml`. Its Slack `api_url` is a placeholder;
   replace it with a real webhook to receive notifications.
 - **Grafana** (http://localhost:3101, `admin` / `admin`) auto-provisions its
   datasources (Prometheus, Jaeger, Loki, ClickHouse via the
-  `grafana-clickhouse-datasource` plugin) and three dashboards from
+  `grafana-clickhouse-datasource` plugin) and four dashboards from
   `infra/grafana/dashboards/`: **Backend Overview** (ends with a
   _Reliability: Outbox & Dead Letters_ row) , **Tracking & Analytics (ClickHouse)** and
   **Data Platform** (how fresh the lake is; filled while `make up-lakehouse` runs).
@@ -581,6 +590,12 @@ SELECT count(*) FROM tracking_events FOR VERSION AS OF <snapshot_id>;  -- the ta
 Rows appear with the next checkpoint, 10 s apart here and 60 s by default
 (`LAKE_CHECKPOINT_MS`). It is the biggest profile ([memory](#compose-profiles)):
 stop Trino when nobody asks it anything.
+
+Trino and Superset show people of a tenant only its rows
+([deployment.md](deployment.md#data-platform), _Who gets in_). To see it as one: add
+`tenant-<id>:ann` to `data/trino/groups.txt` and ask with
+`docker exec -it tropis_trino trino --user ann`; in Superset, make a user with the
+role `Tenant demo-north`.
 
 `make up-orchestration` adds Airflow: `lake_models` builds the models each
 hour; each night `lake_maintain` deletes erased people and what is past its
@@ -841,9 +856,10 @@ no default; `.env.example` has dev values, `make auth-keys` prints a new set). V
 | `OUTBOX_RETENTION_DAYS`                                                                              | `7`                                                                                                          | days a dispatched or skipped outbox row is kept before its TTL deletes it                                                                                                                                                                                                                                                             |
 | `MONGODB_URI`                                                                                        | `mongodb://localhost:27018/tropis?directConnection=true` in the example                                      | keep the line: the schema default `mongodb://localhost:27017/tropis` does not reach the local container; see the MongoDB note below                                                                                                                                                                                                   |
 | `MONGODB_MAX_POOL_SIZE` / `MONGODB_WAIT_QUEUE_TIMEOUT_MS`                                            | `256` / `1000`                                                                                               | connection pool and how long a query waits for a connection before it fails                                                                                                                                                                                                                                                           |
+| `MTLS_DIR`                                                                                           | empty                                                                                                        | a directory with `tls.crt`, `tls.key` and `ca.crt`: stores with TLS on are shown this certificate, and the internal RPC port asks callers for theirs ([deployment.md](deployment.md#mutual-tls))                                                                                                                                      |
 | `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD`                                                       | `localhost` / `6379` / empty                                                                                 |                                                                                                                                                                                                                                                                                                                                       |
 | `REDIS_USERNAME` / `REDIS_TLS` / `REDIS_TLS_CA`                                                      | empty / `false` / empty                                                                                      | ACL user; TLS with a verified certificate                                                                                                                                                                                                                                                                                             |
-| `CLICKHOUSE_HOST` / `_USER` / `_PASSWORD` / `_DATABASE`                                              | `http://localhost:8123` / `default` / empty / `logs`                                                         |                                                                                                                                                                                                                                                                                                                                       |
+| `CLICKHOUSE_HOST` / `_USER` / `_PASSWORD` / `_DATABASE`                                              | `http://localhost:8123` / `default` (`tropis_app` in the example) / empty / `logs`                           |                                                                                                                                                                                                                                                                                                                                       |
 | `CLICKHOUSE_MAX_OPEN_CONNECTIONS`                                                                    | `40`                                                                                                         | sockets of the ClickHouse client; every analytics and tracking message holds one insert until the async-insert flush, so keep it above both subscriptions' `MESSAGING_CONSUMER_CONCURRENCY` plus the dashboard reads                                                                                                                  |
 | `NEO4J_URI` / `_USER` / `_PASSWORD`                                                                  | `bolt://localhost:7687` / `neo4j` / `tropis_dev_password` in the example                                     | used when `GRAPH_ADAPTER=neo4j`                                                                                                                                                                                                                                                                                                       |
 | `AEROSPIKE_HOSTS`                                                                                    | `localhost:3000`                                                                                             | comma-separated `host:port` list, read by `aerospike-connection.module.ts` when `KV_ADAPTER=aerospike`                                                                                                                                                                                                                                |

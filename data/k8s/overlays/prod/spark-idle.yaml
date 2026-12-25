@@ -1,0 +1,62 @@
+# Spark works for minutes a night and holds 1.5Gi: it runs while Airflow has a
+# run that needs it, asked of Airflow's own database, and not otherwise. The job
+# waits for it: Spark's client tries again for ten minutes, and the task three
+# times. Needs KEDA, as the application does.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: spark
+spec:
+  scaleTargetRef:
+    name: spark
+  minReplicaCount: 0
+  maxReplicaCount: 1
+  pollingInterval: 30
+  # Stays for the next try of a task that failed (retry_delay, ten minutes, is
+  # inside the run, which counts as running).
+  cooldownPeriod: 300
+  # A database that does not answer must not end a job in the middle.
+  fallback:
+    failureThreshold: 3
+    replicas: 1
+  triggers:
+    - type: postgresql
+      metadata:
+        query: >-
+          SELECT count(*) FROM dag_run
+          WHERE dag_id IN ('lake_maintain', 'lake_backfill', 'lake_rebuild_clickhouse')
+          AND state IN ('queued', 'running')
+        targetQueryValue: '1'
+      authenticationRef:
+        name: airflow-db
+---
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: airflow-db
+spec:
+  secretTargetRef:
+    - parameter: connection
+      name: airflow-db
+      key: connection
+---
+# Airflow's connection as KEDA reads one: without the driver's name.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: airflow-db
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: SecretStore
+    name: vault-backend
+  target:
+    name: airflow-db
+    template:
+      data:
+        connection: '{{ .uri | replace "+psycopg2" "" }}'
+  data:
+    - secretKey: uri
+      remoteRef:
+        key: tropis-data
+        property: AIRFLOW__DATABASE__SQL_ALCHEMY_CONN
