@@ -349,6 +349,7 @@ describeWithDocker('UserRepository (integration)')(
         ).resolves.toEqual({
           plain: 1,
           rewrapped: 0,
+          lookupKeys: 0,
           taken: [twin._id.toString()],
         });
       });
@@ -358,15 +359,31 @@ describeWithDocker('UserRepository (integration)')(
           model.create({ ...ada, tenantId: A }),
         );
         const sealed = await repo.create(A, { ...ada, email: 'b@example.com' });
+        // Every user of B is encrypted, so nothing here looks up an email of B.
+        await repo.create(B, ada);
         const NEW_KEY = 'BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ';
+
+        const tenants = await connection
+          .collection('user_lookup_keys')
+          .countDocuments();
 
         const both = new LocalDataKeys(NEW_KEY, USER_DATA_KEY);
         await expect(
           resealUsers(connection.db!, personalWith(both)),
-        ).resolves.toEqual({ plain: 1, rewrapped: 1, taken: [] });
+        ).resolves.toEqual({
+          plain: 1,
+          rewrapped: 2,
+          lookupKeys: tenants,
+          taken: [],
+        });
         await expect(
           resealUsers(connection.db!, personalWith(both)),
-        ).resolves.toEqual({ plain: 0, rewrapped: 0, taken: [] });
+        ).resolves.toEqual({
+          plain: 0,
+          rewrapped: 0,
+          lookupKeys: 0,
+          taken: [],
+        });
 
         const onlyNew = storeWith(new LocalDataKeys(NEW_KEY));
         expect(await onlyNew.findByEmail(A, 'ada@example.com')).toMatchObject({
@@ -376,6 +393,9 @@ describeWithDocker('UserRepository (integration)')(
         });
         expect(await onlyNew.findById(A, sealed._id.toString())).toMatchObject({
           email: 'b@example.com',
+        });
+        expect(await onlyNew.findByEmail(B, 'ada@example.com')).toMatchObject({
+          name: 'Ada Lovelace',
         });
       });
 

@@ -2,9 +2,10 @@ import type { ConfigService } from '@nestjs/config';
 import type { DiscoveryService, Reflector } from '@nestjs/core';
 import { BullmqJobsAdapter } from '../adapters/bullmq/bullmq-jobs.adapter';
 import type { BullmqQueues } from '../adapters/bullmq/bullmq-queues';
-import { DelayedError, UnrecoverableError, Worker } from 'bullmq';
+import { DelayedError, UnrecoverableError, WaitingError, Worker } from 'bullmq';
 import {
   BullmqWorkersService,
+  JOB_SHUTDOWN_GRACE_MS,
   JobTimeoutError,
   OUTAGE_MAX_MS,
   OUTAGE_RETRY_MAX_MS,
@@ -30,6 +31,7 @@ const createdQueues: Record<string, ReturnType<typeof mockQueue>> = {};
 jest.mock('bullmq', () => ({
   DelayedError: class DelayedError extends Error {},
   UnrecoverableError: class UnrecoverableError extends Error {},
+  WaitingError: class WaitingError extends Error {},
   Queue: jest.fn().mockImplementation((name: string) => {
     createdQueues[name] ??= mockQueue();
     return createdQueues[name];
@@ -42,10 +44,19 @@ jest.mock('bullmq', () => ({
   })),
 }));
 
+/** Its jobs may run longer than a shutdown waits. */
+const QUEUE_SLOW = 'slow';
+
 function registry(): JobQueueRegistry {
   const r = new JobQueueRegistry();
   r.register(NOTIFICATION_QUEUE);
   r.register(OUTBOX_MAINTENANCE_QUEUE);
+  r.register({
+    name: QUEUE_SLOW,
+    defaults: {},
+    deadLetter: true,
+    processing: { concurrency: 1, lockDurationMs: 420_000, timeoutMs: 360_000 },
+  });
   return r;
 }
 
@@ -282,7 +293,7 @@ describe('BullmqWorkersService', () => {
     /** Runs one attempt as the worker does; how BullMQ is told it went. */
     const attempt = async (
       failure: Error,
-      over: { attemptsStarted?: number; ageMs?: number } = {},
+      over: { attemptsStarted?: number; ageMs?: number; delay?: number } = {},
     ) => {
       (Worker as unknown as jest.Mock).mockClear();
       const { handler } = start(QUEUE_NOTIFICATION);
@@ -296,6 +307,7 @@ describe('BullmqWorkersService', () => {
       const outcome: unknown = await run(
         {
           ...job(0),
+          opts: { ...job(0).opts, delay: over.delay },
           data: { userId: 'u1', [JOB_TENANT_FIELD]: ACME },
           timestamp: now - (over.ageMs ?? 0),
           attemptsStarted: over.attemptsStarted ?? 1,
@@ -335,12 +347,71 @@ describe('BullmqWorkersService', () => {
       expect(delayMs).toBeUndefined();
     });
 
+    // The file of an export is deleted by a job queued a week ahead.
+    it('counts the limit from when a delayed job fell due', async () => {
+      const delay = 7 * 24 * 3600_000;
+      const due = await attempt(down, { delay, ageMs: delay });
+      const late = await attempt(down, { delay, ageMs: delay + OUTAGE_MAX_MS });
+
+      expect(due.outcome).toBeInstanceOf(DelayedError);
+      expect(late.outcome).toBe(down);
+    });
+
     it('is not retried when the job itself is wrong, and is retried otherwise', async () => {
       const wrong = await attempt(new AppError('VALIDATION_FAILED'));
       const bug = new Error('bug');
       expect(wrong.outcome).toBeInstanceOf(UnrecoverableError);
       expect((await attempt(bug)).outcome).toBe(bug);
     });
+  });
+
+  // A deploy killed them: the lock had to expire first, and the second time the
+  // job was dead-lettered.
+  it('puts a job back that runs on into a shutdown, without spending an attempt', async () => {
+    // Arrange
+    jest.useFakeTimers();
+    try {
+      (Worker as unknown as jest.Mock).mockClear();
+      const { service, handler } = start(QUEUE_SLOW);
+      handler.process.mockImplementation(
+        ({ signal }: { signal: AbortSignal }) =>
+          new Promise((_, reject) =>
+            signal.addEventListener('abort', () =>
+              reject(signal.reason as Error),
+            ),
+          ),
+      );
+      const worker = Worker as unknown as jest.Mock;
+      const [, run] = worker.mock.calls[0] as [
+        string,
+        (job: unknown, token: string) => Promise<unknown>,
+      ];
+      const moveToWait = jest.fn().mockResolvedValue(0);
+      const outcome = run(
+        {
+          ...job(0),
+          data: { userId: 'u1', [JOB_TENANT_FIELD]: ACME },
+          timestamp: Date.now(),
+          attemptsStarted: 1,
+          moveToWait,
+        },
+        'token-1',
+      ).catch((err: unknown) => err);
+      // As BullMQ: closed once the running job is over.
+      const { close } = worker.mock.results[0].value as { close: jest.Mock };
+      close.mockReturnValue(outcome);
+
+      // Act
+      const stopped = service.onModuleDestroy();
+      await jest.advanceTimersByTimeAsync(JOB_SHUTDOWN_GRACE_MS);
+      await stopped;
+
+      // Assert
+      expect(await outcome).toBeInstanceOf(WaitingError);
+      expect(moveToWait).toHaveBeenCalledWith('token-1');
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('refuses a queue whose lock would not outlast its timeout', () => {

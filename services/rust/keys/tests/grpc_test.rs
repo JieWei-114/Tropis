@@ -70,6 +70,7 @@ async fn spawn() -> (String, Metrics) {
         service_token: TOKEN.into(),
         admin_token: ADMIN_TOKEN.into(),
         data_token: DATA_TOKEN.into(),
+        tls: None,
         hardening: Hardening::DEFAULT,
         shutdown_delay: Duration::ZERO,
         drain_timeout: Duration::from_secs(5),

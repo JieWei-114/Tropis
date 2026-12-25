@@ -53,6 +53,11 @@ export interface SdkOptions {
    *  call is retried once when it returns a token (refresh-on-401). */
   refresh?: Refresher;
   /**
+   * Whose token it is. A call is not repeated when the refreshed token is
+   * somebody else's, who signed in in another tab: they did not ask for it.
+   */
+  getUserId?: () => string | null;
+  /**
    * Tenant sent as X-Tenant-ID. Required for calls made without a token
    * (login, sign-up); with a token the backend takes the token's tenant and
    * rejects a different one (TENANT_MISMATCH).
@@ -96,6 +101,7 @@ function transportOf(options: SdkOptions): Transport {
     getToken,
     timeoutMs = DEFAULT_TIMEOUT_MS,
     refresh,
+    getUserId,
     tenantId,
     traceparent,
     client,
@@ -121,6 +127,7 @@ function transportOf(options: SdkOptions): Transport {
   // (now refreshed) token — no manual header juggling needed. It must stay
   // before the auth interceptor in the list, so that it wraps it.
   const refreshInterceptor: Interceptor = (next) => async (req) => {
+    const caller = getUserId?.();
     try {
       return await next(req);
     } catch (err) {
@@ -128,7 +135,7 @@ function transportOf(options: SdkOptions): Transport {
         err instanceof ConnectError && err.code === Code.Unauthenticated;
       if (!unauth || req.stream || !refresh) throw err;
       const token = await refresh();
-      if (!token) throw err;
+      if (!token || (caller && getUserId?.() !== caller)) throw err;
       return await next(req); // retry once with the refreshed token
     }
   };

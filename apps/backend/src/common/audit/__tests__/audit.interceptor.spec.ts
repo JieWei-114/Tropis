@@ -1,6 +1,8 @@
 import { ExecutionContext, CallHandler } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { of, throwError, firstValueFrom } from 'rxjs';
+import { defer, of, throwError, firstValueFrom } from 'rxjs';
+import { describeAudit } from '../audit-details';
+import { AUDITED_KEY } from '../audited.decorator';
 import { AuditInterceptor } from '../audit.interceptor';
 import { AuditLogService } from '../audit-log.service';
 import { AUDIT_OUTCOME } from '../audit.constants';
@@ -77,6 +79,35 @@ describe('AuditInterceptor', () => {
         outcome: AUDIT_OUTCOME.SUCCESS,
         timestamp: expect.any(Date) as unknown,
         traceId: expect.any(String) as unknown,
+      }),
+    );
+  });
+
+  // Reproduces the gap: an OAuth sign-in was not in the trail, and its URL
+  // carries the provider's code.
+  it('adds what the handler says, and leaves the query out', async () => {
+    reflector.getAllAndOverride.mockImplementation((key: string) =>
+      key === AUDITED_KEY ? 'auth.oauth_sign_in' : undefined,
+    );
+    const handler = {
+      handle: () =>
+        defer(async () => {
+          await Promise.resolve();
+          describeAudit({ actorUserId: 'user-1', target: 'user-1' });
+        }),
+    };
+    const req = {
+      method: 'GET',
+      originalUrl: '/api/auth/google/callback?code=secret&state=s',
+    };
+
+    await firstValueFrom(interceptor.intercept(httpContext(req), handler));
+
+    expect(auditLog.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        resource: 'GET /api/auth/google/callback',
+        actorUserId: 'user-1',
+        target: 'user-1',
       }),
     );
   });

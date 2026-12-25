@@ -38,6 +38,7 @@ import { LoginLockoutService } from '../../../foundation/auth/services/login-loc
 import { TenantContext } from '../../../kernel/tenant/tenant.context';
 import { AuditLogService } from '../../../common/audit/audit-log.service';
 import { AUDIT_OUTCOME } from '../../../common/audit/audit.constants';
+import { hashEmail } from '../../../kernel/observability/redaction';
 import { UserService } from '../../../foundation/user/services/user.service';
 import { UserRpcController } from '../../../foundation/user/controllers/user.rpc.controller';
 import { OnboardingService } from '../../../foundation/onboarding/services/onboarding.service';
@@ -117,6 +118,9 @@ describe('RpcServer (live listeners)', () => {
     createGrpcTransport({ baseUrl: url(port) });
   const grpcWeb = (port: number): Transport =>
     createGrpcWebTransport({ baseUrl: url(port), httpVersion: '1.1' });
+
+  const adminClient = () =>
+    createClient(UserAdminService, connect(ports.adminPort));
 
   let rateLimit: InMemoryRateLimitAdapter;
   let settings: Record<string, unknown>;
@@ -383,6 +387,8 @@ describe('RpcServer (live listeners)', () => {
         actorUserId: '',
         tenantId: 'acme',
         resource: 'UserRpcController.signUp',
+        // Which account was tried, as the logs name it.
+        target: hashEmail('a@example.com'),
         transport: 'rpc',
         traceId: TRACE_ID,
         outcome: AUDIT_OUTCOME.ERROR,
@@ -416,6 +422,38 @@ describe('RpcServer (live listeners)', () => {
           transport: 'rpc',
           outcome: AUDIT_OUTCOME.SUCCESS,
         }),
+      );
+    });
+
+    // Reproduces the gap: an entry said that an admin deleted a user, not whom.
+    it.each([
+      [
+        'acted on, though it was refused',
+        'user.purge',
+        'u-9',
+        (admin: ReturnType<typeof adminClient>, headers: HeadersInit) => {
+          policy.decide.mockResolvedValue(DENIED);
+          return admin
+            .purgeUser({ id: 'u-9' }, { headers })
+            .catch(() => undefined);
+        },
+      ],
+      [
+        'created',
+        'user.create',
+        'user-1',
+        (admin: ReturnType<typeof adminClient>, headers: HeadersInit) => {
+          userService.create.mockResolvedValue(mockUser);
+          return admin.createUser(
+            { name: 'Alice', email: 'a@example.com', password: 'password1' },
+            { headers },
+          );
+        },
+      ],
+    ])('names the record an admin %s', async (_case, action, target, call) => {
+      await call(adminClient(), { authorization: `Bearer ${token({})}` });
+      expect(auditLog.record).toHaveBeenCalledWith(
+        expect.objectContaining({ action, target }),
       );
     });
 

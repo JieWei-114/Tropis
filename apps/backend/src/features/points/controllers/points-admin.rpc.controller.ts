@@ -105,7 +105,7 @@ export class PointsAdminRpcController implements ServiceImpl<
   }
 
   @Authorize(POINTS_RESOURCE, 'write')
-  @Audited('points.grant')
+  @Audited('points.grant', { target: 'userId' })
   async grantPoints(
     req: GrantPointsRequest,
     ctx: HandlerContext,
@@ -120,7 +120,7 @@ export class PointsAdminRpcController implements ServiceImpl<
   }
 
   @Authorize(POINTS_RESOURCE, 'write')
-  @Audited('points.spend')
+  @Audited('points.spend', { target: 'userId' })
   async spendPoints(
     req: SpendPointsRequest,
     ctx: HandlerContext,
@@ -135,7 +135,7 @@ export class PointsAdminRpcController implements ServiceImpl<
   }
 
   @Authorize(POINTS_RESOURCE, 'write')
-  @Audited('points.reverse')
+  @Audited('points.reverse', { target: 'userId' })
   async reversePointsEntry(
     req: ReversePointsEntryRequest,
     ctx: HandlerContext,

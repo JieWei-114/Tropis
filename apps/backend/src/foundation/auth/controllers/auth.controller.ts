@@ -58,6 +58,7 @@ import {
   type Principal,
   type TokenVerifier,
 } from '../../../kernel/auth/token-verifier.port';
+import { addressBucket } from '../../../transport/pipeline/client-address';
 import { Public } from '../../../transport/http/decorators/public.decorator';
 import { Authorize } from '../../../transport/http/authz/authorize.decorator';
 import { ACCOUNT_RESOURCE } from '../../user/constants/user.constants';
@@ -139,7 +140,11 @@ export class AuthController {
     const client = sessionClientOf(req);
     return this.session(
       res,
-      await this.authService.login(this.tenantCtx.tenant, dto, ip),
+      await this.authService.login(
+        this.tenantCtx.tenant,
+        dto,
+        addressBucket(ip),
+      ),
       client,
     );
   }
@@ -190,12 +195,8 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
-    const { principal } = await requestCredentials(req, this.verifier);
-    await this.authService.logout(
-      principal?.jti,
-      principal?.exp,
-      refreshCookieOf(req),
-    );
+    const { token } = await requestCredentials(req, this.verifier);
+    await this.authService.logout(token, refreshCookieOf(req));
     clearRefreshCookie(res, this.secureCookie);
   }
 
@@ -233,12 +234,8 @@ export class AuthController {
     @Body() dto: NativeLogoutDto,
     @Req() req: Request,
   ): Promise<void> {
-    const { principal } = await requestCredentials(req, this.verifier);
-    await this.authService.logout(
-      principal?.jti,
-      principal?.exp,
-      dto.refreshToken,
-    );
+    const { token } = await requestCredentials(req, this.verifier);
+    await this.authService.logout(token, dto.refreshToken);
   }
 
   // ── Whoami ────────────────────────────────────────────────────────────────
@@ -261,6 +258,7 @@ export class AuthController {
   @Public()
   @Post('oauth/exchange')
   @HttpCode(HttpStatus.OK)
+  @Audited('auth.oauth_exchange')
   @Throttle({ auth: {} })
   @ApiOperation({
     summary:
@@ -290,7 +288,7 @@ export class AuthController {
     const redirect = oauthRedirectOf(req);
     const code = await this.oauthService.signIn(
       profile,
-      ip,
+      addressBucket(ip),
       challenge,
       undefined,
       redirect ? 'native' : 'web',
@@ -317,6 +315,7 @@ export class AuthController {
   @Get('google/callback')
   @OAuthProvider('google')
   @UseGuards(OAuthConfiguredGuard, AuthGuard('google'))
+  @Audited('auth.oauth_sign_in')
   @Throttle({ auth: {} })
   @ApiExcludeEndpoint()
   googleCallback(@Req() req: Request, @Res() res: Response, @Ip() ip: string) {
@@ -341,6 +340,7 @@ export class AuthController {
   @Get('github/callback')
   @OAuthProvider('github')
   @UseGuards(OAuthConfiguredGuard, AuthGuard('github'))
+  @Audited('auth.oauth_sign_in')
   @Throttle({ auth: {} })
   @ApiExcludeEndpoint()
   githubCallback(@Req() req: Request, @Res() res: Response, @Ip() ip: string) {

@@ -116,7 +116,7 @@ export class OpsAdminRpcController implements ServiceImpl<
   }
 
   @Authorize(OPS_RESOURCE, 'redrive')
-  @Audited('ops.redrive_outbox')
+  @Audited('ops.redrive_outbox', { target: 'id' })
   async redriveOutbox(
     req: RedriveOutboxRequest,
     ctx: HandlerContext,
@@ -127,7 +127,7 @@ export class OpsAdminRpcController implements ServiceImpl<
   }
 
   @Authorize(OPS_RESOURCE, 'skip')
-  @Audited('ops.skip_outbox')
+  @Audited('ops.skip_outbox', { target: 'id' })
   async skipOutbox(
     req: SkipOutboxRequest,
     ctx: HandlerContext,
@@ -151,7 +151,7 @@ export class OpsAdminRpcController implements ServiceImpl<
   }
 
   @Authorize(OPS_RESOURCE, 'redrive')
-  @Audited('ops.redrive_job')
+  @Audited('ops.redrive_job', { target: 'id' })
   async redriveJob(
     req: RedriveJobRequest,
     ctx: HandlerContext,
@@ -181,7 +181,7 @@ export class OpsAdminRpcController implements ServiceImpl<
   }
 
   @Authorize(OPS_RESOURCE, 'redrive')
-  @Audited('ops.redrive_messages')
+  @Audited('ops.redrive_messages', { target: 'subscription' })
   async redriveMessages(
     req: RedriveMessagesRequest,
     ctx: HandlerContext,
@@ -200,7 +200,7 @@ export class OpsAdminRpcController implements ServiceImpl<
   }
 
   @Authorize(OPS_RESOURCE, 'rebuild')
-  @Audited('ops.rebuild_projection')
+  @Audited('ops.rebuild_projection', { target: 'projection' })
   async rebuildProjection(
     req: RebuildProjectionRequest,
     ctx: HandlerContext,

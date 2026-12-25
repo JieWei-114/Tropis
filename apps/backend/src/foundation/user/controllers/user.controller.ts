@@ -50,7 +50,7 @@ export class UserController {
   /** POST /api/users/:id/avatar — uploads a profile picture; returns a URL valid for 1 hour. */
   @Post(':id/avatar')
   @Authorize(AVATAR_RESOURCE, 'update', { field: 'id' })
-  @Audited('user.avatar.upload')
+  @Audited('user.avatar.upload', { target: 'id' })
   @ApiOperation({ summary: 'Upload user avatar (multipart/form-data)' })
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(

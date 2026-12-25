@@ -26,6 +26,13 @@ export class InMemoryRateLimitAdapter implements RateLimitPort {
     );
   }
 
+  giveBack(key: RateLimitKey): Promise<void> {
+    const count = this.counters.get(key) ?? 0;
+    const ttlMs = this.counters.ttlMs(key);
+    if (count > 0 && ttlMs) this.counters.set(key, count - 1, ttlMs);
+    return Promise.resolve();
+  }
+
   reset(key: RateLimitKey): Promise<void> {
     this.counters.delete(key);
     return Promise.resolve();

@@ -85,6 +85,18 @@ export interface JobsPort extends HealthCheckable {
   redriveDeadJob(id: string): Promise<RedrivenJob | null>;
 }
 
+/**
+ * The process shuts down before the attempt is over. It counts for nothing: the
+ * job goes back to its queue, so a handler that throws it on must not record a
+ * failure.
+ */
+export class JobInterruptedError extends Error {
+  constructor() {
+    super('The process shuts down; the job runs again in another');
+    this.name = 'JobInterruptedError';
+  }
+}
+
 /** What a handler receives for one attempt of a job. */
 export interface JobContext<T = unknown> {
   id: string | undefined;
@@ -96,7 +108,8 @@ export interface JobContext<T = unknown> {
   attemptsMade: number;
   /**
    * Aborted when the attempt exceeds its queue's timeout (the attempt has
-   * then already failed); long handlers pass it to their I/O and stop.
+   * then already failed), and with a JobInterruptedError when the process
+   * shuts down; long handlers pass it to their I/O and stop.
    */
   signal?: AbortSignal;
 }

@@ -50,7 +50,10 @@ for topic in $(echo "$grants" | awk '{print $1}' | sort -u); do
     pulsar topics grant-permission "$full" --role "$name-$role" --actions "$actions"
     echo "$topic: $name-$role may $actions"
   done
-  pulsar topics permissions "$full" | sed -n 's/^ *"\([^"]*\)" *:.*/\1/p' |
+  # Not piped from pulsar-admin: sh would not notice that it failed, and
+  # nothing would be revoked.
+  permissions=$(pulsar topics permissions "$full")
+  echo "$permissions" | sed -n 's/^ *"\([^"]*\)" *:.*/\1/p' |
     while read -r role; do
       case "$role" in "$name"-*) ;; *) continue ;; esac
       echo "$wanted" | grep -q "^${role#"$name-"} " && continue

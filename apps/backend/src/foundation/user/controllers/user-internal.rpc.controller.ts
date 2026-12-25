@@ -1,5 +1,6 @@
 import type { MessageInitShape } from '@bufbuild/protobuf';
 import type { ServiceImpl } from '@connectrpc/connect';
+import { describeAudit } from '../../../common/audit/audit-details';
 import { Audited } from '../../../common/audit/audited.decorator';
 import { AppError } from '../../../kernel/errors';
 import { UserService } from '../services/user.service';
@@ -48,6 +49,7 @@ export class UserInternalRpcController implements ServiceImpl<
     if (!user) {
       throw new AppError('USER_NOT_FOUND');
     }
+    describeAudit({ target: user.id });
 
     return {
       id: user.id,

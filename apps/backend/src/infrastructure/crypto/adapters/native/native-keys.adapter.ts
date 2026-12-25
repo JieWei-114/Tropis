@@ -19,6 +19,7 @@ import {
   KeysService,
 } from '../../../../gen/keys/internal/v1/keys_pb';
 import { probeCapability, type CapabilityHealth } from '../../../capability';
+import { mutualTlsFor } from '../../../connections/tls';
 import { DataCipher, type DataKeysPort } from '../../data-keys.port';
 import type { HmacPurpose, KeyedHmacPort } from '../../keyed-hmac.port';
 import type {
@@ -57,7 +58,7 @@ export interface KeysTokens {
  * that internal callers share.
  *
  * Errors: a refused signature is the AppError of its reason, and an RPC
- * failure that of its ErrorInfo reason, else SERVICE_UNAVAILABLE /
+ * failure that of its ErrorInfo reason (a refused token BAD_GATEWAY), else SERVICE_UNAVAILABLE /
  * GATEWAY_TIMEOUT / BAD_GATEWAY. A raw ConnectError never escapes, so it
  * never reaches a caller as INTERNAL.
  */
@@ -68,7 +69,13 @@ export class NativeKeysAdapter {
   readonly dataKeys: DataKeysPort;
   readonly userDataKeys: DataKeysPort;
 
-  constructor(baseUrl: string, tokens: KeysTokens, transport?: Transport) {
+  /** @param mtlsDir MTLS_DIR: shown to a service at an https:// address. */
+  constructor(
+    baseUrl: string,
+    tokens: KeysTokens,
+    mtlsDir?: string,
+    transport?: Transport,
+  ) {
     // Either may check a partner's signature, which is also the health probe.
     const any = tokens.signIn || tokens.admin;
     if (!any && !tokens.data) {
@@ -78,9 +85,13 @@ export class NativeKeysAdapter {
     }
     const client: Client<typeof KeysService> = createClient(
       KeysService,
-      transport ?? createGrpcTransport({ baseUrl }),
+      transport ??
+        createGrpcTransport({
+          baseUrl,
+          nodeOptions: mutualTlsFor(baseUrl, mtlsDir),
+        }),
     );
-    // Without its token a method is refused by the service (FORBIDDEN).
+    // Without its token a method is refused by the service.
     const as = (token = '') => ({
       timeoutMs: CALL_TIMEOUT_MS,
       headers: { [HEADERS.SERVICE_TOKEN]: token },
@@ -204,6 +215,10 @@ function toAppError(err: unknown): AppError {
   const reason = connect
     .findDetails(ErrorInfoSchema)
     .find((d) => d.domain === ERROR_DOMAIN)?.reason;
+  // It refused this process, not the person signing in, who can do nothing
+  // about a wrong token of ours.
+  if (reason === 'FORBIDDEN')
+    return new AppError('BAD_GATEWAY', { cause: err });
   if (reason && isErrorCode(reason)) {
     return new AppError(reason, { cause: err });
   }

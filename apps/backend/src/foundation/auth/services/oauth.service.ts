@@ -1,12 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash, randomBytes, timingSafeEqual } from 'crypto';
+import { describeAudit } from '../../../common/audit/audit-details';
 import { AppError, isAppError } from '../../../kernel/errors';
 import {
   isTenantId,
   toTenantId,
   type TenantId,
 } from '../../../kernel/keyspace';
+import { hashEmail } from '../../../kernel/observability/redaction';
 import { KV, type KvPort } from '../../../infrastructure/kv/kv.port';
 import {
   MEMBER_DIRECTORY,
@@ -101,7 +103,10 @@ export class OAuthService {
     if (!CHALLENGE_PATTERN.test(challenge)) {
       throw new AppError('OAUTH_STATE_INVALID');
     }
+    // Until there is an account, the audit entry says which email was tried.
+    describeAudit({ tenantId, target: hashEmail(profile.email) });
     const user = await this.findOrCreate(profile, clientIp, tenantId);
+    describeAudit({ actorUserId: user.id, target: user.id });
     const code = randomBytes(32).toString('base64url');
     const value: SignInCode = { tenantId, userId: user.id, challenge, client };
     await this.kv.set(codeKey(code), value, {
@@ -128,6 +133,8 @@ export class OAuthService {
     if (!stored || !(await this.kv.del(key))) {
       throw new AppError('OAUTH_CODE_INVALID');
     }
+    const tenantId = toTenantId(stored.tenantId);
+    describeAudit({ tenantId, target: stored.userId });
     if (
       typeof verifier !== 'string' ||
       !VERIFIER_PATTERN.test(verifier) ||
@@ -137,13 +144,13 @@ export class OAuthService {
     ) {
       throw new AppError('OAUTH_CODE_INVALID');
     }
-    const tenantId = toTenantId(stored.tenantId);
     await this.authService.assertTenantActive(tenantId);
     const user = await this.members.findAccountById(tenantId, stored.userId);
     if (!user) throw new AppError('OAUTH_CODE_INVALID');
     if (user.status !== 'active') {
       throw new AppError('AUTH_ACCOUNT_INACTIVE');
     }
+    describeAudit({ actorUserId: user.id });
     return this.authService.issueTokenPair(user);
   }
 

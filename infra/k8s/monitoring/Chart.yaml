@@ -1,0 +1,40 @@
+# The versions of the charts install.sh installs, one release each and not as
+# this chart. In this form because Dependabot reads it (.github/dependabot.yml)
+# and opens a pull request when one is old.
+apiVersion: v2
+name: monitoring
+version: 0.0.0
+dependencies:
+  - name: prometheus
+    version: 31.3.1
+    repository: https://prometheus-community.github.io/helm-charts
+  - name: loki
+    version: 22.6.0
+    repository: https://grafana-community.github.io/helm-charts
+  - name: tempo
+    version: 3.2.2
+    repository: https://grafana-community.github.io/helm-charts
+  - name: grafana
+    version: 15.5.1
+    repository: https://grafana-community.github.io/helm-charts
+  - name: opentelemetry-collector
+    version: 0.185.0
+    repository: https://open-telemetry.github.io/opentelemetry-helm-charts
+  - name: prometheus-mongodb-exporter
+    version: 4.2.0
+    repository: https://prometheus-community.github.io/helm-charts
+  - name: prometheus-redis-exporter
+    version: 6.40.0
+    repository: https://prometheus-community.github.io/helm-charts
+  - name: prometheus-postgres-exporter
+    version: 8.4.0
+    repository: https://prometheus-community.github.io/helm-charts
+  - name: prometheus-elasticsearch-exporter
+    version: 8.3.0
+    repository: https://prometheus-community.github.io/helm-charts
+  - name: prometheus-blackbox-exporter
+    version: 12.1.1
+    repository: https://prometheus-community.github.io/helm-charts
+  - name: opencost
+    version: 2.5.37
+    repository: https://opencost.github.io/opencost-helm-chart

@@ -6,13 +6,19 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DiscoveryService, Reflector } from '@nestjs/core';
-import { DelayedError, UnrecoverableError, Worker, type Job } from 'bullmq';
+import {
+  DelayedError,
+  UnrecoverableError,
+  WaitingError,
+  Worker,
+  type Job,
+} from 'bullmq';
 import { classifyFailure } from '../../../capability';
 import { createLogger } from '../../../../kernel/observability/logger';
 import { JOB_HANDLER_METADATA } from '../../job-handler.decorator';
 import { jobMetrics } from '../../job-metrics';
 import { processWithTrace } from '../../job-trace';
-import type { JobProcessor } from '../../jobs.port';
+import { JobInterruptedError, type JobProcessor } from '../../jobs.port';
 import {
   DEAD_LETTER_RETENTION,
   JOB_QUEUES,
@@ -48,11 +54,21 @@ export const OUTAGE_RETRY_BASE_MS = 5_000;
 export const OUTAGE_RETRY_MAX_MS = 5 * 60_000;
 
 /**
- * How long after it was queued a job may wait out an outage. Past it, failures
+ * How long after it fell due a job may wait out an outage. Past it, failures
  * spend attempts again, so a dependency that is gone for good (a host name that
  * no longer resolves) ends in the dead-letter queue and is seen.
  */
 export const OUTAGE_MAX_MS = 24 * 3600_000;
+
+/**
+ * How long a shutdown lets running jobs finish before it interrupts them: the
+ * attempt limit of an ordinary job (DEFAULT_JOB_PROCESSING). An interrupted one
+ * gets JOB_STOP_MS to stop. Both sit inside the worker role's 55 s shutdown
+ * deadline (bootstrap.ts shutdownDeadlineMs): a job the process dies with is
+ * found only when its lock expires, and the second time is dead-lettered.
+ */
+export const JOB_SHUTDOWN_GRACE_MS = 30_000;
+export const JOB_STOP_MS = 10_000;
 
 /** An attempt that outlived its queue's timeoutMs. */
 export class JobTimeoutError extends Error {
@@ -62,25 +78,40 @@ export class JobTimeoutError extends Error {
   }
 }
 
-/** Runs one attempt, failing it after `timeoutMs` and aborting the handler's signal. */
+/**
+ * Runs one attempt, failing it after `timeoutMs` and aborting the handler's
+ * signal. `stop` aborts that signal too, and fails the attempt when the handler
+ * has not ended JOB_STOP_MS later.
+ */
 export async function withJobTimeout<T>(
   queue: string,
   timeoutMs: number,
   run: (signal: AbortSignal) => Promise<T>,
+  stop: AbortSignal = new AbortController().signal,
 ): Promise<T> {
   const controller = new AbortController();
   let timer: NodeJS.Timeout | undefined;
+  let stopTimer: NodeJS.Timeout | undefined;
+  let onStop!: () => void;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       const err = new JobTimeoutError(queue, timeoutMs);
       controller.abort(err);
       reject(err);
     }, timeoutMs);
+    onStop = () => {
+      controller.abort(stop.reason);
+      stopTimer = setTimeout(() => reject(stop.reason as Error), JOB_STOP_MS);
+    };
   });
+  if (stop.aborted) onStop();
+  else stop.addEventListener('abort', onStop, { once: true });
   try {
     return await Promise.race([run(controller.signal), timeout]);
   } finally {
+    stop.removeEventListener('abort', onStop);
     clearTimeout(timer);
+    clearTimeout(stopTimer);
   }
 }
 
@@ -96,7 +127,8 @@ export async function withJobTimeout<T>(
  * A failure is handled by its class (capability/failure-class.ts). While a
  * dependency is unreachable the job waits, without spending an attempt, for up
  * to OUTAGE_MAX_MS; only that job waits, since the next one in the queue may
- * need something else. A permanent failure (the input is wrong) is not
+ * need something else. A job that a shutdown interrupts goes back to its queue,
+ * without spending one either. A permanent failure (the input is wrong) is not
  * retried. When a job of a `deadLetter` queue fails its last attempt, or fails
  * permanently, it is copied to QUEUE_DLQ with `__sourceQueue`, `__sourceJobId`, `__sourceOpts` and
  * `__failReason`, where DeadLetterJob logs it and an operator replays it with
@@ -111,6 +143,8 @@ export class BullmqWorkersService
   /** Queues this process has a handler for. */
   private readonly handled = new Set<string>();
   private counting?: NodeJS.Timeout;
+  /** Aborts when a shutdown waits no longer for running jobs. */
+  private readonly interrupt = new AbortController();
   /** Copies to the dead-letter queue still being written. */
   private readonly deadLetters = new Set<Promise<void>>();
   private readonly queues: BullmqQueues;
@@ -148,9 +182,14 @@ export class BullmqWorkersService
 
   async onModuleDestroy(): Promise<void> {
     clearInterval(this.counting);
+    const grace = setTimeout(
+      () => this.interrupt.abort(new JobInterruptedError()),
+      JOB_SHUTDOWN_GRACE_MS,
+    );
     await Promise.all(
       this.workers.map((w) => w.close().catch(() => undefined)),
     );
+    clearTimeout(grace);
     this.workers.length = 0;
     // A closing worker does not wait for its event handlers, and the copies
     // need the queues.
@@ -242,9 +281,10 @@ export class BullmqWorkersService
     const worker = new Worker(
       queue,
       (job: Job, token?: string) => {
+        // Postponing and retrying change `job.delay`, never `opts.delay`.
+        const due = job.timestamp + (job.opts.delay ?? 0);
         // A retry's wait is its backoff, not a queue nobody works on.
         if (job.attemptsStarted <= 1) {
-          const due = job.timestamp + (job.opts.delay ?? 0);
           jobMetrics().waited.observe(
             { queue },
             Math.max(0, Date.now() - due) / 1000,
@@ -261,8 +301,12 @@ export class BullmqWorkersService
           queue,
           attempt,
           (data, tenantId) =>
-            withJobTimeout(queue, processing.timeoutMs, (signal) =>
-              handler.process({ ...attempt, data, tenantId, signal }),
+            withJobTimeout(
+              queue,
+              processing.timeoutMs,
+              (signal) =>
+                handler.process({ ...attempt, data, tenantId, signal }),
+              this.interrupt.signal,
             ),
         ).catch(async (err: unknown) => {
           const kind = classifyFailure(err);
@@ -271,7 +315,21 @@ export class BullmqWorkersService
           if (kind === 'permanent') {
             throw new UnrecoverableError((err as Error).message);
           }
-          if (kind === 'infra' && Date.now() - job.timestamp < OUTAGE_MAX_MS) {
+          if (this.interrupt.signal.aborted) {
+            await job.moveToWait(token);
+            this.logger.info(
+              'job-interrupted',
+              'Shutting down; the job goes back to its queue without spending an attempt',
+              {
+                'messaging.destination.name': queue,
+                'messaging.message.id': job.id,
+                'job.attempts_made': job.attemptsMade,
+              },
+            );
+            // Tells BullMQ the job was moved, not failed.
+            throw new WaitingError();
+          }
+          if (kind === 'infra' && Date.now() - due < OUTAGE_MAX_MS) {
             await this.postpone(queue, job, token, err);
             // Tells BullMQ the job was moved, not failed.
             throw new DelayedError();

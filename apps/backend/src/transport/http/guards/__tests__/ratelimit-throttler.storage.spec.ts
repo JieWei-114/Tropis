@@ -37,6 +37,7 @@ describe('RateLimitThrottlerStorage', () => {
   it('lets requests through when the store is unavailable', async () => {
     const storage = new RateLimitThrottlerStorage({
       hit: () => Promise.reject(new Error('down')),
+      giveBack: jest.fn(),
       reset: jest.fn(),
       health: jest.fn(),
     });

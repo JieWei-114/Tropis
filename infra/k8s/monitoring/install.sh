@@ -2,7 +2,7 @@
 # The observability stack of a cluster (docs/deployment.md#observability-in-kubernetes):
 # Prometheus + Alertmanager + kube-state-metrics, Loki, Tempo, Grafana, the
 # OpenTelemetry collectors and the datastore exporters, in the `monitoring`
-# namespace, at the chart versions pinned below.
+# namespace, at the chart versions pinned in Chart.yaml.
 #
 #   infra/k8s/monitoring/install.sh              # install or upgrade into the current kube context
 #   TEMPLATE=<absolute dir> infra/k8s/monitoring/install.sh   # render every release into <dir> only (CI; needs no cluster)
@@ -20,22 +20,22 @@ PROMETHEUS_DIR=../../prometheus
 DASHBOARDS_DIR=../../grafana/dashboards
 TEMPLATE=${TEMPLATE:-}
 
-# release           chart                                                   version
+# release                 chart
 RELEASES=(
-  "prometheus         prometheus-community/prometheus                     31.3.1"
-  "loki               grafana-community/loki                              22.6.0"
-  "tempo              grafana-community/tempo                             3.2.2"
-  "grafana            grafana-community/grafana                           15.5.1"
-  "otel-agent         open-telemetry/opentelemetry-collector             0.185.0"
-  "otel-sampler       open-telemetry/opentelemetry-collector             0.185.0"
-  "otel-gateway       open-telemetry/opentelemetry-collector             0.185.0"
-  "mongodb-exporter   prometheus-community/prometheus-mongodb-exporter    4.2.0"
-  "redis-state-exporter prometheus-community/prometheus-redis-exporter    6.40.0"
-  "redis-cache-exporter prometheus-community/prometheus-redis-exporter    6.40.0"
-  "postgres-exporter  prometheus-community/prometheus-postgres-exporter   8.4.0"
-  "elasticsearch-exporter prometheus-community/prometheus-elasticsearch-exporter 8.3.0"
-  "blackbox-exporter  prometheus-community/prometheus-blackbox-exporter   12.1.1"
-  "opencost           opencost/opencost                                   2.5.37"
+  "prometheus              prometheus-community/prometheus"
+  "loki                    grafana-community/loki"
+  "tempo                   grafana-community/tempo"
+  "grafana                 grafana-community/grafana"
+  "otel-agent              open-telemetry/opentelemetry-collector"
+  "otel-sampler            open-telemetry/opentelemetry-collector"
+  "otel-gateway            open-telemetry/opentelemetry-collector"
+  "mongodb-exporter        prometheus-community/prometheus-mongodb-exporter"
+  "redis-state-exporter    prometheus-community/prometheus-redis-exporter"
+  "redis-cache-exporter    prometheus-community/prometheus-redis-exporter"
+  "postgres-exporter       prometheus-community/prometheus-postgres-exporter"
+  "elasticsearch-exporter  prometheus-community/prometheus-elasticsearch-exporter"
+  "blackbox-exporter       prometheus-community/prometheus-blackbox-exporter"
+  "opencost                opencost/opencost"
 )
 OPTIONAL=" postgres-exporter elasticsearch-exporter "
 
@@ -71,7 +71,10 @@ if [[ -z "$TEMPLATE" ]]; then
 fi
 
 for line in "${RELEASES[@]}"; do
-  read -r name chart version <<<"$line"
+  read -r name chart <<<"$line"
+  version=$(awk -v chart="${chart#*/}" '$2 == "name:" { name = $3 } $1 == "version:" && name == chart { print $2 }' Chart.yaml)
+  # Without one, helm would take the newest.
+  [[ -n "$version" ]] || { echo "Chart.yaml has no version of $chart" >&2; exit 1; }
   values="values/$name.yaml"
   if [[ -n "$TEMPLATE" ]]; then
     echo "── $name ($chart $version)"

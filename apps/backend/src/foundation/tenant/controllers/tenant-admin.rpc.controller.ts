@@ -70,7 +70,7 @@ export class TenantAdminRpcController implements ServiceImpl<
   }
 
   @Authorize(TENANT_RESOURCE, 'create')
-  @Audited('tenant.create')
+  @Audited('tenant.create', { target: 'id' })
   async createTenant(req: CreateTenantRequest): Promise<Tenant> {
     return toMessage(
       await this.tenants.create({
@@ -83,7 +83,7 @@ export class TenantAdminRpcController implements ServiceImpl<
   }
 
   @Authorize(TENANT_RESOURCE, 'update')
-  @Audited('tenant.update')
+  @Audited('tenant.update', { target: 'id' })
   async updateTenant(req: UpdateTenantRequest): Promise<Tenant> {
     return toMessage(
       await this.tenants.update(parseTenantId(req.id), patchFrom(req)),

@@ -21,6 +21,7 @@ use opentelemetry_sdk::Resource;
 use prometheus::{
     Encoder, HistogramOpts, HistogramVec, IntCounterVec, Opts, Registry, TextEncoder,
 };
+use tokio_util::sync::CancellationToken;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::EnvFilter;
@@ -175,9 +176,19 @@ impl Default for Metrics {
     }
 }
 
-/// The ops listener: `GET /metrics`. Never routed by an ingress.
-pub fn ops_router(metrics: Metrics) -> axum::Router {
-    axum::Router::new().route(
+/// The ops listener: `GET /metrics`, and `GET /ready`, 503 once `shutdown`
+/// fires as the gRPC health service turns NOT_SERVING. The kubelet asks here,
+/// since its gRPC probe speaks no TLS. Never routed by an ingress.
+pub fn ops_router(metrics: Metrics, shutdown: CancellationToken) -> axum::Router {
+    let ready = move || {
+        let status = if shutdown.is_cancelled() {
+            http::StatusCode::SERVICE_UNAVAILABLE
+        } else {
+            http::StatusCode::OK
+        };
+        async move { status }
+    };
+    let metrics_route = axum::Router::new().route(
         "/metrics",
         axum::routing::get(move || {
             let metrics = metrics.clone();
@@ -188,5 +199,6 @@ pub fn ops_router(metrics: Metrics) -> axum::Router {
                 )
             }
         }),
-    )
+    );
+    metrics_route.route("/ready", axum::routing::get(ready))
 }

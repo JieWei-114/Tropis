@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import type { ServiceImpl } from '@connectrpc/connect';
 import type { Type } from '@nestjs/common';
+import { Audited } from '../../../common/audit/audited.decorator';
 import { AuditLogService } from '../../../common/audit/audit-log.service';
 import { Authorize } from '../../http/authz/authorize.decorator';
 import { AuthorizationService } from '../../http/authz/authorization.service';
@@ -59,6 +60,14 @@ class UndeclaredHealth implements ServiceImpl<typeof HealthService> {
 
 @RpcService(UserInternalService, { tiers: ['internal'] })
 class InternalUsers {
+  getUserByEmail() {
+    return {};
+  }
+}
+
+@RpcService(UserInternalService, { tiers: ['internal'] })
+class MistypedTarget {
+  @Audited('user.internal-lookup', { target: 'userId' })
   getUserByEmail() {
     return {};
   }
@@ -155,6 +164,17 @@ describe('RpcServer startup checks', () => {
       expect.objectContaining({
         message: expect.stringMatching(
           /PartialAnalytics serves tropis\.analytics\.v1\.AnalyticsService but has no handler for getStats, getRecent, getMinutelyStats/,
+        ) as string,
+      }),
+    );
+  });
+
+  // The audit trail would say nothing, for as long as nobody looks.
+  it('refuses to start when an audit target is no field of the request', async () => {
+    expect(await startWith(MistypedTarget)).toEqual(
+      expect.objectContaining({
+        message: expect.stringMatching(
+          /MistypedTarget\.getUserByEmail: @Audited names the target "userId", which is no text field of tropis\.user\.internal\.v1\.GetUserByEmailRequest/,
         ) as string,
       }),
     );

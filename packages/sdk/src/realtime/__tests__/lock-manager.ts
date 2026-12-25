@@ -1,13 +1,15 @@
-/** Web Locks for Node, as far as one-per-browser.ts uses them: exclusive, first come. */
+/** Web Locks for Node, as far as the SDK uses them: exclusive, first come. */
 export function lockManager() {
   interface Waiter {
     name: string;
+    clientId: string;
     run: () => unknown;
     resolve: (value: unknown) => void;
     reject: (reason: Error) => void;
   }
   const held = new Map<string, Waiter>();
   const queue: Waiter[] = [];
+  let tabs = 0;
   const aborted = () => new DOMException('aborted', 'AbortError');
 
   const grant = (waiter: Waiter) => {
@@ -24,9 +26,17 @@ export function lockManager() {
   };
 
   return {
+    /** Every request counts as another tab's. */
+    query: async () => ({
+      held: [...held.values()].map(({ name, clientId }) => ({
+        name,
+        clientId,
+      })),
+    }),
     request: (name: string, options: LockOptions, run: () => unknown) =>
       new Promise((resolve, reject) => {
-        const waiter = { name, run, resolve, reject };
+        const clientId = `tab-${++tabs}`;
+        const waiter = { name, clientId, run, resolve, reject };
         options.signal?.addEventListener('abort', () => {
           const at = queue.indexOf(waiter);
           if (at < 0) return;

@@ -44,7 +44,11 @@ export function nativeKeys(config: ConfigService): NativeKeysAdapter | null {
     shared.admin !== admin ||
     shared.data !== data
   ) {
-    const adapter = new NativeKeysAdapter(url, { signIn, admin, data });
+    const adapter = new NativeKeysAdapter(
+      url,
+      { signIn, admin, data },
+      config.get<string>('MTLS_DIR'),
+    );
     shared = { url, signIn, admin, data, adapter };
   }
   return shared.adapter;

@@ -1,5 +1,6 @@
 import { Global, Module } from '@nestjs/common';
 import { CREDENTIAL_ATTEMPTS } from '../../kernel/auth/credential-attempts.port';
+import { AuditModule } from '../../common/audit/audit.module';
 import { TokenSignerModule } from '../../infrastructure/crypto/token-signer.module';
 import { KvModule } from '../../infrastructure/kv/kv.module';
 import { RateLimitModule } from '../../infrastructure/ratelimit/ratelimit.module';
@@ -22,6 +23,7 @@ import { TokenVerifierModule } from './token-verifier.module';
 @Module({
   imports: [
     TokenVerifierModule,
+    AuditModule,
     TokenSignerModule.forRoot(),
     KvModule.forRoot(),
     RateLimitModule.forRoot(),

@@ -52,6 +52,7 @@ export class AnalyticsRepository {
       ANALYTICS_EVENTS_TABLE,
       'user_id = {user:String}',
       { user: userId },
+      userId,
     );
   }
 

@@ -26,7 +26,13 @@ export function LiveAnswers({ texts }: { texts: Messages['status']['live'] }) {
       source.onmessage = ({ data }: MessageEvent<string>) => {
         const sample = JSON.parse(data) as Sample;
         setLink('open');
-        setSamples((seen) => [...seen, sample].slice(-SAMPLES));
+        // A new EventSource does not say what it saw last, so it is sent
+        // everything again.
+        setSamples((seen) =>
+          seen.some(({ id }) => id === sample.id)
+            ? seen
+            : [...seen, sample].slice(-SAMPLES),
+        );
       };
       source.onerror = () => {
         unlessFull('lost')();

@@ -213,18 +213,24 @@ describeWithDocker('ClickHouse migrations')('ClickHouse migrations', () => {
     const olap = new OlapClient(new ClickHouseOlapDriver({} as never, backend));
 
     // Act
-    await olap.insert(toTenantId('acme'), 'logs.audit_log', [
-      { timestamp: Date.now(), action: 'user.update', outcome: 'success' },
-    ]);
+    const entry = {
+      event_id: 'entry-1',
+      timestamp: Date.now(),
+      action: 'user.update',
+      outcome: 'success',
+    };
+    await olap.insert(toTenantId('acme'), 'logs.audit_log_v2', [entry]);
+    // The answer to the first was lost, so the worker writes it again.
+    await olap.insert(toTenantId('acme'), 'logs.audit_log_v2', [entry]);
 
     // Assert
     for (const statement of [
-      `ALTER TABLE logs.audit_log DELETE WHERE 1`,
-      `ALTER TABLE logs.audit_log UPDATE outcome = 'error' WHERE 1`,
-      `DELETE FROM logs.audit_log WHERE 1`,
-      `TRUNCATE TABLE logs.audit_log`,
-      `ALTER TABLE logs.audit_log MODIFY TTL toDateTime(timestamp) + INTERVAL 1 DAY`,
-      `DROP ROW POLICY tenant_fence ON logs.audit_log`,
+      `ALTER TABLE logs.audit_log_v2 DELETE WHERE 1`,
+      `ALTER TABLE logs.audit_log_v2 UPDATE outcome = 'error' WHERE 1`,
+      `DELETE FROM logs.audit_log_v2 WHERE 1`,
+      `TRUNCATE TABLE logs.audit_log_v2`,
+      `ALTER TABLE logs.audit_log_v2 MODIFY TTL toDateTime(timestamp) + INTERVAL 1 DAY`,
+      `DROP ROW POLICY tenant_fence ON logs.audit_log_v2`,
       `DROP TABLE logs.analytics_events_v2`,
     ]) {
       await expect(backend.command({ query: statement })).rejects.toMatchObject(
@@ -234,7 +240,7 @@ describeWithDocker('ClickHouse migrations')('ClickHouse migrations', () => {
     expect(
       await olap.query(
         toTenantId('acme'),
-        `SELECT action, outcome FROM logs.audit_log WHERE tenant_id = {tenant_id:String}`,
+        `SELECT action, outcome FROM logs.audit_log_v2 FINAL WHERE tenant_id = {tenant_id:String}`,
       ),
     ).toEqual([{ action: 'user.update', outcome: 'success' }]);
     await backend.close();
@@ -244,6 +250,17 @@ describeWithDocker('ClickHouse migrations')('ClickHouse migrations', () => {
     // Arrange
     open();
     await up();
+    // What a worker of the release before wrote during the rollout.
+    await ch.insert({
+      table: 'logs.audit_log',
+      values: ['t1', 't2'].map((trace_id) => ({
+        timestamp: 1_760_000_000_000,
+        action: 'user.update',
+        tenant_id: 'acme',
+        trace_id,
+      })),
+      format: 'JSONEachRow',
+    });
     await ch.insert({
       table: 'logs.analytics_events_v2',
       values: [event('acme', 'a')],
@@ -254,10 +271,15 @@ describeWithDocker('ClickHouse migrations')('ClickHouse migrations', () => {
 
     // Act
     await up();
+    await ch.command({ query: 'TRUNCATE TABLE logs.schema_migrations' });
+    await up();
 
     // Assert
     expect(await countsByTenant('logs.analytics_events_v2')).toEqual({
       acme: 1,
+    });
+    expect(await countsByTenant('logs.audit_log_v2 FINAL')).toEqual({
+      acme: 2,
     });
     expect(await definition('user_behavior_v2')).toBe(before);
   });

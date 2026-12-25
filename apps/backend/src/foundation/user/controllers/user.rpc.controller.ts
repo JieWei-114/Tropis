@@ -3,10 +3,12 @@ import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import type { HandlerContext, ServiceImpl } from '@connectrpc/connect';
 import { AuditLogService } from '../../../common/audit/audit-log.service';
 import { AUDIT_OUTCOME } from '../../../common/audit/audit.constants';
+import { describeAudit } from '../../../common/audit/audit-details';
 import { Audited } from '../../../common/audit/audited.decorator';
 import { Authorize } from '../../../transport/http/authz/authorize.decorator';
 import { getRequestId } from '../../../transport/http/middleware/correlation-id.middleware';
 import { Public } from '../../../transport/http/decorators/public.decorator';
+import { hashEmail } from '../../../kernel/observability/redaction';
 import { ACCOUNT_RESOURCE } from '../constants/user.constants';
 import type { UserStatus } from '../constants/user.enums';
 import { ReplaceUserDto } from '../dto/replace-user.dto';
@@ -81,18 +83,20 @@ export class UserRpcController implements Omit<
   @RequireHumanCheck('sign_up')
   @Audited('user.sign_up')
   async signUp(req: SignUpRequest, ctx: HandlerContext): Promise<UserResponse> {
-    return toRpcUser(
-      await this.userService.signUp(
-        {
-          name: req.name,
-          email: req.email,
-          password: req.password,
-          age: req.age || undefined,
-          idempotencyKey: req.idempotencyKey || undefined,
-        },
-        rpcClientAddress(ctx),
-      ),
+    // Nobody is signed in: until there is an account, the entry has its hash.
+    describeAudit({ target: hashEmail(req.email) });
+    const user = await this.userService.signUp(
+      {
+        name: req.name,
+        email: req.email,
+        password: req.password,
+        age: req.age || undefined,
+        idempotencyKey: req.idempotencyKey || undefined,
+      },
+      rpcClientAddress(ctx),
     );
+    describeAudit({ actorUserId: user.id, target: user.id });
+    return toRpcUser(user);
   }
 
   @Authorize(ACCOUNT_RESOURCE, 'read', { field: 'id' })
@@ -106,7 +110,7 @@ export class UserRpcController implements Omit<
     return toRpcUser(await this.userService.findById(caller.sub));
   }
 
-  @Audited('user.update')
+  @Audited('user.update', { target: 'id' })
   @Authorize(ACCOUNT_RESOURCE, 'update', { field: 'id' })
   async update(
     req: UpdateUserRequest,
@@ -126,7 +130,7 @@ export class UserRpcController implements Omit<
     );
   }
 
-  @Audited('user.replace')
+  @Audited('user.replace', { target: 'id' })
   @Authorize(ACCOUNT_RESOURCE, 'update', { field: 'id' })
   async replace(
     req: ReplaceUserRequest,

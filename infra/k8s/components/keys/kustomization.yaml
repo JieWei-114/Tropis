@@ -8,7 +8,11 @@ kind: Component
 # user-data-secret) away from it. The backend then
 # verifies tokens with JWT_PUBLIC_KEYS, which must list the public half of
 # JWT_PRIVATE_KEY, or every token it gets signed is refused.
+#
+# List components/mtls too: they talk over mutual TLS, and the backend shows
+# the certificate that component mounts.
 resources:
+  - certificate.yaml
   - deployment.yaml
   - service.yaml
   - pdb.yaml
@@ -23,7 +27,7 @@ configMapGenerator:
     behavior: merge
     literals:
       - KEYS_ADAPTER=native
-      - KEYS_SERVICE_URL=http://keys-svc:50052
+      - KEYS_SERVICE_URL=https://keys-svc:50052
 
 patches:
   # `test` fails the build if a list changes, instead of removing another

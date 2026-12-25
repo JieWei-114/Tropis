@@ -14,8 +14,8 @@
 //! ```
 //!
 //! Verification only: a method that signed on request would let any caller
-//! act as any partner. Nonce replay dedup (Redis `SET NX EX 300`) stays with
-//! the caller, which has the Redis connection and the request context.
+//! act as any partner. Nonce replay dedup (a Redis `SET NX` that
+//! outlasts the window, `NONCE_TTL_SECONDS` in the backend) stays with the caller, which has the Redis connection and the request context.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 

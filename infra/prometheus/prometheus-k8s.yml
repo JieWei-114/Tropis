@@ -39,6 +39,10 @@ scrape_configs:
       - source_labels: [__meta_kubernetes_pod_label_component]
         regex: backend
         action: keep
+      # A pod that ended (evicted, completed) stays listed; it is not down.
+      - source_labels: [__meta_kubernetes_pod_phase]
+        regex: Failed|Succeeded
+        action: drop
       - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
         regex: 'true'
         action: keep
@@ -87,6 +91,9 @@ scrape_configs:
       - source_labels: [__meta_kubernetes_pod_label_app]
         regex: keys
         action: keep
+      - source_labels: [__meta_kubernetes_pod_phase]
+        regex: Failed|Succeeded
+        action: drop
       - source_labels: [__meta_kubernetes_pod_container_port_name]
         regex: ops
         action: keep
@@ -251,6 +258,9 @@ scrape_configs:
         namespaces:
           names: [temporal]
     relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_phase]
+        regex: Failed|Succeeded
+        action: drop
       - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
         regex: 'true'
         action: keep

@@ -28,7 +28,8 @@ import type { HealthCheckable } from '../capability';
  *   - a handler that throws an infra failure (a dependency unreachable,
  *     see isInfraFailure) or RetryLaterError is retried with capped backoff
  *     for as long as it takes, without spending a redelivery: an outage
- *     pauses the subscription instead of filling the DLQ;
+ *     pauses the subscription instead of filling the DLQ. So is a
+ *     WorkInProgressError: a store is still busy with what it was asked;
  *   - any other failure is retried after an exponentially growing delay, up
  *     to a bounded number of redeliveries, after which the message goes to
  *     `<topic>-DLQ`, where it is kept for the subscription

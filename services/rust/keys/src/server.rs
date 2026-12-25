@@ -12,12 +12,14 @@
 //!
 //! The caller then flushes telemetry, last.
 
+use std::path::Path;
 use std::time::Duration;
 
 use tokio::net::TcpListener;
 use tokio_stream::wrappers::TcpListenerStream;
 use tokio_util::sync::CancellationToken;
 use tonic::service::interceptor::InterceptedService;
+use tonic::transport::{Certificate, Identity, ServerTlsConfig};
 use tonic_health::server::health_reporter;
 
 use crate::grpc::auth::ServiceTokenCheck;
@@ -41,6 +43,8 @@ pub struct ServeOptions {
     pub admin_token: String,
     /// The one the roles that read user records send.
     pub data_token: String,
+    /// `mutual_tls`; none is plaintext.
+    pub tls: Option<ServerTlsConfig>,
     pub hardening: Hardening,
     pub shutdown_delay: Duration,
     pub drain_timeout: Duration,
@@ -54,11 +58,26 @@ impl std::fmt::Debug for ServeOptions {
             .field("service_token", &"<redacted>")
             .field("admin_token", &"<redacted>")
             .field("data_token", &"<redacted>")
+            .field("tls", &self.tls.is_some())
             .field("hardening", &self.hardening)
             .field("shutdown_delay", &self.shutdown_delay)
             .field("drain_timeout", &self.drain_timeout)
             .finish()
     }
+}
+
+/// TLS with the certificate in `dir`, for callers whose own certificate the
+/// same CA signed (the backend's `mutualTls`). A renewed certificate is read at
+/// the next start, which Reloader brings about.
+pub fn mutual_tls(dir: &Path) -> std::io::Result<ServerTlsConfig> {
+    let read = |name: &str| {
+        let file = dir.join(name);
+        std::fs::read(&file)
+            .map_err(|e| std::io::Error::new(e.kind(), format!("{}: {e}", file.display())))
+    };
+    Ok(ServerTlsConfig::new()
+        .identity(Identity::from_pem(read("tls.crt")?, read("tls.key")?))
+        .client_ca_root(Certificate::from_pem(read("ca.crt")?)))
 }
 
 /// How the drain ended.
@@ -93,7 +112,11 @@ pub async fn serve<S: KeysService>(
         ),
     );
     let stop = CancellationToken::new();
-    let server = tonic::transport::Server::builder()
+    let mut builder = tonic::transport::Server::builder();
+    if let Some(tls) = options.tls {
+        builder = builder.tls_config(tls)?;
+    }
+    let server = builder
         .http2_keepalive_interval(Some(KEEPALIVE_INTERVAL))
         .http2_keepalive_timeout(Some(KEEPALIVE_TIMEOUT))
         .max_connection_age(MAX_CONNECTION_AGE)
@@ -158,6 +181,7 @@ mod tests {
             service_token: "s3cret-token".to_owned(),
             admin_token: "s3cret-admin".to_owned(),
             data_token: "s3cret-data".to_owned(),
+            tls: None,
             hardening: Hardening::DEFAULT,
             shutdown_delay: Duration::from_secs(1),
             drain_timeout: Duration::from_secs(1),

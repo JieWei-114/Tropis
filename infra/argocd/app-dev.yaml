@@ -1,5 +1,6 @@
-# OPTIONAL — Argo CD Application for a dev cluster, pointing at infra/k8s (the
-# dev overlay). Only apply this if you run a separate dev cluster/context.
+# OPTIONAL — Argo CD Application for the local kind cluster, to rehearse GitOps
+# (docs/deployment.md#local-kubernetes-kind). After `make kind`, whose images it
+# uses: they are in the cluster's own store and in no registry.
 # ⚠️ Replace the placeholder repo URL: https://github.com/tropis/tropis.git
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -14,7 +15,7 @@ spec:
   source:
     repoURL: https://github.com/tropis/tropis.git # ← placeholder — replace
     targetRevision: master
-    path: infra/k8s # overlays/dev: the base plus its placeholder Secret
+    path: infra/k8s/overlays/local-kind # what `make kind` applies
 
   destination:
     server: https://kubernetes.default.svc

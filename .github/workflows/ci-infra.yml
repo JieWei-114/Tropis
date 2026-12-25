@@ -18,8 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      # Same Prometheus version as the compose stack (prom/prometheus:v2.51.2),
-      # pinned by digest.
+      # Compose's Prometheus, v2.51.2, by digest. The cluster's is its chart's.
       PROMETHEUS_IMAGE: prom/prometheus@sha256:4f6c47e39a9064028766e8c95890ed15690c30f00c4ba14e7ce6ae1ded0295b1
       # The tools below, by digest: alertmanager v0.27.0 (Compose's), kubeconform v0.7.0, conftest v0.63.0.
       ALERTMANAGER_IMAGE: prom/alertmanager@sha256:e13b6ed5cb929eeaee733479dce55e10eb3bc2e9c4586c705a4e8da41e5eacf5
@@ -114,12 +113,28 @@ jobs:
       - name: Back up and restore throwaway databases
         run: infra/k8s/components/backup/restore-drill.test.sh
 
+      # The observability stack's Helm releases, rendered at their pinned
+      # versions with the repository's values (a chart with a values schema
+      # rejects an unknown key here).
+      - name: Render the monitoring stack
+        run: |
+          mkdir -p "$RUNNER_TEMP/monitoring"
+          docker run --rm --entrypoint bash -e TEMPLATE=/out -v "$PWD/infra:/infra:ro" \
+            -v "$RUNNER_TEMP/monitoring:/out" \
+            alpine/helm:3.16.4 /infra/k8s/monitoring/install.sh
+          image=$(yq 'select(.kind == "Deployment" and .metadata.name == "prometheus-server") | .spec.template.spec.containers[] | select(.name == "prometheus-server") | .image' < "$RUNNER_TEMP/monitoring/prometheus.yaml")
+          echo "PROMETHEUS_K8S_IMAGE=$image" >> "$GITHUB_ENV"
+
+      # On both versions: they store some labels differently (slo.yml), and read
+      # a range differently.
       - name: Check the alert rules
         run: |
-          docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/etc/prometheus:ro" \
-            "$PROMETHEUS_IMAGE" check rules /etc/prometheus/alerts.yml /etc/prometheus/alerts-k8s.yml /etc/prometheus/alerts-data.yml /etc/prometheus/slo.yml
-          docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/etc/prometheus:ro" \
-            "$PROMETHEUS_IMAGE" test rules /etc/prometheus/slo.test.yml /etc/prometheus/alerts-k8s.test.yml /etc/prometheus/alerts-data.test.yml
+          for image in "$PROMETHEUS_IMAGE" "$PROMETHEUS_K8S_IMAGE"; do
+            docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/etc/prometheus:ro" \
+              "$image" check rules /etc/prometheus/alerts.yml /etc/prometheus/alerts-k8s.yml /etc/prometheus/alerts-data.yml /etc/prometheus/slo.yml
+            docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/etc/prometheus:ro" \
+              "$image" test rules /etc/prometheus/slo.test.yml /etc/prometheus/alerts-k8s.test.yml /etc/prometheus/alerts-data.test.yml
+          done
 
       # Who gets woken: production's critical alerts page, staging's never do.
       - name: Check where alerts go
@@ -132,16 +147,6 @@ jobs:
 
       - name: Every alert has its runbook
         run: node infra/prometheus/check-runbooks.mjs
-
-      # The observability stack's Helm releases, rendered at their pinned
-      # versions with the repository's values (a chart with a values schema
-      # rejects an unknown key here).
-      - name: Render the monitoring stack
-        run: |
-          mkdir -p "$RUNNER_TEMP/monitoring"
-          docker run --rm --entrypoint bash -e TEMPLATE=/out -v "$PWD/infra:/infra:ro" \
-            -v "$RUNNER_TEMP/monitoring:/out" \
-            alpine/helm:3.16.4 /infra/k8s/monitoring/install.sh
 
       # What the charts cannot know: a processor or an exporter the collector
       # does not have, or a pipeline that names one nobody defined.
@@ -165,7 +170,7 @@ jobs:
             "$PROMETHEUS_IMAGE" check config /etc/prometheus/prometheus.yml
           docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/etc/prometheus:ro" \
             -v "$sa:/var/run/secrets/kubernetes.io/serviceaccount:ro" \
-            "$PROMETHEUS_IMAGE" check config /etc/prometheus/prometheus-k8s.yml
+            "$PROMETHEUS_K8S_IMAGE" check config /etc/prometheus/prometheus-k8s.yml
 
       - name: Resolve the compose file
         run: docker compose -f infra/docker/docker-compose.yml config --quiet

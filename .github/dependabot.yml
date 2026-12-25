@@ -184,3 +184,36 @@ updates:
       - dependency-name: maven
       - dependency-name: '*'
         update-types: ['version-update:semver-major']
+
+  # ── Images in the cluster's manifests (backup, secret age, Neo4j) ──
+  # No major versions: a dump is taken and restored with its server's version.
+  - package-ecosystem: docker
+    directories:
+      - /infra/k8s/components/backup
+      - /infra/k8s/components/external-secrets
+      - /infra/k8s/components/neo4j
+    schedule:
+      interval: weekly
+      day: monday
+      time: '09:00'
+    open-pull-requests-limit: 3
+    groups:
+      all:
+        patterns: ['*']
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+
+  # ── Helm charts of the monitoring stack (infra/k8s/monitoring/Chart.yaml) ──
+  # Majors too: CI renders every chart with our values and rejects what no
+  # longer fits.
+  - package-ecosystem: helm
+    directory: /infra/k8s/monitoring
+    schedule:
+      interval: weekly
+      day: monday
+      time: '09:00'
+    open-pull-requests-limit: 3
+    groups:
+      all:
+        patterns: ['*']

@@ -1,0 +1,22 @@
+# What the keys service shows its callers, and the CA it asks theirs of
+# (components/mtls mounts the backend's). In the configuration's wave, so Argo
+# CD waits for it before the pods.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: keys-mtls
+  namespace: tropis
+spec:
+  secretName: keys-mtls
+  commonName: keys-svc
+  dnsNames: [keys-svc]
+  usages: [server auth]
+  duration: 2160h # 90 days
+  renewBefore: 720h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    kind: ClusterIssuer
+    name: tropis-internal

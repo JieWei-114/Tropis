@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { updaterOverlay } from '../build-config.mjs';
+import { securityOverlay, updaterOverlay } from '../build-config.mjs';
 import { manifest, TARGETS } from '../updates-manifest.mjs';
 
 const built = (targets) => {
@@ -84,4 +84,47 @@ test('a build looks for updates only when it knows whose to trust', () => {
   assert.deepEqual(updaterOverlay({}), {});
   const { plugins } = updaterOverlay({ TROPIS_UPDATER_PUBKEY: 'key' });
   assert.equal(plugins.updater.pubkey, 'key');
+});
+
+const ENDPOINTS = {
+  VITE_API_BASE_URL: 'https://api.example.com',
+  VITE_RPC_URL: 'https://rpc.example.com',
+  VITE_ADMIN_RPC_URL: 'https://admin.example.com',
+  VITE_WS_URL: 'https://api.example.com',
+};
+const securityOf = (env) =>
+  securityOverlay({ 'script-src': "'self'" }, { ...ENDPOINTS, ...env }).app
+    .security;
+
+// With the key set and the policy as it was, nobody could sign up.
+test('lets the human check load only in a build that has one', () => {
+  const on = securityOf({ VITE_TURNSTILE_SITE_KEY: 'key' }).csp;
+  for (const directive of ['script-src', 'frame-src']) {
+    assert.equal(on[directive], "'self' https://challenges.cloudflare.com");
+  }
+  const off = securityOf({ VITE_TURNSTILE_SITE_KEY: '' }).csp;
+  assert.equal(off['script-src'], "'self'");
+  assert.equal(off['frame-src'], undefined);
+});
+
+// The plugin that takes over the click was refused, so "Open" did nothing.
+test('lets the page open the tool addresses of its build, and no other', () => {
+  const [own, tools] = securityOf({
+    VITE_TOOL_URLS: 'grafana=https://g.example.com, jaeger=http://j.test/a?b=1',
+  }).capabilities;
+  assert.equal(own, 'default');
+  assert.deepEqual(tools.permissions, [
+    {
+      identifier: 'opener:allow-open-url',
+      allow: [
+        { url: 'https://g.example.com/' },
+        { url: 'http://j.test/a[?]b=1' },
+      ],
+    },
+  ]);
+  assert.deepEqual(securityOf({}).capabilities, []);
+  assert.throws(
+    () => securityOf({ VITE_TOOL_URLS: 'x=file:///etc/passwd' }),
+    /not a web address/,
+  );
 });

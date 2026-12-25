@@ -1,17 +1,22 @@
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import * as http2 from 'node:http2';
 import * as net from 'node:net';
 import * as tls from 'node:tls';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { createGrpcTransport } from '@connectrpc/connect-node';
 import { ConfigService } from '@nestjs/config';
 import { Client } from 'pg';
 import { mutualTls } from '../../src/infrastructure/connections/tls';
+import { CONFORMANCE_KEYS } from '../../src/infrastructure/crypto/__tests__/keys.conformance';
+import { NativeKeysAdapter } from '../../src/infrastructure/crypto/adapters/native/native-keys.adapter';
+import { toTenantId } from '../../src/kernel/keyspace';
 import { postgresPoolConfig } from '../../src/infrastructure/relational/adapters/postgres/postgres-relational.module';
 import { RpcListener } from '../../src/transport/rpc/rpc-listener';
 import { describeWithDocker } from '../support/docker';
 import {
+  freePort,
   readyOrStop,
   startContainer,
   waitUntil,
@@ -136,6 +141,76 @@ describe('mutual TLS', () => {
       socket.write('GET / HTTP/1.1\r\nHost: x\r\n\r\n');
       await new Promise((r) => socket.once('close', r));
       expect(answer).not.toContain('served');
+    });
+  });
+
+  // Needs a built binary: `cargo build -p keys`.
+  const KEYS = resolve(__dirname, '../../../../target/debug/keys');
+  (existsSync(KEYS) ? describe : describe.skip)('the keys service', () => {
+    const data = 'keys-data-token-for-tls-tests-32-chars';
+    let service: ChildProcess;
+    let port: number;
+    /** The backend's client, or one with TLS files it would not have. */
+    const keysAt = (scheme: string, tls: string | object = {}) => {
+      const baseUrl = `${scheme}://localhost:${port}`;
+      return typeof tls === 'string'
+        ? new NativeKeysAdapter(baseUrl, { data }, tls)
+        : new NativeKeysAdapter(
+            baseUrl,
+            { data },
+            undefined,
+            createGrpcTransport({ baseUrl, nodeOptions: tls }),
+          );
+    };
+    const makesAKey = (keys: NativeKeysAdapter) =>
+      keys.userDataKeys
+        .create({ tenantId: toTenantId('acme'), subject: 'user/u1' })
+        .then(
+          () => 'made',
+          () => 'refused',
+        );
+
+    beforeAll(async () => {
+      port = await freePort();
+      service = spawn(KEYS, [], {
+        env: {
+          ...CONFORMANCE_KEYS,
+          GRPC_PORT: String(port),
+          OPS_PORT: String(await freePort()),
+          KEYS_SERVICE_TOKEN: 'keys-service-token-for-tls-tests-32-ch',
+          KEYS_ADMIN_TOKEN: 'keys-admin-token-for-tls-tests-32-chars',
+          KEYS_DATA_TOKEN: data,
+          MTLS_DIR: issue('keys-svc'),
+          SHUTDOWN_DELAY_MS: '0',
+          RUST_LOG: 'warn',
+        },
+        stdio: 'ignore',
+      });
+      await waitUntil(
+        'keys service',
+        async () => (await makesAKey(keysAt('https', backend))) === 'made',
+        30_000,
+      );
+    });
+    afterAll(() => {
+      service?.kill('SIGTERM');
+    });
+
+    it.each([
+      ['no certificate', 'https', () => ({ ca: mutualTls(backend).ca })],
+      [
+        "another CA's",
+        'https',
+        () => ({ ...mutualTls(stranger), ca: mutualTls(backend).ca }),
+      ],
+      ['cleartext', 'http', () => ({})],
+    ])('refuses a caller with %s', async (_name, scheme, tls) => {
+      expect(await makesAKey(keysAt(scheme, tls()))).toBe('refused');
+    });
+
+    it('is not believed with a certificate of another CA', async () => {
+      const tls = { ...mutualTls(backend), ca: mutualTls(stranger).ca };
+      expect(await makesAKey(keysAt('https', tls))).toBe('refused');
     });
   });
 

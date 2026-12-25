@@ -9,13 +9,20 @@ import {
 import { CredentialsService } from '../../identity/services/credentials.service';
 import { testCredentials } from '../../identity/__tests__/test-credentials';
 import {
+  TOKEN_KEYS,
   TOKEN_SIGNER,
   type AccessTokenClaims,
 } from '../../../infrastructure/crypto/token.port';
 import { KEYED_HMAC } from '../../../infrastructure/crypto/keyed-hmac.port';
 import { createHash } from 'crypto';
 import { captureLogs } from '../../../kernel/observability/__tests__/harness';
+import {
+  collectAuditDetails,
+  type AuditDetails,
+} from '../../../common/audit/audit-details';
+import { AuditLogService } from '../../../common/audit/audit-log.service';
 import { AppError } from '../../../kernel/errors';
+import { hashEmail } from '../../../kernel/observability/redaction';
 import { toTenantId } from '../../../kernel/keyspace';
 import { InMemoryKvAdapter } from '../../../infrastructure/kv/__tests__/in-memory-kv.adapter';
 import { KV } from '../../../infrastructure/kv/kv.port';
@@ -23,11 +30,17 @@ import { AuthService } from '../services/auth.service';
 import { UserStatus } from '../../user/constants/user.enums';
 import { LoginLockoutService } from '../services/login-lockout.service';
 import {
+  REFRESH_REUSE_GRACE_SECONDS,
   REFRESH_TOKEN_KEY,
   TOKEN_REVOKED_KEY,
 } from '../constants/auth.constants';
 import { TENANT_DIRECTORY } from '../../../kernel/tenant/tenant-directory.port';
-import { activeTenant, testKeyedHmac } from './token-fixtures';
+import {
+  activeTenant,
+  signAccessToken,
+  testKeyedHmac,
+  testTokenKeys,
+} from './token-fixtures';
 
 /** A member and, so a test states both in one place, its password hash. */
 const asUserWithPassword = (
@@ -57,11 +70,8 @@ describe('AuthService', () => {
   };
   const hmac = testKeyedHmac();
   let kv: InMemoryKvAdapter;
-  let lockout: {
-    assertNotLocked: jest.Mock;
-    recordFailure: jest.Mock;
-    reset: jest.Mock;
-  };
+  let lockout: { attempt: jest.Mock };
+  const auditLog = { record: jest.fn() };
   let tenants: { find: jest.Mock };
   let credentials: ReturnType<typeof testCredentials>;
 
@@ -109,10 +119,12 @@ describe('AuthService', () => {
     kv = new InMemoryKvAdapter();
 
     lockout = {
-      assertNotLocked: jest.fn().mockResolvedValue(undefined),
-      recordFailure: jest.fn().mockResolvedValue(undefined),
-      reset: jest.fn().mockResolvedValue(undefined),
+      attempt: jest.fn(
+        (_t: string, _e: string, _ip: string, check: () => Promise<boolean>) =>
+          check(),
+      ),
     };
+    auditLog.record.mockReset();
 
     tenants = { find: jest.fn().mockResolvedValue(activeTenant()) };
     credentials = testCredentials();
@@ -127,8 +139,16 @@ describe('AuthService', () => {
         AuthService,
         { provide: MEMBER_DIRECTORY, useValue: userService },
         { provide: TOKEN_SIGNER, useValue: jwtService },
+        { provide: TOKEN_KEYS, useFactory: testTokenKeys },
         { provide: KEYED_HMAC, useValue: hmac },
-        { provide: ConfigService, useValue: { getOrThrow: () => '15m' } },
+        {
+          provide: ConfigService,
+          useValue: {
+            getOrThrow: (key: string) =>
+              key === 'SESSION_MAX_AGE' ? '30d' : '15m',
+          },
+        },
+        { provide: AuditLogService, useValue: auditLog },
         { provide: KV, useValue: kv },
         { provide: LoginLockoutService, useValue: lockout },
         { provide: TENANT_DIRECTORY, useValue: tenants },
@@ -180,7 +200,44 @@ describe('AuthService', () => {
       },
     );
 
-    it('issues a token pair and starts the lockout counter over', async () => {
+    // Reproduces the gap: the lockout counted for real tenants only, so the
+    // sixth guess told whether the tenant exists.
+    it('counts a guess at an unknown tenant toward the lockout too', async () => {
+      tenants.find.mockResolvedValue(null);
+      await expect(
+        service.login(TENANT, { email: 'x@example.com', password: 'pw' }),
+      ).rejects.toMatchObject({ code: 'AUTH_INVALID_CREDENTIALS' });
+      const answers = lockout.attempt.mock.results.map(
+        (r) => r.value as Promise<boolean>,
+      );
+      await expect(Promise.all(answers)).resolves.toEqual([false]);
+    });
+
+    // Reproduces the gap: an audit entry of a login named nobody.
+    it('tells the audit trail who signed in, or whose account was tried', async () => {
+      userService.findAccountByEmail.mockResolvedValue(
+        asUserWithPassword({
+          ...mockUserWithPassword,
+          passwordHash: await bcrypt.hash('secret123', 4),
+        }),
+      );
+      const audited = async (password: string) => {
+        const details: AuditDetails = {};
+        await collectAuditDetails(details, () =>
+          service.login(TENANT, { email: 'alice@example.com', password }),
+        ).catch(() => undefined);
+        return details;
+      };
+      expect(await audited('secret123')).toEqual({
+        actorUserId: 'user-123',
+        target: 'user-123',
+      });
+      expect(await audited('wrong')).toEqual({
+        target: hashEmail('alice@example.com'),
+      });
+    });
+
+    it('issues a token pair, the password checked within the lockout', async () => {
       userService.findAccountByEmail.mockResolvedValue(
         asUserWithPassword({
           ...mockUserWithPassword,
@@ -218,10 +275,11 @@ describe('AuthService', () => {
       await expect(
         kv.exists(refreshKeyFor(tenantId, userId, tokenId)),
       ).resolves.toBe(true);
-      expect(lockout.reset).toHaveBeenCalledWith(
+      expect(lockout.attempt).toHaveBeenCalledWith(
         TENANT,
         'alice@example.com',
         '10.0.0.1',
+        expect.any(Function),
       );
     });
 
@@ -249,7 +307,7 @@ describe('AuthService', () => {
     });
 
     it('checks lockout before password verification and rejects when locked', async () => {
-      lockout.assertNotLocked.mockRejectedValue(new Error('locked'));
+      lockout.attempt.mockRejectedValue(new Error('locked'));
 
       await expect(
         service.login(
@@ -286,13 +344,11 @@ describe('AuthService', () => {
 
   describe('logout / isBlacklisted', () => {
     it('revokes the access token until it expires, and the refresh token', async () => {
-      const exp = Math.floor(Date.now() / 1000) + 60;
       await storeRefreshToken('user-123', 'tok-1');
       const set = jest.spyOn(kv, 'set');
 
       await service.logout(
-        'jti-1',
-        exp,
+        signAccessToken({ jti: 'jti-1' }, { expiresIn: 60 }),
         await encodeRefreshToken('user-123', 'tok-1'),
       );
 
@@ -315,10 +371,11 @@ describe('AuthService', () => {
     });
 
     it('does not blacklist an already-expired token', async () => {
-      const exp = Math.floor(Date.now() / 1000) - 60;
       const set = jest.spyOn(kv, 'set');
 
-      await service.logout('jti-1', exp);
+      await service.logout(
+        signAccessToken({ jti: 'jti-1' }, { expiresIn: -60 }),
+      );
 
       expect(set).not.toHaveBeenCalled();
       await expect(service.isBlacklisted('jti-1')).resolves.toBe(false);
@@ -393,26 +450,119 @@ describe('AuthService', () => {
       expect(typeof result.refreshToken).toBe('string');
     });
 
-    it('lets only one of two concurrent refreshes of the same token succeed', async () => {
-      await storeRefreshToken('user-123', 'tok-1');
-      userService.findAccountById.mockResolvedValue(
-        asUserWithPassword({
-          id: 'user-123',
-          email: 'alice@example.com',
-          passwordHash: 'x',
-          status: UserStatus.ACTIVE,
-          tenantId: 'initech',
-        }),
-      );
-      const token = await encodeRefreshToken('user-123', 'tok-1');
+    describe('a token presented again', () => {
+      const HOUR = 3_600_000;
+      let now: number;
+      let signIn: () => Promise<string>;
 
-      const results = await Promise.allSettled([
-        service.refresh(token),
-        service.refresh(token),
-      ]);
+      beforeEach(async () => {
+        now = Date.now();
+        jest.spyOn(Date, 'now').mockImplementation(() => now);
+        const user = asUserWithPassword({
+          ...mockUserWithPassword,
+          passwordHash: await bcrypt.hash('secret123', 4),
+        });
+        userService.findAccountByEmail.mockResolvedValue(user);
+        userService.findAccountById.mockResolvedValue(user);
+        signIn = async () =>
+          (
+            await service.login(TENANT, {
+              email: 'alice@example.com',
+              password: 'secret123',
+            })
+          ).refreshToken;
+      });
 
-      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      const refresh = async (token: string) =>
+        (await service.refresh(token)).refreshToken;
+      const revoked = { code: 'AUTH_TOKEN_REVOKED' };
+
+      // Reproduces the gap: whoever copied a token could renew it for ever,
+      // and the owner's own refresh failing was the only sign.
+      it('later ends the session for whoever holds a token of it, once in the audit trail', async () => {
+        const copied = await signIn();
+        const other = await signIn();
+        const thief = await refresh(copied);
+        now += REFRESH_REUSE_GRACE_SECONDS * 1000 + 1;
+
+        await expect(service.refresh(copied)).rejects.toMatchObject(revoked);
+        await expect(service.refresh(thief)).rejects.toMatchObject(revoked);
+        await expect(service.refresh(copied)).rejects.toMatchObject(revoked);
+
+        expect(auditLog.record).toHaveBeenCalledTimes(1);
+        expect(auditLog.record).toHaveBeenCalledWith(
+          expect.objectContaining({
+            action: 'auth.refresh_reuse',
+            tenantId: TENANT,
+            target: 'user-123',
+          }),
+        );
+        // A session on another device goes on.
+        await expect(service.refresh(other)).resolves.toBeDefined();
+      });
+
+      // Reproduces the gap: of two tabs one was signed out, and so was a
+      // client whose answer got lost on the way.
+      it('at once, by a second tab or after a lost answer, keeps the session', async () => {
+        const token = await signIn();
+        const tabs = await Promise.all([refresh(token), refresh(token)]);
+        now += 10_000;
+        const retried = await refresh(token);
+        now += HOUR;
+
+        for (const each of [...tabs, retried]) {
+          await expect(service.refresh(each)).resolves.toBeDefined();
+        }
+        expect(auditLog.record).not.toHaveBeenCalled();
+      });
+
+      it('after a sign-out gets nothing, however soon', async () => {
+        const first = await signIn();
+        const second = await refresh(first);
+        await service.logout(undefined, second);
+
+        await expect(service.refresh(first)).rejects.toMatchObject(revoked);
+        await expect(service.refresh(second)).rejects.toMatchObject(revoked);
+      });
+
+      it('ends the session at its greatest age, however often it was renewed', async () => {
+        let token = await signIn();
+        for (let day = 0; day < 29; day++) {
+          now += 24 * HOUR;
+          token = await refresh(token);
+        }
+        now += 24 * HOUR;
+        await expect(service.refresh(token)).rejects.toMatchObject(revoked);
+      });
+
+      it('knows the copy of a token from before sessions were recorded', async () => {
+        await storeRefreshToken('user-123', 'tok-old');
+        const old = await encodeRefreshToken('user-123', 'tok-old');
+        const next = await refresh(old);
+        now += REFRESH_REUSE_GRACE_SECONDS * 1000 + 1;
+        await expect(service.refresh(old)).rejects.toMatchObject(revoked);
+        await expect(service.refresh(next)).rejects.toMatchObject(revoked);
+      });
     });
+
+    it.each(['set', 'del'] as const)(
+      'keeps the session when the store fails to %s on the way',
+      async (operation) => {
+        await storeRefreshToken('user-123', 'tok-1');
+        userService.findAccountById.mockResolvedValue(
+          asUserWithPassword(mockUserWithPassword),
+        );
+        const token = await encodeRefreshToken('user-123', 'tok-1');
+        const call = jest.spyOn(kv, operation);
+        // For `set`, the second one: the new token is stored, the mark is not.
+        const real = kv[operation].bind(kv) as (...a: unknown[]) => unknown;
+        if (operation === 'set') call.mockImplementationOnce(real as never);
+        call.mockRejectedValueOnce(new Error('store down'));
+
+        await expect(service.refresh(token)).rejects.toThrow('store down');
+        await expect(service.refresh(token)).resolves.toBeDefined();
+      },
+    );
 
     // Reproduces the gap: the old token was spent first, so a store or keys
     // service that failed a moment later signed the user out.
@@ -438,9 +588,7 @@ describe('AuthService', () => {
       jest.spyOn(hmac, 'verify').mockRejectedValue(down);
 
       await expect(service.refresh(token)).rejects.toBe(down);
-      await expect(service.logout(undefined, undefined, token)).rejects.toBe(
-        down,
-      );
+      await expect(service.logout(undefined, token)).rejects.toBe(down);
     });
 
     // Reproduces the suspension bypass: refresh never checked the account

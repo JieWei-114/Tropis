@@ -11,12 +11,25 @@
 groups:
   - name: availability
     rules:
+      # Pages for what serves users; in a cluster the stores page through
+      # DatastoreDown (alerts-k8s.yml).
       - alert: InstanceDown
-        # The data platform's have a rule that wakes nobody (alerts-data.yml).
-        expr: up{job!~"lake|flink"} == 0
+        expr: up{job=~"nestjs|keys"} == 0
         for: 2m
         labels:
           severity: critical
+        annotations:
+          runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#instancedown'
+          summary: 'Instance {{ $labels.instance }} (job {{ $labels.job }}) is down'
+          description: 'Prometheus has been unable to scrape {{ $labels.instance }} for more than 2 minutes.'
+
+      # The rest only measures. The data platform's have LakeNotWatched
+      # (alerts-data.yml).
+      - alert: InstanceDown
+        expr: up{job!~"nestjs|keys|lake|flink"} == 0
+        for: 2m
+        labels:
+          severity: warning
         annotations:
           runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#instancedown'
           summary: 'Instance {{ $labels.instance }} (job {{ $labels.job }}) is down'
@@ -303,8 +316,17 @@ groups:
           summary: 'Pulsar dead-letter topic {{ $labels.topic }} has a backlog'
           description: '{{ $value }} message(s) sit in {{ $labels.topic }}, kept for its `<subscription>-DLQ` subscription. A consumer failed the same message on every redelivery (MESSAGING_MAX_REDELIVERIES, backing off up to MESSAGING_MAX_REDELIVERY_DELAY_MS) and it was routed here instead of blocking the subscription — the work in it was never done. Inspect it with `make messaging-dlq` and redrive it once the handler is fixed.'
 
+      # Pulsar's own `namespace` label is its tenant/namespace. Alerts are routed
+      # by the environment's, which the topic tells (PULSAR_NAMESPACE).
       - alert: PulsarDeadLetterRateHigh
-        expr: sum by (topic) (rate(pulsar_in_messages_total{job="pulsar", topic=~".*-DLQ"}[10m])) > 0.1
+        expr: |
+          label_replace(
+            label_replace(
+              sum by (topic) (rate(pulsar_in_messages_total{job="pulsar", topic=~".*-DLQ"}[10m])) > 0.1,
+              "namespace", "tropis", "topic", "persistent://tropis/prod/.+"
+            ),
+            "namespace", "tropis-staging", "topic", "persistent://tropis/staging/.+"
+          )
         for: 10m
         labels:
           severity: critical

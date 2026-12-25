@@ -25,10 +25,15 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22 # no cache: a new contributor has none
-      - run: |
-          devtools/start.sh --check | tee start.log
+      # `shell: bash` has pipefail. The default shell does not, and would take
+      # tee's success for the script's.
+      - shell: bash
+        run: devtools/start.sh --check 2>&1 | tee start.log
+      - name: The times, or where it stopped
+        if: always()
+        run: |
           {
             echo '```'
-            tail -9 start.log
+            tail -n ${{ job.status == 'success' && 9 || 40 }} start.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

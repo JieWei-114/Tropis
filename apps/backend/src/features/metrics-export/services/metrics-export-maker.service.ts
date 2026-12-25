@@ -3,7 +3,11 @@ import {
   CapabilityDisabledError,
   isInfraFailure,
 } from '../../../infrastructure/capability';
-import { JOBS, type JobsPort } from '../../../infrastructure/jobs/jobs.port';
+import {
+  JobInterruptedError,
+  JOBS,
+  type JobsPort,
+} from '../../../infrastructure/jobs/jobs.port';
 import {
   OBJECTS,
   type ObjectsPort,
@@ -58,6 +62,8 @@ export class MetricsExportMakerService {
     try {
       await this.write(tenantId, wanted, signal);
     } catch (err) {
+      // Runs again elsewhere, even on its last attempt.
+      if (signal?.reason instanceof JobInterruptedError) throw err;
       const over = isInfraFailure(err)
         ? Date.now() - wanted.createdAt.getTime() >= EXPORT_WAIT_MAX_MS
         : attemptsMade + 1 >= EXPORT_ATTEMPTS;

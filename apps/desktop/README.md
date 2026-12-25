@@ -12,7 +12,7 @@ Channel overview and store submission: [docs/deployment.md](../../docs/deploymen
 apps/desktop/
 ├── package.json            # @tropis/desktop — only the Tauri CLI, no runtime JS
 ├── scripts/
-│   ├── build-config.mjs     # writes src-tauri/gen/build.conf.json: this build's CSP and updater
+│   ├── build-config.mjs     # writes src-tauri/gen/build.conf.json: this build's CSP, tool links and updater
 │   └── updates-manifest.mjs # writes latest.json, the list of updates of a release (CI)
 └── src-tauri/               # the Rust shell crate
     ├── tauri.conf.json      # ⭐ the config: window size/title, productName,

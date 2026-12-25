@@ -115,6 +115,7 @@ export class OlapClient implements OlapPort, OnApplicationShutdown {
     table: string,
     predicate: string,
     params: OlapParams,
+    subject: string,
   ): Promise<void> {
     assertTenant(tenantId);
     assertTenantUnbound(params);
@@ -124,6 +125,7 @@ export class OlapClient implements OlapPort, OnApplicationShutdown {
       table,
       `${OLAP_TENANT_PARAM} = {${OLAP_TENANT_PARAM}:String} AND (${predicate})`,
       { ...params, [OLAP_TENANT_PARAM]: tenantId },
+      `${tenantId}/${subject}`,
     );
   }
 

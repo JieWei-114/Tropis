@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
  * Writes src-tauri/gen/build.conf.json, a `tauri build --config` overlay whose
- * CSP connect-src names the endpoints this build of helm calls (the same
- * VITE_* values Vite reads: helm's .env files, then the environment), and
- * which turns updates on when the build is given the public key they are signed
+ * CSP names the endpoints this build of helm calls (the same VITE_* values
+ * Vite reads: helm's .env files, then the environment), which lets the page
+ * open this build's tool addresses in the browser, and which turns updates on when the build is given the public key they are signed
  * for (src-tauri/src/update.rs).
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -34,14 +34,55 @@ export function buildEnv(processEnv = process.env, helmDir = HELM) {
   return { ...fromFiles, ...processEnv };
 }
 
-export function cspOverlay(baseCsp, env) {
+/** The human check on sign-up loads its script and frame from Cloudflare. */
+const CHALLENGE = 'https://challenges.cloudflare.com';
+
+/**
+ * The links of the System page (VITE_TOOL_URLS, `name=URL,…`). The opener
+ * plugin takes over a click on a link to a new window and asks the shell to
+ * open it, so the page is allowed these addresses, exactly, and no other.
+ */
+function toolCapabilities(env) {
+  const allow = (env.VITE_TOOL_URLS ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .map((item) => {
+      const url = new URL(item.slice(item.indexOf('=') + 1));
+      if (!/^https?:$/.test(url.protocol)) {
+        throw new Error(`VITE_TOOL_URLS: not a web address: ${item}`);
+      }
+      // As the plugin sends it; the scope is a glob, so its signs are escaped.
+      return { url: url.href.replace(/[*?[\]]/g, '[$&]') };
+    });
+  // None named: Tauri takes every file of capabilities/, which is `default`.
+  if (allow.length === 0) return [];
+  return [
+    'default',
+    {
+      identifier: 'open-tools',
+      windows: ['main'],
+      permissions: [{ identifier: 'opener:allow-open-url', allow }],
+    },
+  ];
+}
+
+export function securityOverlay(baseCsp, env) {
+  const challenge = env.VITE_TURNSTILE_SITE_KEY?.trim()
+    ? {
+        'script-src': `${baseCsp['script-src']} ${CHALLENGE}`,
+        'frame-src': `'self' ${CHALLENGE}`,
+      }
+    : {};
   return {
     app: {
       security: {
         csp: {
           ...baseCsp,
+          ...challenge,
           'connect-src': ["'self'", ...IPC, ...connectSources(env)].join(' '),
         },
+        capabilities: toolCapabilities(env),
       },
     },
   };
@@ -75,7 +116,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const base = JSON.parse(readFileSync(CONF, 'utf8')).app.security.csp;
   mkdirSync(dirname(OUT), { recursive: true });
   const env = buildEnv();
-  const overlay = { ...cspOverlay(base, env), ...updaterOverlay(env) };
+  const overlay = { ...securityOverlay(base, env), ...updaterOverlay(env) };
   writeFileSync(OUT, `${JSON.stringify(overlay, null, 2)}\n`);
   process.stdout.write(`build-config: wrote ${OUT}\n`);
 }

@@ -61,12 +61,12 @@ tests:
 
   # Slow calls: 5 % above half a second, five times what 99 % allows. Too
   # slow to wake anyone, reported within the day.
-  - interval: 5m
+  - interval: 1m
     input_series:
       - series: 'tropis_rpc_server_duration_seconds_count{job="nestjs", role="public"}'
-        values: '0+300x360'
+        values: '0+60x1800'
       - series: 'tropis_rpc_server_duration_seconds_bucket{job="nestjs", role="public", le="0.5"}'
-        values: '0+285x360'
+        values: '0+57x1800'
     alert_rule_test:
       - eval_time: 26h
         alertname: ErrorBudgetBurnFast
@@ -81,6 +81,27 @@ tests:
               runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#errorbudgetburnslow'
               summary: 'api-latency will miss its objective '
               description: 'At 5 times the rate the objective allows, the budget runs out before the 30 days do. Not urgent tonight; it needs an owner this week.'
+
+  # Half the messages arrive late. Prometheus 2 keeps the bucket's label as the
+  # backend writes it, 3 stores it as a decimal number: both have to be seen.
+  - interval: 1m
+    input_series:
+      - series: 'tropis_messaging_consume_lag_seconds_count{job="nestjs", namespace="v2"}'
+        values: '0+60x60'
+      - series: 'tropis_messaging_consume_lag_seconds_bucket{job="nestjs", namespace="v2", le="30"}'
+        values: '0+30x60'
+      - series: 'tropis_messaging_consume_lag_seconds_count{job="nestjs", namespace="v3"}'
+        values: '0+60x60'
+      - series: 'tropis_messaging_consume_lag_seconds_bucket{job="nestjs", namespace="v3", le="30.0"}'
+        values: '0+30x60'
+    promql_expr_test:
+      - expr: slo:events_bad:rate5m{slo="event-freshness"}
+        eval_time: 30m
+        exp_samples:
+          - labels: 'slo:events_bad:rate5m{slo="event-freshness", namespace="v2"}'
+            value: 0.5
+          - labels: 'slo:events_bad:rate5m{slo="event-freshness", namespace="v3"}'
+            value: 0.5
 
   # The console: 1,000 page loads a day in each environment. In production
   # three in ten load slowly, where one in four may; in staging one in five.

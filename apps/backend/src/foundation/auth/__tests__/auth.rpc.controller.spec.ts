@@ -11,6 +11,7 @@ import { flagsWithout } from '../../../infrastructure/flags/__tests__/flags-with
 import { InMemoryKvAdapter } from '../../../infrastructure/kv/__tests__/in-memory-kv.adapter';
 import { InMemoryRateLimitAdapter } from '../../../infrastructure/ratelimit/__tests__/in-memory-ratelimit.adapter';
 import { AuthRpcController } from '../controllers/auth.rpc.controller';
+import type { AuditLogService } from '../../../common/audit/audit-log.service';
 import { AuthService } from '../services/auth.service';
 import {
   LOCKOUT_MAX_ATTEMPTS,
@@ -82,12 +83,14 @@ describe('AuthRpcController', () => {
     const auth = new AuthService(
       userService as unknown as MemberDirectory,
       testTokenSigner(),
+      testTokenKeys(),
       testKeyedHmac(),
       { getOrThrow: () => '15m' } as unknown as ConfigService,
       kv,
       lockout,
       tenants as unknown as TenantDirectory,
       credentials.service,
+      { record: jest.fn() } as unknown as AuditLogService,
     );
     authz = new RpcAuthzService(
       testTokenVerifier().verifier,

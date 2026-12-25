@@ -11,7 +11,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file events/v1/audit.proto.
  */
 export const file_events_v1_audit: GenFile = /*@__PURE__*/
-  fileDesc("ChVldmVudHMvdjEvYXVkaXQucHJvdG8SEHRyb3Bpcy5ldmVudHMudjEi3wEKEkF1ZGl0RW50cnlSZWNvcmRlZBIOCgZhY3Rpb24YASABKAkSFQoNYWN0b3JfdXNlcl9pZBgCIAEoCRIOCgZjYWxsZXIYAyABKAkSEAoIcmVzb3VyY2UYBCABKAkSEQoJdHJhbnNwb3J0GAUgASgJEg8KB291dGNvbWUYBiABKAkSDQoFZXJyb3IYByABKAkSEAoIdHJhY2VfaWQYCCABKAkSEQoJdGltZXN0YW1wGAkgASgBOiiKtRgkChRhdWRpdC5lbnRyeS5yZWNvcmRlZBIMYXVkaXQtZXZlbnRzQiIKHmRldi50cm9waXMuY29udHJhY3RzLmV2ZW50cy52MVABYgZwcm90bzM", [file_events_v1_options]);
+  fileDesc("ChVldmVudHMvdjEvYXVkaXQucHJvdG8SEHRyb3Bpcy5ldmVudHMudjEi7wEKEkF1ZGl0RW50cnlSZWNvcmRlZBIOCgZhY3Rpb24YASABKAkSFQoNYWN0b3JfdXNlcl9pZBgCIAEoCRIOCgZjYWxsZXIYAyABKAkSEAoIcmVzb3VyY2UYBCABKAkSEQoJdHJhbnNwb3J0GAUgASgJEg8KB291dGNvbWUYBiABKAkSDQoFZXJyb3IYByABKAkSEAoIdHJhY2VfaWQYCCABKAkSEQoJdGltZXN0YW1wGAkgASgBEg4KBnRhcmdldBgKIAEoCTooirUYJAoUYXVkaXQuZW50cnkucmVjb3JkZWQSDGF1ZGl0LWV2ZW50c0IiCh5kZXYudHJvcGlzLmNvbnRyYWN0cy5ldmVudHMudjFQAWIGcHJvdG8z", [file_events_v1_options]);
 
 /**
  * Someone did something the audit trail keeps. Published through the outbox,
@@ -77,6 +77,14 @@ export type AuditEntryRecorded = Message<"tropis.events.v1.AuditEntryRecorded"> 
    * @generated from field: double timestamp = 9;
    */
   timestamp: number;
+
+  /**
+   * Whom or what the action touched: an id, or for a refused sign-in the keyed
+   * hash of the email that was tried. Never an email or a name.
+   *
+   * @generated from field: string target = 10;
+   */
+  target: string;
 };
 
 /**
@@ -143,6 +151,14 @@ export type AuditEntryRecordedJson = {
    * @generated from field: double timestamp = 9;
    */
   timestamp?: number | "NaN" | "Infinity" | "-Infinity";
+
+  /**
+   * Whom or what the action touched: an id, or for a refused sign-in the keyed
+   * hash of the email that was tried. Never an email or a name.
+   *
+   * @generated from field: string target = 10;
+   */
+  target?: string;
 };
 
 /**

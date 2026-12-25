@@ -179,6 +179,7 @@ export function describeOlapPort(
         target.table,
         'n = {n:Int64} OR n = {n:Int64}',
         { n: 90 },
+        'somebody',
       );
 
       const left = await runGlobal(() =>

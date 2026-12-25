@@ -54,14 +54,18 @@ export interface OlapPort extends HealthCheckable {
   /**
    * Deletes the tenant's rows that match `predicate` (SQL over the table's
    * columns; the port adds the tenant's own) and returns once they are gone
-   * from disk. For erasing a person's data only: the database rewrites every
-   * part that holds a match, and old rows otherwise go by the table's TTL.
+   * from disk. That can take longer than a caller may wait: it then throws
+   * WorkInProgressError while the database goes on, and the same call later
+   * finds the deletion it started, by `subject` (whose rows these are). For
+   * erasing a person's data only: the database rewrites every part that holds
+   * a match, and old rows otherwise go by the table's TTL.
    */
   deleteRows(
     tenantId: TenantId,
     table: string,
     predicate: string,
     params: OlapParams,
+    subject: string,
   ): Promise<void>;
   /** Query across tenants, or of no tenant's data; only inside runGlobal(). */
   queryGlobal<T extends OlapRow = OlapRow>(
@@ -79,8 +83,16 @@ export interface OlapDriver extends HealthCheckable {
     params: OlapParams,
     tenantId?: TenantId,
   ): Promise<OlapRow[]>;
-  /** Deletes the rows `where` matches, waiting until it is done. */
-  deleteRows(table: string, where: string, params: OlapParams): Promise<void>;
+  /**
+   * Deletes the rows `where` matches; WorkInProgressError while that is not
+   * done. `id` is the same for the same deletion.
+   */
+  deleteRows(
+    table: string,
+    where: string,
+    params: OlapParams,
+    id: string,
+  ): Promise<void>;
   /** Columns of the table's sorting key, in order; empty when it has none. */
   sortingKey(table: string): Promise<string[]>;
 }

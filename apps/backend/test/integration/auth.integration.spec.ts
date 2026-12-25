@@ -35,6 +35,7 @@ import {
   StartedMongoDBContainer,
 } from '@testcontainers/mongodb';
 import { RedisContainer, StartedRedisContainer } from '@testcontainers/redis';
+import { AuditLogService } from '../../src/common/audit/audit-log.service';
 import { AuthService } from '../../src/foundation/auth/services/auth.service';
 import { LoginLockoutService } from '../../src/foundation/auth/services/login-lockout.service';
 import { TokenVerifierService } from '../../src/foundation/auth/services/token-verifier.service';
@@ -133,6 +134,7 @@ describeWithDocker('AuthService (integration)')(
             provide: ConfigService,
             useValue: { getOrThrow: () => '15m', get: () => undefined },
           },
+          { provide: AuditLogService, useValue: { record: jest.fn() } },
           { provide: TOKEN_SIGNER, useFactory: testTokenSigner },
           { provide: TOKEN_KEYS, useFactory: testTokenKeys },
           { provide: KEYED_HMAC, useFactory: testKeyedHmac },
@@ -253,9 +255,18 @@ describeWithDocker('AuthService (integration)')(
       expect(rotated.accessToken).not.toBe(pair.accessToken);
       expect(rotated.refreshToken).not.toBe(pair.refreshToken);
 
-      // old refresh token was deleted — replaying it must fail
+      // the old one is spent: presented much later it fails, and ends the
+      // session of whoever holds what was made from it
+      const copied = await authService.login(ACME, { email, password });
+      const made = await authService.refresh(copied.refreshToken);
+      const later = Date.now() + 10 * 60_000;
+      const clock = jest.spyOn(Date, 'now').mockReturnValue(later);
       await expect(
-        authService.refresh(pair.refreshToken),
+        authService.refresh(copied.refreshToken),
+      ).rejects.toMatchObject({ status: 401 });
+      clock.mockRestore();
+      await expect(
+        authService.refresh(made.refreshToken),
       ).rejects.toMatchObject({ status: 401 });
 
       // ── logout → access token blacklisted + refresh token revoked ──
@@ -266,11 +277,7 @@ describeWithDocker('AuthService (integration)')(
       };
       expect(await authService.isBlacklisted(rotatedPayload.jti)).toBe(false);
 
-      await authService.logout(
-        rotatedPayload.jti,
-        rotatedPayload.exp,
-        rotated.refreshToken,
-      );
+      await authService.logout(rotated.accessToken, rotated.refreshToken);
 
       expect(await authService.isBlacklisted(rotatedPayload.jti)).toBe(true);
       expect(

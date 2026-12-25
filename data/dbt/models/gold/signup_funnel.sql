@@ -2,6 +2,12 @@
 -- A later step counts only with the ones before it, so no step exceeds the
 -- last. A device is new after a sign-out, when the tracker drops its id;
 -- a 'poll.answer' has an id of its own that is no device's.
+--
+-- Silver forgets after 13 months, and a device whose first events are gone looks
+-- new on the next day it is seen, without its registration. So the oldest month
+-- is only looked at for who was there already, and its days are left out. One
+-- that stayed away for longer than what is kept before its return still counts
+-- as new.
 with devices as (
     select
         tenant_id,
@@ -20,4 +26,5 @@ select
     count(registered_at) as registered,
     count(*) filter (where signed_in_at >= registered_at) as signed_in
 from devices
+where cast(visited_at at time zone 'UTC' as date) > {{ kept_since(12) }}
 group by 1, 2

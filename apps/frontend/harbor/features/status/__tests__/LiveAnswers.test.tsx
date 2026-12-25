@@ -53,3 +53,20 @@ it('says it is full only when the server says so', () => {
   });
   expect(screen.getByText(live.full)).toBeInTheDocument();
 });
+
+// A new connection after a refusal is sent what was shown already.
+it('draws each answer once, over a refusal too', () => {
+  const { container } = render(<LiveAnswers texts={live} />);
+  const say = (source: FakeSource, id: number) =>
+    act(() => source.onmessage?.({ data: `{"id":${id},"ms":12}` }));
+  say(FakeSource.all[0], 1);
+  say(FakeSource.all[0], 2);
+  act(() => {
+    FakeSource.all[0].readyState = FakeSource.CLOSED;
+    FakeSource.all[0].onerror?.();
+  });
+  act(() => vi.advanceTimersByTime(10_000));
+  for (const id of [1, 2, 3]) say(FakeSource.all[1], id);
+
+  expect(container.querySelectorAll('rect')).toHaveLength(3);
+});

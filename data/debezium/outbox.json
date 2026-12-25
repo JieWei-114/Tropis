@@ -3,7 +3,7 @@
   "mongodb.connection.string": "${env:CDC_MONGODB_URI}",
   "topic.prefix": "cdc",
   "collection.include.list": "tropis.outbox",
-  "field.exclude.list": "tropis.outbox.payload.name,tropis.outbox.payload.email,tropis.outbox.payload.age,tropis.outbox.payload.resource,tropis.outbox.payload.error,tropis.outbox.lastError",
+  "field.exclude.list": "tropis.outbox.payload.name,tropis.outbox.payload.email,tropis.outbox.payload.age,tropis.outbox.payload.resource,tropis.outbox.payload.target,tropis.outbox.payload.error,tropis.outbox.lastError",
   "skipped.operations": "u,d,t",
   "tombstones.on.delete": "false",
   "heartbeat.interval.ms": "10000",

@@ -44,6 +44,13 @@ for (const { type } of listEventContracts()) {
   });
 }
 
+// Entries queued before the field existed are still delivered.
+test('an audit entry without a target still decodes', () => {
+  const type = EVENT_TYPES.AUDIT_ENTRY_RECORDED;
+  const { target: _, ...before } = vectors(type)[0];
+  assert.deepEqual(decodeEventData(type, before), before);
+});
+
 test('the type and topic come from the proto option', () => {
   assert.equal(contractFor(EVENT_TYPES.USER_CREATED).topic, 'user-events');
   assert.equal(USER_EVENTS_TOPIC, 'user-events');

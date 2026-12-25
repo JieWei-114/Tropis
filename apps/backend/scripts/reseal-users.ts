@@ -12,6 +12,7 @@ import type { ConfigService } from '@nestjs/config';
 import mongoose from 'mongoose';
 import {
   countPlainUsers,
+  resealLookupKeys,
   resealUsers,
 } from '../src/foundation/user/migrations/reseal-users';
 import { UserLookupKeysRepository } from '../src/foundation/user/repositories/user-lookup-keys.repository';
@@ -36,20 +37,26 @@ async function main(): Promise<void> {
   const confirm = process.argv.includes('--confirm');
   await withDb(async () => {
     const db = mongoose.connection.db!;
-    if (!confirm) {
-      console.log(
-        `${await countPlainUsers(db)} users are still readable. Run again with --confirm to encrypt them and to rewrap every key the previous USER_DATA_KEY had wrapped.`,
-      );
-      return;
-    }
     const personal = new PersonalDataCipher(
       userDataKeys(config),
       new UserLookupKeysRepository(
         mongoose.model(UserLookupKey.name, UserLookupKeySchema) as never,
       ),
     );
-    const { plain, rewrapped, taken } = await resealUsers(db, personal);
-    console.log(`${plain} users encrypted, ${rewrapped} keys rewrapped.`);
+    if (!confirm) {
+      const lookupKeys = await resealLookupKeys(db, personal, false);
+      console.log(
+        `${await countPlainUsers(db)} users are still readable, and the previous USER_DATA_KEY still wraps the lookup key of ${lookupKeys} tenants. Run again with --confirm to encrypt them and to rewrap every key it had wrapped.`,
+      );
+      return;
+    }
+    const { plain, rewrapped, lookupKeys, taken } = await resealUsers(
+      db,
+      personal,
+    );
+    console.log(
+      `${plain} users encrypted, ${rewrapped} user keys and ${lookupKeys} tenant lookup keys rewrapped.`,
+    );
     if (taken.length) {
       throw new Error(
         `these users share their email with another account and stay readable; change one address of each pair and run again: ${taken.join(', ')}`,

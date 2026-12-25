@@ -83,6 +83,7 @@ export {
   isProblemBody,
   ApiRequestError,
   NetworkError,
+  SecureStoreError,
   ERROR_DOMAIN,
   type ApiError,
   type FieldError,

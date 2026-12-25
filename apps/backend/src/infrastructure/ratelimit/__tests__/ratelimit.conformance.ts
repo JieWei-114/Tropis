@@ -90,6 +90,17 @@ export function describeRateLimitPort(
       expect((await limiter.hit(key, policy)).allowed).toBe(true);
     });
 
+    it('takes one hit back, and none that was not there', async () => {
+      const key = PROD_LOGIN.forTenant(TENANT_A, uniqueId());
+      const policy = { limit: 2, windowSeconds: 30 };
+      await limiter.giveBack(key);
+      await limiter.hit(key, policy);
+      await limiter.hit(key, policy);
+      await limiter.giveBack(key);
+      expect((await limiter.hit(key, policy)).allowed).toBe(true);
+      expect((await limiter.hit(key, policy)).allowed).toBe(false);
+    });
+
     it('isolates tenants and environments', async () => {
       const id = uniqueId();
       const policy = { limit: 1, windowSeconds: 30 };

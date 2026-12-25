@@ -12,6 +12,7 @@ all="backend contracts helm harbor rust flink infra data deploy"
 
 expect "" docs/deployment.md README.md
 expect "infra" docs/runbooks.md
+expect "contracts" docs/api/partner-api.swagger.yaml
 expect "helm deploy" docs/deployment.md apps/frontend/helm/src/main.tsx
 expect "backend contracts harbor deploy" apps/backend/src/a.ts apps/frontend/harbor/app/page.tsx
 expect "backend infra deploy" infra/k8s/base/kustomization.yaml

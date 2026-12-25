@@ -9,4 +9,5 @@ select
     count(distinct session_id) as sessions
 from {{ ref('tracking_events') }}
 where event_name <> 'poll.answer'
+  and cast(received_at at time zone 'UTC' as date) > {{ kept_since(13) }}
 group by 1, 2

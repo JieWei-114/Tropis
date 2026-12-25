@@ -4,7 +4,7 @@ import { HEADERS } from '@tropis/shared';
 import type { HumanCheckPort } from '../../../infrastructure/human-check/human-check.port';
 import { AppError } from '../../../kernel/errors';
 import { createLogger } from '../../../kernel/observability/logger';
-import { clientAddress } from '../rpc-authz.service';
+import { exactClientAddress } from '../rpc-authz.service';
 
 const logger = createLogger('rpc');
 
@@ -33,7 +33,7 @@ export function humanCheckInterceptor(
       human = await humanCheck.verify({
         token: req.header.get(HEADERS.HUMAN_CHECK) ?? '',
         action,
-        clientIp: clientAddress(req.header, req.contextValues),
+        clientIp: exactClientAddress(req.header, req.contextValues),
       });
     } catch (err) {
       logger.warn(

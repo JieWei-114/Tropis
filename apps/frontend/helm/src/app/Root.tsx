@@ -86,6 +86,7 @@ export function OAuthReturn() {
 export function SignedIn() {
   const { t } = useTranslation();
   const authed = useAuthStore((s) => s.authed);
+  const userId = useAuthStore((s) => s.userId);
   const restoring = useAuthStore((s) => s.restoring);
   const unreachable = useAuthStore((s) => s.unreachable);
   const restore = useAuthStore((s) => s.restore);
@@ -127,9 +128,11 @@ export function SignedIn() {
     );
   }
 
+  // Another user (who signed in in another tab) starts with a new one: open
+  // dialogs, half-typed forms and what was read are the previous user's.
   return (
     <Suspense fallback={<PageFallback />}>
-      <Shell />
+      <Shell key={userId} />
     </Suspense>
   );
 }

@@ -10,6 +10,10 @@ export class DisabledRateLimitAdapter implements RateLimitPort {
     return Promise.reject(new CapabilityDisabledError('ratelimit', 'hit'));
   }
 
+  giveBack(): Promise<void> {
+    return Promise.reject(new CapabilityDisabledError('ratelimit', 'giveBack'));
+  }
+
   reset(): Promise<void> {
     return Promise.reject(new CapabilityDisabledError('ratelimit', 'reset'));
   }

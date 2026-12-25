@@ -3,6 +3,8 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { ClickHouseOlapDriver } from '../../src/infrastructure/olap/adapters/clickhouse/clickhouse-olap.driver';
 import { OlapClient } from '../../src/infrastructure/olap/olap.client';
+import { WorkInProgressError } from '../../src/infrastructure/capability';
+import { toTenantId } from '../../src/kernel/keyspace';
 import { describeOlapPort } from '../../src/infrastructure/olap/__tests__/olap.conformance';
 import { describeWithDocker } from '../support/docker';
 import {
@@ -88,6 +90,36 @@ describeWithDocker('OLAP conformance (clickhouse)')(
       make: () => olap,
       table: TABLE,
       misorderedTable: MISORDERED_TABLE,
+    });
+
+    // Every retry of a deletion longer than its caller waits submitted another.
+    it('submits a long deletion once, and is done only when the rows are gone', async () => {
+      const slow = 'slow_deletion';
+      const T = toTenantId('acme');
+      const rows = async (query: string) =>
+        (await ch.query({ query, format: 'JSONEachRow' })).json<{
+          n: number;
+        }>();
+      await ch.command({
+        query: `CREATE TABLE ${slow} (tenant_id String, id String)
+                ENGINE = MergeTree ORDER BY (tenant_id, id)`,
+      });
+      await olap.insert(T, slow, [{ id: 'gone' }, { id: 'kept' }]);
+      const erase = () =>
+        olap.deleteRows(T, slow, 'id = {id:String}', { id: 'gone' }, 'u1');
+
+      await ch.command({ query: `SYSTEM STOP MERGES ${slow}` });
+      await expect(erase()).rejects.toBeInstanceOf(WorkInProgressError);
+      await expect(erase()).rejects.toBeInstanceOf(WorkInProgressError);
+      await ch.command({ query: `SYSTEM START MERGES ${slow}` });
+      await erase();
+
+      expect(
+        await rows(
+          `SELECT toUInt32(count()) AS n FROM system.mutations WHERE table = '${slow}'`,
+        ),
+      ).toEqual([{ n: 1 }]);
+      expect(await rows(`SELECT id FROM ${slow}`)).toEqual([{ id: 'kept' }]);
     });
   },
 );

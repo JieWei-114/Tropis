@@ -72,7 +72,7 @@ export const DATA_OWNERS = {
     keys: ['tracking'],
     olap: ['logs.user_behavior_v2'],
   },
-  'common/audit': { keys: ['audit'], olap: ['logs.audit_log'] },
+  'common/audit': { keys: ['audit'], olap: ['logs.audit_log_v2'] },
   'infrastructure/migrations': { olap: ['logs.schema_migrations'] },
   'infrastructure/outbox': {
     mongo: ['outbox', 'outbox_heads', 'outbox_leases'],

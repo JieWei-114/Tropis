@@ -253,6 +253,16 @@ describeWithDocker('Points ledger (integration)')(
       ).rejects.toMatchObject({ code: 'FAILED_PRECONDITION' });
     });
 
+    // A first note on its way during the erasure made a key that nobody destroyed.
+    it('makes no key for a person who was erased without one', async () => {
+      const erasure = moduleRef.get(PointsErasureService);
+      await erasure.forget(ACME, userId);
+      await erasure.forget(ACME, userId); // redelivered
+      await expect(
+        ledger.grant(command({ note: 'late' }), 1, 'reward'),
+      ).rejects.toMatchObject({ code: 'FAILED_PRECONDITION' });
+    });
+
     it('takes a key along to a new master key, so the old one can go', async () => {
       await ledger.grant(command({ note: 'kept' }), 1, 'reward');
       const noteNow = async () =>

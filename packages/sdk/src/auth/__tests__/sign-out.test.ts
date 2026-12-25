@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApi } from '../../api';
+import { createEventStream } from '../../realtime/event-stream';
 import { jwt } from './storage';
 
 afterEach(() => {
@@ -52,5 +53,37 @@ describe('signing out while a refresh is in flight', () => {
     expect(await asked).toEqual({ status: 'ended' });
     expect(api.session.getToken()).toBeNull();
     expect(stored).toBeNull();
+  });
+});
+
+describe('signing out with an event stream open', () => {
+  // Reproduces the gap: the stream lost its token and asked for another, and
+  // the sign-out waited for that refresh before it told the server.
+  it('tells the server at once, without a refresh', async () => {
+    const paths: string[] = [];
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+      paths.push(new URL(url).pathname);
+      if (url.endsWith('/logout')) {
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      return new Promise<Response>((_, reject) =>
+        init.signal?.addEventListener('abort', () => reject(new Error('gone'))),
+      );
+    });
+    const baseUrl = 'http://api.test';
+    const api = createApi({ rpcBaseUrl: baseUrl, restBaseUrl: baseUrl });
+    api.session.setToken(jwt(600, { sub: 'ann' }));
+    const stop = createEventStream({
+      baseUrl,
+      session: api.session,
+    }).subscribe(() => undefined);
+    await vi.waitFor(() => expect(paths).toHaveLength(1));
+
+    await api.logout();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(paths).toEqual(['/api/realtime/events', '/api/auth/logout']);
+    stop();
+    api.close();
   });
 });

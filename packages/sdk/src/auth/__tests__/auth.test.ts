@@ -10,7 +10,8 @@ import {
   takePkceVerifier,
 } from '../pkce';
 import { createApi } from '../../api';
-import { NetworkError } from '../../errors/index';
+import { NetworkError, SecureStoreError } from '../../errors/index';
+import { lockManager } from '../../realtime/__tests__/lock-manager';
 import { jwt, memoryStorage } from './storage';
 
 // A client's own store, new for every test.
@@ -159,18 +160,51 @@ describe('cookie refresher', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
-  it('serialises refreshes across tabs through the Web Locks API', async () => {
-    const request = vi.fn(<T>(_name: string, cb: () => Promise<T>) => cb());
-    vi.stubGlobal('navigator', { locks: { request } });
-    const fetchImpl = vi.fn(
-      async () =>
-        new Response(JSON.stringify({ accessToken: jwt() }), { status: 200 }),
-    );
-    await createRefresher('http://api.test', tokens, { fetchImpl })();
-    expect(request).toHaveBeenCalledWith(
-      'tropis-auth-refresh:http://api.test/api/auth',
-      expect.any(Function),
-    );
+  describe('beside other tabs', () => {
+    const LOCK = 'tropis-auth-refresh:http://api.test/api/auth';
+    let locks: ReturnType<typeof lockManager>;
+    /** Another tab that has the lock, or is next to get it, for so long. */
+    const otherTab = (ms: number) =>
+      void locks
+        .request(LOCK, {}, () => new Promise((r) => setTimeout(r, ms)))
+        .catch(() => undefined);
+    const refresh = () => {
+      const fetchImpl = vi.fn(async () =>
+        Response.json({ accessToken: jwt() }),
+      );
+      const done = createRefresher('http://api.test', tokens, { fetchImpl })();
+      return { fetchImpl, done };
+    };
+    beforeEach(() => {
+      vi.useFakeTimers();
+      locks = lockManager();
+      vi.stubGlobal('navigator', { locks });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('waits for each of them, however many are slow', async () => {
+      otherTab(9_000);
+      otherTab(9_000);
+      const { fetchImpl, done } = refresh();
+      await vi.advanceTimersByTimeAsync(17_900);
+      expect(fetchImpl).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(200);
+      await expect(done).resolves.toBe(getToken());
+    });
+
+    // Reproduces the gap: a tab the phone froze during its refresh kept the
+    // lock, and no other tab got a new token until it woke.
+    it('takes the lock from one that is frozen', async () => {
+      otherTab(3_600_000);
+      const { fetchImpl, done } = refresh();
+      await vi.advanceTimersByTimeAsync(14_000);
+      expect(fetchImpl).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      await expect(done).resolves.toBe(getToken());
+    });
   });
 
   it('ends the session when the cookie is rejected', async () => {
@@ -316,6 +350,28 @@ describe('api session', () => {
     await Promise.all([leaving, signingIn]);
 
     expect(a.session.getToken()).toBe(second);
+  });
+
+  // A logout is tried again until the server answers, and must not end the
+  // session of somebody who is signing in at that moment.
+  it('leaves a session alone that begins while a logout is tried again', async () => {
+    let answerLogin = (_: Response) => {};
+    const paths: string[] = [];
+    vi.stubGlobal('fetch', (url: string) => {
+      paths.push(url.split('/auth/')[1]);
+      return new Promise<Response>((resolve) => (answerLogin = resolve));
+    });
+    const a = api();
+
+    const signingIn = a.login('b@b.co', 'password1');
+    await vi.waitFor(() => expect(paths).toEqual(['login']));
+    const leaving = a.logout();
+    const token = jwt();
+    answerLogin(Response.json({ accessToken: token }));
+    await Promise.all([signingIn, leaving]);
+
+    expect(paths).toEqual(['login']);
+    expect(a.session.getToken()).toBe(token);
   });
 
   it('is signed out here although the server could not be told, and says so', async () => {
@@ -568,6 +624,21 @@ describe('api native session', () => {
       'http://api.test/api/auth/native/refresh',
     );
     expect(store.value).toBe('rt-2');
+  });
+
+  // Reproduces the gap: a locked keychain read as "no token", and the token
+  // in it was deleted.
+  it('keeps a token it could not read, and does not call it signed out', async () => {
+    const store = memoryStore('rt-1');
+    store.get.mockRejectedValueOnce(new Error('keyring read failed'));
+    vi.stubGlobal('fetch', async () =>
+      json({ accessToken: jwt(), refreshToken: 'rt-2' }),
+    );
+    const a = api(store);
+
+    await expect(a.restoreSession()).rejects.toBeInstanceOf(SecureStoreError);
+    expect(store.clear).not.toHaveBeenCalled();
+    await expect(a.restoreSession()).resolves.toBe(true);
   });
 
   it('starts OAuth with the native redirect and keeps the exchanged refresh token', async () => {

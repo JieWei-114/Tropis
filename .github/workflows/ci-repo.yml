@@ -39,8 +39,8 @@ jobs:
         run: node .github/scripts/check-doc-paths.mjs
 
   # ── Dependency license compliance ──────────────────────────────────
-  # Fails if any (non-private) dependency ships under GPL-3.0/AGPL-3.0 —
-  # copyleft licenses incompatible with proprietary distribution.
+  # Fails if a production dependency of any workspace has a licence that is not
+  # on the list (check-licenses.mjs).
   licenses:
     name: Dependency license check
     runs-on: ubuntu-latest
@@ -60,7 +60,9 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Check dependency licenses
-        run: npx license-checker-rseidelsohn --summary --excludePrivatePackages --failOn 'GPL-3.0;AGPL-3.0'
+        run: |
+          node --test .github/scripts/check-licenses.test.mjs
+          node .github/scripts/check-licenses.mjs
 
   # ── Secret scanning ────────────────────────────────────────────────
   # Scans every commit in the PR for accidentally committed secrets

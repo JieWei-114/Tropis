@@ -104,6 +104,9 @@ describe('RpcAuthzService', () => {
       '10.0.0.7',
     );
     expect(at({ 'x-forwarded-for': ' 10.0.0.7 ' })).toBe('10.0.0.7');
+    expect(at({ 'x-forwarded-for': '2001:db8:1:2:3::4' })).toBe(
+      '2001:db8:1:2::/64',
+    );
     expect(at({ 'x-real-ip': '1.1.1.1' })).toBe('unknown');
     expect(at({})).toBe('unknown');
   });

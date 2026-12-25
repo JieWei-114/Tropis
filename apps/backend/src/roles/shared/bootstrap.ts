@@ -124,7 +124,8 @@ function installProcessGuards(): void {
  *      (RPC listeners, the HTTP server) and drains its in-flight calls, up to
  *      DRAIN_TIMEOUT_MS;
  *   2. app.close(): onModuleDestroy stops consumers, job workers and the
- *      relay, which finish their in-flight work;
+ *      relay, which finish their in-flight work; a job that takes longer than
+ *      JOB_SHUTDOWN_GRACE_MS is interrupted and goes back to its queue;
  *   3. onApplicationShutdown releases each connection (Mongo, Redis, Pulsar)
  *      and closes the ops port;
  *   4. flush exports the buffered spans, including those of the drained calls.

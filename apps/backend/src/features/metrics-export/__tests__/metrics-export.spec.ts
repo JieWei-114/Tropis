@@ -4,6 +4,7 @@ import {
   CapabilityDisabledError,
   CapabilityUnavailableError,
 } from '../../../infrastructure/capability';
+import { JobInterruptedError } from '../../../infrastructure/jobs/jobs.port';
 import { toTenantId } from '../../../kernel/keyspace';
 import {
   EXPORT_ATTEMPTS,
@@ -49,13 +50,14 @@ describe('MetricsExportJob', () => {
         jobs as never,
       ),
     );
-    const run = (attemptsMade = 0) =>
+    const run = (attemptsMade = 0, signal?: AbortSignal) =>
       job.process({
         id: 'j1',
         name: JOB_MAKE_EXPORT,
         data: { exportId: ID },
         tenantId: ACME,
         attemptsMade,
+        signal,
       });
     return { exports, warehouse, objects, run };
   }
@@ -70,6 +72,17 @@ describe('MetricsExportJob', () => {
     await run(EXPORT_ATTEMPTS - 1);
 
     expect(exports.finish.mock.calls).toEqual([failed]);
+  });
+
+  it('is not failed by a shutdown, not even on its last attempt', async () => {
+    const { exports, warehouse, run } = setup();
+    const stop = new JobInterruptedError();
+    warehouse.read.mockRejectedValue(stop);
+
+    const last = run(EXPORT_ATTEMPTS - 1, AbortSignal.abort(stop));
+
+    await expect(last).rejects.toBe(stop);
+    expect(exports.finish).not.toHaveBeenCalled();
   });
 
   it('waits for a lake that is off, but not for ever', async () => {

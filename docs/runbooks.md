@@ -96,7 +96,9 @@ then see: `apps/backend/src/infrastructure/flags/flags.catalog.ts`.
 
 ### InstanceDown
 
-**Means**: Prometheus cannot scrape one target for 2 minutes.
+**Means**: Prometheus cannot scrape one target for 2 minutes. Critical for the
+backend and the keys service; for anything else (an exporter, a collector) a
+warning: users notice nothing, but its metrics and alerts are missing.
 **Check**: `up == 0` in Prometheus names the job and instance; is the pod
 running and Ready, and does the NetworkPolicy still admit the `monitoring`
 namespace to its port?
@@ -194,8 +196,8 @@ went through or was refused as usual; only its record is missing.
 **Check**: the logs for `audit.entry-not-stored`: each record holds the whole
 entry (`audit.*` fields) and the error.
 **Fix**: restore MongoDB. Before the logs expire (30 days), copy the entries
-into `logs.audit_log` as an administrator of ClickHouse, with the original
-`audit.timestamp`.
+into `logs.audit_log_v2` as an administrator of ClickHouse, with the original
+`audit.timestamp` and any `event_id` of their own.
 
 ## Jobs, outbox and messaging
 
