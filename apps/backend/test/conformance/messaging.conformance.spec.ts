@@ -1,5 +1,8 @@
 import Pulsar from 'pulsar-client';
-import { KafkaMessagingAdapter } from '../../src/infrastructure/messaging/adapters/kafka/kafka-messaging.adapter';
+import {
+  deadLetterGroup,
+  KafkaMessagingAdapter,
+} from '../../src/infrastructure/messaging/adapters/kafka/kafka-messaging.adapter';
 import { PulsarMessagingAdapter } from '../../src/infrastructure/messaging/adapters/pulsar/pulsar-messaging.adapter';
 import { describeMessagingPort } from '../../src/infrastructure/messaging/__tests__/messaging.conformance';
 import { describeWithDocker } from '../support/docker';
@@ -65,6 +68,7 @@ describeWithDocker('Messaging conformance (kafka)')(
 
     describeMessagingPort('kafka', {
       deadLetterActions: false,
+      deadLetterReader: deadLetterGroup,
       redelivery,
       deliveryTimeoutMs: 30_000,
       handlerTimeoutMs: 3_000,
@@ -89,6 +93,7 @@ describeWithDocker('Messaging conformance (pulsar)')(
     };
     let container: StartedContainer;
     let client: Pulsar.Client;
+    let admin: string;
 
     beforeAll(async () => {
       container = startContainer({
@@ -97,7 +102,7 @@ describeWithDocker('Messaging conformance (pulsar)')(
         ports: [6650, 8080],
         command: ['bin/pulsar', 'standalone', '-nss', '-nfw'],
       });
-      const admin = `http://${container.host}:${container.port(8080)}`;
+      admin = `http://${container.host}:${container.port(8080)}`;
       await readyOrStop(container, () =>
         waitUntil(
           'pulsar',
@@ -122,6 +127,21 @@ describeWithDocker('Messaging conformance (pulsar)')(
 
     describeMessagingPort('pulsar', {
       redelivery,
+      // What the PulsarDeadLetterBacklog alert counts.
+      expectNoBacklog: async (topic) => {
+        const res = await fetch(
+          `${admin}/admin/v2/${topic.replace('://', '/')}/stats`,
+        );
+        const { subscriptions } = (await res.json()) as {
+          subscriptions: Record<string, { msgBacklog: number }>;
+        };
+        expect(
+          Object.entries(subscriptions).map(([name, s]) => [
+            name,
+            s.msgBacklog,
+          ]),
+        ).toEqual([['dead-letters', 0]]);
+      },
       deliveryTimeoutMs: 20_000,
       handlerTimeoutMs: 3_000,
       make: () =>

@@ -160,7 +160,7 @@ lint: ## Lint all packages
 build: ## Build all packages
 	pnpm -r build
 
-seed: ## Seed dev data via the running backend (registers tenant dev with self sign-up, admin@example.com as admin, operator@example.com as operator, 20 demo users, 50 analytics events)
+seed: ## Seed dev data via the running backend (registers tenant dev with self sign-up, admin@example.com as admin, operator@example.com as operator, 20 demo users, 50 analytics events, a week of visits)
 	pnpm --filter @tropis/devtools seed
 
 promote-admin: ## Grant the admin role to a user: make promote-admin EMAIL=<email>|USER_ID=<id> [TENANT_ID=dev] (runs against the DB)

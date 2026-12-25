@@ -309,8 +309,12 @@ message id.
 
 ### PulsarDeadLetterBacklog
 
-**Means**: messages sit in a DLQ subscription.
-**Check / Fix**: as ConsumerDeadLettering.
+**Means**: messages wait on a DLQ. Each is there once, with the subscription
+that gave it up.
+**Check / Fix**: as ConsumerDeadLettering, which names the subscription; so do
+the worker's logs (`messaging.message-dead-lettered`). It clears when the last
+one is redriven. If nothing is listed, an earlier release's subscriptions are
+still there: [deployment.md](deployment.md#before-a-rollout), step 17.
 
 ### PulsarDeadLetterRateHigh
 

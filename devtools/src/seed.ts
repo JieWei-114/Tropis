@@ -6,8 +6,8 @@
  * their roles directly in the database, the one step the API cannot do; then
  * as that admin creates 20 demo users (UserAdminService/CreateUser) and ~50
  * analytics events of mixed types
- * (AnalyticsService/CreateEvent), and a few points ledgers
- * (PointsAdminService).
+ * (AnalyticsService/CreateEvent), a few points ledgers
+ * (PointsAdminService), and seven days of visits (POST /api/v1/track).
  *
  * Requires the backend to be running (`make up && make dev`); it checks
  * http://localhost:3100/api/health first and exits with a friendly message
@@ -17,17 +17,21 @@
  *
  * Idempotent-ish: the calls that make users pass an idempotency_key, so re-running
  * the seeder does not duplicate users (duplicate-email errors are also
- * tolerated and reported as "skipped").
+ * tolerated and reported as "skipped"), and the visits have the same ids and
+ * times each time, so they count once, as do the 50 events. Run on another day
+ * it adds that day's visits.
  */
 import {
   RPC_URL,
   TENANT_ID,
+  TRACK_URL,
   adminSdk,
   checkHealth,
   loginForToken,
   publicSdk,
   run,
 } from './lib/rpc';
+import { demoVisits, sendVisits } from './lib/demo-visits';
 import { grantRole, registerTenant, withDb } from './lib/db';
 
 const ADMIN = { name: 'Admin', email: 'admin@example.com', age: 35 };
@@ -151,6 +155,16 @@ run('seed', async () => {
     console.log(`  + points for ${userId}`);
   }
 
+  // ── Visits ────────────────────────────────────────────────────────
+  const visits = demoVisits(userIds);
+  try {
+    await sendVisits(TRACK_URL, TENANT_ID, visits);
+    console.log(`\nVisits: ${visits.length} events over the last seven days`);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.log(`\n  ~ visits failed: ${msg.split('\n')[0]}`);
+  }
+
   // ── Analytics events ──────────────────────────────────────────────
   if (userIds.length === 0) userIds.push('seed-anonymous');
 
@@ -162,6 +176,7 @@ run('seed', async () => {
       await analytics.createEvent({
         eventType,
         userId,
+        idempotencyKey: `seed-event-${i}`,
         metadata: JSON.stringify({
           source: 'seed-script',
           seq: i,

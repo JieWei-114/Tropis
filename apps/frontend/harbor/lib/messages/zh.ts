@@ -154,7 +154,7 @@ export const zh: Messages = {
     options: {
       retention: '看出哪些人每周都会回来',
       alerts: '出问题时收到通知',
-      export: '把数字下载成表格',
+      sources: '看出访客是从哪些网站来的',
       compare: '把两个星期放在一起比较',
     },
     submit: '送出我的答案',

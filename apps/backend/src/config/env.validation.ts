@@ -63,6 +63,8 @@ const ROLE_ENV: Record<Role, Joi.SchemaMap> = {
     ...messagingEnv,
     ...integrationEnv,
     ...adminEnv,
+    // Only whether there is one (metrics-export-admin.module.ts).
+    WAREHOUSE_ADAPTER: warehouseEnv.WAREHOUSE_ADAPTER,
     ...apiKeysEnv,
     ...objectsEnv,
   },

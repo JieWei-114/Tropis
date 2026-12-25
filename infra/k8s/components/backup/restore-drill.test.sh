@@ -10,7 +10,7 @@ ROOT=$(cd ../../../.. && pwd)
 P=${TEST_PREFIX:-tropis-drill-test}
 WORK=$(mktemp -d)
 cleanup() {
-  docker rm -f "$P-s3" "$P-mongo" "$P-pg" "$P-ch" "$P-push" >/dev/null 2>&1 || true
+  docker rm -fv "$P-s3" "$P-mongo" "$P-pg" "$P-ch" "$P-push" >/dev/null 2>&1 || true
   docker volume rm "$P-work" >/dev/null 2>&1 || true
   docker network rm "$P" >/dev/null 2>&1 || true
   rm -rf "$WORK"
@@ -190,7 +190,7 @@ XML
 ) 2>/dev/null
 chmod -R a+rX "$WORK/tls"
 
-docker rm -f "$P-mongo" "$P-pg" "$P-ch" >/dev/null
+docker rm -fv "$P-mongo" "$P-pg" "$P-ch" >/dev/null
 start mongo -v "$WORK/tls:/tls:ro" mongo:7 --tlsMode requireTLS --tlsCertificateKeyFile /tls/server.pem --tlsCAFile /tls/ca.crt
 start pg -e POSTGRES_PASSWORD=pg -e POSTGRES_DB=tropis -v "$WORK/tls:/tls:ro" --entrypoint bash pgvector/pgvector:pg16 -c '
   install -o postgres -m 600 /tls/server.key /var/lib/postgresql/server.key

@@ -8,7 +8,7 @@ cd "$(dirname "$0")"
 IMAGE=${1:?the image to test}
 P=${TEST_PREFIX:-tropis}-superset-test
 cleanup() {
-  docker rm -f "$P" "$P-ch" >/dev/null 2>&1 || true
+  docker rm -fv "$P" "$P-ch" >/dev/null 2>&1 || true
   docker network rm "$P" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT

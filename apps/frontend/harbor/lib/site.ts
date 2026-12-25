@@ -28,8 +28,8 @@ function urlOf(name: 'SITE_URL' | 'CONSOLE_URL', local: string): string {
 
 /** This site's own origin: canonical, Open Graph and sitemap URLs. */
 export const siteUrl = () => urlOf('SITE_URL', 'http://localhost:4000');
-/** Where the "Open the console" link points: helm. */
-export const consoleUrl = () => urlOf('CONSOLE_URL', 'http://localhost:8087');
+/** Where the "Open the console" link points: helm, as `make dev` serves it. */
+export const consoleUrl = () => urlOf('CONSOLE_URL', 'http://localhost:5173');
 
 /** An address inside the cluster; null where the site runs by itself. */
 function optionalUrl(name: string): string | null {

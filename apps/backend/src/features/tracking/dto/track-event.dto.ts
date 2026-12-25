@@ -43,6 +43,8 @@ export class TrackEventDto {
   @MaxLength(64)
   anonymousId: string;
 
+  // The sender's word, not proven: sendBeacon carries no token, so a batch sent
+  // as the page closes could not show one. Good for counting, nothing else.
   @ApiPropertyOptional({ example: 'user_123' })
   @IsOptional()
   @IsString()

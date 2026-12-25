@@ -165,7 +165,7 @@ export const en = {
     options: {
       retention: 'See who comes back week after week',
       alerts: 'Get a message when something is wrong',
-      export: 'Download the figures as a spreadsheet',
+      sources: 'See which sites send people to me',
       compare: 'Compare two weeks side by side',
     },
     submit: 'Send my answer',
