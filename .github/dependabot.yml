@@ -1,5 +1,8 @@
 version: 2
 
+# One pull request per part and week: each runs the whole CI, and ungrouped
+# updates kept coming as fast as they were merged.
+
 updates:
   # ── pnpm workspaces (backend + frontend + shared) ──────────────────
   - package-ecosystem: npm
@@ -16,6 +19,8 @@ updates:
         patterns: ['@opentelemetry/*']
       devtools:
         patterns: ['eslint*', 'prettier*', 'typescript*', 'ts-jest', 'jest*']
+      others:
+        patterns: ['*']
     ignore:
       # Major version bumps require manual review
       - dependency-name: '*'
@@ -29,6 +34,9 @@ updates:
       day: monday
       time: '09:00'
     open-pull-requests-limit: 5
+    groups:
+      all:
+        patterns: ['*']
     ignore:
       # Goes up with the Pulsar connector only (pom.xml says why).
       - dependency-name: org.apache.pulsar:pulsar-client-all
@@ -44,6 +52,9 @@ updates:
       day: monday
       time: '09:00'
     open-pull-requests-limit: 5
+    groups:
+      all:
+        patterns: ['*']
 
   # ── Rust — root Cargo workspace (services/rust/keys) ─────────────────
   - package-ecosystem: cargo
@@ -53,6 +64,9 @@ updates:
       day: monday
       time: '09:00'
     open-pull-requests-limit: 5
+    groups:
+      all:
+        patterns: ['*']
     ignore:
       - dependency-name: '*'
         update-types: ['version-update:semver-major']
@@ -65,6 +79,9 @@ updates:
       day: monday
       time: '09:00'
     open-pull-requests-limit: 5
+    groups:
+      all:
+        patterns: ['*']
     ignore:
       - dependency-name: '*'
         update-types: ['version-update:semver-major']
