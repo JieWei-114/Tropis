@@ -15,6 +15,11 @@
 #      it still opens release PRs and creates tags, but the tag does not
 #      start deploy-prod.yml.
 #
+# Until the project goes live (the repository variable DEPLOY_ENABLED,
+# docs/deployment.md#going-live) a push to master skips this workflow, and it
+# runs only by hand: Actions -> Release Please -> Run workflow. By hand it
+# takes two runs: one opens the release PR, one after its merge creates the tag.
+#
 # Two things have a version (release-please-config.json; the current ones are
 # in .release-please-manifest.json):
 #   - the repository (root package.json, tag vX.Y.Z): one version and one
@@ -29,6 +34,7 @@ on:
   push:
     branches:
       - master
+  workflow_dispatch:
 
 permissions:
   contents: write # create tags, releases, and the release branch
@@ -36,6 +42,7 @@ permissions:
 
 jobs:
   release-please:
+    if: vars.DEPLOY_ENABLED == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
