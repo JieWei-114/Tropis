@@ -113,6 +113,9 @@ jobs:
       - name: Back up and restore throwaway databases
         run: infra/k8s/components/backup/restore-drill.test.sh
 
+      - name: The look for newer charts
+        run: infra/k8s/monitoring/outdated.test.sh
+
       # The observability stack's Helm releases, rendered at their pinned
       # versions with the repository's values (a chart with a values schema
       # rejects an unknown key here).

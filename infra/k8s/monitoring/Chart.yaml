@@ -1,6 +1,6 @@
 # The versions of the charts install.sh installs, one release each and not as
-# this chart. In this form because Dependabot reads it (.github/dependabot.yml)
-# and opens a pull request when one is old.
+# this chart. In this form because Dependabot reads it (.github/dependabot.yml).
+# outdated.sh lists what has a newer version, every week in chart-versions.yml.
 apiVersion: v2
 name: monitoring
 version: 0.0.0

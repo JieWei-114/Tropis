@@ -217,3 +217,7 @@ updates:
     groups:
       all:
         patterns: ['*']
+    ignore:
+      # Dependabot finds a chart by a part of its name, and takes the version of
+      # prometheus-operator-crds for a newer one. chart-versions.yml looks.
+      - dependency-name: prometheus

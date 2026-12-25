@@ -181,7 +181,9 @@ look at: green when everything that had to run passed.
 
 ## Dependabot
 
-`.github/dependabot.yml` opens update PRs every Monday for: npm (workspace root), Maven (`/services/flink`), GitHub Actions, Cargo (`/`, the root workspace, and `/apps/desktop/src-tauri`) and Docker base images (`/apps/backend`, `/apps/backend/policy`, `/apps/frontend/helm`, `/apps/frontend/harbor`, `/services/rust/keys`, `/services/flink`, `/data/airflow`, `/data/spark`, `/data/superset`). npm updates are grouped (`@nestjs/*`, `@opentelemetry/*`, lint/format/test tooling, the rest); Maven, Actions and each Cargo workspace come as one PR. Major version bumps are ignored for everything but Actions and need a manual, reviewed upgrade. Dependabot PRs go through the same CI and review as any other PR.
+`.github/dependabot.yml` opens update PRs every Monday for: npm (workspace root), Maven (`/services/flink`), GitHub Actions, Cargo (`/`, the root workspace, and `/apps/desktop/src-tauri`) and Docker base images (`/apps/backend`, `/apps/backend/policy`, `/apps/frontend/helm`, `/apps/frontend/harbor`, `/services/rust/keys`, `/services/flink`, `/data/airflow`, `/data/spark`, `/data/superset`), and the Helm charts of the monitoring stack (`/infra/k8s/monitoring`). npm updates are grouped (`@nestjs/*`, `@opentelemetry/*`, lint/format/test tooling, the rest); Maven, Actions and each Cargo workspace come as one PR. Major version bumps are ignored for everything but Actions and these charts, and need a manual, reviewed upgrade. Dependabot PRs go through the same CI and review as any other PR.
+
+For those charts it is not enough: it mistakes another chart for `prometheus` (so that one is ignored) and some chart repositories refuse it. `.github/workflows/chart-versions.yml` therefore asks for each chart by its exact name every Monday, and lists what is old in one issue labelled `chart-update`, closed once nothing is. The same list, now: `infra/k8s/monitoring/outdated.sh`.
 
 ## SonarCloud
 
