@@ -134,11 +134,11 @@ cd e2e && E2E_ALL_BROWSERS=1 npx playwright test
 
 ## Public site
 
-`make test-site` builds harbor and opens it in a real browser at desktop and phone size, without a backend (`e2e/site/`; CI job `harbor`): every page in both languages, no script the policy blocks, axe, the language link, the poll, and all of it again without JavaScript.
+`make test-site` builds harbor and opens it in a real browser at desktop and phone size, without a backend (`e2e/site/`; CI job `harbor`): every page in both languages, no script the policy blocks, axe, what a page reports about itself, the language link, the poll, and all of it again without JavaScript.
 
 ## Load tests
 
-k6 scenarios in `load/scenarios/` (`health.js`, `track-ingest.js`, `login.js`) hold latency and error thresholds on the REST fast paths; a breached threshold makes k6 exit non-zero. `make load-test` runs all three through the `grafana/k6` Docker image against a running stack and refuses to start if `/api/health` is not healthy. `steps.js` measures instead: how far one instance goes, and what follows from it. Never point them at production. Scenarios, thresholds and options: [`load/README.md`](../load/README.md).
+k6 scenarios in `load/scenarios/` (`health.js`, `track-ingest.js`, `login.js`) hold latency and error thresholds on the REST fast paths; a breached threshold makes k6 exit non-zero. `make load-test` runs all three through the `grafana/k6` Docker image against a running stack and refuses to start if `/api/health` is not healthy. `make load-steps` measures instead (`steps.js`): how far one instance goes, and whether everything recorded reached ClickHouse and how fast. Never point them at production. Scenarios, thresholds and options: [`load/README.md`](../load/README.md).
 
 ## Coverage
 

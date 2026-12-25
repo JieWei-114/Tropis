@@ -1,4 +1,5 @@
 import 'server-only';
+import { context, ROOT_CONTEXT } from '@opentelemetry/api';
 import { SAMPLES, type Sample } from '../sample';
 import { checkApi } from './checks';
 
@@ -27,8 +28,11 @@ class LiveSamples {
     for (const sample of this.samples) if (sample.id > lastSeen) send(sample);
     this.viewers.set(send, end);
     if (!this.timer) {
-      this.timer = setInterval(() => void this.measure(), EVERY_MS);
-      void this.measure();
+      // Everybody's, so no part of the trace of the one who came first.
+      context.with(ROOT_CONTEXT, () => {
+        this.timer = setInterval(() => void this.measure(), EVERY_MS);
+        void this.measure();
+      });
     }
     return true;
   }

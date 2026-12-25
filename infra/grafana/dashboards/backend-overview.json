@@ -1014,6 +1014,132 @@
         },
         "overrides": []
       }
+    },
+    {
+      "id": 60,
+      "type": "row",
+      "title": "Frontends, as Browsers Report Them",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 74
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 61,
+      "type": "timeseries",
+      "title": "Good Core Web Vitals",
+      "description": "Share of measurements Google calls good. The objective is 75 %.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 75
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (metric) (rate(otel_console_web_vitals_total{rating=\"good\"}[1h])) / sum by (metric) (rate(otel_console_web_vitals_total[1h]))",
+          "legendFormat": "console {{metric}}"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (metric) (rate(otel_site_web_vitals_total{rating=\"good\"}[1h])) / sum by (metric) (rate(otel_site_web_vitals_total[1h]))",
+          "legendFormat": "site {{metric}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "custom": {
+            "fillOpacity": 10
+          },
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 62,
+      "type": "timeseries",
+      "title": "Page Loads With an Error",
+      "description": "The objective is under 1 %.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 75
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum(rate(otel_console_pages_failed_total[1h])) or vector(0)) / sum(rate(otel_console_pages_total[1h]))",
+          "legendFormat": "console"
+        },
+        {
+          "refId": "B",
+          "expr": "(sum(rate(otel_site_pages_failed_total[1h])) or vector(0)) / sum(rate(otel_site_pages_total[1h]))",
+          "legendFormat": "site"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "custom": {
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 63,
+      "type": "timeseries",
+      "title": "Page Loads",
+      "description": "Per minute.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 75
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "60 * sum(rate(otel_console_pages_total[1h]))",
+          "legendFormat": "console"
+        },
+        {
+          "refId": "B",
+          "expr": "60 * sum(rate(otel_site_pages_total[1h]))",
+          "legendFormat": "site"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      }
     }
   ]
 }

@@ -5,7 +5,8 @@ receivers:
         endpoint: 0.0.0.0:4317
       http:
         endpoint: 0.0.0.0:4318 # NestJS tracing.ts sends here
-  # The console sends here (apps/frontend/helm/src/lib/telemetry.ts). Its own
+  # Browsers send here: the console (apps/frontend/helm/src/lib/telemetry.ts)
+  # and the public site (apps/frontend/harbor/features/telemetry). Its own
   # receiver, because a browser is anyone: limited in size, open to known
   # origins only, and its data goes through filter/browser first.
   otlp/browser:
@@ -16,6 +17,7 @@ receivers:
         cors:
           allowed_origins:
             - http://localhost:5173
+            - http://localhost:4000
             - tauri://localhost
             - http://tauri.localhost
             - capacitor://localhost
@@ -29,34 +31,34 @@ processors:
     check_interval: 1s
     limit_percentage: 80
     spike_limit_percentage: 25
-  # What a browser may send: only as the console, never as the backend.
+  # What a browser may send: only as one of the frontends, never as the backend.
   filter/browser:
     error_mode: ignore
     traces:
       span:
-        - resource.attributes["service.name"] != "tropis-helm"
+        - not IsMatch(resource.attributes["service.name"], "^tropis-(helm|harbor)$")
     logs:
       log_record:
-        - resource.attributes["service.name"] != "tropis-helm"
+        - not IsMatch(resource.attributes["service.name"], "^tropis-(helm|harbor)$")
   # Of the browser's resource only its name: the rest (session, user agent)
   # would make every page load a series of its own.
-  transform/console:
+  transform/browser:
     metric_statements:
       - keep_keys(resource.attributes, ["service.name"])
   # The connector gives the count of each batch; Prometheus wants the total.
   # Kept for a day, or a quiet hour would reset it, and the first event after
   # each reset is one Prometheus cannot see.
-  delta_to_cumulative/console:
+  delta_to_cumulative/browser:
     max_stale: 24h
   batch:
     timeout: 1s
     send_batch_size: 1024
 
 connectors:
-  # The console's service levels (infra/prometheus/slo.yml): what browsers
-  # report, counted. Only the values named here become series. `metric` and
-  # `rating` are those of the web-vitals library.
-  count/console:
+  # The service levels of both frontends (infra/prometheus/slo.yml): what
+  # browsers report, counted. Only the values named here become series.
+  # `metric` and `rating` are those of the web-vitals library.
+  count/browser:
     logs:
       console.pages:
         description: Page loads of the console.
@@ -65,7 +67,7 @@ connectors:
       console.pages.failed:
         description: Page loads in which an error reached nobody but a boundary.
         conditions:
-          - attributes["page.first_error"] == true
+          - attributes["page.first_error"] == true and resource.attributes["service.name"] == "tropis-helm"
       console.web_vitals:
         description: Core Web Vitals, each with its verdict.
         conditions:
@@ -81,6 +83,21 @@ connectors:
         description: Those in which it was not open.
         conditions:
           - attributes["event.name"] == "console.live" and attributes["open"] == false
+      site.pages:
+        description: Page loads of the public site.
+        conditions:
+          - attributes["event.name"] == "site.page"
+      site.pages.failed:
+        description: Page loads in which an error reached nobody.
+        conditions:
+          - attributes["page.first_error"] == true and resource.attributes["service.name"] == "tropis-harbor"
+      site.web_vitals:
+        description: Core Web Vitals, each with its verdict.
+        conditions:
+          - attributes["event.name"] == "site.web_vital" and IsMatch(attributes["metric"], "^(LCP|INP|CLS)$") and IsMatch(attributes["rating"], "^(good|needs-improvement|poor)$")
+        attributes:
+          - key: metric
+          - key: rating
 
 exporters:
   # Send traces to Jaeger for visualization
@@ -93,7 +110,7 @@ exporters:
     tls:
       insecure: true
 
-  # The console's errors: Grafana → Explore → Loki → {service_name="tropis-helm"}
+  # Browsers' errors: Grafana → Explore → Loki → {service_name="tropis-helm"} (or tropis-harbor)
   otlphttp/loki:
     endpoint: http://loki:3100/otlp
 
@@ -101,7 +118,7 @@ exporters:
   prometheus:
     endpoint: '0.0.0.0:8889'
     namespace: otel
-    metric_expiration: 24h # as delta_to_cumulative/console
+    metric_expiration: 24h # as delta_to_cumulative/browser
 
   # No `debug` exporter in the pipelines: it prints every record and costs
   # CPU per span. To inspect what arrives, add `debug: {verbosity: normal}`
@@ -129,10 +146,10 @@ service:
     logs/browser:
       receivers: [otlp/browser]
       processors: [memory_limiter, filter/browser, batch]
-      exporters: [otlphttp/loki, count/console]
-    metrics/console:
-      receivers: [count/console]
-      processors: [transform/console, delta_to_cumulative/console]
+      exporters: [otlphttp/loki, count/browser]
+    metrics/browser:
+      receivers: [count/browser]
+      processors: [transform/browser, delta_to_cumulative/browser]
       exporters: [prometheus]
     metrics:
       receivers: [otlp]

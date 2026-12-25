@@ -63,7 +63,8 @@ helm asks with `<PrivacyChoices />` (`features/privacy/`), which stays reachable
 at the foot of every page. This makes the numbers those of the people who
 agreed, `perf.web_vitals` included. Errors, traces and what the
 [service levels](runbooks.md#service-levels) count are telemetry
-(`lib/telemetry.ts`), carry no id of the person, and do not pass this gate.
+(`lib/telemetry.ts`; the public site's
+`features/telemetry/`), carry no id of the person, and do not pass this gate.
 
 A signed-in person's answer is kept in the audit trail
 (`UserService.RecordTrackingConsent`; action `privacy.tracking_granted` or

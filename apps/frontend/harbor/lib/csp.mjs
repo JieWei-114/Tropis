@@ -13,6 +13,9 @@
  */
 export function contentSecurityPolicy(scripts = []) {
   const dev = process.env.NODE_ENV === 'development';
+  // Where the page sends its telemetry (features/telemetry), when it does.
+  const otlp = process.env.OTLP_BROWSER_URL?.trim();
+  const connect = otlp ? ` ${new URL(otlp).origin}` : '';
   return [
     "default-src 'self'",
     // The dev server evaluates code and inlines its styles.
@@ -20,7 +23,7 @@ export function contentSecurityPolicy(scripts = []) {
     `style-src 'self'${dev ? " 'unsafe-inline'" : ''}`,
     "img-src 'self' data:",
     "font-src 'self'",
-    `connect-src 'self'${dev ? ' ws:' : ''}`,
+    `connect-src 'self'${connect}${dev ? ' ws:' : ''}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

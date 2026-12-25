@@ -58,9 +58,10 @@ scrape_configs:
       - source_labels: [__meta_kubernetes_pod_name]
         target_label: pod
 
-  # What browsers report about the console, counted by the collector. Its
-  # `namespace` is the environment of the browser, not of the collector.
-  - job_name: console
+  # What browsers report about the console and the site, counted by the
+  # collector. Its `namespace` is the environment of the browser, not of the
+  # collector.
+  - job_name: browsers
     honor_labels: true
     kubernetes_sd_configs:
       - role: pod
@@ -258,6 +259,8 @@ scrape_configs:
         labels: { module: http_2xx, endpoint: api }
       - targets: ['https://app.yourdomain.com/'] # ← replace
         labels: { module: http_2xx, endpoint: app }
+      - targets: ['https://yourdomain.com/'] # ← replace
+        labels: { module: http_2xx, endpoint: site }
       - targets: ['rpc.yourdomain.com:443'] # ← replace
         labels: { module: grpc_tls, endpoint: rpc }
     relabel_configs:

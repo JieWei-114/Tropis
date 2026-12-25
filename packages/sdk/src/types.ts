@@ -173,5 +173,5 @@ export interface TrackingInsights {
 /** The signed-in user (AuthService.GetCurrentUser). */
 export type CurrentUser = Pick<
   CurrentUserResponse,
-  'userId' | 'email' | 'roles' | 'permissions'
+  'userId' | 'email' | 'roles' | 'permissions' | 'featuresOff'
 >;

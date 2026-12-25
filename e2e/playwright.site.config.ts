@@ -34,6 +34,8 @@ export default defineConfig({
       CONSOLE_URL: 'https://console.example',
       // Nothing listens on port 9, so whatever is asked for stays unanswered.
       BACKEND_URL: 'http://127.0.0.1:9',
+      // The collector: the specs answer for it.
+      OTLP_BROWSER_URL: 'http://127.0.0.1:4098/otlp',
       TRACK_API_KEY_ID: 'e2e',
       TRACK_API_SECRET: 'e2e',
       RELEASES_URL: 'http://127.0.0.1:9/releases',

@@ -7,6 +7,7 @@ export const realtimeEnv = {
   // one. Each costs a file descriptor and some tens of kilobytes.
   REALTIME_MAX_CONNECTIONS: Joi.number().integer().min(1).default(10_000),
   // Of one user, so one account (or one leaking tab) cannot take them all.
-  // The console opens two per tab.
+  // The console opens two per browser, or per
+  // tab where the tabs cannot share them (the SDK's one-per-browser.ts).
   REALTIME_MAX_CONNECTIONS_PER_USER: Joi.number().integer().min(1).default(20),
 } satisfies Joi.SchemaMap;

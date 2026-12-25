@@ -415,9 +415,9 @@ export function createApi(options: ApiOptions): Api | ApiWithAdmin {
     },
 
     async fetchCurrentUser(request) {
-      const { userId, email, roles, permissions } =
+      const { userId, email, roles, permissions, featuresOff } =
         await clients.auth.getCurrentUser({}, { signal: request?.signal });
-      return { userId, email, roles, permissions };
+      return { userId, email, roles, permissions, featuresOff };
     },
 
     async signUp(body, { humanCheckToken } = {}) {

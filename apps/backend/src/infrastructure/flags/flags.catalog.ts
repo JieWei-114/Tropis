@@ -13,6 +13,11 @@ export interface FlagDefinition {
   readonly owner: string;
   /** What stops when it is off, and what users see then. */
   readonly off: string;
+  /**
+   * A signed-in client may know that it is off (GetCurrentUser), so it hides
+   * what would only be refused. The server refuses all the same.
+   */
+  readonly shown?: true;
   /** YYYY-MM-DD, for a flag that is not permanent. */
   readonly expires?: string;
 }
@@ -32,6 +37,7 @@ export const FLAG_CATALOG = {
     fallback: true,
     owner: 'user-directory',
     off: 'The console shows neither similar people nor their map.',
+    shown: true,
   },
   'event-stream': {
     fallback: true,
@@ -41,3 +47,8 @@ export const FLAG_CATALOG = {
 } as const satisfies Record<string, FlagDefinition>;
 
 export type FlagName = keyof typeof FLAG_CATALOG;
+
+/** The flags a signed-in client is told of. */
+export const SHOWN_FLAGS = (Object.keys(FLAG_CATALOG) as FlagName[]).filter(
+  (flag) => (FLAG_CATALOG[flag] as FlagDefinition).shown,
+);

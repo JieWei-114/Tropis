@@ -16,13 +16,18 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@opentelemetry/api": "^1.9.1",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.222.0",
+    "@opentelemetry/resources": "^2.11.0",
+    "@opentelemetry/sdk-trace-node": "^2.11.0",
     "@tropis/design-tokens": "workspace:*",
     "@tropis/sdk": "workspace:*",
     "@tropis/shared": "workspace:*",
     "next": "^15.5.31",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "server-only": "^0.0.1"
+    "server-only": "^0.0.1",
+    "web-vitals": "^6.2.3"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.2.0",
@@ -33,6 +38,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^4.3.3",
+    "babel-plugin-react-compiler": "1.0.0",
     "dependency-cruiser": "^16.10.0",
     "eslint": "^9.18.0",
     "eslint-config-next": "^15.1.6",

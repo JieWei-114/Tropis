@@ -193,6 +193,10 @@ harbor reads its own when it renders a page (`apps/frontend/harbor/lib/site.ts`)
 | `BACKEND_URL`, `BACKEND_RPC_URL`       | the public role inside the cluster, for `/status` and the poll                                                  | `/status` says "not connected", the poll is closed |
 | `TRACK_API_KEY_ID`, `TRACK_API_SECRET` | a partner API key with the scope `tracking:write` (Vault: `HARBOR_TRACK_API_KEY_ID`, `HARBOR_TRACK_API_SECRET`) | the poll is closed                                 |
 | `RELEASES_URL`                         | another list of releases than this repository's                                                                 | GitHub's API                                       |
+| `OTLP_BROWSER_URL`                     | where its pages send their speed and errors, e.g. `https://yourdomain.com/otlp`; the CSP allows it              | they send nothing                                  |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`          | the collector for its server's traces                                                                           | no traces                                          |
+
+`HARBOR_RELEASE` is a build argument: the commit, as `service.version` of its telemetry.
 
 ### Tags and registry
 
@@ -633,7 +637,7 @@ namespace, then allows:
 | `allow-backend-egress`             | `component: backend`                         | egress to any destination on the datastore, broker, signing (50052), Vault, OTel, SMTP and HTTPS ports it uses, including the TLS ports of managed Redis (6380), ClickHouse (8443) and Pulsar (6651) | per port                     |
 | `allow-internal-rpc-client-egress` | `tropis.io/internal-rpc-client: "true"`      | egress to `app: backend-internal`                                                                                                                                                                    | 50061                        |
 | `allow-backup-egress`              | `app: backup`                                | egress to MongoDB, PostgreSQL, ClickHouse HTTP(S) and the off-site bucket (HTTPS)                                                                                                                    | 27017, 5432, 8123, 8443, 443 |
-| `allow-harbor-egress`              | `app: harbor`                                | egress to `app: backend-public`; HTTPS to public addresses only (GitHub's releases)                                                                                                                  | 3100, 50051, 443             |
+| `allow-harbor-egress`              | `app: harbor`                                | egress to `app: backend-public`; the collector in namespace `monitoring`; HTTPS to public addresses only (GitHub's releases)                                                                         | 3100, 50051, 4318, 443       |
 
 The internal RPC tier also has its own ClusterIP Service
 (`backend-internal-svc`) so the public Service can never route to it, and
@@ -1639,25 +1643,42 @@ Where to look: Grafana's _Explore_. Logs:
 `{k8s_namespace_name="tropis"} | level="error"`; a record's `trace_id` opens
 the trace. What to do when an alert fires: [runbooks.md](runbooks.md).
 
-The console sends its errors and call spans to `/otlp` on the API's host
-(HTTPRoute `browser-otlp`), which the gateway forwards to a receiver of its
+#### Browser telemetry
+
+The console sends its errors and call spans to `/otlp` on the API's host, the
+public site its page loads, vitals and errors to `/otlp` on its own (HTTPRoute
+`browser-otlp`), which the gateway forwards to a receiver of its
 own on `otel-gateway` (4319). Nobody signs in to it, so it is held: 100
-requests a second per Envoy replica, 256 KiB each, the console's origins, and
-only data that says it is the console's. To turn it on, set
-`VITE_OTLP_URL` in the overlay's `helm-config` (`https://api.yourdomain.com/otlp`) and the origins
+requests a second per Envoy replica, 256 KiB each, the two origins, and
+only data that says it is one of the two. To turn it on, set
+`VITE_OTLP_URL` in the overlay's `helm-config` (`https://api.yourdomain.com/otlp`),
+`OTLP_BROWSER_URL` in its `harbor-config` (`https://yourdomain.com/otlp`) and the origins
 in `values/otel-gateway.yaml`. The route tells the collector which environment
 a browser belongs to, so staging does not count for production's
-[service levels](runbooks.md#service-levels). Logs: `{service_name="tropis-helm"}`. Its
-stacks are minified; the source maps are in no image, and are rebuilt from
-the commit in `service_version`:
+[service levels](runbooks.md#service-levels). Logs: `{service_name="tropis-helm"}`
+and `{service_name="tropis-harbor"}`. The
+stacks are minified. The site keeps no source maps; the console's are in no image,
+and are rebuilt from the commit in `service_version`:
 
 ```bash
 docker build -f apps/frontend/helm/Dockerfile --target sourcemaps --output maps .
 pbpaste | make symbolicate MAPS=$PWD/maps
 ```
 
-Not covered: crashes of the native code in the mobile shells. Errors of the
-web app inside them are reported as in a browser.
+The native shells report through the web app: its errors as in a browser, and a
+crash of the native code at the next start (`error_source="native"`). On Android
+that is an uncaught exception with its stack, or, from Android 11, a fatal signal
+with its number only; the store's console has its trace. On iOS it is what
+MetricKit hands over, a line per frame as `<binary> <uuid> +0x<offset>`; with the
+dSYM of that build `atos -offset` gives the name:
+
+```bash
+atos -arch arm64 -offset -o App.app.dSYM/Contents/Resources/DWARF/App 0x1f2c0
+```
+
+iOS hands a crash over after the next start (iOS 14: within a day), never in the
+simulator. Not covered: an app the system ended for its memory or for not
+answering.
 
 ### Production MongoDB
 

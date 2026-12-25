@@ -169,7 +169,7 @@ OLAP by `TrackingProcessor`; `TrackingService/GetInsights` reads it.
   `TrackingWorkerModule` from `roles/worker/worker.module.ts`; delete
   `proto/tracking/` and run `make proto`; remove the insights call from
   `packages/sdk/src/api.ts`, the tracker (`packages/sdk/src/tracking/`, helm
-  `lib/tracking.ts` and its calls) and helm `features/behavior/` with its use
+  `lib/tracking.ts` and its calls) and helm `features/tracking/` with its use
   in `pages/AnalyticsPage.tsx`; then the ClickHouse table (`apps/backend/src/features/tracking/migrations/clickhouse/0000-tracking-tables.sql`) and the topic.
 - **Remaining coupling:** `TRACKING_EVENTS` in `@tropis/shared` and
   [tracking-plan.md](tracking-plan.md); it authorizes insights against the
@@ -1145,11 +1145,14 @@ features/      # one folder per domain feature, public surface via index.ts
   status/      #   the checks and the live answer times
   changelog/   #   GitHub's releases
   poll/        #   the question on /changelog, a Server Action
-    server/    #   (in each) what runs on the server only
+  telemetry/   #   what browsers report: page loads, vitals, errors
+    server/    #   (in the first three) what runs on the server only
 components/    # shared presentational components (props only); primitives go in
                #   components/ui/
 lib/           # leaf: site.ts (environment), pages.ts (every page), locale.ts,
-               #   messages/ (the texts), csp.mjs
+               #   messages/ (the texts), csp.mjs, tracing.ts and
+               #   trace-headers.ts (the server's spans)
+instrumentation.ts  # what runs once when the server starts
 middleware.ts  # language, 404, the policy of a page made per visit
 cache-handler.mjs  # the pages kept in memory, each with its policy
 ```

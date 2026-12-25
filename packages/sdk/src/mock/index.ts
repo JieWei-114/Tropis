@@ -409,6 +409,7 @@ export function createMockBackend({
           email: caller.email,
           roles: caller.roles,
           permissions: granted(caller),
+          featuresOff: [],
         };
       },
     })

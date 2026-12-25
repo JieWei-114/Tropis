@@ -343,7 +343,7 @@
     },
     "undoFailed": "没有撤销"
   },
-  "stack": {
+  "ops": {
     "title": "系统状态",
     "lastChecked": "上次检查于 {{time}}",
     "categories": {
@@ -423,7 +423,7 @@
       "platform": "平台"
     }
   },
-  "behavior": {
+  "tracking": {
     "funnelTitle": "从打开页面到登录",
     "funnelEmpty": "暂无漏斗数据。",
     "topPages": "最多人打开的页面，最近 7 天",

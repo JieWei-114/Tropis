@@ -271,6 +271,7 @@ jobs:
             build-args: VITE_RELEASE=${{ github.sha }}
           - image: harbor
             file: apps/frontend/harbor/Dockerfile
+            build-args: HARBOR_RELEASE=${{ github.sha }}
           - image: keys
             file: services/rust/keys/Dockerfile
 

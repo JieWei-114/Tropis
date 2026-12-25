@@ -11,7 +11,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file auth/v1/auth.proto.
  */
 export const file_auth_v1_auth: GenFile = /*@__PURE__*/
-  fileDesc("ChJhdXRoL3YxL2F1dGgucHJvdG8SDnRyb3Bpcy5hdXRoLnYxIkMKDExvZ2luUmVxdWVzdBIXCgVlbWFpbBgBIAEoCUIIukgFcgMY/gESGgoIcGFzc3dvcmQYAiABKAlCCLpIBXIDGIABIiUKDUxvZ2luUmVzcG9uc2USFAoMYWNjZXNzX3Rva2VuGAEgASgJIg4KDEVtcHR5UmVxdWVzdCIhCgxUb2tlblJlcXVlc3QSDQoFdG9rZW4YASABKAk6AhgBIlkKE0N1cnJlbnRVc2VyUmVzcG9uc2USDwoHdXNlcl9pZBgBIAEoCRINCgVlbWFpbBgCIAEoCRINCgVyb2xlcxgDIAMoCRITCgtwZXJtaXNzaW9ucxgEIAMoCTKtAQoLQXV0aFNlcnZpY2USSQoFTG9naW4SHC50cm9waXMuYXV0aC52MS5Mb2dpblJlcXVlc3QaHS50cm9waXMuYXV0aC52MS5Mb2dpblJlc3BvbnNlIgOIAgESUwoOR2V0Q3VycmVudFVzZXISHC50cm9waXMuYXV0aC52MS5FbXB0eVJlcXVlc3QaIy50cm9waXMuYXV0aC52MS5DdXJyZW50VXNlclJlc3BvbnNlYgZwcm90bzM", [file_buf_validate_validate]);
+  fileDesc("ChJhdXRoL3YxL2F1dGgucHJvdG8SDnRyb3Bpcy5hdXRoLnYxIkMKDExvZ2luUmVxdWVzdBIXCgVlbWFpbBgBIAEoCUIIukgFcgMY/gESGgoIcGFzc3dvcmQYAiABKAlCCLpIBXIDGIABIiUKDUxvZ2luUmVzcG9uc2USFAoMYWNjZXNzX3Rva2VuGAEgASgJIg4KDEVtcHR5UmVxdWVzdCIhCgxUb2tlblJlcXVlc3QSDQoFdG9rZW4YASABKAk6AhgBIm8KE0N1cnJlbnRVc2VyUmVzcG9uc2USDwoHdXNlcl9pZBgBIAEoCRINCgVlbWFpbBgCIAEoCRINCgVyb2xlcxgDIAMoCRITCgtwZXJtaXNzaW9ucxgEIAMoCRIUCgxmZWF0dXJlc19vZmYYBSADKAkyrQEKC0F1dGhTZXJ2aWNlEkkKBUxvZ2luEhwudHJvcGlzLmF1dGgudjEuTG9naW5SZXF1ZXN0Gh0udHJvcGlzLmF1dGgudjEuTG9naW5SZXNwb25zZSIDiAIBElMKDkdldEN1cnJlbnRVc2VyEhwudHJvcGlzLmF1dGgudjEuRW1wdHlSZXF1ZXN0GiMudHJvcGlzLmF1dGgudjEuQ3VycmVudFVzZXJSZXNwb25zZWIGcHJvdG8z", [file_buf_validate_validate]);
 
 /**
  * @generated from message tropis.auth.v1.LoginRequest
@@ -117,6 +117,15 @@ export type CurrentUserResponse = Message<"tropis.auth.v1.CurrentUserResponse"> 
    * @generated from field: repeated string permissions = 4;
    */
   permissions: string[];
+
+  /**
+   * Features that are switched off now, of those a client shows something of
+   * (feature flags, FLAG_CATALOG `shown`), so it hides what would only be
+   * refused. Empty when all is on.
+   *
+   * @generated from field: repeated string features_off = 5;
+   */
+  featuresOff: string[];
 };
 
 /**

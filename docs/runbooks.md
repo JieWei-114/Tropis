@@ -30,13 +30,17 @@ days. The part that may go wrong is the error budget.
 | `console-loading`  | 75 % of page loads show their main content within 2.5 s (LCP)          | 25 %         |
 | `console-response` | On 75 % of pages every click and key is answered within 200 ms (INP)   | 25 %         |
 | `console-errors`   | 99 % of page loads see no error                                        | 1 %          |
+| `site-loading`     | As `console-loading`, for the public site                              | 25 %         |
+| `site-response`    | As `console-response`, for the public site                             | 25 %         |
+| `site-errors`      | 99 % of the public site's page loads see no error                      | 1 %          |
 | `console-live`     | 99 % of the minutes somebody looks at live data it is live             | 1 %          |
 | `lake-bronze`      | 99 % of the minutes the lake is less than 5 minutes behind its sources | 1 %          |
 | `lake-gold`        | 99 % of the minutes no gold table is older than 75 minutes             | 1 %          |
 
-The `console-` objectives are what browsers report (`VITE_OTLP_URL`; without it
-they have no data). A browser that cannot reach the gateway reports nothing, so
-an outage shows in the first two rows, not here.
+The `console-` and `site-` objectives are what browsers report (`VITE_OTLP_URL`,
+`OTLP_BROWSER_URL`; without it they have no data). A browser that cannot reach the gateway reports nothing, so
+an outage shows in the first two rows, not here; that the site answers at all is
+asked from outside by the blackbox probe.
 
 The targets are starting values: set them from what users need once there is
 real traffic. `slo:burn_rate:1h` and its neighbours in Prometheus show how
@@ -66,7 +70,8 @@ the month. Nobody needs to get up for it.
 `code`; the latency histograms by `route` and `method`): it is usually one. For
 the console, Loki keeps each report with its page: `{service_name="tropis-helm"}
 | event_name="console.web_vital" | rating!="good"`, by `url_path`; errors have
-`error_source` and a stack.
+`error_source` and a stack. For the site: `{service_name="tropis-harbor"}` and
+`site.web_vital`.
 **Fix**: give it an owner this week.
 
 ## Turning a feature off

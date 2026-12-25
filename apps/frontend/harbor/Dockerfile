@@ -54,7 +54,10 @@ RUN rm -rf /usr/local/lib/node_modules /opt/yarn-* \
     /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/yarn \
     /usr/local/bin/yarnpkg /usr/local/bin/corepack
 
+# What was built, the same everywhere (the `service.version` of its telemetry).
+ARG HARBOR_RELEASE=
 ENV NODE_ENV=production \
+    HARBOR_RELEASE=$HARBOR_RELEASE \
     PORT=4000 \
     HOSTNAME=0.0.0.0 \
     NEXT_TELEMETRY_DISABLED=1

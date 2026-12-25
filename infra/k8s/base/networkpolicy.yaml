@@ -357,8 +357,9 @@ spec:
         - protocol: TCP
           port: 443 # the off-site backup bucket (S3 API over HTTPS)
 ---
-# 7. harbor egress: the public backend role, and HTTPS outside the cluster for
-#    the list of releases (api.github.com, which has no fixed addresses).
+# 7. harbor egress: the public backend role, the collector for its traces, and
+#    HTTPS outside the cluster for the list of releases (api.github.com, which
+#    has no fixed addresses).
 #    Private ranges are left out, so a hole in the public site opens no way to
 #    anything else inside.
 apiVersion: networking.k8s.io/v1
@@ -382,6 +383,13 @@ spec:
           port: 3100
         - protocol: TCP
           port: 50051
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - protocol: TCP
+          port: 4318
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0

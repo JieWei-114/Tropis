@@ -3,8 +3,16 @@ import Link from 'next/link';
 import { LANGUAGE_TAG, LOCALES, localePath } from '@/lib/locale';
 import { messagesFor } from '@/lib/messages';
 import { localeOf, type LocaleParams } from '@/lib/page';
-import { consoleUrl, SITE_NAME, siteUrl, SOURCE_URL } from '@/lib/site';
+import {
+  consoleUrl,
+  otlpBrowserUrl,
+  release,
+  SITE_NAME,
+  siteUrl,
+  SOURCE_URL,
+} from '@/lib/site';
 import { LanguageLink } from '@/components/LanguageLink';
+import { Telemetry } from '@/features/telemetry';
 import '@tropis/design-tokens/tokens.css';
 import '@tropis/design-tokens/system-dark.css';
 import '../globals.css';
@@ -30,6 +38,7 @@ export default async function RootLayout({
 }: LocaleParams & { children: React.ReactNode }) {
   const locale = await localeOf(params);
   const { nav, foot } = messagesFor(locale);
+  const telemetry = otlpBrowserUrl();
   return (
     <html lang={LANGUAGE_TAG[locale]}>
       <body>
@@ -64,6 +73,7 @@ export default async function RootLayout({
             </div>
           </div>
         </footer>
+        {telemetry && <Telemetry url={telemetry} release={release()} />}
       </body>
     </html>
   );

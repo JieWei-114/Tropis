@@ -16,6 +16,11 @@ configMapGenerator:
     behavior: merge
     envs:
       - config.env
+  - name: harbor-config
+    namespace: tropis
+    behavior: merge
+    literals:
+      - OTEL_EXPORTER_OTLP_ENDPOINT= # no collector in this cluster
 
 images:
   - name: ghcr.io/tropis/backend-public

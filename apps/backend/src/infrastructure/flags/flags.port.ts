@@ -1,6 +1,6 @@
 import { AppError } from '../../kernel/errors';
 import type { TenantId } from '../../kernel/keyspace';
-import type { FlagName } from './flags.catalog';
+import { SHOWN_FLAGS, type FlagName } from './flags.catalog';
 
 /**
  * Feature flags: whether a part of the system is on, asked at the moment it is
@@ -23,6 +23,17 @@ export interface FlagsPort {
 
 export const FLAGS_ADAPTERS = ['flagd', 'defaults'] as const;
 export type FlagsAdapterName = (typeof FLAGS_ADAPTERS)[number];
+
+/** Those a client is told of that are off for its tenant. */
+export async function shownFeaturesOff(
+  flags: FlagsPort,
+  tenantId: TenantId,
+): Promise<FlagName[]> {
+  const on = await Promise.all(
+    SHOWN_FLAGS.map((flag) => flags.isOn(flag, { tenantId })),
+  );
+  return SHOWN_FLAGS.filter((_, i) => !on[i]);
+}
 
 /** Refuses with FEATURE_OFF while the flag is off. */
 export async function assertFeatureOn(

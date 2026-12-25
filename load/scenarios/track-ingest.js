@@ -37,7 +37,7 @@ export const options = {
     { duration: '15s', target: 0 }, // ramp down
   ],
   thresholds: {
-    http_req_duration: ['p(95)<200'], // fire-and-forget 202 must stay fast
+    http_req_duration: ['p(95)<200'], // a 202 waits for the broker, nothing else
     // Only non-throttled outcomes count as errors — see `throttled` above.
     'checks{kind:accepted}': ['rate>0.99'],
   },

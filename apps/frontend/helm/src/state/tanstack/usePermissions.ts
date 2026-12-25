@@ -28,6 +28,20 @@ export function usePermissions(): readonly string[] | undefined {
   return useQuery({ ...meQuery, enabled: authed }).data?.permissions;
 }
 
+/** The features the console can hide when they are switched off (feature flags). */
+export type SwitchableFeature = 'similar-users';
+
+/**
+ * Whether a feature is switched off, as the server said when it last told who
+ * is signed in. False while that is not known: a flag is on by default, and
+ * the server refuses what is off.
+ */
+export function useSwitchedOff(feature: SwitchableFeature): boolean {
+  const authed = useAuthStore((s) => s.authed);
+  const me = useQuery({ ...meQuery, enabled: authed }).data;
+  return me?.featuresOff.includes(feature) ?? false;
+}
+
 /**
  * Whether the signed-in user may do something, asked of the server: the
  * policy lists what their roles grant, so no rule about roles is repeated
