@@ -10,10 +10,10 @@ metadata:
   namespace: tropis
 spec:
   hard:
-    pods: '70'
+    pods: '90'
     requests.cpu: '8'
-    requests.memory: 16Gi
-    limits.memory: 40Gi
+    requests.memory: 20Gi
+    limits.memory: 60Gi
 ---
 # With a quota on them, a container that names no request or limit is
 # refused; this gives it small ones instead.

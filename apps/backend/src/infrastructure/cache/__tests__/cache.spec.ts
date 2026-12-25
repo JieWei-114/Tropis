@@ -1,6 +1,7 @@
+import { register } from 'prom-client';
 import { defineKey, toTenantId } from '../../../kernel/keyspace';
 import { DisabledCacheAdapter } from '../adapters/disabled/disabled-cache.adapter';
-import { CacheClient, jitteredTtl } from '../cache.client';
+import { CACHE_READS_METRIC, CacheClient, jitteredTtl } from '../cache.client';
 import {
   CACHE_CODEC_VERSION,
   decodeCacheValue,
@@ -32,6 +33,23 @@ describe('cache codec', () => {
       expect(decodeCacheValue(raw)).toBeUndefined();
     }
     expect(decodeCacheValue('{"v":1,"d":0}')).toBe(0);
+  });
+});
+
+describe('cache metrics', () => {
+  it('counts hits and misses of each key family, whoever the tenant is', async () => {
+    const cache = new CacheClient(new InMemoryCacheDriver());
+    await cache.getOrLoad(KEY, 10, () => Promise.resolve(1));
+    await cache.getOrLoad(KEY, 10, () => Promise.resolve(1));
+    await cache.get(KEY);
+
+    const metric = await register.getSingleMetric(CACHE_READS_METRIC)!.get();
+    const of = (result: string) =>
+      metric.values.find(
+        ({ labels }) =>
+          labels.cache === 'test.item' && labels.result === result,
+      )?.value;
+    expect({ hit: of('hit'), miss: of('miss') }).toEqual({ hit: 2, miss: 1 });
   });
 });
 

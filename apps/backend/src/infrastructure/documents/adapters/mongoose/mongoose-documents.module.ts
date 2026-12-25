@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { MongooseModule, getConnectionToken } from '@nestjs/mongoose';
 import mongoose, { type Connection } from 'mongoose';
+import { measureMongoPool } from '../../../connections/pool-metrics';
 import { DOCUMENTS } from '../../documents.port';
 import { MongooseDocumentsAdapter } from './mongoose-documents.adapter';
 import { CollectionOwnersCheck } from './collection-owners';
@@ -62,8 +63,10 @@ export function mongooseOptions(config: ConfigService) {
     {
       provide: DOCUMENTS,
       inject: [getConnectionToken()],
-      useFactory: (connection: Connection) =>
-        new MongooseDocumentsAdapter(connection),
+      useFactory: (connection: Connection) => {
+        measureMongoPool(connection.getClient());
+        return new MongooseDocumentsAdapter(connection);
+      },
     },
   ],
   exports: [DOCUMENTS],

@@ -40,7 +40,22 @@
 #         - /spec/replicas
 #     - group: apps
 #       kind: Deployment
-#       name: backend-worker
+#       name: backend-worker-relay
+#       jsonPointers:
+#         - /spec/replicas
+#     - group: apps
+#       kind: Deployment
+#       name: backend-worker-events
+#       jsonPointers:
+#         - /spec/replicas
+#     - group: apps
+#       kind: Deployment
+#       name: backend-worker-jobs
+#       jsonPointers:
+#         - /spec/replicas
+#     - group: apps
+#       kind: Deployment
+#       name: backend-worker-workflows
 #       jsonPointers:
 #         - /spec/replicas
 #     - group: apps

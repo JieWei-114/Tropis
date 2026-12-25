@@ -1,7 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ConfigService } from '@nestjs/config';
-import { ValidationPipe, type Type } from '@nestjs/common';
+import { ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { json, urlencoded } from 'express';
@@ -14,10 +14,10 @@ import {
 } from '../../config/http.constants';
 import { corsOriginFromEnv } from '../../config/cors.constants';
 import { validationExceptionFactory } from '../../kernel/errors';
-import type { Surface } from './bootstrap';
+import type { RootModule, Surface } from './bootstrap';
 
 export function createHttpApp(
-  root: Type<unknown>,
+  root: RootModule,
 ): Promise<NestExpressApplication> {
   return NestFactory.create<NestExpressApplication>(root, { bufferLogs: true });
 }

@@ -8,6 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { Pool, type PoolConfig } from 'pg';
 import { createLogger } from '../../../../kernel/observability/logger';
+import { measurePostgresPool } from '../../../connections/pool-metrics';
 import { verifiedTls } from '../../../connections/tls';
 import { SecretsModule } from '../../../secrets/secrets.module';
 import { SECRETS, type SecretsPort } from '../../../secrets/secrets.port';
@@ -71,6 +72,7 @@ export function postgresPoolConfig(
 /** A pool that outlives the loss of its idle connections. */
 export function createPostgresPool(options: PoolConfig): Pool {
   const pool = new Pool(options);
+  measurePostgresPool(pool);
   // node-postgres reports a connection lost while idle (a restart, a failover)
   // as an 'error' event, which ends the process when nobody listens. The pool
   // has already dropped the connection; the next query opens a new one.

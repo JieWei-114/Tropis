@@ -1,14 +1,13 @@
 #!/bin/sh
-# Vault init script — seeds all secrets + enables AppRole, Transit, and dynamic DB.
+# Vault init script — seeds all secrets + enables AppRole and dynamic DB.
 # Runs once as a one-shot Docker container after Vault is healthy.
 #
 # What this script does:
 #   1. Writes all app secrets to KV v2 (secret/tropis)
 #   2. Creates a read-only policy for the app
 #   3. Enables AppRole auth and creates an app role
-#   4. Enables Transit secrets engine and creates an encryption key
-#   5. Enables Database secrets engine and configures dynamic PostgreSQL credentials
-#   6. Prints credentials for copy-paste into .env
+#   4. Enables Database secrets engine and configures dynamic PostgreSQL credentials
+#   5. Prints credentials for copy-paste into .env
 
 set -e
 
@@ -101,20 +100,7 @@ SECRET_ID=$(vault write -f -field=secret_id auth/approle/role/tropis-app/secret-
 
 echo ">>> AppRole created."
 
-# ── 4. Transit secrets engine (encryption as a service) ──────────────────────
-# App sends plaintext → Vault encrypts → returns vault:v1:... ciphertext.
-# Encryption key never leaves Vault. Supports key rotation (re-encrypt old data).
-
-vault secrets enable transit 2>/dev/null || true
-
-vault write -f transit/keys/user-data \
-  type=aes256-gcm96 \
-  exportable=false \
-  allow_plaintext_backup=false
-
-echo ">>> Transit engine + 'user-data' key created."
-
-# ── 5. Database secrets engine (dynamic PostgreSQL credentials) ───────────────
+# ── 4. Database secrets engine (dynamic PostgreSQL credentials) ───────────────
 # Vault generates a temporary DB user (TTL=1h), revokes it automatically.
 # The app never stores the DB password — it leases one fresh each boot.
 # Requires PostgreSQL to be reachable at postgres:5432 from within Docker network.

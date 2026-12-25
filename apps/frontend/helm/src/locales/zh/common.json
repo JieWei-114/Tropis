@@ -141,6 +141,37 @@
     "test": {
       "title": "发一个测试事件",
       "help": "选一个种类，看它出现在上面的列表里。它会和真的事件一样计入统计。"
+    },
+    "export": {
+      "title": "把数字带走",
+      "intro": "选一项数字和一段时间，下载成 CSV，用 Excel 或 Google Sheets 打开。",
+      "metric": "哪项数字",
+      "from": "从",
+      "to": "到",
+      "metrics": {
+        "daily_active_users": "每天的人数",
+        "signup_funnel": "从访问到登录",
+        "retention_cohorts": "谁会回来，逐周",
+        "events_per_tenant": "每天的事件，按种类"
+      },
+      "about": {
+        "daily_active_users": "每天有多少登录的人、设备和会话。",
+        "signup_funnel": "每天有多少人来访、注册和登录。",
+        "retention_cohorts": "同一周加入的人，之后每周还有多少人活跃。",
+        "events_per_tenant": "每天各种事件发生了多少次。"
+      },
+      "days": "日期按 UTC 计算。一个文件最多一年。",
+      "make": "制作文件",
+      "making": "正在制作…",
+      "download": "下载",
+      "order": "结束日期早于开始日期。",
+      "tooLong": "超过一年了，请选短一点的时间。",
+      "missing": "请选择两个日期。",
+      "pending": "需要几秒到几分钟。可以让这个页面开着，先做别的。",
+      "ready": "{{metric}}，{{from}} 至 {{to}}：已可下载，保留到 {{until}}。",
+      "empty": "{{metric}}，{{from}} 至 {{to}}：这段时间没有数据，文件里只有标题行。",
+      "failed": "文件没有做成。这些数字来自资料平台，它在这里可能没有开启。请联系负责的人，或再试一次。",
+      "gone": "这个文件已经删除了，请再制作一次。"
     }
   },
   "auth": {

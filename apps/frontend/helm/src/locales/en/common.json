@@ -142,6 +142,37 @@
     "test": {
       "title": "Send a test event",
       "help": "Pick a kind and watch it arrive in the list above. It counts like a real one."
+    },
+    "export": {
+      "title": "Take the figures with you",
+      "intro": "One figure over a period, as a CSV file for Excel or Google Sheets.",
+      "metric": "Figure",
+      "from": "From",
+      "to": "To",
+      "metrics": {
+        "daily_active_users": "People per day",
+        "signup_funnel": "From a visit to signing in",
+        "retention_cohorts": "Who comes back, week by week",
+        "events_per_tenant": "Events per day, by kind"
+      },
+      "about": {
+        "daily_active_users": "How many signed-in people, devices and sessions there were each day.",
+        "signup_funnel": "How many visited, created an account and signed in, each day.",
+        "retention_cohorts": "Of the people who joined in one week, how many were active in the weeks after.",
+        "events_per_tenant": "How often each kind of event happened, each day."
+      },
+      "days": "Days are counted in UTC. At most one year in one file.",
+      "make": "Make the file",
+      "making": "Making the file…",
+      "download": "Download",
+      "order": "The last day is before the first one.",
+      "tooLong": "That is more than a year. Choose a shorter period.",
+      "missing": "Choose both days.",
+      "pending": "This takes from a few seconds to a few minutes. You can leave this page open and carry on.",
+      "ready": "{{metric}}, {{from}} to {{to}}: ready to download until {{until}}.",
+      "empty": "{{metric}}, {{from}} to {{to}}: there was nothing in this period, so the file has headings only.",
+      "failed": "The file could not be made. These figures come from the data platform, which may be switched off here. Ask whoever runs it, or try again.",
+      "gone": "This file is no longer kept. Make it again."
     }
   },
   "auth": {

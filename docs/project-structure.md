@@ -59,7 +59,7 @@ The backend is split into what every product needs and what one product adds:
 | Transports         | `apps/backend/src/transport/`      | The ways in: the RPC server (`rpc/`), the HTTP guards, filters and access decorators (`http/`), the event stream and presence (`realtime/`) |
 | Cross-cutting      | `apps/backend/src/common/`         | Services that need infrastructure but are no business unit: the audit trail                                                                 |
 | Foundation modules | `apps/backend/src/foundation/`     | `identity`, `auth`, `api-keys`, `user`, `tenant`, `health`, `notification`: every product runs them                                         |
-| Product features   | `apps/backend/src/features/`       | `analytics`, `tracking`, `points`, `membership-graph`: optional, removable, extractable                                                     |
+| Product features   | `apps/backend/src/features/`       | `analytics`, `tracking`, `points`, `membership-graph`, `metrics-export`: optional, removable, extractable                                   |
 | Composition        | `apps/backend/src/roles/`          | One root module per role (the roles and what each serves: `apps/backend/roles.json`); enabling a feature is importing it here               |
 
 Each tier depends only on the tiers above it in this table (the kernel on
@@ -118,7 +118,7 @@ Two rules for working on a feature:
 
 **Enabling** a feature is importing its NestJS modules in the role roots that
 run them (`apps/backend/src/roles/<role>/<role>.module.ts`: the `-api` module
-in public, `-admin` in admin, `-internal` in internal, `-worker` in worker, `-schedule` in
+in public, `-admin` in admin, `-internal` in internal, `-worker` in the worker's profile that runs it, `-schedule` in
 scheduler) and adding its page to helm: `pages/<name>.route.ts`, an entry in
 `app/preload.ts` and `app/routes.tsx`, a link in `app/Shell.tsx`.
 **Removing** it is the steps in its entry.
@@ -200,6 +200,29 @@ to do the same: [tech-decisions.md](tech-decisions.md#event-sourcing-points-only
   `infrastructure/crypto/`), whose first user it is;
   `config/data-owners.ts`; `devtools/src/seed.ts`; the e2e page lists.
 
+### `metrics-export`
+
+One product metric over a period as a CSV file: an admin asks
+(`MetricsAdminService`), the worker reads the lake's gold tables through
+`WAREHOUSE` and writes the file to object storage, and the admin gets a signed
+link. An export and its file are kept 7 days.
+
+- **Owns:** Mongo collection `metrics_exports` (indexes built by
+  `migrations/mongo/0010-metrics-exports.ts`); queue `metrics-export`; objects
+  under `metrics-exports/`; the action `analytics:export`.
+- **Remove:** delete `apps/backend/src/features/metrics-export/` and
+  `test/integration/features/metrics-export/`; delete
+  `MetricsExportAdminModule` from `roles/admin/admin.module.ts` and
+  `MetricsExportWorkerModule` from `roles/worker/worker.module.ts`; delete
+  `proto/metrics/`, its lines in `buf.gen.yaml` and `buf.gen.openapi.yaml`, and
+  run `make proto`; delete `export` from `apps/backend/policy/authz.rego`
+  (`make policy`); remove the export calls from `packages/sdk/src/admin.ts`, its
+  client and its mock, and helm's `MetricsExport.tsx`, `useExportView.ts` and
+  their use in `pages/AnalyticsPage.tsx`; then the collection and the objects.
+- **Remaining coupling:** the warehouse capability
+  (`infrastructure/warehouse/`), which nothing else uses;
+  `config/data-owners.ts`.
+
 ### `membership-graph`
 
 Who invited whom. Projects user events into the graph capability:
@@ -215,7 +238,8 @@ Off unless `GRAPH_ADAPTER=neo4j`; the service then answers
   `membership-graph-sub` on `user-events`; the read model `membership-graph`
   ([rebuilding](architecture.md#rebuilding-a-read-model)).
 - **Remove:** delete `apps/backend/src/features/membership-graph/`; delete
-  `MembershipGraphWorkerModule` from `roles/worker/worker.module.ts` and
+  `MembershipGraphWorkerModule` and `MembershipGraphRebuildModule` from
+  `roles/worker/worker.module.ts` and
   `MembershipGraphAdminModule` from `roles/admin/admin.module.ts`; delete
   `membership-graph` from `REBUILDABLE_PROJECTIONS`
   (`foundation/user/constants/user-effects.constants.ts`), the policy's
@@ -428,16 +452,16 @@ connect only to the capabilities that transport needs
 
 Foundation modules:
 
-| Module           | Shape                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `user`           | Every layer except `utils/` and `gateways/`, plus CQRS folders `commands/`, `queries/`, `events/`; the closest live example. Identity and the user store; other units read users through `UserService` (`findRecipient`, `findManyByIds`, `findMember`), never its repository. Module files: `user.module.ts` (users, CQRS, storage; exports `UserService`, and `UserRepository` for this unit's own api and worker modules), `user-api.module.ts` (sign-up and one's own account), `user-admin.module.ts` (`UserAdminService`), `user-internal.module.ts`, `user-worker.module.ts` (the user events consumer: directory, cache, welcome email, starting onboarding) |
-| `user-directory` | `services/` (`UserSearchService`, `UserSimilarityService`), `constants/` (`USER_SEARCH_INDEX`, `USER_VECTOR_COLLECTION`); `user-directory.module.ts`. Search and similarity over read models of the user store, indexed from the profile fields the user projection passes (`DirectoryEntry`)                                                                                                                                                                                                                                                                                                                                                                        |
-| `onboarding`     | `services/` (`OnboardingService`: start, summary), `workflows/` (the Temporal workflow, its activities and worker definition), `constants/`; `onboarding.module.ts` (start, in the worker, and read, in the admin role through `UserAdminService/ListOnboarding`), `onboarding-worker.module.ts` (worker: runs the workflow; the follow-up email through `NOTIFIER`)                                                                                                                                                                                                                                                                                                 |
-| `auth`           | `controllers/`, `services/` (including the one `TokenVerifier` for REST, RPC and realtime), `dto/`, `interfaces/`, `constants/`, `decorators/` (`@OAuthProvider`), `guards/` (the JWT auth guard, the OAuth-configured guard) and `strategies/` (OAuth providers)                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `tenant`         | `tenant-directory.module.ts` (imported by auth and user), `services/` (`TenantDirectoryService`, the `TENANT_DIRECTORY` port from `kernel/tenant/`, cached 60 s), `repositories/`, `schemas/` (the `tenants` collection), `constants/`; `tenant-admin.module.ts` + `controllers/` and `dto/` (`TenantAdminService`, admin role)                                                                                                                                                                                                                                                                                                                                      |
-| `ops`            | `ops-admin.module.ts` + `controllers/`, `dto/`, `constants/` (`OpsAdminService`, admin role): dead outbox rows, jobs and messages through the `OutboxService`, `JOBS` and `MESSAGING` ports, and the stack report from the health probes                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `notification`   | `interfaces/` (`NOTIFIER`, the one thing other modules use: `queueEmail()` and `sendEmailNow()` by template name), `processors/` (the `notification` job handler), `services/` (the email templates, rendered at send time from `UserService.findRecipient()`; delivery through the `MAIL` and `REALTIME` ports), `constants/` (the queue definition, `EMAIL_TEMPLATE`); one `notification.module.ts`, imported by worker modules                                                                                                                                                                                                                                    |
-| `health`         | `health.module.ts` (probes + `ops-server.ts` on `OPS_PORT`, every role), `health-api.module.ts` + `controllers/health.controller.ts` (`GET /api/health`, public role), `health-rpc.module.ts` + `controllers/health.rpc.controller.ts`, `constants/health.probes.ts` (probe keys and per-role readiness sets), `services/`                                                                                                                                                                                                                                                                                                                                           |
+| Module           | Shape                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `user`           | Every layer except `utils/` and `gateways/`, plus CQRS folders `commands/`, `queries/`, `events/`; the closest live example. Identity and the user store; other units read users through `UserService` (`findRecipient`, `findManyByIds`, `findMember`), never its repository. Module files: `user.module.ts` (users, CQRS, storage; exports `UserService`, and `UserRepository` for this unit's own api and worker modules), `user-api.module.ts` (sign-up and one's own account), `user-admin.module.ts` (`UserAdminService`), `user-internal.module.ts`, `user-worker.module.ts` (the user events consumer: directory, cache, welcome email, starting onboarding), `user-jobs.module.ts` (retention and rebuild jobs), `user-projection.module.ts` (what the two share) |
+| `user-directory` | `services/` (`UserSearchService`, `UserSimilarityService`), `constants/` (`USER_SEARCH_INDEX`, `USER_VECTOR_COLLECTION`); `user-directory.module.ts`. Search and similarity over read models of the user store, indexed from the profile fields the user projection passes (`DirectoryEntry`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `onboarding`     | `services/` (`OnboardingService`: start, summary), `workflows/` (the Temporal workflow, its activities and worker definition), `constants/`; `onboarding.module.ts` (start, in the worker, and read, in the admin role through `UserAdminService/ListOnboarding`), `onboarding-worker.module.ts` (worker: runs the workflow; the follow-up email through `NOTIFIER`)                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `auth`           | `controllers/`, `services/` (including the one `TokenVerifier` for REST, RPC and realtime), `dto/`, `interfaces/`, `constants/`, `decorators/` (`@OAuthProvider`), `guards/` (the JWT auth guard, the OAuth-configured guard) and `strategies/` (OAuth providers)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `tenant`         | `tenant-directory.module.ts` (imported by auth and user), `services/` (`TenantDirectoryService`, the `TENANT_DIRECTORY` port from `kernel/tenant/`, cached 60 s), `repositories/`, `schemas/` (the `tenants` collection), `constants/`; `tenant-admin.module.ts` + `controllers/` and `dto/` (`TenantAdminService`, admin role)                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `ops`            | `ops-admin.module.ts` + `controllers/`, `dto/`, `constants/` (`OpsAdminService`, admin role): dead outbox rows, jobs and messages through the `OutboxService`, `JOBS` and `MESSAGING` ports, and the stack report from the health probes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `notification`   | `interfaces/` (`NOTIFIER`, the one thing other modules use: `queueEmail()` and `sendEmailNow()` by template name), `processors/` (the `notification` job handler), `services/` (the email templates, rendered at send time from `UserService.findRecipient()`; delivery through the `MAIL` and `REALTIME` ports), `constants/` (the queue definition, `EMAIL_TEMPLATE`); one `notification.module.ts`, imported by worker modules                                                                                                                                                                                                                                                                                                                                          |
+| `health`         | `health.module.ts` (probes + `ops-server.ts` on `OPS_PORT`, every role), `health-api.module.ts` + `controllers/health.controller.ts` (`GET /api/health`, public role), `health-rpc.module.ts` + `controllers/health.rpc.controller.ts`, `constants/health.probes.ts` (probe keys and per-role readiness sets), `services/`                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 Product features are listed in [Feature documentation](#feature-documentation).
 
@@ -654,7 +678,9 @@ tenantId, data }, tx)` stores the event with its CloudEvents attributes;
     and delegates to a service; a job handler is `@JobHandler(queue)` with the
     queue declared by `JobsModule.forFeature([ORDER_QUEUE])` in the module
     that owns it (pattern: `foundation/notification/`). Both are provided only by
-    the `-worker` module.
+    a module of the worker role, which `roles/worker/worker.module.ts` lists
+    under the profile that runs it (consumers: `events`, job handlers: `jobs`);
+    a unit with both has a module for each (pattern: `foundation/user/`).
 14. **Tests** — unit: `__tests__/order.service.spec.ts` with a mocked repository
     (pattern: `foundation/user/__tests__/user.service.spec.ts`); integration:
     `apps/backend/test/integration/order.integration.spec.ts` with Testcontainers
@@ -749,7 +775,7 @@ src/roles/
 ├── admin/      role.ts, main.ts, admin.module.ts      admin RPC
 ├── internal/   role.ts, main.ts, internal.module.ts   internal RPC
 ├── realtime/                role.ts, main.ts, realtime.module.ts   event stream, presence
-├── worker/                  role.ts, main.ts, worker.module.ts     consumers, relay, job workers, workflow workers
+├── worker/                  role.ts, main.ts, worker.module.ts     consumers, relay, job workers, workflow workers; one part of them by WORKER_PROFILE
 └── scheduler/               role.ts, main.ts, scheduler.module.ts  cron triggers that enqueue jobs
 ```
 
@@ -760,7 +786,7 @@ src/roles/
   first and product features after them, and the capability-side role
   modules (`infrastructure/jobs/jobs-workers.module.ts`,
   `jobs-dashboard.module.ts`, `outbox/outbox-relay.module.ts`,
-  `outbox-schedule.module.ts`, `WorkflowWorkerModule.forRoot()`); the
+  `outbox-sweep.module.ts`, `outbox-schedule.module.ts`, `WorkflowWorkerModule.forRoot()`); the
   capabilities come in with the modules that use them. So the scheduler
   connects only to the jobs store, the internal role only to what the
   internal user RPC needs, and a capability no imported module uses is never
@@ -866,6 +892,7 @@ The kind suffix says what the file implements:
 | `graph`       | `GRAPH`                                                                                          | `neo4j`, `disabled`                                                                                                                            |
 | `search`      | `SEARCH`                                                                                         | `elasticsearch`, `disabled`                                                                                                                    |
 | `olap`        | `OLAP`                                                                                           | `clickhouse`, `disabled`                                                                                                                       |
+| `warehouse`   | `WAREHOUSE`                                                                                      | `trino`, `disabled`                                                                                                                            |
 | `objects`     | `OBJECTS`                                                                                        | `s3`, `disabled`                                                                                                                               |
 | `cache`       | `CACHE`                                                                                          | `redis`, `disabled`                                                                                                                            |
 | `kv`          | `KV`                                                                                             | `redis`, `aerospike`, `disabled`                                                                                                               |

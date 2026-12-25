@@ -27,6 +27,10 @@ import {
 } from '../gen/analytics/v1/analytics_pb';
 import { AuthService } from '../gen/auth/v1/auth_pb';
 import { MembershipAdminService } from '../gen/membership/admin/v1/membership_admin_pb';
+import {
+  MetricsAdminService,
+  type MetricsExportSchema,
+} from '../gen/metrics/admin/v1/metrics_admin_pb';
 import { OpsAdminService } from '../gen/ops/admin/v1/ops_admin_pb';
 import {
   PointsAdminService,
@@ -90,6 +94,7 @@ const PERMISSIONS: Record<string, string[]> = {
     'analytics:read',
     'analytics:write',
     'membership:read',
+    'analytics:export',
     'points:read',
     'points:write',
     'presence:list',
@@ -281,6 +286,10 @@ export function createMockBackend({
     updatedAt: updateTime,
   });
 
+  const metricsExports = new Map<
+    string,
+    MessageInitShape<typeof MetricsExportSchema>
+  >();
   const ledgers = new Map<string, MockEntry[]>();
   /** Somebody's entries, oldest first; a short history the first time. */
   const ledger = (userId: string): MockEntry[] => {
@@ -343,13 +352,19 @@ export function createMockBackend({
   const record = (made: MockEvent): MockEvent => {
     events.unshift(made);
     push({
-      case: 'analyticsEvent',
+      case: 'analyticsDigest',
       value: {
-        eventId: made.eventId,
-        eventType: made.eventType,
-        userId: made.userId,
-        metadata: { source: 'mock' },
-        eventTime: made.eventTime,
+        startTime: timestampFromMs(Date.now() - 1000),
+        counts: { [made.eventType]: 1 },
+        sample: [
+          {
+            eventId: made.eventId,
+            eventType: made.eventType,
+            userId: made.userId,
+            metadata: { source: 'mock' },
+            eventTime: made.eventTime,
+          },
+        ],
       },
     });
     return made;
@@ -709,6 +724,36 @@ export function createMockBackend({
         );
         entry.undoneBy = made.number;
         return made;
+      },
+    })
+    .service(MetricsAdminService, {
+      createMetricsExport({ metric, firstDay, lastDay }, ctx) {
+        const caller = need(ctx, 'analytics:export');
+        const made = {
+          id: (metricsExports.size + 1).toString(16).padStart(24, '0'),
+          metric,
+          firstDay,
+          lastDay,
+          status: 'pending',
+          createdBy: caller.id,
+          createTime: timestampFromMs(Date.now()),
+          expireTime: timestampFromMs(Date.now() + 7 * DAY),
+        };
+        // Ready by the time it is first read.
+        metricsExports.set(made.id, {
+          ...made,
+          status: 'ready',
+          rowCount: 1,
+          downloadUrl: `data:text/csv,${encodeURIComponent('day\r\n' + firstDay + '\r\n')}`,
+          finishTime: made.createTime,
+        });
+        return made;
+      },
+      getMetricsExport({ id }, ctx) {
+        need(ctx, 'analytics:export');
+        const found = metricsExports.get(id);
+        if (!found) throw new ConnectError('No such export', Code.NotFound);
+        return found;
       },
     });
   const rpcs = new Map(

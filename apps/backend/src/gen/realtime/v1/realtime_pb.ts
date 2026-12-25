@@ -12,7 +12,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file realtime/v1/realtime.proto.
  */
 export const file_realtime_v1_realtime: GenFile = /*@__PURE__*/
-  fileDesc("ChpyZWFsdGltZS92MS9yZWFsdGltZS5wcm90bxISdHJvcGlzLnJlYWx0aW1lLnYxIq0DCg1SZWFsdGltZUV2ZW50EgoKAmlkGAEgASgJEi8KC2NyZWF0ZV90aW1lGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBI3Cgx1c2VyX2NyZWF0ZWQYCiABKAsyHy50cm9waXMucmVhbHRpbWUudjEuVXNlckNyZWF0ZWRIABI3Cgx1c2VyX3VwZGF0ZWQYCyABKAsyHy50cm9waXMucmVhbHRpbWUudjEuVXNlclVwZGF0ZWRIABI4Cgxub3RpZmljYXRpb24YDCABKAsyIC50cm9waXMucmVhbHRpbWUudjEuTm90aWZpY2F0aW9uSAASPQoPYW5hbHl0aWNzX2V2ZW50GA0gASgLMiIudHJvcGlzLnJlYWx0aW1lLnYxLkFuYWx5dGljc0V2ZW50SAASOwoOdHJhY2tpbmdfYmF0Y2gYDiABKAsyIS50cm9waXMucmVhbHRpbWUudjEuVHJhY2tpbmdCYXRjaEgAEiwKBnJlc3luYxgPIAEoCzIaLnRyb3Bpcy5yZWFsdGltZS52MS5SZXN5bmNIAEIJCgdwYXlsb2FkIiwKC1VzZXJDcmVhdGVkEg8KB3VzZXJfaWQYASABKAkSDAoEbmFtZRgCIAEoCSIeCgtVc2VyVXBkYXRlZBIPCgd1c2VyX2lkGAEgASgJIh8KDE5vdGlmaWNhdGlvbhIPCgdtZXNzYWdlGAEgASgJIqIBCg5BbmFseXRpY3NFdmVudBIQCghldmVudF9pZBgBIAEoCRISCgpldmVudF90eXBlGAIgASgJEg8KB3VzZXJfaWQYAyABKAkSKQoIbWV0YWRhdGEYBCABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0Ei4KCmV2ZW50X3RpbWUYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIiQKDVRyYWNraW5nQmF0Y2gSEwoLZXZlbnRfY291bnQYASABKAUiCAoGUmVzeW5jIj8KC1NldFByZXNlbmNlEjAKBXN0YXRlGAEgASgOMiEudHJvcGlzLnJlYWx0aW1lLnYxLlByZXNlbmNlU3RhdGUiUQoMVXNlclByZXNlbmNlEg8KB3VzZXJfaWQYASABKAkSMAoFc3RhdGUYAiABKA4yIS50cm9waXMucmVhbHRpbWUudjEuUHJlc2VuY2VTdGF0ZSJTCg5QcmVzZW5jZVVwZGF0ZRIQCghzbmFwc2hvdBgBIAEoCBIvCgV1c2VycxgCIAMoCzIgLnRyb3Bpcy5yZWFsdGltZS52MS5Vc2VyUHJlc2VuY2UqfwoNUHJlc2VuY2VTdGF0ZRIeChpQUkVTRU5DRV9TVEFURV9VTlNQRUNJRklFRBAAEhkKFVBSRVNFTkNFX1NUQVRFX0FDVElWRRABEhcKE1BSRVNFTkNFX1NUQVRFX0FXQVkQAhIaChZQUkVTRU5DRV9TVEFURV9PRkZMSU5FEANiBnByb3RvMw", [file_google_protobuf_struct, file_google_protobuf_timestamp]);
+  fileDesc("ChpyZWFsdGltZS92MS9yZWFsdGltZS5wcm90bxISdHJvcGlzLnJlYWx0aW1lLnYxIvIDCg1SZWFsdGltZUV2ZW50EgoKAmlkGAEgASgJEi8KC2NyZWF0ZV90aW1lGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBI3Cgx1c2VyX2NyZWF0ZWQYCiABKAsyHy50cm9waXMucmVhbHRpbWUudjEuVXNlckNyZWF0ZWRIABI3Cgx1c2VyX3VwZGF0ZWQYCyABKAsyHy50cm9waXMucmVhbHRpbWUudjEuVXNlclVwZGF0ZWRIABI4Cgxub3RpZmljYXRpb24YDCABKAsyIC50cm9waXMucmVhbHRpbWUudjEuTm90aWZpY2F0aW9uSAASQQoPYW5hbHl0aWNzX2V2ZW50GA0gASgLMiIudHJvcGlzLnJlYWx0aW1lLnYxLkFuYWx5dGljc0V2ZW50QgIYAUgAEjsKDnRyYWNraW5nX2JhdGNoGA4gASgLMiEudHJvcGlzLnJlYWx0aW1lLnYxLlRyYWNraW5nQmF0Y2hIABIsCgZyZXN5bmMYDyABKAsyGi50cm9waXMucmVhbHRpbWUudjEuUmVzeW5jSAASPwoQYW5hbHl0aWNzX2RpZ2VzdBgQIAEoCzIjLnRyb3Bpcy5yZWFsdGltZS52MS5BbmFseXRpY3NEaWdlc3RIAEIJCgdwYXlsb2FkIiwKC1VzZXJDcmVhdGVkEg8KB3VzZXJfaWQYASABKAkSDAoEbmFtZRgCIAEoCSIeCgtVc2VyVXBkYXRlZBIPCgd1c2VyX2lkGAEgASgJIh8KDE5vdGlmaWNhdGlvbhIPCgdtZXNzYWdlGAEgASgJIqIBCg5BbmFseXRpY3NFdmVudBIQCghldmVudF9pZBgBIAEoCRISCgpldmVudF90eXBlGAIgASgJEg8KB3VzZXJfaWQYAyABKAkSKQoIbWV0YWRhdGEYBCABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0Ei4KCmV2ZW50X3RpbWUYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIuUBCg9BbmFseXRpY3NEaWdlc3QSLgoKc3RhcnRfdGltZRgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASPwoGY291bnRzGAIgAygLMi8udHJvcGlzLnJlYWx0aW1lLnYxLkFuYWx5dGljc0RpZ2VzdC5Db3VudHNFbnRyeRIyCgZzYW1wbGUYAyADKAsyIi50cm9waXMucmVhbHRpbWUudjEuQW5hbHl0aWNzRXZlbnQaLQoLQ291bnRzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgFOgI4ASIkCg1UcmFja2luZ0JhdGNoEhMKC2V2ZW50X2NvdW50GAEgASgFIggKBlJlc3luYyI/CgtTZXRQcmVzZW5jZRIwCgVzdGF0ZRgBIAEoDjIhLnRyb3Bpcy5yZWFsdGltZS52MS5QcmVzZW5jZVN0YXRlIlEKDFVzZXJQcmVzZW5jZRIPCgd1c2VyX2lkGAEgASgJEjAKBXN0YXRlGAIgASgOMiEudHJvcGlzLnJlYWx0aW1lLnYxLlByZXNlbmNlU3RhdGUiUwoOUHJlc2VuY2VVcGRhdGUSEAoIc25hcHNob3QYASABKAgSLwoFdXNlcnMYAiADKAsyIC50cm9waXMucmVhbHRpbWUudjEuVXNlclByZXNlbmNlKn8KDVByZXNlbmNlU3RhdGUSHgoaUFJFU0VOQ0VfU1RBVEVfVU5TUEVDSUZJRUQQABIZChVQUkVTRU5DRV9TVEFURV9BQ1RJVkUQARIXChNQUkVTRU5DRV9TVEFURV9BV0FZEAISGgoWUFJFU0VOQ0VfU1RBVEVfT0ZGTElORRADYgZwcm90bzM", [file_google_protobuf_struct, file_google_protobuf_timestamp]);
 
 /**
  * One push, as an SSE `data:` line.
@@ -62,9 +62,10 @@ export type RealtimeEvent = Message<"tropis.realtime.v1.RealtimeEvent"> & {
     case: "notification";
   } | {
     /**
-     * to the roles that read analytics
+     * no longer sent: analytics_digest
      *
-     * @generated from field: tropis.realtime.v1.AnalyticsEvent analytics_event = 13;
+     * @generated from field: tropis.realtime.v1.AnalyticsEvent analytics_event = 13 [deprecated = true];
+     * @deprecated
      */
     value: AnalyticsEvent;
     case: "analyticsEvent";
@@ -84,6 +85,14 @@ export type RealtimeEvent = Message<"tropis.realtime.v1.RealtimeEvent"> & {
      */
     value: Resync;
     case: "resync";
+  } | {
+    /**
+     * to the roles that read analytics
+     *
+     * @generated from field: tropis.realtime.v1.AnalyticsDigest analytics_digest = 16;
+     */
+    value: AnalyticsDigest;
+    case: "analyticsDigest";
   } | { case: undefined; value?: undefined };
 };
 
@@ -196,6 +205,43 @@ export const AnalyticsEventSchema: GenMessage<AnalyticsEvent> = /*@__PURE__*/
   messageDesc(file_realtime_v1_realtime, 4);
 
 /**
+ * The analytics events stored within one second. Several may count the same
+ * second, one from each server process that stored some: add them up.
+ *
+ * @generated from message tropis.realtime.v1.AnalyticsDigest
+ */
+export type AnalyticsDigest = Message<"tropis.realtime.v1.AnalyticsDigest"> & {
+  /**
+   * the whole second it counts
+   *
+   * @generated from field: google.protobuf.Timestamp start_time = 1;
+   */
+  startTime?: Timestamp;
+
+  /**
+   * events by type
+   *
+   * @generated from field: map<string, int32> counts = 2;
+   */
+  counts: { [key: string]: number };
+
+  /**
+   * The newest of them, oldest first: enough to show what is happening, not
+   * the full list.
+   *
+   * @generated from field: repeated tropis.realtime.v1.AnalyticsEvent sample = 3;
+   */
+  sample: AnalyticsEvent[];
+};
+
+/**
+ * Describes the message tropis.realtime.v1.AnalyticsDigest.
+ * Use `create(AnalyticsDigestSchema)` to create a new message.
+ */
+export const AnalyticsDigestSchema: GenMessage<AnalyticsDigest> = /*@__PURE__*/
+  messageDesc(file_realtime_v1_realtime, 5);
+
+/**
  * A batch of behaviour events landed; dashboards refetch their insights.
  *
  * @generated from message tropis.realtime.v1.TrackingBatch
@@ -212,7 +258,7 @@ export type TrackingBatch = Message<"tropis.realtime.v1.TrackingBatch"> & {
  * Use `create(TrackingBatchSchema)` to create a new message.
  */
 export const TrackingBatchSchema: GenMessage<TrackingBatch> = /*@__PURE__*/
-  messageDesc(file_realtime_v1_realtime, 5);
+  messageDesc(file_realtime_v1_realtime, 6);
 
 /**
  * What the client missed is no longer kept: refetch everything on screen.
@@ -227,7 +273,7 @@ export type Resync = Message<"tropis.realtime.v1.Resync"> & {
  * Use `create(ResyncSchema)` to create a new message.
  */
 export const ResyncSchema: GenMessage<Resync> = /*@__PURE__*/
-  messageDesc(file_realtime_v1_realtime, 6);
+  messageDesc(file_realtime_v1_realtime, 7);
 
 /**
  * Client to server, Socket.IO message `presence.set`.
@@ -246,7 +292,7 @@ export type SetPresence = Message<"tropis.realtime.v1.SetPresence"> & {
  * Use `create(SetPresenceSchema)` to create a new message.
  */
 export const SetPresenceSchema: GenMessage<SetPresence> = /*@__PURE__*/
-  messageDesc(file_realtime_v1_realtime, 7);
+  messageDesc(file_realtime_v1_realtime, 8);
 
 /**
  * One user's state over all their connections: active when any of them is.
@@ -270,7 +316,7 @@ export type UserPresence = Message<"tropis.realtime.v1.UserPresence"> & {
  * Use `create(UserPresenceSchema)` to create a new message.
  */
 export const UserPresenceSchema: GenMessage<UserPresence> = /*@__PURE__*/
-  messageDesc(file_realtime_v1_realtime, 8);
+  messageDesc(file_realtime_v1_realtime, 9);
 
 /**
  * Server to client, Socket.IO message `presence`; only to those who may see
@@ -298,7 +344,7 @@ export type PresenceUpdate = Message<"tropis.realtime.v1.PresenceUpdate"> & {
  * Use `create(PresenceUpdateSchema)` to create a new message.
  */
 export const PresenceUpdateSchema: GenMessage<PresenceUpdate> = /*@__PURE__*/
-  messageDesc(file_realtime_v1_realtime, 9);
+  messageDesc(file_realtime_v1_realtime, 10);
 
 /**
  * @generated from enum tropis.realtime.v1.PresenceState

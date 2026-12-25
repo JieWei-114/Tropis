@@ -64,6 +64,7 @@ export const DATA_OWNERS = {
     keys: ['membership-graph'],
     graph: ['User', 'Tenant', 'MEMBER_OF', 'INVITED'],
   },
+  'features/metrics-export': { mongo: ['metrics_exports'] },
   'features/points': {
     mongo: ['points_events', 'points_snapshots', 'points_keys'],
   },

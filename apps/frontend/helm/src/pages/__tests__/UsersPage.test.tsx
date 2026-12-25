@@ -13,6 +13,8 @@ const alice = {
   status: 'active' as const,
   loginCount: 5,
   roles: ['member'],
+  createdAt: null,
+  updatedAt: null,
 };
 
 const replace = vi.fn();

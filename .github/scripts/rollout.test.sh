@@ -74,8 +74,8 @@ before() {
 
 run
 before "apply Service/backend-svc" "apply Job/backend-migrate"
-before "job backend-migrate" "apply Deployment/backend-worker"
-before "wait backend-worker" "apply Deployment/backend-public"
+before "job backend-migrate" "apply Deployment/backend-worker-events"
+before "wait backend-worker-events" "apply Deployment/backend-public"
 before "canary backend-public Healthy" "apply Deployment/helm"
 before "wait helm" "apply HTTPRoute/app"
 echo "ok: a release goes schema, consumers, API, clients, routes"
@@ -93,14 +93,14 @@ run --reverse
 [[ -z "$(line 'apply Job/backend-migrate')" ]] || { echo "FAIL: the way back migrates" >&2; exit 1; }
 before "apply Service/backend-svc" "wait backend-public"
 before "wait helm" "apply Deployment/backend-public"
-before "wait backend-public" "apply Deployment/backend-worker"
+before "wait backend-public" "apply Deployment/backend-worker-events"
 echo "ok: the way back is the other way round, its config still first"
 
 if FAIL=backend-migrate run 2>/dev/null; then echo "FAIL: a failed migration must fail the rollout" >&2; exit 1; fi
-[[ -z "$(line 'apply Deployment/backend-worker')" ]] || { echo "FAIL: the worker was touched" >&2; exit 1; }
+[[ -z "$(line 'apply Deployment/backend-worker-events')" ]] || { echo "FAIL: the worker was touched" >&2; exit 1; }
 echo "ok: a failed migration stops the rollout before any pod"
 
-if FAIL=backend-worker run; then echo "FAIL: a role that is not up must fail the rollout" >&2; exit 1; fi
+if FAIL=backend-worker-events run; then echo "FAIL: a role that is not up must fail the rollout" >&2; exit 1; fi
 [[ -z "$(line 'apply Deployment/backend-public')" ]] || { echo "FAIL: public was touched" >&2; exit 1; }
 echo "ok: a role that does not come up stops the rollout before the others"
 

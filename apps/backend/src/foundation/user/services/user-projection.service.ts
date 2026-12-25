@@ -75,18 +75,26 @@ export class UserProjectionService {
       });
       return;
     }
+    let removed: boolean;
     try {
-      await this.run(effect, eventType, tenantId, userId);
+      removed = await this.run(effect, eventType, tenantId, userId);
     } catch (err) {
       if (err instanceof CapabilityDisabledError) return;
       throw err;
     }
-    this.logger.debug('effect-applied', 'User event applied', {
+    const fields = {
       tenantId,
       'user.id': userId,
       'user.effect': effect,
       'event.type': eventType,
-    });
+    };
+    // Support is asked whether somebody is gone everywhere, and that happens
+    // once per person; an update happens all the time.
+    if (removed) {
+      this.logger.info('user-removed', 'Deleted user removed', fields);
+    } else {
+      this.logger.debug('effect-applied', 'User event applied', fields);
+    }
   }
 
   /**
@@ -110,6 +118,11 @@ export class UserProjectionService {
       );
     }
     return ids;
+  }
+
+  /** What a rebuild of every tenant does last. */
+  async publishRebuilt(projection: RebuildableProjection): Promise<void> {
+    if (projection === 'user-search') await this.search.publish();
   }
 
   /**
@@ -141,45 +154,47 @@ export class UserProjectionService {
     return user ? (user.updatedAt?.getTime() ?? 0) : undefined;
   }
 
+  /** True when a deleted or erased user's data was removed. */
   private async run(
     effect: UserEffect | RebuildableProjection,
     eventType: string,
     tenantId: TenantId,
     userId: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
+    const deleted =
+      eventType === USER_EVENTS.DELETED || eventType === USER_EVENTS.ERASED;
     if (effect === 'user-profile-cache') {
       await this.cache.del(USER_PROFILE_CACHE.forTenant(tenantId, userId));
-      return;
+      return deleted;
     }
     if (effect === 'user-avatars') {
-      if (eventType !== USER_EVENTS.ERASED) return;
+      if (eventType !== USER_EVENTS.ERASED) return false;
       await this.avatars.removeAll(tenantId, userId);
-      return;
+      return true;
     }
     if (effect === 'membership-graph') {
       const model = this.readModels.find(effect);
       if (!model) throw new Error(`Nobody registered the read model ${effect}`);
       const user = await this.users.readModelUser(tenantId, userId);
       if (user) await model.writeUser(tenantId, user);
-      return;
+      return deleted;
     }
-    const current =
-      eventType === USER_EVENTS.DELETED || eventType === USER_EVENTS.ERASED
-        ? null
-        : await this.users.findById(tenantId, userId);
+    const current = deleted
+      ? null
+      : await this.users.findById(tenantId, userId);
     switch (effect) {
       case 'user-search':
         await (current
           ? this.search.index(tenantId, userId, directoryEntry(current))
           : this.search.remove(tenantId, userId));
-        return;
+        return deleted;
       case 'user-similarity':
         await (current
           ? this.similarity.upsert(tenantId, userId, directoryEntry(current))
           : this.similarity.remove(tenantId, userId));
-        return;
+        return deleted;
       case 'user-welcome-email':
-        if (!current || eventType !== USER_EVENTS.CREATED) return;
+        if (!current || eventType !== USER_EVENTS.CREATED) return false;
         // The tenant and user only, rendered by notification when it is sent,
         // so the queue holds no address. The id is deterministic, so a
         // redelivery cannot enqueue a second email; BullMQ rejects ':' in it.
@@ -189,11 +204,12 @@ export class UserProjectionService {
           EMAIL_TEMPLATE.WELCOME,
           `welcome-${userId}`,
         );
-        return;
+        return false;
       case 'user-onboarding':
-        if (!current || eventType !== USER_EVENTS.CREATED) return;
+        if (!current || eventType !== USER_EVENTS.CREATED) return false;
         // Idempotent by its workflow id.
         await this.onboarding.start(tenantId, userId);
+        return false;
     }
   }
 }

@@ -7,6 +7,7 @@ import { SEARCH_ADAPTERS } from '../../search/search.port';
 import { SECRETS_ADAPTERS } from '../../secrets/secrets.port';
 import { KEYS_ADAPTERS } from '../../crypto/keys-adapter';
 import { VECTOR_ADAPTERS } from '../../vector/vector.port';
+import { WAREHOUSE_ADAPTERS } from '../../warehouse/warehouse.port';
 import { WORKFLOW_ADAPTERS } from '../../workflow/workflow.port';
 
 // The KEYS_ tokens and JWT_PUBLIC_KEYS: the native keys adapter needs them.
@@ -27,6 +28,7 @@ describe('adapter selectors in env validation', () => {
     ['VECTOR_ADAPTER', VECTOR_ADAPTERS, 'pgvector'],
     ['SEARCH_ADAPTER', SEARCH_ADAPTERS, 'elasticsearch'],
     ['OLAP_ADAPTER', OLAP_ADAPTERS, 'clickhouse'],
+    ['WAREHOUSE_ADAPTER', WAREHOUSE_ADAPTERS, 'disabled'],
     ['OBJECTS_ADAPTER', OBJECTS_ADAPTERS, 's3'],
     ['WORKFLOW_ADAPTER', WORKFLOW_ADAPTERS, 'temporal'],
     // env: production's static secrets come from ESO (A-013).

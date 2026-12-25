@@ -24,9 +24,12 @@ export function describeSearchPort(
     beforeAll(async () => {
       port = await target.make();
       await port.ensureIndex(index, {
-        id: { type: 'keyword' },
-        name: { type: 'text' },
-        email: { type: 'text' },
+        version: 1,
+        fields: {
+          id: { type: 'keyword' },
+          name: { type: 'text' },
+          email: { type: 'text' },
+        },
       });
     });
 

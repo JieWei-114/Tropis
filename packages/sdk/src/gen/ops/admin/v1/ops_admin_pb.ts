@@ -477,7 +477,7 @@ export const RebuildProjectionRequestSchema: GenMessage<RebuildProjectionRequest
  */
 export type RebuildProjectionResponse = Message<"tropis.ops.admin.v1.RebuildProjectionResponse"> & {
   /**
-   * tenants whose rebuild was queued
+   * tenants it will go through
    *
    * @generated from field: int32 tenant_count = 1;
    */

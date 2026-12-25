@@ -13,6 +13,7 @@ export const EVENT_TYPES = {
   ANALYTICS_EVENT_RECORDED: 'analytics.event.recorded',
   TRACKING_BATCH_RECEIVED: 'tracking.batch.received',
   AUDIT_ENTRY_RECORDED: 'audit.entry.recorded',
+  TENANT_SUSPENDED: 'tenancy.tenant.suspended',
   /** A message whose publisher named no type. */
   MESSAGE_PUBLISHED: 'tropis.message.published',
 } as const;

@@ -8,7 +8,7 @@ import { api } from './api';
 import { client } from './appUpdate';
 import { env } from './env';
 
-export { toAnalyticsEvent } from '@tropis/sdk/realtime';
+export { toAnalyticsDigest } from '@tropis/sdk/realtime';
 export type { OnlineUsers, RealtimeEvent } from '@tropis/sdk/realtime';
 
 export const eventStream = createEventStream({

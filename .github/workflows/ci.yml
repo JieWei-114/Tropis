@@ -422,7 +422,7 @@ jobs:
         run: |
           kind export kubeconfig --name tropis
           kubectl -n tropis get pods -o wide
-          for app in public realtime admin worker; do
+          for app in public realtime admin worker-relay worker-events worker-jobs worker-workflows; do
             echo "── $app"; kubectl -n tropis logs -l "app=backend-$app" --tail=80 --prefix || true
           done
           kubectl -n envoy-gateway-system logs -l app.kubernetes.io/name=envoy --all-containers --tail=40 || true

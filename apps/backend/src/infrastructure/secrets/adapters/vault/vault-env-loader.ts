@@ -62,7 +62,7 @@ async function login(
  * (docs/deployment.md#secrets-in-production). Two paths for the same secret
  * meant two places to rotate it and a boot that depended on whichever answered,
  * and nothing in the cluster gives a pod the AppRole secret-id this path
- * needs. Vault in production is SecretsPort's (Transit, dynamic credentials),
+ * needs. Vault in production is SecretsPort's (dynamic credentials),
  * which still needs VAULT_ADDR when SECRETS_ADAPTER=vault.
  *
  * Returns how many keys were injected.
@@ -84,7 +84,7 @@ export async function loadVaultSecretsIntoEnv(
     }
     logger.info(
       'vault-kv-skipped',
-      'Production reads static secrets from the environment only (External Secrets Operator); Vault serves Transit and dynamic credentials',
+      'Production reads static secrets from the environment only (External Secrets Operator); Vault serves dynamic credentials',
     );
     return 0;
   }

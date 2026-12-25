@@ -230,18 +230,25 @@ function check(env, objects) {
 
   // Every backend pod may fill its pool. Past the database's limit new
   // connections are refused, which looks like an outage of the database.
-  const backendPods = workloads
-    .filter((w) => w.name.startsWith('backend-'))
-    .reduce((sum, w) => sum + w.pods, 0);
+  const backends = workloads.filter((w) => w.name.startsWith('backend-'));
   for (const [database, [key, fallback]] of Object.entries(POOLS)) {
-    const pool = Number(config[key] ?? fallback);
+    // A container's own value wins over the shared ConfigMap's.
+    const pool = (w) =>
+      Number(
+        w.spec.containers
+          .flatMap((c) => c.env ?? [])
+          .find((e) => e.name === key)?.value ??
+          config[key] ??
+          fallback,
+      );
+    const connections = backends.reduce((sum, w) => sum + w.pods * pool(w), 0);
     const limit = DATABASE_CONNECTIONS[env][database];
     console.log(
-      `${env}: ${database} ${backendPods} pods x ${pool} = ${backendPods * pool} connections, limit ${limit}`,
+      `${env}: ${database} ${connections} connections at full scale, limit ${limit}`,
     );
-    if (backendPods * pool > limit) {
+    if (connections > limit) {
       problems.push(
-        `${env}: ${backendPods} backend pods may open ${backendPods * pool} connections to ${database}, which accepts ${limit}`,
+        `${env}: the backend pods may open ${connections} connections to ${database}, which accepts ${limit}`,
       );
     }
   }

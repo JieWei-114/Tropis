@@ -552,35 +552,6 @@ export class OutboxRelay implements OnApplicationBootstrap, OnModuleDestroy {
     }
   }
 
-  /** Run by OutboxSweepJob, which the scheduler enqueues once a minute. */
-  async sweep(): Promise<void> {
-    if (this.stopping) return;
-    try {
-      const dead = await this.outboxService.deadLetterExhausted(MAX_ATTEMPTS);
-      const backlog = await this.outboxService.countDead();
-      const repaired = await this.outboxService.repairHeads();
-      if (repaired > 0) {
-        this.logger.info('heads-repaired', 'Outbox heads repaired', {
-          'outbox.heads_repaired': repaired,
-        });
-      }
-      if (dead > 0 || backlog > 0) {
-        this.logger.error(
-          'dead-backlog',
-          'Outbox has DEAD rows blocking their aggregates',
-          undefined,
-          {
-            'outbox.dead_lettered': dead,
-            'outbox.dead_backlog': backlog,
-          },
-        );
-      }
-    } catch (err) {
-      this.logger.warn('sweep-failed', 'Outbox sweep failed', {}, err);
-    }
-    await this.publishBacklogGauge();
-  }
-
   /**
    * Exports the backlog as tropis_outbox_backlog_rows{status="..."}: one grouped
    * query per relay instance per minute, so the alert rules in

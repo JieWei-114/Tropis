@@ -67,12 +67,12 @@ describe('HealthProbesService', () => {
     for (const keys of Object.values(READINESS_PROBES)) {
       expect(keys.filter((k) => optional.includes(k))).toEqual([]);
     }
-    expect(requiredProbes('public')).toEqual(
+    expect(requiredProbes({ role: 'public' })).toEqual(
       expect.arrayContaining(['documents', 'kv', 'policy', 'messaging']),
     );
-    expect(requiredProbes('unknown')).toBe(READINESS_PROBES.all);
-    expect(requiredProbes('worker')).toContain('consumers');
-    expect(requiredProbes('public')).not.toContain('consumers');
+    expect(requiredProbes({ role: 'unknown' })).toBe(READINESS_PROBES.all);
+    expect(requiredProbes({ role: 'worker' })).toContain('consumers');
+    expect(requiredProbes({ role: 'public' })).not.toContain('consumers');
   });
 
   // Reproduces #37: a required probe whose module the role does not load

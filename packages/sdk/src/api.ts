@@ -26,6 +26,7 @@ import type { UserResponse } from './gen/user/v1/user_pb';
 import type { EventResponse } from './gen/analytics/v1/analytics_pb';
 import type { TraceparentProvider } from './trace/index';
 import {
+  isoTime,
   PATCHABLE,
   type AnalyticsEvent,
   type AnalyticsStats,
@@ -57,6 +58,8 @@ function toUser(u: UserResponse): User {
     status: (u.status || 'active') as User['status'],
     loginCount: u.loginCount,
     roles: u.roles,
+    createdAt: isoTime(u.createdAt),
+    updatedAt: isoTime(u.updatedAt),
   };
 }
 

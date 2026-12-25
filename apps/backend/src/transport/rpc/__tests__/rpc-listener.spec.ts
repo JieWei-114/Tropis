@@ -48,4 +48,33 @@ describe('RpcListener', () => {
     // The frame type of a server's first frame: SETTINGS.
     expect((await answer)[3]).toBe(4);
   });
+
+  // A client that never finishes its request would hold a connection for good.
+  it.each([
+    ['headers', 'POST / HTTP/1.1\r\nHost: x\r\n'],
+    ['body', 'POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 9\r\n\r\nab'],
+  ])('drops an HTTP/1.1 client that never finishes its %s', async (_, sent) => {
+    // Arrange
+    const strict = new RpcListener(() => undefined, {
+      headersTimeout: 100,
+      requestTimeout: 100,
+      connectionsCheckingInterval: 20,
+    });
+    const socket = net.connect(await strict.listen(0, '127.0.0.1'));
+    const closed = new Promise((resolve) => {
+      socket.once('close', () => resolve('closed'));
+    });
+
+    // Act
+    socket.resume().write(sent);
+
+    // Assert
+    const outcome = await Promise.race([
+      closed,
+      wait(2_000).then(() => 'still open'),
+    ]);
+    socket.destroy();
+    await strict.close();
+    expect(outcome).toBe('closed');
+  });
 });

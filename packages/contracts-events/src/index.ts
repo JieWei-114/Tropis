@@ -7,4 +7,5 @@ export * from './gen/events/v1/options_pb';
 export * from './gen/events/v1/audit_pb';
 export * from './gen/events/v1/user_pb';
 export * from './gen/events/v1/analytics_pb';
+export * from './gen/events/v1/tenant_pb';
 export * from './gen/events/v1/tracking_pb';

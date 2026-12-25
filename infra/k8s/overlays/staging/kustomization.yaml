@@ -135,7 +135,7 @@ patches:
   # backend-public runs in a Rollout (components/canary).
   - target:
       kind: Deployment
-      name: backend-realtime|backend-worker|helm
+      name: backend-realtime|backend-worker-.*|helm
     patch: |-
       - op: remove
         path: /spec/replicas
@@ -174,12 +174,14 @@ patches:
                   requests:
                     cpu: "50m"
                     memory: "128Mi"
-  - patch: |-
+  - target:
+      kind: Deployment
+      name: backend-worker-.*
+    patch: |-
       apiVersion: apps/v1
       kind: Deployment
       metadata:
-        name: backend-worker
-        namespace: tropis
+        name: any
       spec:
         template:
           spec:

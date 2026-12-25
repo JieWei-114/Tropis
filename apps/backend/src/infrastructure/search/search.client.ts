@@ -1,11 +1,11 @@
 import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { isTenantId, type TenantId } from '../../kernel/keyspace';
-import type { CapabilityHealth } from '../capability';
+import { assertPositiveInteger, type CapabilityHealth } from '../capability';
 import {
   SEARCH_TENANT_FIELD,
   type SearchDocument,
   type SearchDriver,
-  type SearchFieldMapping,
+  type SearchIndexDefinition,
   type SearchPort,
   type SearchQueryOptions,
   type SearchResult,
@@ -30,10 +30,7 @@ export function searchDocumentId(tenantId: TenantId, id: string): string {
 export class SearchClient
   implements SearchPort, OnModuleInit, OnApplicationShutdown
 {
-  private readonly declared = new Map<
-    string,
-    Record<string, SearchFieldMapping>
-  >();
+  private readonly declared = new Map<string, SearchIndexDefinition>();
   private readonly ready = new Map<string, Promise<void>>();
 
   constructor(private readonly driver: SearchDriver) {}
@@ -56,16 +53,25 @@ export class SearchClient
    */
   ensureIndex(
     index: string,
-    fields: Record<string, SearchFieldMapping>,
+    { version, fields }: SearchIndexDefinition,
   ): Promise<void> {
     return this.guard(() => {
       assertIndex(index);
+      assertPositiveInteger(version, 'Search index version');
       this.declared.set(index, {
-        ...fields,
-        [SEARCH_TENANT_FIELD]: { type: 'keyword' },
+        version,
+        fields: { ...fields, [SEARCH_TENANT_FIELD]: { type: 'keyword' } },
       });
       this.ready.delete(index);
       return this.ensured(index);
+    });
+  }
+
+  publishIndex(index: string): Promise<void> {
+    return this.guard(async () => {
+      assertIndex(index);
+      await this.ensured(index);
+      return this.driver.publishIndex(index);
     });
   }
 
@@ -92,9 +98,10 @@ export class SearchClient
   }
 
   remove(tenantId: TenantId, index: string, id: string): Promise<void> {
-    return this.guard(() => {
+    return this.guard(async () => {
       assertScope(tenantId, index);
       assertId(id);
+      await this.ensured(index);
       return this.driver.delete(index, searchDocumentId(tenantId, id));
     });
   }
@@ -145,7 +152,8 @@ export class SearchClient
         .ensureIndex(
           index,
           this.declared.get(index) ?? {
-            [SEARCH_TENANT_FIELD]: { type: 'keyword' },
+            version: 1,
+            fields: { [SEARCH_TENANT_FIELD]: { type: 'keyword' } },
           },
         )
         .catch((err: unknown) => {

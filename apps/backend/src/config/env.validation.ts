@@ -17,6 +17,7 @@ import { redisEnv } from './env/redis.env';
 import { rpcEnv } from './env/rpc.env';
 import { signInEnv } from './env/sign-in.env';
 import { userDataEnv } from './env/user-data.env';
+import { warehouseEnv } from './env/warehouse.env';
 
 export { LOCAL_ENVS } from './env/rules';
 
@@ -63,6 +64,7 @@ const ROLE_ENV: Record<Role, Joi.SchemaMap> = {
     ...integrationEnv,
     ...adminEnv,
     ...apiKeysEnv,
+    ...objectsEnv,
   },
   internal: {
     ...processEnv,
@@ -91,6 +93,7 @@ const ROLE_ENV: Record<Role, Joi.SchemaMap> = {
     ...backgroundEnv,
     ...objectsEnv,
     ...olapEnv,
+    ...warehouseEnv,
   },
   scheduler: { ...processEnv, ...redisEnv },
 };

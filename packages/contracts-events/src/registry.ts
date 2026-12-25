@@ -10,6 +10,7 @@ import {
 import { AnalyticsEventRecordedSchema } from './gen/events/v1/analytics_pb';
 import { AuditEntryRecordedSchema } from './gen/events/v1/audit_pb';
 import { event as EVENT_OPTION } from './gen/events/v1/options_pb';
+import { TenantSuspendedSchema } from './gen/events/v1/tenant_pb';
 import { TrackingBatchReceivedSchema } from './gen/events/v1/tracking_pb';
 import {
   UserCreatedSchema,
@@ -39,6 +40,7 @@ const SCHEMAS: readonly DescMessage[] = [
   AnalyticsEventRecordedSchema,
   TrackingBatchReceivedSchema,
   AuditEntryRecordedSchema,
+  TenantSuspendedSchema,
 ];
 
 function contractOf(schema: DescMessage): EventContract {

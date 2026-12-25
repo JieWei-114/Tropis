@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/button';
-import { useCallback, useEffect } from 'react';
+import { Suspense, useCallback, useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Page, Section } from '../components/Page';
@@ -7,7 +7,7 @@ import { ErrorBoundary, QueryPanel, QueryState } from '../features/errors';
 import { Seo } from '../features/seo';
 import type { AnalyticsEvent } from '../lib/api';
 import { useFormat } from '../lib/format';
-import { eventStream, toAnalyticsEvent } from '../lib/realtime';
+import { eventStream, toAnalyticsDigest } from '../lib/realtime';
 import { throttle } from '../lib/throttle';
 import { Can } from '../state/Can';
 import {
@@ -16,6 +16,7 @@ import {
   MinutelyChart,
   LiveFeed,
   FireEventPanel,
+  MetricsExport,
   pushRecentEvents,
   useAnalyticsStats,
   useMinutelyStats,
@@ -85,9 +86,9 @@ export function AnalyticsPage() {
   }, [qc]);
 
   useEffect(() => {
-    // The event stream feeds both stories: an analytics event goes into the
-    // live feed and refreshes the stats, a tracking batch refreshes the
-    // tracking insights. All throttled, or a burst of events would cost a
+    // The event stream feeds both stories: a digest of new analytics events
+    // goes into the live feed and refreshes the stats, a tracking batch
+    // refreshes the tracking insights. All throttled, or a burst of events would cost a
     // render and two RPCs each.
     let arrived: AnalyticsEvent[] = [];
     const showArrived = throttle(() => {
@@ -100,8 +101,8 @@ export function AnalyticsPage() {
       INSIGHTS_EVERY_MS,
     );
     const unsubscribe = eventStream.subscribe(({ payload }) => {
-      if (payload.case === 'analyticsEvent') {
-        arrived.push(toAnalyticsEvent(payload.value));
+      if (payload.case === 'analyticsDigest') {
+        arrived.push(...toAnalyticsDigest(payload.value).sample);
         showArrived();
         readStats();
       } else if (payload.case === 'trackingBatch') {
@@ -225,6 +226,23 @@ export function AnalyticsPage() {
           </QueryPanel>
         </div>
       </Section>
+
+      <Can perm="analytics:export">
+        <Section
+          title={t('analytics.export.title')}
+          intro={t('analytics.export.intro')}
+        >
+          <ErrorBoundary name="metrics-export" variant="panel">
+            <Suspense
+              fallback={
+                <div className="h-40 animate-pulse rounded-xl bg-raised" />
+              }
+            >
+              <MetricsExport />
+            </Suspense>
+          </ErrorBoundary>
+        </Section>
+      </Can>
     </Page>
   );
 }

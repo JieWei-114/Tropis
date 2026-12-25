@@ -8,6 +8,10 @@ import { ANALYTICS_EVENT_SEEN } from '../constants/analytics.constants';
 import { AnalyticsProcessor } from '../processors/analytics.processor';
 import { AnalyticsRepository } from '../repositories/analytics.repository';
 import type { EventLogRepository } from '../repositories/event-log.repository';
+import {
+  AnalyticsLiveFeed,
+  LIVE_SAMPLE_SIZE,
+} from '../services/analytics-live-feed.service';
 import { AnalyticsSinkService } from '../services/analytics-sink.service';
 
 const TENANT = toTenantId('acme');
@@ -25,14 +29,22 @@ async function start(olapInsert: jest.Mock, engine = 'node') {
   const repo = new AnalyticsRepository({
     insert: olapInsert,
   } as unknown as OlapPort);
+  const live = new AnalyticsLiveFeed(realtime);
   const processor = new AnalyticsProcessor(
     h.idempotency,
-    new AnalyticsSinkService(repo, {} as EventLogRepository, realtime),
+    new AnalyticsSinkService(repo, {} as EventLogRepository),
+    live,
     { get: () => engine } as unknown as ConfigService,
   );
   await h.register(processor);
   const deliver = (data: unknown) => h.deliver(data, { id: 'env-1' });
-  return { deliver, dedup: h.dedup, publishToRoles, subscribe: h.subscribe };
+  return {
+    deliver,
+    dedup: h.dedup,
+    publishToRoles,
+    subscribe: h.subscribe,
+    live,
+  };
 }
 
 describe('AnalyticsProcessor', () => {
@@ -76,22 +88,53 @@ describe('AnalyticsProcessor', () => {
 
   it('keeps the event stored when the live push fails', async () => {
     const insert = jest.fn().mockResolvedValue(undefined);
-    const { deliver, publishToRoles } = await start(insert);
+    const { deliver, live, publishToRoles } = await start(insert);
     publishToRoles.mockRejectedValue(new Error('x'));
 
     await expect(deliver(body())).resolves.toBeUndefined();
+    await expect(live.onModuleDestroy()).resolves.toBeUndefined();
   });
 
-  it('pushes the live feed only to roles that may read analytics', async () => {
-    const insert = jest.fn().mockResolvedValue(undefined);
-    const { deliver, publishToRoles } = await start(insert);
+  // One push per event made a busy tenant flood every open console.
+  it('pushes one digest a second, only to roles that may read analytics', async () => {
+    jest.useFakeTimers({ now: 10_400 });
+    const { deliver, publishToRoles } = await start(
+      jest.fn().mockResolvedValue(undefined),
+    );
+    const events = LIVE_SAMPLE_SIZE + 5;
 
-    await deliver(body());
+    for (let i = 0; i < events; i += 1) await deliver(body(`e${i}`));
+    await deliver(body('e0')); // redelivered: counted once
+    await deliver({ ...body('last'), eventType: 'error' });
+    expect(publishToRoles).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(600);
 
-    expect(publishToRoles).toHaveBeenCalledWith(
+    expect(publishToRoles).toHaveBeenCalledTimes(1);
+    const [tenant, roles, { case: kind, value }] = publishToRoles.mock
+      .calls[0] as [
+      string,
+      string[],
+      {
+        case: string;
+        value: {
+          startTime: { seconds: bigint };
+          counts: Record<string, number>;
+          sample: { eventId: string }[];
+        };
+      },
+    ];
+    expect([tenant, roles, kind]).toEqual([
       TENANT,
       ['admin', 'editor', 'viewer'],
-      expect.objectContaining({ case: 'analyticsEvent' }),
-    );
+      'analyticsDigest',
+    ]);
+    expect(value.startTime.seconds).toBe(10n);
+    expect(value.counts).toEqual({ page_view: events, error: 1 });
+    expect(value.sample).toHaveLength(LIVE_SAMPLE_SIZE);
+    expect(value.sample.at(-1)?.eventId).toBe('last');
+
+    await jest.advanceTimersByTimeAsync(5_000);
+    expect(publishToRoles).toHaveBeenCalledTimes(1); // nothing new, nothing sent
+    jest.useRealTimers();
   });
 });

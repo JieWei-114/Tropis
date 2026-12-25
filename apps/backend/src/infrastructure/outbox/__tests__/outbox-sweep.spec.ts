@@ -1,7 +1,7 @@
 import type { JobsPort } from '../../jobs/jobs.port';
 import { OutboxSweepJob } from '../outbox-sweep.job';
 import { OutboxSweepSchedule } from '../outbox-sweep.schedule';
-import type { OutboxRelay } from '../outbox.relay';
+import type { OutboxService } from '../outbox.service';
 
 describe('the outbox sweep', () => {
   afterEach(() => jest.useRealTimers());
@@ -42,10 +42,14 @@ describe('the outbox sweep', () => {
     ).resolves.toBeUndefined();
   });
 
-  it('fails the job when the sweep fails, so it is retried', async () => {
-    const sweep = jest.fn().mockRejectedValue(new Error('mongo down'));
+  it('gives a failed sweep up, so an outage does not queue one a minute', async () => {
+    const deadLetterExhausted = jest
+      .fn()
+      .mockRejectedValue(new Error('mongo down'));
     await expect(
-      new OutboxSweepJob({ sweep } as unknown as OutboxRelay).process(),
-    ).rejects.toThrow('mongo down');
+      new OutboxSweepJob({
+        deadLetterExhausted,
+      } as unknown as OutboxService).process(),
+    ).resolves.toBeUndefined();
   });
 });

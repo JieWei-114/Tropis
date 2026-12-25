@@ -7,6 +7,7 @@ import com.google.protobuf.Descriptors.FileDescriptor;
 import dev.tropis.contracts.events.v1.AnalyticsEventRecorded;
 import dev.tropis.contracts.events.v1.AuditEntryRecorded;
 import dev.tropis.contracts.events.v1.Options;
+import dev.tropis.contracts.events.v1.TenantSuspended;
 import dev.tropis.contracts.events.v1.UserCreated;
 import dev.tropis.flink.TestMetrics;
 import dev.tropis.flink.lake.OutboxRows.Rule;
@@ -49,7 +50,8 @@ class OutboxRowsTest {
     @Test
     void saysOfEveryFieldOfEveryOutboxEventWhetherItMayPass() {
         for (FileDescriptor file : List.of(UserCreated.getDescriptor().getFile(),
-                AnalyticsEventRecorded.getDescriptor().getFile(), AuditEntryRecorded.getDescriptor().getFile())) {
+                AnalyticsEventRecorded.getDescriptor().getFile(), AuditEntryRecorded.getDescriptor().getFile(),
+                TenantSuspended.getDescriptor().getFile())) {
             for (Descriptor event : file.getMessageTypes()) {
                 if (!event.getOptions().hasExtension(Options.event)) continue;
                 String type = event.getOptions().getExtension(Options.event).getType();
@@ -59,6 +61,16 @@ class OutboxRowsTest {
                 assertEquals(fields, new TreeSet<>(OutboxRows.FIELDS.get(type).keySet()), type);
             }
         }
+    }
+
+    /** dbt refuses an event type it was not told of, and builds nothing after it. */
+    @Test
+    void dbtKnowsEveryEventThatMayPass() throws Exception {
+        String silver = Files.readString(Path.of("../../data/dbt/models/silver/silver.yml"));
+        Set<String> known = silver.lines().map(String::strip)
+                .filter(line -> line.matches("- [a-z]+\\.[a-z]+\\.[a-z]+"))
+                .map(line -> line.substring(2)).collect(Collectors.toCollection(TreeSet::new));
+        assertEquals(new TreeSet<>(OutboxRows.FIELDS.keySet()), known);
     }
 
     @Test

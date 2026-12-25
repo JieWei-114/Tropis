@@ -58,6 +58,8 @@ export function realtimeKeys(
     feed: (tenantId: TenantId) => key(tenantScope(tenantId), 'feed'),
     /** Pub/sub channel of presence changes. */
     presenceChannel: key('global', 'presence'),
+    /** Pub/sub channel of tenants whose connections end. */
+    disconnectChannel: key('global', 'disconnect'),
     /** Hash of one user's connections. */
     connections: (tenantId: TenantId, userId: string) =>
       key(tenantScope(tenantId), 'connections', userId),

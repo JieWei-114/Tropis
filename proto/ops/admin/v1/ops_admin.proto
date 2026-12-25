@@ -157,7 +157,7 @@ message RebuildProjectionRequest {
 }
 
 message RebuildProjectionResponse {
-  int32 tenant_count = 1; // tenants whose rebuild was queued
+  int32 tenant_count = 1; // tenants it will go through
 }
 
 message GetStackRequest {}

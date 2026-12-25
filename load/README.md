@@ -122,7 +122,7 @@ What was decided from them:
   limit) stays as it is: at 800 a second it is not worth a cache that could be wrong.
 - The relay publishes 32 aggregates at once instead of 8, about twice the events
   under load. It waits for the broker and MongoDB more than it computes, so more
-  worker pods add to it, and CPU is a poor sign of a relay that falls behind:
+  relay pods add to it, and CPU is a poor sign of a relay that falls behind:
   `tropis_outbox_backlog_rows` is the one to watch.
 - Analytics events stay in the outbox. Publishing them without it would be cheaper
   and could lose or invent one.

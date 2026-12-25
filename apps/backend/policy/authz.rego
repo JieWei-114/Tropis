@@ -52,7 +52,7 @@ role_permissions := {
   "admin": object.union(own_account, {
     "user":       {"list", "read", "create", "update", "delete", "purge", "manage_roles"},
     "api_key":    {"list", "create", "rotate", "revoke"},
-    "analytics":  {"read", "write"},
+    "analytics":  {"read", "write", "export"},
     "membership": {"read"},
     "points":     {"read", "write"},
     "stack":      {"read"},
