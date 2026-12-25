@@ -1,6 +1,6 @@
 {
   "name": "@tropis/sdk",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "//": [
     "PUBLISHING: publish-ready but dormant. To publish:",
     "  1. remove \"private\": true (the one-line change),",
