@@ -54,7 +54,7 @@ spec:
           initContainers:
             # Stamps the run once, so every dump of one night shares a prefix.
             - name: stamp
-              image: busybox:1.37
+              image: busybox:1.38
               securityContext: &restricted
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true
@@ -162,7 +162,7 @@ spec:
             # `tropis_backups`, so no credential is part of the query (and so of
             # system.query_log). This step only asks for it and waits.
             - name: clickhouse-backup
-              image: curlimages/curl:8.11.1
+              image: curlimages/curl:8.24.0
               securityContext: *restricted
               command: ['/bin/sh', '-c']
               args:
@@ -208,7 +208,7 @@ spec:
             # is for a picture replaced while the first one ran: it lists again
             # and fetches only what is missing.
             - name: avatars
-              image: amazon/aws-cli:2.22.35
+              image: amazon/aws-cli:2.44.6
               securityContext: *restricted
               command: ['/bin/sh', '-c']
               args:
@@ -261,7 +261,7 @@ spec:
             # Copies the night's dumps off-site, encrypted at rest by the bucket
             # (SSE; with BACKUP_S3_ENDPOINT empty, AWS S3 with its default KMS key).
             - name: upload
-              image: amazon/aws-cli:2.22.35
+              image: amazon/aws-cli:2.44.6
               securityContext: *restricted
               command: ['/bin/sh', '-c']
               args:

@@ -41,7 +41,7 @@ spec:
               type: RuntimeDefault
           initContainers:
             - name: fetch
-              image: amazon/aws-cli:2.22.35
+              image: amazon/aws-cli:2.44.6
               securityContext: &restricted
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true
@@ -96,7 +96,7 @@ spec:
               resources: *store
               volumeMounts: *mounts
             - name: avatars
-              image: amazon/aws-cli:2.22.35 # for its sha256sum: it calls nobody
+              image: amazon/aws-cli:2.44.6 # for its sha256sum: it calls nobody
               securityContext: *restricted
               command: ['/bin/sh', '/script/restore-drill.sh', 'avatars']
               envFrom:
@@ -108,7 +108,7 @@ spec:
               volumeMounts: *mounts
           containers:
             - name: report
-              image: curlimages/curl:8.11.1
+              image: curlimages/curl:8.24.0
               securityContext: *restricted
               command: ['/bin/sh', '/script/restore-drill.sh', 'report']
               env:
