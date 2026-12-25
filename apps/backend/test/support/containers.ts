@@ -8,7 +8,7 @@ import { createServer } from 'net';
  * installed here do not cover (Kafka, Pulsar, Neo4j, Vault, ...). Every
  * container gets a unique name, is started with --rm, and is force-removed
  * on stop() and again on process exit, so an aborted run leaves nothing
- * behind.
+ * behind. With its volumes: `rm -f` alone leaves those of the image, --rm or not.
  */
 
 export interface ContainerSpec {
@@ -39,7 +39,7 @@ const running = new Set<string>();
 process.once('exit', () => {
   for (const name of running) {
     try {
-      execFileSync('docker', ['rm', '-f', name], { stdio: 'ignore' });
+      execFileSync('docker', ['rm', '-f', '-v', name], { stdio: 'ignore' });
     } catch {
       // Already gone.
     }
@@ -102,7 +102,7 @@ export function startContainer(spec: ContainerSpec): StartedContainer {
     },
     stop(): Promise<void> {
       try {
-        execFileSync('docker', ['rm', '-f', name], { stdio: 'ignore' });
+        execFileSync('docker', ['rm', '-f', '-v', name], { stdio: 'ignore' });
       } finally {
         running.delete(name);
       }

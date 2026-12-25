@@ -1,8 +1,10 @@
 import type { TenantId } from '../../../kernel/keyspace';
 import { capabilityUp, type CapabilityHealth } from '../../capability';
 import {
-  deadLetterSubscription,
+  DEAD_LETTER_OWNER,
+  DEAD_LETTER_SUBSCRIPTION,
   deadLetterTopic,
+  isDeadLetterOf,
   DEFAULT_REDELIVERY,
   type DeadMessage,
   type MessagingAdapter,
@@ -127,10 +129,7 @@ export class InMemoryBroker implements MessagingAdapter {
     if (isNew && opts?.start === 'retained') {
       sub.backlog.push(...this.sent.filter((m) => m.topic === topic));
     }
-    this.subscriptionOf(
-      deadLetterTopic(topic),
-      deadLetterSubscription(subscription),
-    );
+    this.subscriptionOf(deadLetterTopic(topic), DEAD_LETTER_SUBSCRIPTION);
     const members = sub.members;
     const concurrency = opts?.concurrency ?? DEFAULT_CONSUMER_CONCURRENCY;
     const member: Member = {
@@ -171,7 +170,8 @@ export class InMemoryBroker implements MessagingAdapter {
     limit: number,
   ): Promise<DeadMessage[]> {
     return Promise.resolve(
-      this.deadLetters(topic, subscription)
+      this.deadLetters(topic)
+        .filter((m) => isDeadLetterOf(subscription, m.properties))
         .slice(0, limit)
         .map(({ data, properties }) => {
           const { envelope } = decodeIncoming(data, properties);
@@ -191,9 +191,14 @@ export class InMemoryBroker implements MessagingAdapter {
     subscription: string,
     count: number,
   ): Promise<number> {
-    const redriven = this.deadLetters(topic, subscription).splice(0, count);
+    const dead = this.deadLetters(topic);
+    const redriven = dead
+      .filter((m) => isDeadLetterOf(subscription, m.properties))
+      .slice(0, count);
+    for (const m of redriven) dead.splice(dead.indexOf(m), 1);
     for (const { properties, ...rest } of redriven) {
       const original = { ...properties };
+      delete original[DEAD_LETTER_OWNER];
       delete original['x-dlq-reason'];
       delete original['x-dlq-error'];
       this.route(topic, { ...rest, properties: original });
@@ -201,11 +206,9 @@ export class InMemoryBroker implements MessagingAdapter {
     return Promise.resolve(redriven.length);
   }
 
-  private deadLetters(topic: string, subscription: string): Delivery[] {
-    return this.subscriptionOf(
-      deadLetterTopic(topic),
-      deadLetterSubscription(subscription),
-    ).backlog;
+  private deadLetters(topic: string): Delivery[] {
+    return this.subscriptionOf(deadLetterTopic(topic), DEAD_LETTER_SUBSCRIPTION)
+      .backlog;
   }
 
   async close(): Promise<void> {
@@ -272,6 +275,7 @@ export class InMemoryBroker implements MessagingAdapter {
             ...delivery,
             properties: {
               ...delivery.properties,
+              [DEAD_LETTER_OWNER]: subscription,
               'x-dlq-reason': reason,
               'x-dlq-error': error instanceof Error ? error.message : 'unknown',
             },

@@ -314,7 +314,7 @@ groups:
         annotations:
           runbook_url: 'https://github.com/JieWei-114/tropis/blob/master/docs/runbooks.md#pulsardeadletterbacklog'
           summary: 'Pulsar dead-letter topic {{ $labels.topic }} has a backlog'
-          description: '{{ $value }} message(s) sit in {{ $labels.topic }}, kept for its `<subscription>-DLQ` subscription. A consumer failed the same message on every redelivery (MESSAGING_MAX_REDELIVERIES, backing off up to MESSAGING_MAX_REDELIVERY_DELAY_MS) and it was routed here instead of blocking the subscription — the work in it was never done. Inspect it with `make messaging-dlq` and redrive it once the handler is fixed.'
+          description: '{{ $value }} message(s) sit in {{ $labels.topic }}, each once, with the subscription that gave it up (ConsumerDeadLettering and the worker logs name it). A consumer failed the same message on every redelivery (MESSAGING_MAX_REDELIVERIES, backing off up to MESSAGING_MAX_REDELIVERY_DELAY_MS) and it was routed here instead of blocking the subscription — the work in it was never done. Inspect it with `make messaging-dlq` and redrive it once the handler is fixed.'
 
       # Pulsar's own `namespace` label is its tenant/namespace. Alerts are routed
       # by the environment's, which the topic tells (PULSAR_NAMESPACE).

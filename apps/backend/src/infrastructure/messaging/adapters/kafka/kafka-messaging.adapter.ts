@@ -19,7 +19,7 @@ import {
   type CapabilityHealth,
 } from '../../../capability';
 import {
-  deadLetterSubscription,
+  DEAD_LETTER_OWNER,
   deadLetterTopic,
   DEFAULT_REDELIVERY,
   MESSAGING_PUBLISH_TIMEOUT_MS,
@@ -50,6 +50,13 @@ export interface KafkaMessagingOptions {
   /** Partitions settled at once per subscription (MESSAGING_CONSUMER_CONCURRENCY). */
   concurrency?: number;
 }
+
+/**
+ * The consumer group that reads the dead-letter topic for a subscription. One
+ * each costs nothing here: a group is an offset, not a copy.
+ */
+export const deadLetterGroup = (subscription: string): string =>
+  `${subscription}-DLQ`;
 
 const TOPIC_PATTERN = /^[A-Za-z0-9._-]{1,249}$/;
 
@@ -167,7 +174,7 @@ class SubscriptionClosedError extends Error {
  *   published after subscribe() are never skipped while the group joins;
  *   with `start: 'retained'` it starts at the oldest record kept.
  * - topics (and their DLQ) are created on first use with broker defaults;
- *   the dead-letter group deadLetterSubscription(<sub>) is pinned to the DLQ
+ *   the dead-letter group `<sub>-DLQ` is pinned to the DLQ
  *   end at subscribe, so it reads every message dead-lettered since.
  * - a consumer that crashes without restarting settles `stopped`.
  * - the envelope attributes and trace context travel as record headers
@@ -250,7 +257,7 @@ export class KafkaMessagingAdapter
     const retained = opts?.start === 'retained';
     if (!retained) await this.pinNewGroupToEnd(subscription, kafkaTopic);
 
-    await this.pinNewGroupToEnd(deadLetterSubscription(subscription), dlqTopic);
+    await this.pinNewGroupToEnd(deadLetterGroup(subscription), dlqTopic);
 
     // A client of its own. kafkajs keeps the committed offsets of a group once
     // per client, and a member that joins empties them: a second member of the
@@ -337,6 +344,7 @@ export class KafkaMessagingAdapter
               await this.deadLetter(
                 dlqTopic,
                 kafkaTopic,
+                subscription,
                 partition,
                 message,
                 outcome,
@@ -415,6 +423,7 @@ export class KafkaMessagingAdapter
   private async deadLetter(
     dlqTopic: string,
     sourceTopic: string,
+    subscription: string,
     partition: number,
     message: KafkaMessage,
     outcome: { reason: 'poison' | 'exhausted'; error: unknown },
@@ -429,6 +438,7 @@ export class KafkaMessagingAdapter
       {
         'messaging.system': 'kafka',
         'messaging.destination.name': sourceTopic,
+        'messaging.consumer.group.name': subscription,
         'messaging.dlq.name': dlqTopic,
         'messaging.dlq.reason': outcome.reason,
         'messaging.retry.max': this.redelivery.maxRedeliveries,
@@ -439,6 +449,7 @@ export class KafkaMessagingAdapter
       'x-dlq-original-topic': sourceTopic,
       'x-dlq-original-partition': String(partition),
       'x-dlq-original-offset': message.offset,
+      [DEAD_LETTER_OWNER]: subscription,
       'x-dlq-reason': outcome.reason,
       'x-dlq-error': err instanceof Error ? err.message : String(err),
     };

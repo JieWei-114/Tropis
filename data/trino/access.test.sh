@@ -9,11 +9,11 @@ NAME=${TEST_PREFIX:-tropis}-trino-access
 IMAGE=trinodb/trino:484
 WORK=$(mktemp -d)
 cleanup() {
-  docker rm -f "$NAME" >/dev/null 2>&1 || true
+  docker rm -fv "$NAME" >/dev/null 2>&1 || true
   rm -rf "$WORK"
 }
 trap cleanup EXIT
-docker rm -f "$NAME" >/dev/null 2>&1 || true
+docker rm -fv "$NAME" >/dev/null 2>&1 || true
 
 mkdir -p "$WORK"/{catalog,access,groups,people,tls}
 cp rules.json "$WORK/access/"

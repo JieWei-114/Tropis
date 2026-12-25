@@ -194,7 +194,7 @@ harbor reads its own when it renders a page (`apps/frontend/harbor/lib/site.ts`)
 | Name                                   | What for                                                                                                        | Without it                                         |
 | -------------------------------------- | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
 | `SITE_URL`                             | its own origin                                                                                                  | the server exits at start (dev: localhost:4000)    |
-| `CONSOLE_URL`                          | the console it links to                                                                                         | the server exits at start (dev: localhost:8087)    |
+| `CONSOLE_URL`                          | the console it links to                                                                                         | the server exits at start (dev: localhost:5173)    |
 | `BACKEND_URL`, `BACKEND_RPC_URL`       | the public role inside the cluster, for `/status` and the poll                                                  | `/status` says "not connected", the poll is closed |
 | `TRACK_API_KEY_ID`, `TRACK_API_SECRET` | a partner API key with the scope `tracking:write` (Vault: `HARBOR_TRACK_API_KEY_ID`, `HARBOR_TRACK_API_SECRET`) | the poll is closed                                 |
 | `RELEASES_URL`                         | another list of releases than this repository's                                                                 | GitHub's API                                       |
@@ -1133,6 +1133,20 @@ The rest is the operator's, against the target environment.
 
 16. **The outbox connector leaves out one field more** (`target`, of an audit
     entry). Where the lake runs, apply `data/debezium` before the rollout.
+
+17. **A dead letter is kept once, not once per subscription.** What waits in the
+    old `<subscription>-DLQ` subscriptions is not listed any more: redrive it
+    before the rollout (for step 13, call `PurgeUser` after it instead). Once no
+    old worker runs, remove those subscriptions, or their copies keep
+    `PulsarDeadLetterBacklog` firing. A local stack with old volumes needs the
+    same. For each topic of `infra/pulsar/access.txt` that ends in `-DLQ`:
+
+    ```bash
+    topic=persistent://tropis/prod/user-events-DLQ
+    for s in $(pulsar-admin topics subscriptions "$topic" | grep -- '-DLQ$'); do
+      pulsar-admin topics unsubscribe "$topic" -s "$s"
+    done
+    ```
 
 ### Post-deploy verification
 
@@ -2126,8 +2140,8 @@ need a legal confirmation before they are switched on in production.
 ### Personal data
 
 What each store holds about a person, and how it goes. Deleting a user
-(`DeleteUser`) can still be undone and only hides them; **erasing** cannot. It
-runs `DELETED_USER_RETENTION_DAYS` after the deletion, or at once when an admin
+(`DeleteUser`) only hides them: the data stays, though no call brings the user
+back. **Erasing** removes the data. It runs `DELETED_USER_RETENTION_DAYS` after the deletion, or at once when an admin
 calls `UserAdminService.PurgeUser` on a deleted user (the answer to a person
 who asks). MongoDB is cleaned in one transaction with the event
 `identity.user.erased`; every other store has a consumer of that event. It is

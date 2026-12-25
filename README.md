@@ -9,6 +9,8 @@ observability, security fences and CI-enforced layering — as one runnable
 pnpm monorepo. A product-analytics slice ships with it as the reference
 workload that exercises those capabilities end to end.
 
+![The console's overview: totals of the last day, events per minute and the latest events](apps/frontend/harbor/public/product/overview-en-light.webp)
+
 ## What is inside
 
 | Part                    | Location                                      | What it is                                                                                                                                                                                   |
@@ -36,9 +38,22 @@ make start    # dependencies, datastores, schema, backend and console, demo data
 ```
 
 Open http://localhost:5173 and log in with `admin@example.com` /
-`Password123!` (tenant `dev`, the console's default). The Analytics page shows the seeded events and the Users page
-lists the seeded users. If something fails:
+`Password123!` (tenant `dev`, the console's default). If something fails:
 [docs/development.md](docs/development.md#troubleshooting).
+
+Then look at these five things:
+
+1. **An event on its way.** On Overview, under "Send a test event", press "Page
+   view". It went through MongoDB, Pulsar and ClickHouse and is on top of
+   "Latest events" a second or two later, without a reload.
+2. **A week of visits.** Further down, "Who comes, and who signs in": visitors
+   per day, and how many of them got as far as signing in.
+3. **People who are alike.** On Users, find `Demo User 07` by name
+   (Elasticsearch) and press "Similar" (pgvector).
+4. **A ledger that forgets nothing.** On Points, choose `Demo User 01` and undo
+   the purchase: the points come back, and both entries stay.
+5. **What it all runs on.** System shows whether each part is up, what it is
+   for and where to open it.
 
 `make help` lists every target. Optional groups of containers (stream
 processing, observability, admin UIs, the Rust service) are compose profiles:

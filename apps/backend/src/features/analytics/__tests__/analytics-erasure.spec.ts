@@ -1,6 +1,8 @@
 import type { Model } from 'mongoose';
+import { toTenantId } from '../../../kernel/keyspace';
 import { EVENT_TYPES } from '@tropis/contracts-events';
 import { consumerHarness } from '../../../infrastructure/messaging/__tests__/consumer-harness';
+import { WorkInProgressError } from '../../../infrastructure/capability';
 import type { OlapPort } from '../../../infrastructure/olap/olap.port';
 import {
   ANALYTICS_ERASURE_SUBSCRIPTION,
@@ -72,4 +74,55 @@ describe('Analytics erasure', () => {
       expect(olap.deleteRows).toHaveBeenCalled();
     },
   );
+
+  // Reproduces the bug: each try while ClickHouse was still deleting read the
+  // tenant's whole event log again.
+  it('reads the event log once while the OLAP store is still deleting', async () => {
+    const { olap, model, erased } = setup();
+    olap.deleteRows
+      .mockRejectedValueOnce(new WorkInProgressError('still deleting'))
+      .mockRejectedValueOnce(new WorkInProgressError('still deleting'));
+
+    await expect(erased()).rejects.toThrow('still deleting');
+    await expect(erased()).rejects.toThrow('still deleting');
+    await erased();
+    expect(model.deleteMany).toHaveBeenCalledTimes(1);
+
+    // Asked for again later, after a restore: the log is read again.
+    await erased();
+    expect(model.deleteMany).toHaveBeenCalledTimes(2);
+  });
+
+  it('goes on where it stopped, but not where it stopped long ago', async () => {
+    // Arrange: a log of more than one step, and no time for a second one.
+    const page = { exec: () => Promise.resolve([{ timestamp: 1000 }]) };
+    const find = {};
+    for (const step of ['sort', 'skip', 'limit', 'select', 'lean']) {
+      Object.assign(find, { [step]: () => ({ ...find, ...page }) });
+    }
+    const from: unknown[] = [];
+    const model = {
+      find: (filter: { timestamp: { $lt: number } }) => {
+        from.push(filter.timestamp.$lt);
+        return find;
+      },
+      deleteMany: () => ({ exec: () => Promise.resolve() }),
+    };
+    const log = new EventLogRepository(model as unknown as Model<EventLog>);
+    const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    const once = () =>
+      expect(log.eraseUser(toTenantId('acme'), 'u1', 0)).rejects.toThrow(
+        WorkInProgressError,
+      );
+
+    // Act: twice in a row, then after another process finished it.
+    await once();
+    await once();
+    now.mockReturnValue(1_000_000 + 10 * 60_000);
+    await once();
+    now.mockRestore();
+
+    // Assert
+    expect(from).toEqual([Infinity, 1000, Infinity]);
+  });
 });

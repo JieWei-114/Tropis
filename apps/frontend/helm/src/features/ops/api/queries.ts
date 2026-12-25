@@ -92,6 +92,19 @@ export const stackQuery = queryOptions({
   retry: false,
 });
 
+/**
+ * Whether one of these capabilities is switched off here (its adapter is
+ * `disabled`); undefined until the server answered. One it does not list, or
+ * may not tell this user about, does not count as off.
+ */
+export function useSwitchedOff(...names: string[]): boolean | undefined {
+  const { data, isPending } = useQuery(stackQuery);
+  if (isPending) return undefined;
+  return !!data?.capabilities.some(
+    (c) => names.includes(c.name) && c.status === 'disabled',
+  );
+}
+
 export function useStackHealth() {
   const query = useQuery({
     ...stackQuery,

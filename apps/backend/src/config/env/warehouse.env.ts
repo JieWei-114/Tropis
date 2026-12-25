@@ -1,7 +1,10 @@
 import * as Joi from 'joi';
 import { connection } from './rules';
 
-/** The data platform's history, which only the worker asks (exports). */
+/**
+ * The data platform's history, which only the worker asks (exports). The admin
+ * role takes the adapter's name alone, to say where there is none.
+ */
 export const warehouseEnv = {
   // Off by default: the lake is an optional part of the stack (`make up-lakehouse`).
   WAREHOUSE_ADAPTER: Joi.string()

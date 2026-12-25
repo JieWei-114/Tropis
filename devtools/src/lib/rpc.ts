@@ -12,6 +12,8 @@ import {
 } from '@tropis/sdk';
 
 const HEALTH_URL = process.env.HEALTH_URL ?? 'http://localhost:3100/api/health';
+/** The public REST listener's ingest, the address the browser tracker uses. */
+export const TRACK_URL = new URL('/api/v1/track', HEALTH_URL).href;
 export const RPC_URL = process.env.RPC_URL ?? 'http://localhost:50051';
 const ADMIN_RPC_URL = process.env.ADMIN_RPC_URL ?? 'http://localhost:50071';
 export const TENANT_ID = process.env.TENANT_ID ?? 'dev';

@@ -28,6 +28,8 @@ const REACHED_NOT_USED: Partial<Record<Role, string[]>> = {
     'SERVICE_CALLER_TOKENS',
     'JWT_PRIVATE_KEY',
     'KEYS_SERVICE_TOKEN',
+    // It loads the warehouse only where that is switched off.
+    'TRINO_URL',
   ],
   internal: [
     'RPC_PUBLIC_PORT',

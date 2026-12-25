@@ -24,6 +24,7 @@ import {
 } from '../features/analytics';
 import { analyticsKeys } from '../features/analytics/api/keys';
 import { trackingKeys } from '../features/tracking/api/keys';
+import { useSwitchedOff } from '../features/ops';
 import {
   DailyVisitors,
   Funnel,
@@ -41,6 +42,34 @@ const INSIGHTS_EVERY_MS = 3_000;
 const chartSkeleton = (
   <div className="h-65 animate-pulse rounded-lg bg-raised" />
 );
+
+const exportSkeleton = (
+  <div className="h-40 animate-pulse rounded-xl bg-raised" />
+);
+
+/**
+ * The files are read from the data platform and kept in object storage. Where
+ * either is switched off there is no form, so nobody fills one in for nothing.
+ */
+function ExportPanel() {
+  const { t } = useTranslation();
+  const off = useSwitchedOff('warehouse', 'objects');
+  if (off === undefined) return exportSkeleton;
+  if (off) {
+    return (
+      <p className="text-ui text-pretty text-muted">
+        {t('analytics.export.off')}
+      </p>
+    );
+  }
+  return (
+    <ErrorBoundary name="metrics-export" variant="panel">
+      <Suspense fallback={exportSkeleton}>
+        <MetricsExport />
+      </Suspense>
+    </ErrorBoundary>
+  );
+}
 
 /**
  * The live feed in a component of its own: it re-renders with every batch of
@@ -232,15 +261,7 @@ export function AnalyticsPage() {
           title={t('analytics.export.title')}
           intro={t('analytics.export.intro')}
         >
-          <ErrorBoundary name="metrics-export" variant="panel">
-            <Suspense
-              fallback={
-                <div className="h-40 animate-pulse rounded-xl bg-raised" />
-              }
-            >
-              <MetricsExport />
-            </Suspense>
-          </ErrorBoundary>
+          <ExportPanel />
         </Section>
       </Can>
     </Page>

@@ -32,8 +32,8 @@ import type { HealthCheckable } from '../capability';
  *     WorkInProgressError: a store is still busy with what it was asked;
  *   - any other failure is retried after an exponentially growing delay, up
  *     to a bounded number of redeliveries, after which the message goes to
- *     `<topic>-DLQ`, where it is kept for the subscription
- *     deadLetterSubscription(<subscription>) until an operator redrives it;
+ *     `<topic>-DLQ` with the name of the subscription that gave it up
+ *     (DEAD_LETTER_OWNER), where it is kept until an operator redrives it;
  *   - an attempt still running after MESSAGING_HANDLER_TIMEOUT_MS is
  *     abandoned: the AbortSignal the handler got is aborted and the attempt
  *     counts as failed;
@@ -210,8 +210,9 @@ export interface MessagingPort {
   ): Promise<MessageSubscription>;
 
   /**
-   * Operator action: up to `limit` messages kept on the dead-letter topic
-   * for `subscription`, oldest first. They stay there.
+   * Operator action: up to `limit` messages `subscription` gave up on,
+   * oldest first. They stay there. One that does not say who gave it up (the
+   * broker's own policy moved it) is listed for every subscription.
    */
   deadMessages(
     topic: string,
@@ -276,13 +277,25 @@ export function redeliveryDelay(
 export const deadLetterTopic = (topic: string): string => `${topic}-DLQ`;
 
 /**
- * The subscription that holds a subscription's dead-lettered messages on
- * deadLetterTopic(topic). It exists from the first subscribe, so nothing
- * dead-lettered before an operator looks is lost; deadMessages() and
- * redriveDeadMessages() read it.
+ * The one subscription that keeps the messages of a deadLetterTopic(topic).
+ * One for all consumers of the topic: a subscription each would keep a copy of
+ * every dead letter for consumers that never failed it. It exists from the
+ * first subscribe, so nothing dead-lettered before an operator looks is lost;
+ * deadMessages() and redriveDeadMessages() read it.
  */
-export const deadLetterSubscription = (subscription: string): string =>
-  `${subscription}-DLQ`;
+export const DEAD_LETTER_SUBSCRIPTION = 'dead-letters';
+
+/** The property of a dead letter that names the subscription that gave it up. */
+export const DEAD_LETTER_OWNER = 'x-dlq-subscription';
+
+/** Whether a dead letter is `subscription`'s; one without a name is anybody's. */
+export function isDeadLetterOf(
+  subscription: string,
+  properties: Record<string, string>,
+): boolean {
+  const owner = properties[DEAD_LETTER_OWNER];
+  return !owner || owner === subscription;
+}
 
 export const MESSAGING_ADAPTERS = ['pulsar', 'kafka', 'disabled'] as const;
 export type MessagingAdapterName = (typeof MESSAGING_ADAPTERS)[number];

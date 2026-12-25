@@ -9,9 +9,11 @@ import {
   type CapabilityHealth,
 } from '../../../capability';
 import {
-  deadLetterSubscription,
+  DEAD_LETTER_OWNER,
+  DEAD_LETTER_SUBSCRIPTION,
   deadLetterTopic,
   DEFAULT_REDELIVERY,
+  isDeadLetterOf,
   MESSAGING_PUBLISH_TIMEOUT_MS,
   type DeadMessage,
   type MessagingAdapter,
@@ -143,8 +145,9 @@ const SUBSCRIPTION_TYPE_MAP: Record<
  *   the partition key under `key_shared`, none under `shared`, one for the
  *   whole stream under `exclusive`/`failover`). Retries happen in place, so
  *   a key's later messages wait for it; a poison or exhausted message is published to
- *   `<topic>-DLQ` (whose subscription deadLetterSubscription(<sub>) is
- *   created at subscribe, so it keeps every dead letter) and then acked.
+ *   `<topic>-DLQ` with the subscription's name (its one subscription,
+ *   DEAD_LETTER_SUBSCRIPTION, is created at subscribe, so it keeps every dead
+ *   letter) and then acked.
  *   There is no ack timeout: the handler timeout bounds an attempt, and a
  *   message whose consumer goes away unacked is redelivered by the broker.
  *   The broker's own dead-letter policy stays as a backstop for a message
@@ -219,10 +222,7 @@ export class PulsarMessagingAdapter
     const type = opts?.type ?? 'shared';
     // The dead-letter subscription must exist before the first dead letter:
     // a topic without a subscription retains nothing.
-    await this.ensureSubscription(
-      dlqTopic,
-      deadLetterSubscription(subscription),
-    );
+    await this.ensureSubscription(dlqTopic, DEAD_LETTER_SUBSCRIPTION);
     const consumer = await this.pulsar.subscribe({
       topic: this.topicName(topic),
       subscription,
@@ -236,7 +236,7 @@ export class PulsarMessagingAdapter
       deadLetterPolicy: {
         maxRedeliverCount: this.redelivery.maxRedeliveries,
         deadLetterTopic: dlqTopic,
-        initialSubscriptionName: deadLetterSubscription(subscription),
+        initialSubscriptionName: DEAD_LETTER_SUBSCRIPTION,
       },
     });
 
@@ -296,6 +296,7 @@ export class PulsarMessagingAdapter
         const sent = await this.deadLetter(
           dlqTopic,
           topic,
+          subscription,
           msg,
           outcome,
           closing.signal,
@@ -381,6 +382,7 @@ export class PulsarMessagingAdapter
   private async deadLetter(
     dlqTopic: string,
     sourceTopic: string,
+    subscription: string,
     msg: Pulsar.Message,
     outcome: { reason: 'poison' | 'exhausted'; error: unknown },
     closed: AbortSignal,
@@ -388,6 +390,7 @@ export class PulsarMessagingAdapter
     const fields = {
       'messaging.system': 'pulsar',
       'messaging.destination.name': sourceTopic,
+      'messaging.consumer.group.name': subscription,
       'messaging.dlq.name': dlqTopic,
       'messaging.dlq.reason': outcome.reason,
       'messaging.message.id': msg.getMessageId().toString(),
@@ -409,6 +412,7 @@ export class PulsarMessagingAdapter
             ...msg.getProperties(),
             'x-dlq-original-topic': this.topicName(sourceTopic),
             'x-dlq-original-message-id': msg.getMessageId().toString(),
+            [DEAD_LETTER_OWNER]: subscription,
             'x-dlq-reason': outcome.reason,
             'x-dlq-error':
               outcome.error instanceof Error
@@ -487,10 +491,9 @@ export class PulsarMessagingAdapter
   }
 
   /**
-   * Runs `visit` on up to `limit` messages of the subscription's dead letters,
-   * one at a time. Subscribing is the client's only way to read a
-   * subscription, and it creates one that is missing: a mistyped name leaves
-   * an empty subscription behind instead of an error.
+   * Runs `visit` on up to `limit` of the messages `subscription` gave up on,
+   * one at a time. Those of other subscriptions are passed over: like any
+   * message not acked, they are handed back when the consumer closes.
    */
   private async eachDeadLetter(
     topic: string,
@@ -505,25 +508,26 @@ export class PulsarMessagingAdapter
     try {
       consumer = await this.pulsar.subscribe({
         topic: this.topicName(deadLetterTopic(topic)),
-        subscription: deadLetterSubscription(subscription),
+        subscription: DEAD_LETTER_SUBSCRIPTION,
         subscriptionType: 'Shared',
-        receiverQueueSize: limit,
       });
     } catch (err) {
       throw pulsarFailure(err);
     }
     try {
-      for (let seen = 0; seen < limit; seen += 1) {
+      let wait = FIRST_DEAD_LETTER_MS;
+      for (let visited = 0; visited < limit; ) {
         let msg: Pulsar.Message;
         try {
-          msg = await consumer.receive(
-            seen === 0 ? FIRST_DEAD_LETTER_MS : NEXT_DEAD_LETTER_MS,
-          );
+          msg = await consumer.receive(wait);
         } catch (err) {
           if (NOTHING_RECEIVED.test(String(err))) return;
           throw pulsarFailure(err);
         }
+        wait = NEXT_DEAD_LETTER_MS;
+        if (!isDeadLetterOf(subscription, msg.getProperties())) continue;
         await visit(msg, consumer);
+        visited += 1;
       }
     } finally {
       await consumer.close().catch(() => undefined);

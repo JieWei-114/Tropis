@@ -126,7 +126,7 @@ describe('PulsarMessagingAdapter', () => {
     // Assert
     expect(subscribe).toHaveBeenNthCalledWith(1, {
       topic: 'persistent://tropis/test/user-events-DLQ',
-      subscription: 'user-sub-DLQ',
+      subscription: 'dead-letters',
       subscriptionType: 'Shared',
     });
     expect(dlqSubscription.close).toHaveBeenCalled();
@@ -139,7 +139,7 @@ describe('PulsarMessagingAdapter', () => {
       deadLetterPolicy: {
         maxRedeliverCount: 2,
         deadLetterTopic: 'persistent://tropis/test/user-events-DLQ',
-        initialSubscriptionName: 'user-sub-DLQ',
+        initialSubscriptionName: 'dead-letters',
       },
     });
     expect(options).not.toHaveProperty('ackTimeoutMs');
@@ -283,6 +283,7 @@ describe('PulsarMessagingAdapter', () => {
         expect.objectContaining({
           partitionKey: 'k',
           properties: expect.objectContaining({
+            'x-dlq-subscription': 's',
             'x-dlq-reason': reason,
             'x-dlq-error': failure.message,
             'x-dlq-original-topic': 'persistent://tropis/test/t',

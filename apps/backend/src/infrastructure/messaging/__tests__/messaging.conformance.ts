@@ -5,7 +5,7 @@ import {
 } from '../../capability/__tests__/conformance-helpers';
 import { CapabilityUnavailableError } from '../../capability';
 import {
-  deadLetterSubscription,
+  DEAD_LETTER_SUBSCRIPTION,
   deadLetterTopic,
   PoisonMessageError,
   redeliveryDelay,
@@ -23,6 +23,10 @@ export interface MessagingConformanceTarget {
   deliveryTimeoutMs?: number;
   /** False for an adapter that cannot list and redrive dead messages. */
   deadLetterActions?: boolean;
+  /** What reads a subscription's dead letters; DEAD_LETTER_SUBSCRIPTION by default. */
+  deadLetterReader?: (subscription: string) => string;
+  /** Asks the broker itself whether any subscription of `topic` holds a message. */
+  expectNoBacklog?: (topic: string) => Promise<void>;
   /** The handler timeout the adapter under test was built with. */
   handlerTimeoutMs: number;
 }
@@ -166,7 +170,7 @@ export function describeMessagingPort(
       const dead: Buffer[] = [];
       await subscribe(
         deadLetterTopic(topic),
-        deadLetterSubscription('keeper'),
+        target.deadLetterReader?.('keeper') ?? DEAD_LETTER_SUBSCRIPTION,
         (data) => {
           dead.push(data);
         },
@@ -268,6 +272,48 @@ export function describeMessagingPort(
         await waitFor(() => handled.length === 2, timeout, 'the redriven two');
 
         expect([...handled, ...(await listed())].sort()).toEqual(ids);
+      });
+
+      // Reproduces the bug: every subscription of a topic kept a copy of each
+      // dead letter, so one failure was listed for all of them, and a redrive
+      // of the one that failed left the other copies behind.
+      it('keeps a dead letter once, for the subscription that gave it up', async () => {
+        // Arrange: two consumers of one topic, one of them fails.
+        const topic = newTopic();
+        let fixed = false;
+        const redone: string[] = [];
+        await subscribe(topic, 'healthy', () => undefined);
+        await subscribe(topic, 'broken', (_data, envelope) => {
+          if (!fixed) throw new PoisonMessageError('cannot be handled yet');
+          redone.push(envelope.id);
+        });
+        await broker.publish(
+          toTenantId('acme'),
+          topic,
+          { id: 'dead' },
+          { event: { id: 'dead', type: 'conformance.dead' } },
+        );
+        const deadOf = async (subscription: string) =>
+          (await broker.deadMessages(topic, subscription, 10)).map(
+            (m) => m.eventId,
+          );
+        const deadline = Date.now() + timeout;
+        while (!(await deadOf('broken')).length && Date.now() < deadline);
+
+        // Act
+        const listed = [await deadOf('broken'), await deadOf('healthy')];
+        fixed = true;
+        const redriven = [
+          await broker.redriveDeadMessages(topic, 'healthy', 10),
+          await broker.redriveDeadMessages(topic, 'broken', 10),
+        ];
+        await waitFor(() => redone.length === 1, timeout, 'the redriven one');
+
+        // Assert: nothing is left for anybody, whoever asks.
+        expect(listed).toEqual([['dead'], []]);
+        expect(redriven).toEqual([0, 1]);
+        expect(await deadOf('broken')).toEqual([]);
+        await target.expectNoBacklog?.(deadLetterTopic(topic));
       });
 
       it('finds nothing where nothing died', async () => {

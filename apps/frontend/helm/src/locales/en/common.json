@@ -172,7 +172,8 @@
       "ready": "{{metric}}, {{from}} to {{to}}: ready to download until {{until}}.",
       "empty": "{{metric}}, {{from}} to {{to}}: there was nothing in this period, so the file has headings only.",
       "failed": "The file could not be made. These figures come from the data platform, which may be switched off here. Ask whoever runs it, or try again.",
-      "gone": "This file is no longer kept. Make it again."
+      "gone": "This file is no longer kept. Make it again.",
+      "off": "Not available here: these files come from the data platform, which is switched off. Whoever runs this can turn it on."
     }
   },
   "auth": {

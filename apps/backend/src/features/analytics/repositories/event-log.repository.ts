@@ -15,13 +15,19 @@ export const ERASE_STEP = 5_000;
 /** Below MESSAGING_HANDLER_TIMEOUT_MS, with room for the step under way. */
 const ERASE_BUDGET_MS = 8_000;
 
+/** How long an erasure may go on where it stopped, well above the wait between two tries. */
+const ERASE_RESUME_MS = 5 * 60_000;
+
 @Injectable()
 export class EventLogRepository
   extends TenantScopedRepository<EventLog>
   implements OnModuleInit
 {
   /** Erasures not finished: the user's events from this time on are gone. */
-  private readonly erasedFrom = new Map<string, number>();
+  private readonly erasedFrom = new Map<
+    string,
+    { timestamp: number; at: number }
+  >();
 
   constructor(@InjectModel(EventLog.name) model: Model<EventLog>) {
     super(model);
@@ -68,8 +74,14 @@ export class EventLogRepository
   ): Promise<void> {
     const key = `${tenantId}/${userId}`;
     const until = Date.now() + budgetMs;
+    // One left long ago was finished by another process: what this erasure is
+    // about may be newer than where it stopped.
+    const left = this.erasedFrom.get(key);
+    if (left && Date.now() - left.at > ERASE_RESUME_MS) {
+      this.erasedFrom.delete(key);
+    }
     for (;;) {
-      const before = { $lt: this.erasedFrom.get(key) ?? Infinity };
+      const before = { $lt: this.erasedFrom.get(key)?.timestamp ?? Infinity };
       const [oldest] = await this.find(tenantId, { timestamp: before })
         .sort({ timestamp: -1 })
         .skip(ERASE_STEP - 1)
@@ -85,7 +97,7 @@ export class EventLogRepository
         this.erasedFrom.delete(key);
         return;
       }
-      this.erasedFrom.set(key, oldest.timestamp);
+      this.erasedFrom.set(key, { timestamp: oldest.timestamp, at: Date.now() });
       if (Date.now() >= until) {
         throw new WorkInProgressError("The tenant's event log is not read yet");
       }

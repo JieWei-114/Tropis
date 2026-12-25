@@ -182,7 +182,8 @@ OLAP by `TrackingProcessor`; `TrackingService/GetInsights` reads it.
   in `pages/AnalyticsPage.tsx`; then the ClickHouse table (`apps/backend/src/features/tracking/migrations/clickhouse/`) and the topic.
 - **Remaining coupling:** `TRACKING_EVENTS` in `@tropis/shared` and
   [tracking-plan.md](tracking-plan.md); it authorizes insights against the
-  `analytics` resource; the `tracking-analytics` Grafana dashboard; the
+  `analytics` resource; the `tracking-analytics` Grafana dashboard;
+  `devtools/src/lib/demo-visits.ts` and its call in `seed.ts`; the
   signed tier (`SignatureGuard`, `foundation/api-keys/`) stays foundation.
 
 ### `points`
@@ -214,7 +215,9 @@ to do the same: [tech-decisions.md](tech-decisions.md#event-sourcing-points-only
 One product metric over a period as a CSV file: an admin asks
 (`MetricsAdminService`), the worker reads the lake's gold tables through
 `WAREHOUSE` and writes the file to object storage, and the admin gets a signed
-link. An export and its file are kept 7 days.
+link. An export and its file are kept 7 days. With `WAREHOUSE_ADAPTER=disabled`
+or `OBJECTS_ADAPTER=disabled` `GetStack` says so, and the console shows a line
+instead of the form.
 
 - **Owns:** Mongo collection `metrics_exports` (indexes built by
   `migrations/mongo/0010-metrics-exports.ts`); queue `metrics-export`; objects
