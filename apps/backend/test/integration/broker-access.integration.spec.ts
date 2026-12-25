@@ -138,7 +138,7 @@ describeWithDocker('Pulsar access')('Pulsar access', () => {
   it('reads dead letters as the admin role', async () => {
     await expect(
       role('admin').deadMessages('user-events', 'user-processor-sub', 1),
-    ).resolves.toEqual([]);
+    ).resolves.toEqual({ messages: [], more: false });
   });
 
   it('is ready with a token and lets nobody in without one', async () => {

@@ -109,6 +109,9 @@ test_only_admins_see_who_invited_whom if only({"admin"}, "membership", "read")
 
 test_only_admins_see_who_is_online if only({"admin"}, "presence", "list")
 
+# It names people and what they did, inside one tenant.
+test_only_admins_read_the_audit_log if only({"admin"}, "audit", "list")
+
 test_unknowns_are_denied if {
   not can("root", "user", "read")
   not can("admin", "no-such-resource", "read")

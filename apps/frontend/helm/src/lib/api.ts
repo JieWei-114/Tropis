@@ -70,6 +70,14 @@ export type {
   EventType,
   Stack,
   StackCapability,
+  AuditEntry,
+  AuditPage,
+  DeadJob,
+  DeadJobs,
+  DeadMessage,
+  DeadMessages,
+  ListAuditOptions,
+  RedriveMessagesPayload,
   OAuthProvider,
   OnboardingWorkflow,
   OnboardingWorkflows,
@@ -114,6 +122,13 @@ export const listOnboardingWorkflows = api.admin.listOnboardingWorkflows;
 export const watchOnboarding = api.admin.watchOnboarding;
 export const getStack = api.admin.getStack;
 export const getUser = api.admin.getUser;
+
+// Admin tier: work that failed for good, and who did what
+export const listDeadMessages = api.admin.listDeadMessages;
+export const redriveMessages = api.admin.redriveMessages;
+export const listDeadJobs = api.admin.listDeadJobs;
+export const redriveJob = api.admin.redriveJob;
+export const listAuditEntries = api.admin.listAuditEntries;
 
 // Admin tier: product metrics as a file
 export const createMetricsExport = api.admin.createMetricsExport;

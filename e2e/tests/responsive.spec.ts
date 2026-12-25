@@ -21,7 +21,14 @@ const VIEWPORTS = [
   { name: 'laptop', width: 1024, height: 768 },
 ];
 
-const PAGES = ['/analytics', '/events', '/users', '/points', '/stack'];
+const PAGES = [
+  '/analytics',
+  '/events',
+  '/users',
+  '/points',
+  '/operations',
+  '/stack',
+];
 
 test.describe('responsive shell', () => {
   test.setTimeout(120_000);

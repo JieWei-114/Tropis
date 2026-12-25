@@ -7,7 +7,7 @@
  * deduplicated, and leaving the page cancels the request in flight.
  */
 import { queryOptions, useQuery } from '@tanstack/react-query';
-import { getStack, type Stack } from '../../../lib/api';
+import { getStack, type Stack, type StackCapability } from '../../../lib/api';
 import { parseApiError } from '../../../lib/error';
 import { opsKeys } from './keys';
 
@@ -103,6 +103,18 @@ export function useSwitchedOff(...names: string[]): boolean | undefined {
   return !!data?.capabilities.some(
     (c) => names.includes(c.name) && c.status === 'disabled',
   );
+}
+
+/**
+ * What this server says of one capability: null when it does not list it or
+ * would not say, undefined until it answered.
+ */
+export function useCapability(
+  name: string,
+): StackCapability | null | undefined {
+  const { data, isPending } = useQuery(stackQuery);
+  if (isPending) return undefined;
+  return data?.capabilities.find((c) => c.name === name) ?? null;
 }
 
 export function useStackHealth() {

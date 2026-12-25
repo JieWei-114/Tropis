@@ -8,8 +8,9 @@ import "google/protobuf/timestamp.proto";
 // ── Running the platform ─────────────────────────────────────────────────────
 // What failed for good and waits for someone to decide, in the three places
 // work can end up: the outbox (an event that could not be published), the job
-// queues and the message topics. They hold every tenant's work, so all but
-// GetStack need the `operator` role. Served on the admin listener only.
+// queues and the message topics. They hold every tenant's work, so they need
+// the `operator` role. ListAuditEntries is for the admins of a tenant and shows
+// that tenant only; GetStack is for both. Served on the admin listener only.
 //
 // Lists never carry the payload: it holds people's data, and deciding whether
 // to redrive needs only what the work was and why it failed.
@@ -27,16 +28,22 @@ service OpsAdminService {
   // Runs one again with a fresh attempt budget.
   rpc RedriveJob (RedriveJobRequest) returns (RedriveJobResponse);
 
-  // Messages a subscription could not handle, oldest first.
+  // Messages a subscription could not handle, oldest first. Listing takes none.
   rpc ListDeadMessages (ListDeadMessagesRequest) returns (ListDeadMessagesResponse);
-  // Publishes the oldest again. Every subscription of the topic receives them;
-  // the ones that had handled an event recognise its id and skip it.
+  // Publishes the oldest, or the one named, again. Only the subscription that
+  // gave a message up handles it; one that does not say who that was goes to
+  // every subscription, and those that had handled the event skip it by its id.
+  // FailedPrecondition where the broker cannot do it (Kafka).
   rpc RedriveMessages (RedriveMessagesRequest) returns (RedriveMessagesResponse);
 
   // Writes a read model again from the users in the database, a page at a time
   // in the background: after its store was lost, restored from an old backup or
   // given a new mapping. Safe while the platform runs, and safe to repeat.
   rpc RebuildProjection (RebuildProjectionRequest) returns (RebuildProjectionResponse);
+
+  // Who did what in the caller's tenant, newest first. Actions of no tenant (a
+  // refused request that named none) are not in it.
+  rpc ListAuditEntries (ListAuditEntriesRequest) returns (ListAuditEntriesResponse);
 
   // Each capability of the answering process: the adapter in use and whether it
   // is up. Any admin may ask.
@@ -95,6 +102,7 @@ message ListDeadJobsRequest {
 
 message ListDeadJobsResponse {
   repeated DeadJob jobs = 1;
+  bool more = 2; // there are others behind these
 }
 
 message DeadJob {
@@ -103,6 +111,8 @@ message DeadJob {
   string name = 3;
   string fail_reason = 4;
   google.protobuf.Timestamp fail_time = 5;
+  string tenant_id = 6; // empty: it belongs to none
+  int32 attempts = 7;   // 0: not recorded
 }
 
 message RedriveJobRequest {
@@ -116,28 +126,52 @@ message RedriveJobResponse {
 }
 
 message ListDeadMessagesRequest {
-  string topic = 1 [(buf.validate.field).string = {min_len: 1, max_len: 256}];
-  string subscription = 2 [(buf.validate.field).string = {pattern: "^[a-z0-9][a-z0-9-]{0,127}$"}];
+  // empty: every topic
+  string topic = 1 [(buf.validate.field).string = {max_len: 256}];
+  // empty: every subscription's
+  string subscription = 2 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string = {pattern: "^[a-z0-9][a-z0-9-]{0,127}$"}
+  ];
   int32 page_size = 3 [(buf.validate.field).int32 = {gte: 0}];
 }
 
 message ListDeadMessagesResponse {
   repeated DeadMessage messages = 1;
+  bool more = 2; // there are others, or not all could be read in time
 }
 
 message DeadMessage {
   string event_id = 1;
   string event_type = 2;
   string tenant_id = 3;
-  string reason = 4; // poison (can never be handled) | exhausted (spent its redeliveries)
+  // poison (can never be handled) | exhausted (spent its redeliveries) |
+  // empty (the broker set it aside: it kept ending the consumer)
+  string reason = 4;
   string error = 5;
+  string id = 6; // of the dead letter; two of them can carry one event
+  string topic = 7;
+  string subscription = 8; // that gave it up; empty: not recorded
+  int32 attempts = 9;      // 0: not recorded
+  google.protobuf.Timestamp fail_time = 10;
 }
 
 message RedriveMessagesRequest {
+  option (buf.validate.message).cel = {
+    id: "redrive_messages.which"
+    message: "subscription is required without an id"
+    expression: "this.subscription != '' || this.id != ''"
+  };
   string topic = 1 [(buf.validate.field).string = {min_len: 1, max_len: 256}];
-  string subscription = 2 [(buf.validate.field).string = {pattern: "^[a-z0-9][a-z0-9-]{0,127}$"}];
+  // whose; may be left out with an id
+  string subscription = 2 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string = {pattern: "^[a-z0-9][a-z0-9-]{0,127}$"}
+  ];
   // how many, oldest first; 0: one
   int32 count = 3 [(buf.validate.field).int32 = {gte: 0, lte: 100}];
+  // DeadMessage.id: this one and no other, whatever count says
+  string id = 4 [(buf.validate.field).string = {max_len: 256}];
 }
 
 message RedriveMessagesResponse {
@@ -158,6 +192,51 @@ message RebuildProjectionRequest {
 
 message RebuildProjectionResponse {
   int32 tenant_count = 1; // tenants it will go through
+}
+
+message ListAuditEntriesRequest {
+  // 0: the server default (100); at most 200
+  int32 page_size = 1 [(buf.validate.field).int32 = {gte: 0}];
+  // next_page_token of the previous response
+  string page_token = 2 [(buf.validate.field).string = {max_len: 512}];
+  // only what this user did; empty: everybody
+  string actor_user_id = 3 [(buf.validate.field).string = {max_len: 128}];
+  // only this action, as AuditEntry.action writes it; empty: every action
+  string action = 4 [(buf.validate.field).string = {max_len: 128}];
+  // empty: whatever came of it
+  string outcome = 5 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string = {in: ["success", "error"]}
+  ];
+  // From start_time up to, not including, end_time: at most 366 days. Unset:
+  // until now, and the seven days before the end.
+  google.protobuf.Timestamp start_time = 6;
+  google.protobuf.Timestamp end_time = 7;
+}
+
+message ListAuditEntriesResponse {
+  repeated AuditEntry entries = 1;
+  string next_page_token = 2; // empty on the last page
+  // On the first page: every action of the period, to choose one from.
+  repeated string actions = 3;
+}
+
+message AuditEntry {
+  string id = 1;
+  google.protobuf.Timestamp time = 2;
+  string action = 3;        // user.update, auth.login…
+  string actor_user_id = 4; // empty: nobody was signed in
+  string actor_name = 5;    // empty: not a user of the tenant (any more)
+  string caller = 6;        // the internal service that made the call, if one did
+  string resource = 7;      // what was called
+  // Whom or what it was done to: an id, or for a refused sign-in the keyed hash
+  // of the address that was tried.
+  string target = 8;
+  string target_name = 9; // when the target is a user of the tenant
+  string transport = 10;  // http | rpc | ws
+  string outcome = 11;    // success | error
+  string error = 12;
+  string trace_id = 13;
 }
 
 message GetStackRequest {}

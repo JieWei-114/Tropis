@@ -461,6 +461,7 @@ describe('BullmqWorkersService', () => {
           backoff: { type: 'exponential', delay: 2000 },
         },
         __failReason: 'smtp down',
+        __attemptsMade: 3,
       },
       // Kept 14 days for an operator to replay, not forever: a job holds
       // whatever its producer put in it.

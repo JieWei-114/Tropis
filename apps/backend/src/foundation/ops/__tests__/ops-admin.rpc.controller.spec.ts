@@ -1,7 +1,9 @@
 import { create } from '@bufbuild/protobuf';
+import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code } from '@connectrpc/connect';
 import {
   GetStackRequestSchema,
+  ListAuditEntriesRequestSchema,
   ListDeadJobsRequestSchema,
   ListDeadMessagesRequestSchema,
   ListDeadOutboxRequestSchema,
@@ -33,6 +35,12 @@ const as = (role: string) =>
     credentialsFor(signAccessToken({ sub: 'op-1', roles: [role] as never })),
   );
 const operator = () => as('operator');
+const admin = (tenantId: string) =>
+  rpcContextFor(
+    credentialsFor(
+      signAccessToken({ sub: 'ad-1', roles: ['admin'], tenantId } as never),
+    ),
+  );
 const codeOf = (call: Promise<unknown>) =>
   call.then(
     () => 'ok',
@@ -45,6 +53,8 @@ describe('OpsAdminRpcController', () => {
   let messaging: Record<'deadMessages' | 'redriveDeadMessages', jest.Mock>;
   let probes: { report: jest.Mock };
   let rebuilds: { start: jest.Mock };
+  let audit: Record<'list' | 'actions', jest.Mock>;
+  let users: { findManyByIds: jest.Mock };
   let controller: RpcCalls<OpsAdminRpcController>;
 
   beforeEach(async () => {
@@ -59,13 +69,18 @@ describe('OpsAdminRpcController', () => {
       redriveDeadJob: jest.fn().mockResolvedValue({ queue: 'mail', id: '7' }),
     };
     messaging = {
-      deadMessages: jest.fn().mockResolvedValue([]),
+      deadMessages: jest.fn().mockResolvedValue({ messages: [], more: false }),
       redriveDeadMessages: jest.fn().mockResolvedValue(1),
     };
     probes = {
       report: jest.fn().mockResolvedValue({ status: 'ok', details: {} }),
     };
     rebuilds = { start: jest.fn().mockResolvedValue(3) };
+    audit = {
+      list: jest.fn().mockResolvedValue([]),
+      actions: jest.fn().mockResolvedValue(['user.update']),
+    };
+    users = { findManyByIds: jest.fn().mockResolvedValue([]) };
     const authorization = new AuthorizationService(await shippedPolicy(), {
       record: jest.fn(),
     } as never);
@@ -77,6 +92,8 @@ describe('OpsAdminRpcController', () => {
         probes as never,
         new RpcAuthzService({} as never, authorization),
         rebuilds as never,
+        audit as never,
+        users as never,
       ),
       authorization,
     );
@@ -220,7 +237,7 @@ describe('OpsAdminRpcController', () => {
     );
     expect(messaging.redriveDeadMessages).toHaveBeenCalledWith(
       TOPIC,
-      'user-processor-sub',
+      { subscription: 'user-processor-sub' },
       1,
     );
   });
@@ -230,6 +247,7 @@ describe('OpsAdminRpcController', () => {
     ['an unknown topic', { ...deadLetters, topic: 'user-event' }],
     ['a malformed subscription', { ...deadLetters, subscription: 'a/b' }],
     ['more than one call can do', { ...deadLetters, count: 101 }],
+    ['nobody, and none by name', { topic: TOPIC, subscription: '' }],
   ])('refuses to redrive messages of %s', async (_label, request) => {
     expect(
       await codeOf(
@@ -240,6 +258,127 @@ describe('OpsAdminRpcController', () => {
       ),
     ).toBe(Code.InvalidArgument);
     expect(messaging.redriveDeadMessages).not.toHaveBeenCalled();
+  });
+
+  const deadMessage = (id: string, failedAt: Date, topic: string) => ({
+    id,
+    topic,
+    subscription: 'sub',
+    eventId: `event-${id}`,
+    eventType: 'x',
+    tenantId: 'acme',
+    reason: 'exhausted',
+    error: 'no mailbox for alice@example.com',
+    attempts: 11,
+    failedAt,
+  });
+
+  it('lists the dead messages of every topic together, oldest first', async () => {
+    const at = (minute: number) => new Date(2026, 0, 1, 0, minute);
+    messaging.deadMessages.mockImplementation((topic: string) =>
+      Promise.resolve({
+        messages:
+          topic === TOPIC
+            ? [deadMessage('b', at(2), topic), deadMessage('d', at(4), topic)]
+            : topic === 'audit-events'
+              ? [deadMessage('a', at(1), topic), deadMessage('c', at(3), topic)]
+              : [],
+        more: false,
+      }),
+    );
+
+    const list = (pageSize: number) =>
+      controller.listDeadMessages(
+        create(ListDeadMessagesRequestSchema, { pageSize }),
+        operator(),
+      );
+    const all = await list(10);
+    const page = await list(3);
+
+    expect(all.messages!.map((m) => m.id)).toEqual(['a', 'b', 'c', 'd']);
+    expect(all.more).toBe(false);
+    expect(page.messages!.map((m) => m.id)).toEqual(['a', 'b', 'c']);
+    expect(page.more).toBe(true);
+    // What a handler threw can name somebody.
+    expect(all.messages![0].error).not.toContain('alice');
+  });
+
+  describe('the audit log', () => {
+    const list = (request = {}, ctx = admin('acme')) =>
+      controller.listAuditEntries(
+        create(ListAuditEntriesRequestSchema, request),
+        ctx,
+      );
+    const entry = (id: string, at: number) => ({
+      id,
+      at,
+      action: 'user.update',
+      actorUserId: 'ad-1',
+      target: 'u-2',
+      outcome: 'error',
+      error: 'alice@example.com is taken',
+    });
+
+    it("is the admin's own tenant's, and nobody else's", async () => {
+      await list();
+      await list({}, admin('globex'));
+      expect(audit.list.mock.calls.map(([tenant]) => tenant as string)).toEqual(
+        ['acme', 'globex'],
+      );
+      expect(users.findManyByIds.mock.calls.map(([t]) => t as string)).toEqual([
+        'acme',
+        'globex',
+      ]);
+      for (const role of ['operator', 'editor', 'viewer', 'member']) {
+        expect(await codeOf(list({}, as(role)))).toBe(Code.PermissionDenied);
+      }
+      expect(audit.list).toHaveBeenCalledTimes(2);
+    });
+
+    it('names people, goes on where a page ended, and offers the actions once', async () => {
+      audit.list.mockResolvedValue([entry('e2', 2_000), entry('e1', 1_000)]);
+      users.findManyByIds.mockResolvedValue([{ id: 'ad-1', name: 'Ada' }]);
+
+      const first = await list({ pageSize: 1 });
+      const next = await list({ pageSize: 1, pageToken: first.nextPageToken });
+
+      expect(first.entries).toHaveLength(1);
+      expect(first.entries![0]).toMatchObject({
+        id: 'e2',
+        actorName: 'Ada',
+        targetName: '',
+      });
+      expect(JSON.stringify(first.entries![0].error)).not.toContain('alice');
+      expect(first.actions).toEqual(['user.update']);
+      expect(next.actions).toEqual([]);
+      expect(audit.list).toHaveBeenLastCalledWith(
+        'acme',
+        expect.anything(),
+        expect.anything(),
+        2,
+        { at: 2_000, id: 'e2' },
+      );
+    });
+
+    it('covers seven days unless told, and never more than a year', async () => {
+      const day = (iso: string) => timestampFromDate(new Date(iso));
+      await list({ endTime: day('2026-03-08T00:00:00Z') });
+      expect(audit.list.mock.calls[0][1]).toEqual({
+        from: new Date('2026-03-01T00:00:00Z'),
+        to: new Date('2026-03-08T00:00:00Z'),
+      });
+      for (const [startTime, endTime] of [
+        ['2024-01-01T00:00:00Z', '2026-01-01T00:00:00Z'],
+        ['2026-01-02T00:00:00Z', '2026-01-01T00:00:00Z'],
+      ].map((period) => period.map(day))) {
+        expect(await codeOf(list({ startTime, endTime }))).toBe(
+          Code.InvalidArgument,
+        );
+      }
+      expect(await codeOf(list({ pageToken: 'made-up' }))).toBe(
+        Code.InvalidArgument,
+      );
+    });
   });
 
   it('reports the stack without probe messages', async () => {

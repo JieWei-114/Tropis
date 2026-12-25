@@ -1,4 +1,5 @@
-import { defineKey } from '../../../kernel/keyspace';
+import { defineKey, toTenantId } from '../../../kernel/keyspace';
+import { sleep } from '../../capability/__tests__/conformance-helpers';
 import { InMemoryDedupAdapter } from '../../dedup/__tests__/in-memory-dedup.adapter';
 import type { DedupPort } from '../../dedup/dedup.port';
 import {
@@ -13,12 +14,63 @@ import {
   RetryLaterError,
 } from '../messaging.port';
 import { inMemoryDedup } from './consumer-harness';
+import { InMemoryBroker } from './in-memory-broker';
+
+async function settled(done: () => boolean | Promise<boolean>): Promise<void> {
+  for (let i = 0; i < 200 && !(await done()); i += 1) await sleep(5);
+  // Whatever else was on its way.
+  await sleep(20);
+}
 
 const KEY = defineKey({
   capability: 'dedup',
   module: 'test',
   name: 'event',
   version: 'v1',
+});
+
+describe('a redriven event', () => {
+  // The seen marker of a handled event is kept for a day; a dead letter can
+  // wait longer than that to be redriven.
+  it('is handled by the consumer that gave it up, and by no other, also once the others have forgotten it', async () => {
+    // Arrange
+    const dedup = inMemoryDedup();
+    const idempotency = new Idempotency(dedup as unknown as DedupPort);
+    const broker = new InMemoryBroker({
+      maxRedeliveries: 0,
+      redeliveryDelayMs: 1,
+    });
+    const handled: string[] = [];
+    let fixed = false;
+    const consume = (name: string, work: () => void) =>
+      broker.subscribe('t', name, async (_data, envelope) => {
+        await idempotency.once(KEY.global(`${name}-${envelope.id}`), () => {
+          work();
+          handled.push(name);
+          return Promise.resolve();
+        });
+      });
+    await consume('healthy', () => undefined);
+    await consume('broken', () => {
+      if (!fixed) throw new Error('sink refuses it');
+    });
+    await broker.publish(toTenantId('acme'), 't', {}, { event: { id: 'e1' } });
+    await settled(async () => {
+      const { messages } = await broker.deadMessages('t', 'broken', 1);
+      return messages.length === 1;
+    });
+    expect(handled).toEqual(['healthy']);
+    dedup.keys.clear();
+    fixed = true;
+
+    // Act
+    await broker.redriveDeadMessages('t', { subscription: 'broken' }, 1);
+    await settled(() => handled.length > 1);
+
+    // Assert
+    expect(handled).toEqual(['healthy', 'broken']);
+    await broker.close();
+  });
 });
 
 describe('Idempotency.onceEach', () => {

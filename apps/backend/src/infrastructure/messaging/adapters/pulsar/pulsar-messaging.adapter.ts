@@ -1,6 +1,7 @@
 import type { TenantId } from '../../../../kernel/keyspace';
 import { OnModuleDestroy } from '@nestjs/common';
 import type Pulsar from 'pulsar-client';
+import { AppError } from '../../../../kernel/errors';
 import { createLogger } from '../../../../kernel/observability/logger';
 import {
   CapabilityUnavailableError,
@@ -9,24 +10,29 @@ import {
   type CapabilityHealth,
 } from '../../../capability';
 import {
+  DEAD_LETTER_ATTEMPTS,
+  DEAD_LETTER_BUDGET_MS,
   DEAD_LETTER_OWNER,
   DEAD_LETTER_SUBSCRIPTION,
   deadLetterTopic,
   DEFAULT_REDELIVERY,
   isDeadLetterOf,
   MESSAGING_PUBLISH_TIMEOUT_MS,
+  redriveProperties,
   type DeadMessage,
+  type DeadMessages,
   type MessagingAdapter,
   type MessageHandler,
   type MessageSubscription,
   type PublishOptions,
   type RedeliveryOptions,
+  type RedriveSelection,
   type SubscribeOptions,
 } from '../../messaging.port';
 import {
   consumeEnveloped,
   tenantOf,
-  decodeIncoming,
+  describeDeadLetter,
   destinationName,
   publishEnveloped,
 } from '../../messaging.envelope';
@@ -95,9 +101,9 @@ const NOTHING_RECEIVED = /TimeOut/;
 const FIRST_DEAD_LETTER_MS = 3_000;
 const NEXT_DEAD_LETTER_MS = 500;
 
-/** What dead-lettering added to a message: deadLetter() below, or the client's own policy. */
-const DEAD_LETTER_PROPERTY =
-  /^(x-dlq-.*|REAL_TOPIC|REAL_SUBSCRIPTION|ORIGIN_MESSAGE_ID)$/;
+/** Another consumer holds the subscription: an operator reads the dead letters. */
+const BUSY = /\bConsumerBusy\b/;
+const BUSY_RETRY_MS = 250;
 
 export function pulsarFailure(err: unknown): unknown {
   const message = err instanceof Error ? err.message : String(err);
@@ -384,7 +390,11 @@ export class PulsarMessagingAdapter
     sourceTopic: string,
     subscription: string,
     msg: Pulsar.Message,
-    outcome: { reason: 'poison' | 'exhausted'; error: unknown },
+    outcome: {
+      reason: 'poison' | 'exhausted';
+      error: unknown;
+      attempts: number;
+    },
     closed: AbortSignal,
   ): Promise<boolean> {
     const fields = {
@@ -414,6 +424,7 @@ export class PulsarMessagingAdapter
             'x-dlq-original-message-id': msg.getMessageId().toString(),
             [DEAD_LETTER_OWNER]: subscription,
             'x-dlq-reason': outcome.reason,
+            [DEAD_LETTER_ATTEMPTS]: String(outcome.attempts),
             'x-dlq-error':
               outcome.error instanceof Error
                 ? outcome.error.message
@@ -442,95 +453,114 @@ export class PulsarMessagingAdapter
 
   async deadMessages(
     topic: string,
-    subscription: string,
+    subscription: string | undefined,
     limit: number,
-  ): Promise<DeadMessage[]> {
-    const found: DeadMessage[] = [];
-    // Never acked: closing the consumer hands them all back.
-    await this.eachDeadLetter(topic, subscription, limit, (msg) => {
+  ): Promise<DeadMessages> {
+    const messages: DeadMessage[] = [];
+    // Never acked: closing the consumer hands them all back. One beyond the
+    // limit tells whether there are more.
+    const all = await this.eachDeadLetter(topic, (msg) => {
       const properties = msg.getProperties();
-      const { envelope } = decodeIncoming(msg.getData(), properties);
-      found.push({
-        eventId: envelope.id,
-        eventType: envelope.type,
-        tenantId: envelope.tenantid ?? '',
-        reason: properties['x-dlq-reason'] ?? '',
-        error: (properties['x-dlq-error'] ?? '').split('\n')[0],
-      });
+      if (!isDeadLetterOf(subscription, properties)) return true;
+      if (messages.length === limit) return false;
+      messages.push(
+        describeDeadLetter(topic, {
+          id: msg.getMessageId().toString(),
+          data: msg.getData(),
+          properties,
+          failedAt: new Date(msg.getPublishTimestamp()),
+        }),
+      );
+      return true;
     });
-    return found;
+    return { messages, more: !all };
   }
 
   async redriveDeadMessages(
     topic: string,
-    subscription: string,
+    { subscription, id }: RedriveSelection,
     count: number,
   ): Promise<number> {
+    const wanted = id ? 1 : count;
     let sent = 0;
-    await this.eachDeadLetter(
-      topic,
-      subscription,
-      count,
-      async (msg, consumer) => {
-        const key = msg.getPartitionKey();
-        await this.send(topic, {
-          data: msg.getData(),
-          properties: Object.fromEntries(
-            Object.entries(msg.getProperties()).filter(
-              ([name]) => !DEAD_LETTER_PROPERTY.test(name),
-            ),
-          ),
-          ...(key ? { partitionKey: key, orderingKey: key } : {}),
-        });
-        // Only once the broker has it again.
-        await consumer.acknowledge(msg);
-        sent += 1;
-      },
-    );
+    await this.eachDeadLetter(topic, async (msg, consumer) => {
+      const properties = msg.getProperties();
+      if (!isDeadLetterOf(subscription, properties)) return true;
+      if (id && msg.getMessageId().toString() !== id) return true;
+      const key = msg.getPartitionKey();
+      await this.send(topic, {
+        data: msg.getData(),
+        properties: redriveProperties(properties),
+        ...(key ? { partitionKey: key, orderingKey: key } : {}),
+      });
+      // Only once the broker has it again.
+      await consumer.acknowledge(msg);
+      sent += 1;
+      return sent < wanted;
+    });
     return sent;
   }
 
   /**
-   * Runs `visit` on up to `limit` of the messages `subscription` gave up on,
-   * one at a time. Those of other subscriptions are passed over: like any
-   * message not acked, they are handed back when the consumer closes.
+   * Shows `visit` the dead letters of a topic, oldest first and one at a time,
+   * until it answers false, there are none left or DEAD_LETTER_BUDGET_MS is
+   * over; true when it saw them all. What it does not ack is handed back when
+   * the consumer closes.
    */
   private async eachDeadLetter(
     topic: string,
-    subscription: string,
-    limit: number,
     visit: (
       msg: Pulsar.Message,
       consumer: Pulsar.Consumer,
-    ) => void | Promise<void>,
-  ): Promise<void> {
-    let consumer: Pulsar.Consumer;
-    try {
-      consumer = await this.pulsar.subscribe({
-        topic: this.topicName(deadLetterTopic(topic)),
-        subscription: DEAD_LETTER_SUBSCRIPTION,
-        subscriptionType: 'Shared',
-      });
-    } catch (err) {
-      throw pulsarFailure(err);
-    }
+    ) => boolean | Promise<boolean>,
+  ): Promise<boolean> {
+    const deadline = Date.now() + DEAD_LETTER_BUDGET_MS;
+    const consumer = await this.openDeadLetters(topic, deadline);
     try {
       let wait = FIRST_DEAD_LETTER_MS;
-      for (let visited = 0; visited < limit; ) {
+      while (Date.now() < deadline) {
         let msg: Pulsar.Message;
         try {
           msg = await consumer.receive(wait);
         } catch (err) {
-          if (NOTHING_RECEIVED.test(String(err))) return;
+          if (NOTHING_RECEIVED.test(String(err))) return true;
           throw pulsarFailure(err);
         }
         wait = NEXT_DEAD_LETTER_MS;
-        if (!isDeadLetterOf(subscription, msg.getProperties())) continue;
-        await visit(msg, consumer);
-        visited += 1;
+        if (!(await visit(msg, consumer))) return false;
       }
+      return false;
     } finally {
       await consumer.close().catch(() => undefined);
+    }
+  }
+
+  /**
+   * One reader at a time, in every process (`Exclusive`): two would share the
+   * messages out, and each would show an operator a part as if it were all. The
+   * next waits for its turn, which is a matter of seconds.
+   */
+  private async openDeadLetters(
+    topic: string,
+    deadline: number,
+  ): Promise<Pulsar.Consumer> {
+    for (;;) {
+      try {
+        return await this.pulsar.subscribe({
+          topic: this.topicName(deadLetterTopic(topic)),
+          subscription: DEAD_LETTER_SUBSCRIPTION,
+          subscriptionType: 'Exclusive',
+        });
+      } catch (err) {
+        if (!BUSY.test(String(err))) throw pulsarFailure(err);
+        if (Date.now() + BUSY_RETRY_MS >= deadline) {
+          throw new AppError('ABORTED', {
+            detail: 'Somebody else is reading these dead letters; try again',
+            cause: err,
+          });
+        }
+        await new Promise((r) => setTimeout(r, BUSY_RETRY_MS));
+      }
     }
   }
 
@@ -539,11 +569,18 @@ export class PulsarMessagingAdapter
     topic: string,
     subscription: string,
   ): Promise<void> {
-    const consumer = await this.pulsar.subscribe({
-      topic,
-      subscription,
-      subscriptionType: 'Shared',
-    });
+    let consumer: Pulsar.Consumer;
+    try {
+      consumer = await this.pulsar.subscribe({
+        topic,
+        subscription,
+        subscriptionType: 'Shared',
+      });
+    } catch (err) {
+      // An operator is reading it, so it is there.
+      if (BUSY.test(String(err))) return;
+      throw err;
+    }
     // close() keeps a durable subscription (only unsubscribe() deletes it).
     await consumer.close();
   }

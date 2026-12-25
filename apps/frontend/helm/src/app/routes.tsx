@@ -40,6 +40,7 @@ export const routes: RouteObject[] = [
           page('/events'),
           page('/users'),
           page('/points'),
+          page('/operations'),
           page('/stack'),
           { path: '/behavior', element: <Home /> },
           { path: '*', element: <Home /> },

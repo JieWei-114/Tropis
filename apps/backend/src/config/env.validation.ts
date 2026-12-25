@@ -67,6 +67,7 @@ const ROLE_ENV: Record<Role, Joi.SchemaMap> = {
     WAREHOUSE_ADAPTER: warehouseEnv.WAREHOUSE_ADAPTER,
     ...apiKeysEnv,
     ...objectsEnv,
+    ...olapEnv,
   },
   internal: {
     ...processEnv,

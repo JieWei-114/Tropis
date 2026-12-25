@@ -1,7 +1,14 @@
 import { test, expect } from '@playwright/test';
 import { loginAsAdmin } from './helpers';
 
-const PAGES = ['/analytics', '/events', '/users', '/points', '/stack'];
+const PAGES = [
+  '/analytics',
+  '/events',
+  '/users',
+  '/points',
+  '/operations',
+  '/stack',
+];
 
 /**
  * Cross-cutting checks that no per-feature spec owns.

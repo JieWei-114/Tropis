@@ -13,14 +13,16 @@ run('jobs-dlq', async () => {
   const command = process.argv[2] ?? 'list';
   if (command === 'list') {
     const { ops } = await operatorSdk();
-    const { jobs } = await ops.listDeadJobs({});
+    const { jobs, more } = await ops.listDeadJobs({});
     if (jobs.length === 0) console.log('No dead-lettered jobs.');
     for (const j of jobs) {
       const at = j.failTime ? timestampDate(j.failTime).toISOString() : '-';
       console.log(
-        `${j.id}  ${j.queue}/${j.name}  ${at}  reason: ${j.failReason}`,
+        `${j.id}  ${j.queue}/${j.name}  ${at}  tenant ${j.tenantId || '-'}` +
+          `  reason: ${j.failReason}`,
       );
     }
+    if (more) console.log('There are more.');
   } else if (command === 'replay') {
     const id = process.env.ID;
     if (!id) throw new Error('Pass ID=<dead-lettered job id>');

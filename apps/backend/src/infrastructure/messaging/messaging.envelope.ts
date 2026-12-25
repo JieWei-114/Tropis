@@ -20,7 +20,14 @@ import {
 } from '../../kernel/observability/propagation';
 import { isTenantId, type TenantId } from '../../kernel/keyspace';
 import { parseTenantId, runInTenant } from '../../kernel/tenant/tenant.context';
-import type { MessageHandler, PublishOptions } from './messaging.port';
+import {
+  DEAD_LETTER_ATTEMPTS,
+  DEAD_LETTER_OWNER,
+  REDRIVE_TARGET,
+  type DeadMessage,
+  type MessageHandler,
+  type PublishOptions,
+} from './messaging.port';
 import { consumerLabels, consumerMetrics } from './messaging.metrics';
 
 /**
@@ -191,6 +198,32 @@ export function decodeIncoming(
   return { data, envelope };
 }
 
+/** What an operator is told of a dead letter: never its body. */
+export function describeDeadLetter(
+  topic: string,
+  message: {
+    id: string;
+    data: Buffer;
+    properties: Record<string, string>;
+    failedAt: Date;
+  },
+): DeadMessage {
+  const { id, data, properties, failedAt } = message;
+  const { envelope } = decodeIncoming(data, properties);
+  return {
+    id,
+    topic,
+    subscription: properties[DEAD_LETTER_OWNER] ?? '',
+    eventId: envelope.id,
+    eventType: envelope.type,
+    tenantId: envelope.tenantid ?? '',
+    reason: properties['x-dlq-reason'] ?? '',
+    error: (properties['x-dlq-error'] ?? '').split('\n')[0],
+    attempts: Number(properties[DEAD_LETTER_ATTEMPTS]) || 0,
+    failedAt,
+  };
+}
+
 /**
  * Runs the handler for one received message inside a CONSUMER span that
  * continues the producer's trace, with the request context (trace id, tenant)
@@ -199,6 +232,9 @@ export function decodeIncoming(
  * reads the tenant fails (TENANT_REQUIRED, a poison failure the adapter
  * dead-letters) instead of acting on some other tenant. Rethrows the
  * handler's error so the adapter retries or dead-letters it.
+ *
+ * A message redriven for another subscription (REDRIVE_TARGET) is done without
+ * the handler: this one had its turn when the event was first published.
  */
 export function consumeEnveloped(
   system: MessagingSystem,
@@ -209,6 +245,8 @@ export function consumeEnveloped(
   handler: MessageHandler,
   signal: AbortSignal = new AbortController().signal,
 ): Promise<void> {
+  const target = properties[REDRIVE_TARGET];
+  if (target && target !== subscription) return Promise.resolve();
   const incoming = decodeIncoming(data, properties);
   const { envelope } = incoming;
   const destination = destinationName(topic);

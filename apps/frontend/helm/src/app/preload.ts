@@ -8,17 +8,22 @@ export const pages = {
   '/events': () => import('../pages/events.route'),
   '/users': () => import('../pages/users.route'),
   '/points': () => import('../pages/points.route'),
+  '/operations': () => import('../pages/operations.route'),
   '/stack': () => import('../pages/stack.route'),
 };
 export type PagePath = keyof typeof pages;
 
-/** What the reads of a page need. The system page says something to anyone. */
-const NEEDS: Record<PagePath, Permission | null> = {
-  '/analytics': 'analytics:read',
-  '/events': 'analytics:read',
-  '/users': 'user:list',
-  '/points': 'points:read',
-  '/stack': null,
+/**
+ * What the reads of a page need: any one of these. The system page says
+ * something to anyone.
+ */
+const NEEDS: Record<PagePath, readonly Permission[]> = {
+  '/analytics': ['analytics:read'],
+  '/events': ['analytics:read'],
+  '/users': ['user:list'],
+  '/points': ['points:read'],
+  '/operations': ['ops:list', 'audit:list'],
+  '/stack': [],
 };
 
 /**
@@ -31,7 +36,11 @@ export function mayOpen(
   permissions: readonly string[] | undefined,
 ): boolean {
   const needed = NEEDS[path];
-  return !needed || !permissions || permissions.includes(needed);
+  return (
+    needed.length === 0 ||
+    !permissions ||
+    needed.some((permission) => permissions.includes(permission))
+  );
 }
 
 /** Where someone starts: the overview, unless it is closed to them. */

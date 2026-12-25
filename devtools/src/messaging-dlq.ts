@@ -2,12 +2,14 @@
  * Operator actions on messages a subscription could not handle, over
  * OpsAdminService:
  *
- *   list     TOPIC=<topic> SUB=<subscription>            oldest first
+ *   list     [TOPIC=<topic>] [SUB=<subscription>]        oldest first; every
+ *                                                        topic without one
  *   redrive  TOPIC=<topic> SUB=<subscription> [COUNT=n]  publish the oldest
  *                                                        again (default 1)
  *
- * Every consumer dedups on the event id a message carries, so redriving an
- * event that was handled after all changes nothing.
+ * Only the subscription that gave a message up handles it again, and it dedups
+ * on the event id, so redriving an event that was handled after all changes
+ * nothing. The console's Operations page does the same.
  *
  * Run: `make messaging-dlq TOPIC=... SUB=...`, `make messaging-dlq-redrive ...`
  */
@@ -21,18 +23,24 @@ function required(name: string): string {
 
 run('messaging-dlq', async () => {
   const command = process.argv[2] ?? 'list';
-  const from = { topic: required('TOPIC'), subscription: required('SUB') };
   if (command === 'list') {
     const { ops } = await operatorSdk();
-    const { messages } = await ops.listDeadMessages(from);
+    const { messages, more } = await ops.listDeadMessages({
+      topic: process.env.TOPIC,
+      subscription: process.env.SUB,
+    });
     if (messages.length === 0) console.log('No dead-lettered messages.');
     messages.forEach((m, i) =>
       console.log(
-        `#${i + 1}  id ${m.eventId || '-'}  type ${m.eventType || '-'}` +
-          `  tenant ${m.tenantId || '-'}  ${m.reason}: ${m.error}`,
+        `#${i + 1}  ${m.topic}/${m.subscription || '-'}` +
+          `  id ${m.eventId || '-'}  type ${m.eventType || '-'}` +
+          `  tenant ${m.tenantId || '-'}  tried ${m.attempts || '?'} times` +
+          `  ${m.reason}: ${m.error}`,
       ),
     );
+    if (more) console.log('There are more.');
   } else if (command === 'redrive') {
+    const from = { topic: required('TOPIC'), subscription: required('SUB') };
     const count = Number(process.env.COUNT ?? 1);
     if (!Number.isInteger(count) || count < 1) {
       throw new Error('COUNT must be a positive integer');

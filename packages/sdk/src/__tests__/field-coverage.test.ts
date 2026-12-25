@@ -29,7 +29,12 @@ import {
 } from '../gen/user/admin/v1/user_admin_pb';
 import { UserResponseSchema } from '../gen/user/v1/user_pb';
 import { MetricsExportSchema } from '../gen/metrics/admin/v1/metrics_admin_pb';
-import { StackSchema } from '../gen/ops/admin/v1/ops_admin_pb';
+import {
+  ListAuditEntriesResponseSchema,
+  ListDeadJobsResponseSchema,
+  ListDeadMessagesResponseSchema,
+  StackSchema,
+} from '../gen/ops/admin/v1/ops_admin_pb';
 
 /**
  * The facade copies answers field by field into its own types, so a field added
@@ -59,6 +64,9 @@ const ANSWERS: [DescMessage, Call][] = [
   ],
   [MetricsExportSchema, (_, admin) => admin.getMetricsExport('e1')],
   [StackSchema, (_, admin) => admin.getStack()],
+  [ListDeadMessagesResponseSchema, (_, admin) => admin.listDeadMessages()],
+  [ListDeadJobsResponseSchema, (_, admin) => admin.listDeadJobs()],
+  [ListAuditEntriesResponseSchema, (_, admin) => admin.listAuditEntries()],
 ];
 
 interface Change {

@@ -175,12 +175,33 @@ export type MessageHandler = (
 
 /** A message a subscription gave up on; never its body, which holds people's data. */
 export interface DeadMessage {
+  /** Of the dead letter; two of them can carry one event. */
+  id: string;
+  topic: string;
+  /** Who gave it up; empty when the broker's own policy moved it. */
+  subscription: string;
   eventId: string;
   eventType: string;
   tenantId: string;
-  /** Why it was dead-lettered: `poison` or `exhausted`. */
+  /** Why it was dead-lettered: `poison` or `exhausted`; empty as `subscription`. */
   reason: string;
   error: string;
+  /** How often it was tried; 0 when that was not recorded. */
+  attempts: number;
+  failedAt: Date;
+}
+
+export interface DeadMessages {
+  messages: DeadMessage[];
+  /** There are others, or not all could be read in DEAD_LETTER_BUDGET_MS. */
+  more: boolean;
+}
+
+export interface RedriveSelection {
+  /** Only what this subscription gave up on. */
+  subscription?: string;
+  /** Only the dead letter with this id (DeadMessage.id). */
+  id?: string;
 }
 
 export interface MessagingPort {
@@ -210,25 +231,28 @@ export interface MessagingPort {
   ): Promise<MessageSubscription>;
 
   /**
-   * Operator action: up to `limit` messages `subscription` gave up on,
-   * oldest first. They stay there. One that does not say who gave it up (the
-   * broker's own policy moved it) is listed for every subscription.
+   * Operator action: up to `limit` messages `subscription` gave up on (any
+   * subscription, when undefined), oldest first. They stay there. One that does
+   * not say who gave it up (the broker's own policy moved it) is listed for
+   * every subscription.
    */
   deadMessages(
     topic: string,
-    subscription: string,
+    subscription: string | undefined,
     limit: number,
-  ): Promise<DeadMessage[]>;
+  ): Promise<DeadMessages>;
 
   /**
-   * Operator action: publishes the oldest `count` of them to the topic again,
-   * as they were first sent, and drops each from the dead letters once it is
-   * published. A crash in between sends one twice, never loses one; consumers
-   * dedup on the event id. Returns how many were sent.
+   * Operator action: publishes the oldest `count` of `which` to the topic
+   * again, as they were first sent, and drops each from the dead letters once
+   * it is published. A crash in between sends one twice, never loses one;
+   * consumers dedup on the event id. Only the subscription that gave a message
+   * up handles it (REDRIVE_TARGET): the others are done with it, and may have
+   * forgotten its id since. Returns how many were sent.
    */
   redriveDeadMessages(
     topic: string,
-    subscription: string,
+    which: RedriveSelection,
     count: number,
   ): Promise<number>;
 
@@ -288,13 +312,42 @@ export const DEAD_LETTER_SUBSCRIPTION = 'dead-letters';
 /** The property of a dead letter that names the subscription that gave it up. */
 export const DEAD_LETTER_OWNER = 'x-dlq-subscription';
 
+/** The property of a dead letter that says how often it was tried. */
+export const DEAD_LETTER_ATTEMPTS = 'x-dlq-attempts';
+
+/**
+ * The property of a redriven message that names the one subscription it is
+ * for; every other one acks it unhandled (consumeEnveloped).
+ */
+export const REDRIVE_TARGET = 'x-redrive-subscription';
+
+/** Longest an operator action reads the dead letters of a topic. */
+export const DEAD_LETTER_BUDGET_MS = 7_000;
+
 /** Whether a dead letter is `subscription`'s; one without a name is anybody's. */
 export function isDeadLetterOf(
-  subscription: string,
+  subscription: string | undefined,
   properties: Record<string, string>,
 ): boolean {
   const owner = properties[DEAD_LETTER_OWNER];
-  return !owner || owner === subscription;
+  return !owner || !subscription || owner === subscription;
+}
+
+/** What dead-lettering added to a message: an adapter, or Pulsar's own policy. */
+const DEAD_LETTER_PROPERTY =
+  /^(x-dlq-.*|REAL_TOPIC|REAL_SUBSCRIPTION|ORIGIN_MESSAGE_ID)$/;
+
+/** The properties a dead letter is sent again with: its own, and whom it is for. */
+export function redriveProperties(
+  properties: Record<string, string>,
+): Record<string, string> {
+  const own = Object.fromEntries(
+    Object.entries(properties).filter(
+      ([name]) => !DEAD_LETTER_PROPERTY.test(name) && name !== REDRIVE_TARGET,
+    ),
+  );
+  const owner = properties[DEAD_LETTER_OWNER];
+  return owner ? { ...own, [REDRIVE_TARGET]: owner } : own;
 }
 
 export const MESSAGING_ADAPTERS = ['pulsar', 'kafka', 'disabled'] as const;

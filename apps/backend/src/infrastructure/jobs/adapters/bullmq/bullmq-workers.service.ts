@@ -130,8 +130,8 @@ export async function withJobTimeout<T>(
  * need something else. A job that a shutdown interrupts goes back to its queue,
  * without spending one either. A permanent failure (the input is wrong) is not
  * retried. When a job of a `deadLetter` queue fails its last attempt, or fails
- * permanently, it is copied to QUEUE_DLQ with `__sourceQueue`, `__sourceJobId`, `__sourceOpts` and
- * `__failReason`, where DeadLetterJob logs it and an operator replays it with
+ * permanently, it is copied to QUEUE_DLQ with `__sourceQueue`, `__sourceJobId`, `__sourceOpts`,
+ * `__failReason` and `__attemptsMade`, where DeadLetterJob logs it and an operator replays it with
  * the devtools `jobs-dlq` tool.
  */
 @Injectable()
@@ -413,6 +413,7 @@ export class BullmqWorkersService
             backoff: job.opts.backoff,
           },
           __failReason: err.message,
+          __attemptsMade: job.attemptsMade,
         },
         {
           removeOnComplete: keepJobs(DEAD_LETTER_RETENTION),

@@ -65,6 +65,14 @@ export function detachJobScope(data: unknown): {
   return { data: rest, scope: parseScope(raw) };
 }
 
+/** Whom a stored job is for, to tell an operator; it grants no scope. */
+export function tenantOfJob(data: unknown): string | null {
+  const scope = isRecord(data) ? data[JOB_TENANT_FIELD] : undefined;
+  return isRecord(scope) && typeof scope.tenantId === 'string'
+    ? scope.tenantId
+    : null;
+}
+
 /** Runs one attempt inside its scope; TENANT_REQUIRED when it has none. */
 export function runInJobScope<R>(
   scope: JobScope | undefined,

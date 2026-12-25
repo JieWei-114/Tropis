@@ -19,11 +19,12 @@ import {
   type CapabilityHealth,
 } from '../../../capability';
 import {
+  DEAD_LETTER_ATTEMPTS,
   DEAD_LETTER_OWNER,
   deadLetterTopic,
   DEFAULT_REDELIVERY,
   MESSAGING_PUBLISH_TIMEOUT_MS,
-  type DeadMessage,
+  type DeadMessages,
   type MessagingAdapter,
   type MessageHandler,
   type MessageSubscription,
@@ -398,7 +399,7 @@ export class KafkaMessagingAdapter
    * group's offset, which only moves past a message in order. The broker's
    * own tools read and replay it.
    */
-  deadMessages(): Promise<DeadMessage[]> {
+  deadMessages(): Promise<DeadMessages> {
     return Promise.reject(this.noDeadLetterActions());
   }
 
@@ -426,7 +427,11 @@ export class KafkaMessagingAdapter
     subscription: string,
     partition: number,
     message: KafkaMessage,
-    outcome: { reason: 'poison' | 'exhausted'; error: unknown },
+    outcome: {
+      reason: 'poison' | 'exhausted';
+      error: unknown;
+      attempts: number;
+    },
   ): Promise<void> {
     const err = outcome.error;
     this.logger.error(
@@ -451,6 +456,7 @@ export class KafkaMessagingAdapter
       'x-dlq-original-offset': message.offset,
       [DEAD_LETTER_OWNER]: subscription,
       'x-dlq-reason': outcome.reason,
+      [DEAD_LETTER_ATTEMPTS]: String(outcome.attempts),
       'x-dlq-error': err instanceof Error ? err.message : String(err),
     };
     await this.send(dlqTopic, {

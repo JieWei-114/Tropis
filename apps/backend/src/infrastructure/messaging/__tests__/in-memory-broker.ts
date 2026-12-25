@@ -1,23 +1,26 @@
 import type { TenantId } from '../../../kernel/keyspace';
 import { capabilityUp, type CapabilityHealth } from '../../capability';
 import {
+  DEAD_LETTER_ATTEMPTS,
   DEAD_LETTER_OWNER,
   DEAD_LETTER_SUBSCRIPTION,
   deadLetterTopic,
   isDeadLetterOf,
   DEFAULT_REDELIVERY,
-  type DeadMessage,
+  redriveProperties,
+  type DeadMessages,
   type MessagingAdapter,
   type MessageHandler,
   type MessageSubscription,
   type PublishOptions,
   type RedeliveryOptions,
+  type RedriveSelection,
   type SubscribeOptions,
 } from '../messaging.port';
 import {
   consumeEnveloped,
   tenantOf,
-  decodeIncoming,
+  describeDeadLetter,
   publishEnveloped,
 } from '../messaging.envelope';
 import { deliver } from '../messaging.delivery';
@@ -49,6 +52,9 @@ interface Delivery {
   data: Buffer;
   properties: Record<string, string>;
   key?: string;
+  /** Set on a dead letter. */
+  id?: string;
+  at?: Date;
 }
 
 function hashKey(key: string): number {
@@ -166,42 +172,44 @@ export class InMemoryBroker implements MessagingAdapter {
 
   deadMessages(
     topic: string,
-    subscription: string,
+    subscription: string | undefined,
     limit: number,
-  ): Promise<DeadMessage[]> {
-    return Promise.resolve(
-      this.deadLetters(topic)
-        .filter((m) => isDeadLetterOf(subscription, m.properties))
-        .slice(0, limit)
-        .map(({ data, properties }) => {
-          const { envelope } = decodeIncoming(data, properties);
-          return {
-            eventId: envelope.id,
-            eventType: envelope.type,
-            tenantId: envelope.tenantid ?? '',
-            reason: properties['x-dlq-reason'],
-            error: properties['x-dlq-error'],
-          };
-        }),
+  ): Promise<DeadMessages> {
+    const all = this.deadLetters(topic).filter((m) =>
+      isDeadLetterOf(subscription, m.properties),
     );
+    return Promise.resolve({
+      messages: all.slice(0, limit).map(({ id, at, data, properties }) =>
+        describeDeadLetter(topic, {
+          id: id!,
+          data,
+          properties,
+          failedAt: at!,
+        }),
+      ),
+      more: all.length > limit,
+    });
   }
 
   redriveDeadMessages(
     topic: string,
-    subscription: string,
+    { subscription, id }: RedriveSelection,
     count: number,
   ): Promise<number> {
     const dead = this.deadLetters(topic);
     const redriven = dead
-      .filter((m) => isDeadLetterOf(subscription, m.properties))
-      .slice(0, count);
+      .filter(
+        (m) =>
+          isDeadLetterOf(subscription, m.properties) && (!id || m.id === id),
+      )
+      .slice(0, id ? 1 : count);
     for (const m of redriven) dead.splice(dead.indexOf(m), 1);
-    for (const { properties, ...rest } of redriven) {
-      const original = { ...properties };
-      delete original[DEAD_LETTER_OWNER];
-      delete original['x-dlq-reason'];
-      delete original['x-dlq-error'];
-      this.route(topic, { ...rest, properties: original });
+    for (const { data, properties, key } of redriven) {
+      this.route(topic, {
+        data,
+        key,
+        properties: redriveProperties(properties),
+      });
     }
     return Promise.resolve(redriven.length);
   }
@@ -270,13 +278,16 @@ export class InMemoryBroker implements MessagingAdapter {
           fields: { 'messaging.destination.name': topic },
         });
         if (outcome.kind === 'dead-letter') {
-          const { error, reason } = outcome;
+          const { error, reason, attempts } = outcome;
           this.route(deadLetterTopic(topic), {
             ...delivery,
+            id: `dead-letter-${(this.sequence += 1)}`,
+            at: new Date(),
             properties: {
               ...delivery.properties,
               [DEAD_LETTER_OWNER]: subscription,
               'x-dlq-reason': reason,
+              [DEAD_LETTER_ATTEMPTS]: String(attempts),
               'x-dlq-error': error instanceof Error ? error.message : 'unknown',
             },
           });

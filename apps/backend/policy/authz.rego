@@ -57,6 +57,7 @@ role_permissions := {
     "points":     {"read", "write"},
     "stack":      {"read"},
     "presence":   {"list"},
+    "audit":      {"list"},
   }),
   "editor": object.union(own_account, {"analytics": {"read", "write"}}),
   "viewer": object.union(own_account, {"analytics": {"read"}}),

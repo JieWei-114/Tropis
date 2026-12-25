@@ -2,8 +2,8 @@ import * as Joi from 'joi';
 import { connection } from './rules';
 
 /**
- * ClickHouse: the public role reads analytics, the worker writes them and the
- * audit trail. No other role holds its password.
+ * ClickHouse: the public role reads analytics, the admin role the audit trail,
+ * and the worker writes both. No other role holds its password.
  */
 export const olapEnv = {
   OLAP_ADAPTER: Joi.string()
