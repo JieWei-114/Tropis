@@ -30,6 +30,8 @@ updates:
       time: '09:00'
     open-pull-requests-limit: 5
     ignore:
+      # Goes up with the Pulsar connector only (pom.xml says why).
+      - dependency-name: org.apache.pulsar:pulsar-client-all
       # Flink 2 waits for its Iceberg, Pulsar and JDBC connectors.
       - dependency-name: '*'
         update-types: ['version-update:semver-major']
@@ -160,8 +162,8 @@ updates:
       time: '09:00'
     open-pull-requests-limit: 3
     ignore:
-      # The JDK is in the tag's suffix: a minor version of Maven came with JDK 27.
+      # The JDK is in the tag's suffix, which no update type covers, and it must
+      # stay Flink's. The tag moves with Maven's patches by itself.
       - dependency-name: maven
-        update-types: ['version-update:semver-minor']
       - dependency-name: '*'
         update-types: ['version-update:semver-major']
