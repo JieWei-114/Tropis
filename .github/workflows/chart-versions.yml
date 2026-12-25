@@ -1,0 +1,64 @@
+name: Chart versions (weekly)
+
+# Whether the monitoring stack's Helm charts (infra/k8s/monitoring/Chart.yaml)
+# have a newer version, asked by exact name. Dependabot opens the pull requests
+# where it can; it cannot for prometheus (.github/dependabot.yml), and is
+# refused by some chart repositories. What is old is listed in one GitHub issue
+# labelled `chart-update`, closed once nothing is. A chart that could not be
+# looked up fails the run.
+on:
+  schedule:
+    - cron: '43 3 * * 1' # Mondays, 03:43 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chart-versions
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  look:
+    name: Look for newer charts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Ask each chart repository
+        run: |
+          docker run --rm --entrypoint bash -v "$PWD/infra:/infra:ro" \
+            alpine/helm:3.16.4 /infra/k8s/monitoring/outdated.sh | tee "$RUNNER_TEMP/outdated.md"
+
+      - name: Open, update or close the issue
+        run: |
+          label=chart-update
+          gh label create "$label" --color FBCA04 \
+            --description "Newer Helm charts for the monitoring stack (chart-versions.yml)" --force
+          issue=$(gh issue list --label "$label" --state open --json number --jq '.[0].number // empty')
+          if [ -s "$RUNNER_TEMP/outdated.md" ]; then
+            {
+              cat "$RUNNER_TEMP/outdated.md"
+              echo
+              echo "Change the version in infra/k8s/monitoring/Chart.yaml; CI renders every chart with our values. Read a major version's upgrade notes first."
+            } > "$RUNNER_TEMP/body.md"
+            if [ -n "$issue" ]; then
+              gh issue edit "$issue" --body-file "$RUNNER_TEMP/body.md"
+            else
+              gh issue create --label "$label" --title "Newer charts for the monitoring stack" \
+                --body-file "$RUNNER_TEMP/body.md"
+            fi
+          elif [ -n "$issue" ]; then
+            gh issue close "$issue" --comment "Every chart is the newest again."
+          fi

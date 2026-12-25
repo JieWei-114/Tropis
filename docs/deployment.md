@@ -1809,7 +1809,7 @@ on purpose.
 | Kyverno                           | the same                                                                                                              | v1.20.0                                                                              |
 | Argo CD                           | `infra/argocd/README.md`                                                                                              | v3.6.7                                                                               |
 | Flink Kubernetes Operator         | `infra/argocd/data-platform.yaml` and `infra/kind/kind.sh`                                                            | 1.16.1                                                                               |
-| Observability stack               | `infra/k8s/monitoring/Chart.yaml` (Dependabot opens a pull request for a newer chart)                                 | see the file                                                                         |
+| Observability stack               | `infra/k8s/monitoring/Chart.yaml` (a newer chart: an issue every week, [Dependabot](../CONTRIBUTING.md#dependabot))   | see the file                                                                         |
 | Datastore operators / managed DBs | the provider                                                                                                          | per store                                                                            |
 
 cert-manager, with its CRDs:
