@@ -33,6 +33,22 @@ sign_in() {
       -d '{"email":"admin@example.com","password":"Password123!"}'
 }
 
+# The console works right after the seed: both call from one address, so they
+# share its rate limit. 40 calls are a few pages opened.
+opens_pages() {
+  local token
+  token=$(curl -sf http://localhost:50051/tropis.auth.v1.AuthService/Login \
+    -H 'content-type: application/json' -H 'x-tenant-id: dev' \
+    -d '{"email":"admin@example.com","password":"Password123!"}' |
+    sed -n 's/.*"accessToken":"\([^"]*\)".*/\1/p')
+  [[ -n "$token" ]] || return 1
+  for _ in $(seq 1 40); do
+    curl -sf -o /dev/null http://localhost:50051/tropis.user.v1.UserService/GetMe \
+      -H 'content-type: application/json' -H 'x-tenant-id: dev' \
+      -H "authorization: Bearer $token" -d '{}' || return 1
+  done
+}
+
 docker info >/dev/null 2>&1 || { echo "Docker is not running: start it first" >&2; exit 1; }
 
 step 'packages and .env files' make --no-print-directory install
@@ -52,6 +68,7 @@ report+=("$(printf '%4ds  %s' $((SECONDS - from)) 'backend and console')")
 
 step 'demo data' make --no-print-directory seed
 sign_in || { echo 'the console does not answer, or admin@example.com cannot sign in' >&2; exit 1; }
+[[ "${1:-}" != --check ]] || opens_pages || { echo 'signed in, but the pages of the console are refused' >&2; exit 1; }
 
 printf '\n%s\n' "${report[@]}"
 printf '%4ds  in all\n\nhttp://localhost:5173, sign in as admin@example.com / Password123!\n' $((SECONDS - started))
