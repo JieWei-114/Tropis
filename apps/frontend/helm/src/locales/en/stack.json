@@ -27,6 +27,7 @@
     "status": {
       "up": "Running",
       "down": "Not answering",
+      "unused": "Not used here",
       "unreachable": "Can’t tell",
       "loading": "Checking…",
       "unchecked": "Not checked"

@@ -46,8 +46,6 @@ describe('useStackHealth', () => {
       stack(
         ['documents', 'mongodb', 'up'],
         ['cache', 'redis', 'up'],
-        ['messaging', 'kafka', 'up'],
-        ['vector', 'disabled', 'disabled'],
         ['search', 'elasticsearch', 'down'],
         // The card says SeaweedFS; the adapter is the S3 API it speaks. It asked
         // for the store's own name, so the card was down whatever the server said.
@@ -61,9 +59,26 @@ describe('useStackHealth', () => {
     expect(statusOf(s, 'mongo')).toBe('up');
     expect(statusOf(s, 'redis')).toBe('up');
     expect(statusOf(s, 'seaweedfs')).toBe('up');
-    expect(statusOf(s, 'pulsar')).toBe('down');
-    expect(statusOf(s, 'pgvector')).toBe('down');
     expect(statusOf(s, 'elasticsearch')).toBe('down');
+  });
+
+  // With the settings of a fresh clone the key-value store is Redis, and the
+  // page said Aerospike was not answering.
+  it('does not call a part down that this deployment does not use', async () => {
+    getStack.mockResolvedValue(
+      stack(
+        ['kv', 'redis', 'up'],
+        // The broker that is in use is down: that says nothing about Pulsar.
+        ['messaging', 'kafka', 'down'],
+        ['vector', 'disabled', 'disabled'],
+      ),
+    );
+    const { result } = renderHook(() => useStackHealth(), { wrapper });
+    await waitFor(() => expect(result.current.lastChecked).not.toBeNull());
+    const s = result.current.services;
+    expect(statusOf(s, 'aerospike')).toBe('unused');
+    expect(statusOf(s, 'pulsar')).toBe('unused');
+    expect(statusOf(s, 'pgvector')).toBe('unused');
   });
 
   it('does not call a capability down that the answering role does not load', async () => {

@@ -18,9 +18,10 @@ export interface ServiceState {
    * which is the backend telling us a dependency is failing. The two must stay
    * separate, or a dropped connection on this end reads as a cluster-wide
    * outage. 'unknown' means nobody said: the caller may not ask, or the role
-   * that answered does not load that capability.
+   * that answered does not load that capability. 'unused' means this
+   * deployment does without it: another adapter is selected, or none.
    */
-  status: 'up' | 'down' | 'loading' | 'unreachable' | 'unknown';
+  status: 'up' | 'down' | 'unused' | 'loading' | 'unreachable' | 'unknown';
 }
 
 /**
@@ -33,8 +34,8 @@ const DERIVED_BACKEND = 'backend';
 
 /**
  * The server names capabilities, not technologies: each technology
- * on the page reads the capability it backs, and must be that capability's
- * selected adapter (a broker swapped for Kafka leaves the Pulsar card down).
+ * on the page reads the capability it backs, and is unused when another
+ * adapter is selected (a broker swapped for Kafka leaves Pulsar unused).
  */
 const SERVICE_PROBES: Record<string, { probe: string; adapter?: string }> = {
   mongo: { probe: 'documents' },
@@ -62,9 +63,13 @@ function servicesFrom(stack: Stack): ServiceState[] {
     const { probe, adapter } = SERVICE_PROBES[name];
     const capability = byName.get(probe);
     if (!capability) return { name, status: 'unknown' as const };
-    const up =
-      capability.status === 'up' &&
-      (adapter === undefined || capability.adapter === adapter);
+    if (
+      capability.status === 'disabled' ||
+      (adapter !== undefined && capability.adapter !== adapter)
+    ) {
+      return { name, status: 'unused' as const };
+    }
+    const up = capability.status === 'up';
     return { name, status: up ? ('up' as const) : ('down' as const) };
   });
 }

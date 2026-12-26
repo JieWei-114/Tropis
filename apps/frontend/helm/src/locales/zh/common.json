@@ -403,6 +403,7 @@
     "status": {
       "up": "正常",
       "down": "没有回应",
+      "unused": "这里没用到",
       "unreachable": "无法得知",
       "loading": "检查中…",
       "unchecked": "不检查"

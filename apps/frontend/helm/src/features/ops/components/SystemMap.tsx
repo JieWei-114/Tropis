@@ -213,6 +213,7 @@ const DOTS: Record<string, string> = {
   // never a confirmed failure.
   unreachable: 'bg-warning',
   loading: 'animate-pulse bg-faint',
+  unused: 'border border-edge',
   unchecked: 'border border-edge',
 };
 
