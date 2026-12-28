@@ -11,6 +11,13 @@ workload that exercises those capabilities end to end.
 
 ![The console's overview: totals of the last day, events per minute and the latest events](apps/frontend/harbor/public/product/overview-en-light.webp)
 
+|                                                                                    |                                                                                          |
+| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| ![Points: one person's balance and every entry behind it](docs/images/points.webp) | ![Operations: the audit log, who did what and how it ended](docs/images/operations.webp) |
+| **Points**: a ledger that only grows                                               | **Operations**: who did what, and what failed                                            |
+
+The pictures show the demo data of `pnpm --filter @tropis/helm dev:mock`.
+
 ## What is inside
 
 | Part                    | Location                                      | What it is                                                                                                                                                                                   |
