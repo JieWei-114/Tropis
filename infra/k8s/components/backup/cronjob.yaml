@@ -208,7 +208,7 @@ spec:
             # is for a picture replaced while the first one ran: it lists again
             # and fetches only what is missing.
             - name: avatars
-              image: amazon/aws-cli:2.44.6
+              image: amazon/aws-cli:2.44.8
               securityContext: *restricted
               command: ['/bin/sh', '-c']
               args:
@@ -261,7 +261,7 @@ spec:
             # Copies the night's dumps off-site, encrypted at rest by the bucket
             # (SSE; with BACKUP_S3_ENDPOINT empty, AWS S3 with its default KMS key).
             - name: upload
-              image: amazon/aws-cli:2.44.6
+              image: amazon/aws-cli:2.44.8
               securityContext: *restricted
               command: ['/bin/sh', '-c']
               args:
