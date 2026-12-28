@@ -28,7 +28,7 @@
     "dotenv": "^16.4.7",
     "mongoose": "^9.13.6",
     "tsx": "^4.23.12",
-    "typescript": "^5.7.3"
+    "typescript": "^5.9.3"
   },
   "engines": {
     "node": ">=22"
