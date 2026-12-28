@@ -56,14 +56,14 @@
     "test": "tsc --noEmit && vitest run"
   },
   "dependencies": {
-    "@bufbuild/protobuf": "2.10.1",
-    "@connectrpc/connect": "2.1.0",
-    "@connectrpc/connect-web": "2.1.0",
-    "socket.io-client": "4.8.3"
+    "@bufbuild/protobuf": "2.17.0",
+    "@connectrpc/connect": "2.4.2",
+    "@connectrpc/connect-web": "2.4.2",
+    "socket.io-client": "4.8.4"
   },
   "devDependencies": {
-    "@bufbuild/buf": "1.61.0",
-    "@bufbuild/protoc-gen-es": "2.10.1",
+    "@bufbuild/buf": "1.76.0",
+    "@bufbuild/protoc-gen-es": "2.17.0",
     "@tropis/contracts-errors": "workspace:*",
     "@tropis/shared": "workspace:*",
     "@types/node": "^20.19.0",
